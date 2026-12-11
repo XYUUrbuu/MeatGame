@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R01"
+rarity = 1
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"rapid", &"lightning"])
+display_name = "祖传显卡散热器"
+description_bbcode = "强行拉满风扇转速：每层武器冷却缩短 [color=#4dff88]-10%[/color]，冲刺冷却缩短 [color=#4dff88]-8%[/color]（不低于 0.8s 下限）。"
+evolution_preview = "叠满 3 层进入超频散热态，攻速溢出部分将按规则 12 转为 1:1 伤害倍率。"

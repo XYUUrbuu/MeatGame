@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R14"
+rarity = 3
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"sustain", &"defense"])
+display_name = "熬夜护心丸"
+description_bbcode = "每层最大生命 [color=#4dff88]+25[/color] 并立即回复 [color=#4dff88]25 HP[/color]；每次击杀敌人额外吸取 [color=#4dff88]+2 HP[/color]。\n[color=#ff5c5c]副作用：基础移速微降 -8 px/s。[/color]"
+evolution_preview = "叠满 3 层每次击杀稳定回血 +6 HP，硬抗密集怪潮仍能持续续航。"

@@ -33,15 +33,30 @@ const _KEYCAP_COLORS: Array[Color] = [
 	Color(1.06, 0.78, 2.30, 1.0),
 ]
 
+## 武器 Lv.1–Lv.5 伤害倍率表（Lv.1 保持 1.00 以兼容既有基线）。
+const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
+## 武器 Lv.1–Lv.5 冷却倍率表（Lv.1 保持 1.00 以兼容既有基线）。
+const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
+
 class _WeaponSlot extends RefCounted:
 	var data: WeaponData = null
+	var level: int = 1
+	var evolved: bool = false
 	var enabled: bool = true
 	var cooldown_remaining: float = 0.0
 
 ## W01 暴击派生出穿透剑气时发出的本地信号（便于特效扩展与测试断言）。
 signal crit_sword_wave_spawned(projectile: PlayerProjectile, parent_ctx: AttackContext)
+## 武器新增或升阶时发出的本地信号。
+signal weapon_level_changed(weapon_id: StringName, new_level: int)
+
+## 遗物/强化提供的全局武器伤害倍率修正。
+var bonus_damage_multiplier: float = 1.0
+## 遗物/强化提供的全局武器冷却倍率修正（攻速仍受 DamagePipeline 12/s 上限保护）。
+var bonus_cooldown_multiplier: float = 1.0
 
 var _player: PlayerController = null
+var _run_state: RunState = null
 var _slots: Array[_WeaponSlot] = []
 var _katana_swing_sign: float = 1.0
 var _keycap_color_index: int = 0
@@ -64,7 +79,15 @@ func _physics_process(delta: float) -> void:
 ## 绑定所属主角控制器并确保玩家投射物对象池就绪。
 func setup(p_player: PlayerController) -> void:
 	_player = p_player
+	if _player != null and _player.run_state != null and _run_state == null:
+		_run_state = _player.run_state
 	ensure_projectile_pool()
+	_sync_run_state_weapons()
+
+## 显式绑定 RunState 并将当前已装配武器栏位同步至 RunState.weapons。
+func bind_run_state(p_run_state: RunState) -> void:
+	_run_state = p_run_state
+	_sync_run_state_weapons()
 
 ## 确保 PoolManager 中已注册玩家投射物对象池（上限 250，对齐 SSOT）。
 func ensure_projectile_pool() -> void:
@@ -84,12 +107,95 @@ func add_weapon(data: WeaponData, enabled: bool = true) -> bool:
 		return false
 	var slot: _WeaponSlot = _WeaponSlot.new()
 	slot.data = data
+	slot.level = 1
+	slot.evolved = false
 	slot.enabled = enabled
 	slot.cooldown_remaining = 0.0
 	_slots.append(slot)
+	_sync_run_state_weapons()
 	if enabled and _player != null:
 		_sync_player_held_sprite(data.id)
 	return true
+
+## 新增武器或将已装备武器升阶 1 级（上限 data.max_level），并同步写入 RunState.weapons。
+## 返回变更后的武器等级；若参数无效或栏位已满且未持有则返回 0。
+func upgrade_or_add_weapon(data: WeaponData) -> int:
+	if data == null or data.id == &"":
+		return 0
+	var existing: _WeaponSlot = _find_slot(data.id)
+	if existing != null:
+		var cap_level: int = maxi(existing.data.max_level, 1)
+		if existing.level < cap_level:
+			existing.level += 1
+		existing.enabled = true
+		existing.cooldown_remaining = minf(existing.cooldown_remaining, get_effective_weapon_cooldown(data.id))
+		_sync_run_state_weapons()
+		weapon_level_changed.emit(data.id, existing.level)
+		return existing.level
+	if not add_weapon(data, true):
+		return 0
+	weapon_level_changed.emit(data.id, 1)
+	return 1
+
+## 返回指定武器当前等级（未持有时返回 0）。
+func get_weapon_level(weapon_id: StringName) -> int:
+	var slot: _WeaponSlot = _find_slot(weapon_id)
+	return slot.level if slot != null else 0
+
+## 判断当前是否已持有指定武器。
+func has_weapon(weapon_id: StringName) -> bool:
+	return _find_slot(weapon_id) != null
+
+## 返回当前已装备栏位总数。
+func get_weapon_count() -> int:
+	return _slots.size()
+
+## 查询指定等级对应的武器伤害倍率。
+static func get_weapon_damage_multiplier(level: int) -> float:
+	var idx: int = clampi(level - 1, 0, _LEVEL_DAMAGE_MULTIPLIERS.size() - 1)
+	return _LEVEL_DAMAGE_MULTIPLIERS[idx]
+
+## 查询指定等级对应的武器冷却倍率。
+static func get_weapon_cooldown_multiplier(level: int) -> float:
+	var idx: int = clampi(level - 1, 0, _LEVEL_COOLDOWN_MULTIPLIERS.size() - 1)
+	return _LEVEL_COOLDOWN_MULTIPLIERS[idx]
+
+## 计算指定武器叠加等级、全局强化与攻速上限溢出转化后的当前单次有效伤害。
+func get_effective_weapon_damage(weapon_id: StringName) -> float:
+	var slot: _WeaponSlot = _find_slot(weapon_id)
+	if slot == null or slot.data == null:
+		return 0.0
+	var raw_cd: float = _compute_raw_cooldown(slot)
+	var aps_cap: DamagePipeline.CapResolution = DamagePipeline.resolve_attack_speed_cap(1.0 / raw_cd)
+	return slot.data.base_damage * get_weapon_damage_multiplier(slot.level) * maxf(bonus_damage_multiplier, 0.1) * aps_cap.overflow_damage_multiplier
+
+## 计算指定武器叠加等级、全局冷却修正与攻速硬上限（12/s）后的当前有效冷却时间。
+func get_effective_weapon_cooldown(weapon_id: StringName) -> float:
+	var slot: _WeaponSlot = _find_slot(weapon_id)
+	if slot == null or slot.data == null:
+		return 0.0
+	var raw_cd: float = _compute_raw_cooldown(slot)
+	var aps_cap: DamagePipeline.CapResolution = DamagePipeline.resolve_attack_speed_cap(1.0 / raw_cd)
+	return 1.0 / maxf(aps_cap.effective_value, 0.01)
+
+## 增加全局武器伤害倍率加成（如 +0.15 表示 +15%）。
+func add_damage_multiplier_bonus(delta_ratio: float) -> void:
+	bonus_damage_multiplier = maxf(bonus_damage_multiplier + delta_ratio, 0.1)
+
+## 乘法缩短全局武器冷却时间（如 ratio = 0.10 表示 -10%）。
+func add_cooldown_reduction_ratio(ratio: float) -> void:
+	var factor: float = clampf(1.0 - ratio, 0.1, 2.0)
+	bonus_cooldown_multiplier = maxf(bonus_cooldown_multiplier * factor, 0.1)
+
+## 重置全部武器等级、全局倍率修正与冷却，并同步回 RunState.weapons。
+func reset_progression() -> void:
+	bonus_damage_multiplier = 1.0
+	bonus_cooldown_multiplier = 1.0
+	for slot: _WeaponSlot in _slots:
+		slot.level = 1
+		slot.evolved = false
+		slot.cooldown_remaining = 0.0
+	_sync_run_state_weapons()
 
 ## 设置指定武器的启停状态（不卸载栏位，便于灰盒场按 1/2 自由组合开关）。
 func set_weapon_enabled(weapon_id: StringName, enabled: bool) -> void:
@@ -180,10 +286,11 @@ func _execute_slot(
 ) -> bool:
 	ensure_projectile_pool()
 	var data: WeaponData = slot.data
-	var raw_aps: float = 1.0 / maxf(data.base_cooldown, 0.01)
+	var raw_cd: float = _compute_raw_cooldown(slot)
+	var raw_aps: float = 1.0 / raw_cd
 	var aps_cap: DamagePipeline.CapResolution = DamagePipeline.resolve_attack_speed_cap(raw_aps)
 	var effective_cooldown: float = 1.0 / maxf(aps_cap.effective_value, 0.01)
-	var scaled_damage: float = data.base_damage * aps_cap.overflow_damage_multiplier
+	var scaled_damage: float = data.base_damage * get_weapon_damage_multiplier(slot.level) * maxf(bonus_damage_multiplier, 0.1) * aps_cap.overflow_damage_multiplier
 	slot.cooldown_remaining = effective_cooldown
 
 	var focus_bonus: float = _player.graze_system.consume_focus_crit_bonus()
@@ -372,6 +479,24 @@ func _find_slot(weapon_id: StringName) -> _WeaponSlot:
 		if slot.data != null and slot.data.id == weapon_id:
 			return slot
 	return null
+
+func _compute_raw_cooldown(slot: _WeaponSlot) -> float:
+	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1)
+	return maxf(slot.data.base_cooldown * cd_mult, 0.01)
+
+func _sync_run_state_weapons() -> void:
+	if _run_state == null:
+		return
+	var synced: Array[Dictionary] = []
+	for slot: _WeaponSlot in _slots:
+		if slot.data == null:
+			continue
+		synced.append({
+			"data": slot.data,
+			"level": slot.level,
+			"evolved": slot.evolved,
+		})
+	_run_state.weapons = synced
 
 func _sync_player_held_sprite(weapon_id: StringName) -> void:
 	if _player == null:

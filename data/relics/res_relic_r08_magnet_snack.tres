@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R08"
+rarity = 1
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"utility", &"sustain"])
+display_name = "电子榨菜磁盒"
+description_bbcode = "刷剧下饭效率翻倍：每层经验磁吸半径 [color=#4dff88]+45px[/color]，经验球获取倍率 [color=#4dff88]+20%[/color]。"
+evolution_preview = "叠满 3 层磁吸圈扩展至 275px，大幅加快前期 4 选 1 票据抽卡成型节奏。"

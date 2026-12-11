@@ -69,6 +69,12 @@ const WEAPON_Z_BEHIND: int = -1
 const WEAPON_Z_FRONT: int = 1
 ## 默认自动索敌节点分组名。
 const AIM_TARGET_GROUP: StringName = &"aim_targets"
+## 默认经验球磁吸拾取半径（px，对齐阶段一第四步基线）。
+const DEFAULT_PICKUP_RADIUS_PX: float = 140.0
+## 负面代价词条扣减最大生命时的安全下限。
+const MIN_MAX_HP_FLOOR: float = 50.0
+## 负面代价词条扣减移速时的安全下限（px/s）。
+const MIN_MOVE_SPEED_FLOOR: float = 140.0
 
 ## 零代码美术替换约定的默认贴图路径（将正式 2.5 头身 PNG 放入 res://assets/art/ 即可生效）。
 const ART_PATH_DOWN: String = "res://assets/art/spr_char_player_down.png"
@@ -122,6 +128,8 @@ signal action_state_changed(new_state: ActionState)
 			move_speed = default_move_speed
 ## 自动索敌检测半径（px）。
 @export var auto_aim_range_px: float = AUTO_AIM_RANGE_PX
+## 基础经验球拾取磁吸半径（px）。
+@export var base_pickup_radius_px: float = DEFAULT_PICKUP_RADIUS_PX
 ## 冲刺冷却乘法修正系数（例如 0.8 表示 -20%，最终结果仍受 0.8s 下限钳制）。
 @export var dash_cooldown_multiplier: float = 1.0
 ## 冲刺冷却固定缩减秒数（最终结果仍受 0.8s 下限钳制）。
@@ -141,6 +149,10 @@ var current_hp: float = 110.0
 var move_speed: float = DEFAULT_MOVE_SPEED
 ## 基础暴击率（默认 0.10 = 10%）。
 var base_crit_chance: float = 0.10
+## 当前生效的经验球磁吸拾取半径（px）。
+var pickup_radius_px: float = DEFAULT_PICKUP_RADIUS_PX
+## 是否在脚下绘制淡青蓝拾取范围细线提示圈。
+var show_pickup_radius_ring: bool = true
 ## 最大冲刺充能次数。
 var max_dash_charges: int = 1
 ## 当前可用冲刺充能次数。
@@ -233,6 +245,52 @@ func get_hit_flash_material() -> ShaderMaterial:
 ## 返回主角当前基础暴击率（不含临时擦弹专注加成）。
 func get_base_crit_chance() -> float:
 	return base_crit_chance
+
+## 返回当前生效的经验球磁吸拾取半径（px）。
+func get_pickup_radius_px() -> float:
+	return pickup_radius_px
+
+## 增加经验球磁吸拾取半径并刷新脚下提示圈。
+func add_pickup_radius_bonus(delta_px: float) -> void:
+	pickup_radius_px = maxf(pickup_radius_px + delta_px, 24.0)
+	queue_redraw()
+
+## 增加全局常驻暴击率加成（与擦弹专注 Buff 叠加）。
+func add_crit_chance_bonus(delta_crit: float) -> void:
+	base_crit_chance = maxf(base_crit_chance + delta_crit, 0.0)
+
+## 调整最大生命值（最低保留 MIN_MAX_HP_FLOOR），可选同步回复指定生命值。
+func add_max_hp(delta_hp: float, heal_amount: float = 0.0) -> void:
+	max_hp = maxf(max_hp + delta_hp, MIN_MAX_HP_FLOOR)
+	if heal_amount > 0.0 and not is_dead:
+		current_hp = minf(current_hp + heal_amount, max_hp)
+	else:
+		current_hp = minf(current_hp, max_hp)
+
+## 回复主角生命值（不超过 max_hp）。
+func heal(amount: float) -> float:
+	if is_dead or amount <= 0.0:
+		return 0.0
+	var before: float = current_hp
+	current_hp = minf(current_hp + amount, max_hp)
+	return current_hp - before
+
+## 乘法缩减冲刺冷却（ratio = 0.10 表示 -10%，最终有效冷却仍由 0.8s 下限保护）。
+func add_dash_cooldown_reduction_ratio(ratio: float) -> void:
+	var factor: float = clampf(1.0 - ratio, 0.1, 2.0)
+	dash_cooldown_multiplier = maxf(dash_cooldown_multiplier * factor, 0.05)
+
+## 增量调整当前基础移动速度（最低保留 MIN_MOVE_SPEED_FLOOR）。
+func add_move_speed_delta(delta_speed: float) -> void:
+	move_speed = maxf(move_speed + delta_speed, MIN_MOVE_SPEED_FLOOR)
+
+## 恢复角色全部局内遗物/强化属性修正至初始默认值。
+func reset_stat_modifiers() -> void:
+	dash_cooldown_multiplier = 1.0
+	dash_cooldown_flat_reduction = 0.0
+	pickup_radius_px = base_pickup_radius_px
+	_apply_character_data()
+	queue_redraw()
 
 ## 替换手持武器显示贴图（用于 W01/W02 切换反馈）。
 func set_weapon_visual(tex: Texture2D) -> void:
@@ -542,6 +600,7 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	current_hp = max_hp
 	current_dash_charges = max_dash_charges
 	dash_cooldown_remaining = 0.0
+	pickup_radius_px = base_pickup_radius_px
 	move_velocity = Vector2.ZERO
 	velocity = Vector2.ZERO
 	_dash_timer = 0.0
@@ -626,6 +685,7 @@ func _apply_character_data() -> void:
 	current_hp = max_hp
 	current_dash_charges = max_dash_charges
 	dash_cooldown_remaining = 0.0
+	pickup_radius_px = base_pickup_radius_px
 
 func _integrate_motion(combat_delta: float, physics_base_delta: float) -> void:
 	var displacement: Vector2 = move_velocity * combat_delta
@@ -905,6 +965,10 @@ func _build_visual_slots() -> void:
 	weapon_sprite.offset = Vector2(20.0, 0.0)
 
 func _draw() -> void:
+	# 经验球拾取磁吸范围淡青蓝细线提示圈（对齐参考战斗视图）
+	if show_pickup_radius_ring and pickup_radius_px > 0.0:
+		draw_arc(Vector2.ZERO, pickup_radius_px, 0.0, TAU, 96, Color(0.46, 0.80, 1.0, 0.34), 1.5, true)
+
 	# 脚底柔和接地阴影与赛博青光定位环
 	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.0, 0.46))
 	draw_circle(Vector2.ZERO, 22.0, Color(0.03, 0.05, 0.09, 0.62))

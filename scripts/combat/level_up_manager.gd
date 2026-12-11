@@ -1,0 +1,586 @@
+class_name LevelUpManager
+extends Node
+## 经验值结算、连续升级队列、4 选 1 票据梗卡加权抽卡与时间暂停联动控制器。
+##
+## - 监听 EventBus.enemy_killed 在击杀坐标生成池化翠绿经验球（&"xp_orbs"，上限 250），并结算击杀金币与回血；
+## - 经验曲线：req_xp(lv) = 20 + (lv - 1) * 15，支持单次超额经验连续入队不吞经验；
+## - 升级弹出时通过 TimeManager.push_pause(&"level_up_draft") 冻结战斗，队列清空后精准 release_request 恢复。
+
+## 每次升级展示的固定候选票据卡数量。
+const DRAFT_CHOICE_COUNT: int = 4
+## 暂停状态栈 reason 标识。
+const PAUSE_REASON: StringName = &"level_up_draft"
+## 默认测试期武器与遗物池资源路径。
+const DEFAULT_WEAPON_PATHS: Array[String] = [
+	"res://data/weapons/res_wpn_w01_katana.tres",
+	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
+]
+const DEFAULT_RELIC_PATHS: Array[String] = [
+	"res://data/relics/res_relic_r07_red_scarf.tres",
+	"res://data/relics/res_relic_r01_gpu_cooler.tres",
+	"res://data/relics/res_relic_r08_magnet_snack.tres",
+	"res://data/relics/res_relic_r14_night_pill.tres",
+]
+
+## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
+const _RARITY_WEIGHTS: Array[float] = [52.0, 30.0, 13.0, 5.0]
+const _DEFAULT_SLIME_XP: int = 5
+const _DEFAULT_WARRIOR_XP: int = 8
+const _BOOST_MAX_STACKS: int = 5
+
+## 票据卡大类枚举。
+enum CardKind {
+	WEAPON = 0,
+	RELIC = 1,
+	BOOST = 2,
+}
+
+## 传递给 LevelUpScreen 与外部测试的强类型候选卡快照。
+class DraftCard extends RefCounted:
+	var id: StringName = &""
+	var kind: CardKind = CardKind.BOOST
+	var rarity: int = 0
+	var display_name: String = ""
+	var badge_text: String = ""
+	var category_label: String = ""
+	var description_bbcode: String = ""
+	var evolution_preview: String = ""
+	var icon: Texture2D = null
+	var card_art: Texture2D = null
+	var current_level_or_stacks: int = 0
+	var next_level_or_stacks: int = 1
+	var is_upgrade: bool = false
+	var weapon_data: WeaponData = null
+	var relic_data: RelicData = null
+
+class _BoostSpec extends RefCounted:
+	var id: StringName = &""
+	var display_name: String = ""
+	var rarity: int = 0
+	var max_stacks: int = _BOOST_MAX_STACKS
+	var description_bbcode: String = ""
+	var evolution_preview: String = ""
+
+## 经验、等级或累计经验球数发生变化时发出。
+signal xp_changed(current_exp: int, required_exp: int, level: int, total_exp: int, orbs_collected: int)
+## 打开（或连续切入下一级）4 选 1 选卡界面时发出。
+signal draft_opened(target_level: int, choices: Array[DraftCard])
+## 玩家选中一张票据卡并完成实时属性/武器结算后发出。
+signal draft_applied(card: DraftCard)
+## 所有排队中的升级均已选卡完毕并解除暂停后发出。
+signal draft_closed()
+## 武器、遗物或基础强化列表变化时发出（通知 CombatHUD 刷新图标行）。
+signal build_changed()
+
+## 是否自动监听 EventBus.enemy_killed 掉落经验球。
+@export var auto_spawn_orbs: bool = true
+
+## 当前局内经验获取倍率（由电子榨菜磁盒 / 磁力扩容等强化提升）。
+var xp_gain_multiplier: float = 1.0
+## 累计获得的总经验值（用于左下角“经验存量”显示）。
+var total_xp_earned: int = 0
+## 本局累计拾取的翠绿经验球颗数。
+var orbs_collected: int = 0
+## 每次击杀敌人触发的回复生命值（来自熬夜护心丸 R14）。
+var kill_heal_per_enemy: float = 0.0
+
+var _player: PlayerController = null
+var _weapon_controller: WeaponController = null
+var _run_state: RunState = null
+var _orb_parent: Node = null
+var _weapon_pool: Array[WeaponData] = []
+var _relic_pool: Array[RelicData] = []
+var _boost_specs: Array[_BoostSpec] = []
+var _fallback_specs: Array[_BoostSpec] = []
+var _boost_stacks: Dictionary = {}
+var _pending_level_ups: Array[int] = []
+var _current_choices: Array[DraftCard] = []
+var _pause_handle: int = -1
+var _is_draft_open: bool = false
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
+	_build_default_boost_specs()
+	_connect_event_bus()
+
+func _exit_tree() -> void:
+	_disconnect_event_bus()
+	_release_pause_if_held()
+
+## 计算从 level 升至 level + 1 所需的经验值：20 + (lv - 1) * 15。
+static func get_required_xp(level: int) -> int:
+	return 20 + (maxi(level, 1) - 1) * 15
+
+## 绑定主角、武器控制器与单局运行态，注册经验球对象池并加载默认测试牌池。
+func setup(
+	p_player: PlayerController,
+	p_weapon_controller: WeaponController,
+	p_run_state: RunState,
+	p_orb_parent: Node = null,
+	load_defaults: bool = true
+) -> void:
+	_player = p_player
+	_weapon_controller = p_weapon_controller
+	_run_state = p_run_state
+	_orb_parent = p_orb_parent
+	if _weapon_controller != null and _run_state != null:
+		_weapon_controller.bind_run_state(_run_state)
+	XPOrb.ensure_pool()
+	if load_defaults and _weapon_pool.is_empty() and _relic_pool.is_empty():
+		load_default_pools()
+	_emit_xp_changed()
+	build_changed.emit()
+
+## 从 res://data/ 加载默认测试期武器池与 4 件遗物池。
+func load_default_pools() -> void:
+	_weapon_pool.clear()
+	_relic_pool.clear()
+	for path: String in DEFAULT_WEAPON_PATHS:
+		var res: Resource = ResourceLoader.load(path)
+		if res is WeaponData:
+			_weapon_pool.append(res as WeaponData)
+	for path: String in DEFAULT_RELIC_PATHS:
+		var res: Resource = ResourceLoader.load(path)
+		if res is RelicData:
+			_relic_pool.append(res as RelicData)
+
+## 显式注入自定义武器与遗物候选池（便于单元测试或扩展阶段替换）。
+func set_card_pools(weapons: Array[WeaponData], relics: Array[RelicData]) -> void:
+	_weapon_pool = weapons.duplicate()
+	_relic_pool = relics.duplicate()
+
+## 设置内部随机数种子（便于确定性回归测试）。
+func set_rng_seed(seed_value: int) -> void:
+	_rng.seed = seed_value
+
+## 在指定世界坐标生成一颗池化经验球并绑定回收结算回调。
+func spawn_xp_orb(world_pos: Vector2, xp_value: int, scatter_velocity: Vector2 = Vector2.ZERO) -> XPOrb:
+	return XPOrb.spawn_orb(world_pos, xp_value, _player, _on_orb_collected, scatter_velocity, _orb_parent)
+
+## 结算新增经验值；若超出当前等级阈值则循环扣减并按序压入连续升级队列（不吞余量经验）。
+func add_xp(raw_amount: int) -> int:
+	if _run_state == null or raw_amount <= 0:
+		return 0
+	var scaled_amount: int = maxi(int(roundf(float(raw_amount) * xp_gain_multiplier)), 1)
+	_run_state.exp += scaled_amount
+	total_xp_earned += scaled_amount
+
+	var required: int = get_required_xp(_run_state.level)
+	while _run_state.exp >= required:
+		_run_state.exp -= required
+		_run_state.level += 1
+		_pending_level_ups.append(_run_state.level)
+		required = get_required_xp(_run_state.level)
+
+	_emit_xp_changed()
+	if not _is_draft_open and not _pending_level_ups.is_empty():
+		_open_next_draft()
+	return scaled_amount
+
+## 从当前可用武器、遗物与强化池中按稀有度权重无放回抽取 count（默认 4）张不重复候选卡。
+func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]:
+	var candidates: Array[DraftCard] = []
+	var weights: Array[float] = []
+	var seen_ids: Dictionary = {}
+
+	for wpn: WeaponData in _weapon_pool:
+		if wpn == null or wpn.id == &"" or seen_ids.has(wpn.id):
+			continue
+		var cur_lv: int = _weapon_controller.get_weapon_level(wpn.id) if _weapon_controller != null else 0
+		var max_lv: int = maxi(wpn.max_level, 1)
+		var slot_count: int = _weapon_controller.get_weapon_count() if _weapon_controller != null else 0
+		if cur_lv >= max_lv:
+			continue
+		if cur_lv == 0 and slot_count >= WeaponController.MAX_WEAPON_SLOTS:
+			continue
+		var card: DraftCard = _build_weapon_card(wpn, cur_lv)
+		var base_w: float = _weight_for_rarity(card.rarity)
+		candidates.append(card)
+		weights.append(base_w * (1.45 if cur_lv > 0 else 1.25))
+		seen_ids[wpn.id] = true
+
+	for relic: RelicData in _relic_pool:
+		if relic == null or relic.id == &"" or seen_ids.has(relic.id):
+			continue
+		var cur_stacks: int = get_relic_stacks(relic.id)
+		var max_s: int = maxi(relic.max_stacks, 1)
+		if cur_stacks >= max_s:
+			continue
+		var card: DraftCard = _build_relic_card(relic, cur_stacks)
+		candidates.append(card)
+		weights.append(_weight_for_rarity(card.rarity))
+		seen_ids[relic.id] = true
+
+	for spec: _BoostSpec in _boost_specs:
+		if seen_ids.has(spec.id):
+			continue
+		var cur_stacks: int = get_boost_stacks(spec.id)
+		if cur_stacks >= spec.max_stacks:
+			continue
+		var card: DraftCard = _build_boost_card(spec, cur_stacks)
+		candidates.append(card)
+		weights.append(_weight_for_rarity(card.rarity))
+		seen_ids[spec.id] = true
+
+	var picked: Array[DraftCard] = []
+	var target_count: int = maxi(count, 0)
+	while picked.size() < target_count and not candidates.is_empty():
+		var chosen_idx: int = _pick_weighted_index(weights)
+		picked.append(candidates[chosen_idx])
+		candidates.remove_at(chosen_idx)
+		weights.remove_at(chosen_idx)
+
+	# 兜底池：确保即使所有武器/遗物/主强化全部叠满，仍可稳定产出 4 张不重复候选卡
+	for fb: _BoostSpec in _fallback_specs:
+		if picked.size() >= target_count:
+			break
+		if _contains_card_id(picked, fb.id):
+			continue
+		picked.append(_build_boost_card(fb, get_boost_stacks(fb.id)))
+
+	return picked
+
+## 确认选择第 index（0..3）张候选卡并应用真实效果；若仍有排队升级则无缝切入下一轮 4 选 1。
+func apply_choice(index: int) -> DraftCard:
+	if not _is_draft_open or index < 0 or index >= _current_choices.size():
+		return null
+	var chosen: DraftCard = _current_choices[index]
+	_apply_card_effect(chosen)
+	draft_applied.emit(chosen)
+	_emit_xp_changed()
+	build_changed.emit()
+
+	if not _pending_level_ups.is_empty():
+		_open_next_draft()
+	else:
+		_current_choices.clear()
+		_is_draft_open = false
+		_release_pause_if_held()
+		draft_closed.emit()
+	return chosen
+
+## 当前是否正处于 4 选 1 升级选卡冻结状态。
+func is_draft_open() -> bool:
+	return _is_draft_open
+
+## 返回尚未弹出的排队升级次数（不含当前正在展示的这一轮）。
+func get_pending_level_up_count() -> int:
+	return _pending_level_ups.size()
+
+## 返回当前正在展示的候选票据卡数组副本。
+func get_current_choices() -> Array[DraftCard]:
+	return _current_choices.duplicate()
+
+## 查询指定遗物当前在 RunState.relics 中的叠加层数。
+func get_relic_stacks(relic_id: StringName) -> int:
+	if _run_state == null:
+		return 0
+	for entry: Dictionary in _run_state.relics:
+		var data_var: Variant = entry.get("data", null)
+		if data_var is RelicData and (data_var as RelicData).id == relic_id:
+			return int(entry.get("stacks", 0))
+	return 0
+
+## 查询指定基础强化卡当前叠加层数。
+func get_boost_stacks(boost_id: StringName) -> int:
+	return int(_boost_stacks.get(boost_id, 0))
+
+## 返回供 CombatHUD 顶排渲染的遗物与强化合并只读条目列表（保持 RunState.relics 严格对齐附录 A.2）。
+func get_hud_passive_entries() -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	if _run_state != null:
+		for entry: Dictionary in _run_state.relics:
+			var data_var: Variant = entry.get("data", null)
+			if data_var is RelicData:
+				var r: RelicData = data_var as RelicData
+				items.append({
+					"id": r.id,
+					"rarity": r.rarity,
+					"stacks": int(entry.get("stacks", 1)),
+					"icon": PlaceholderArt.resolve_item_icon(r.id, r.rarity, r.icon),
+				})
+	for key_var: Variant in _boost_stacks.keys():
+		var bid: StringName = StringName(key_var)
+		var stacks: int = int(_boost_stacks[key_var])
+		if stacks <= 0:
+			continue
+		var rarity: int = _find_boost_rarity(bid)
+		items.append({
+			"id": bid,
+			"rarity": rarity,
+			"stacks": stacks,
+			"icon": PlaceholderArt.resolve_item_icon(bid, rarity, null),
+		})
+	return items
+
+## 重置本局经验累计、强化叠加、升级队列与暂停句柄，并回收全部经验球。
+func reset() -> void:
+	_pending_level_ups.clear()
+	_current_choices.clear()
+	_is_draft_open = false
+	_release_pause_if_held()
+	_boost_stacks.clear()
+	xp_gain_multiplier = 1.0
+	total_xp_earned = 0
+	orbs_collected = 0
+	kill_heal_per_enemy = 0.0
+	if _run_state != null:
+		_run_state.elapsed_sec = 0.0
+		_run_state.level = 1
+		_run_state.exp = 0
+		_run_state.gold = 0
+		_run_state.relics.clear()
+	PoolManager.release_all(XPOrb.POOL_KEY)
+	_emit_xp_changed()
+	build_changed.emit()
+
+func _open_next_draft() -> void:
+	if _pending_level_ups.is_empty():
+		return
+	var target_level: int = int(_pending_level_ups.pop_front())
+	if _pause_handle < 0:
+		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
+	_is_draft_open = true
+	_current_choices = generate_draft_choices(DRAFT_CHOICE_COUNT)
+	draft_opened.emit(target_level, _current_choices.duplicate())
+
+func _release_pause_if_held() -> void:
+	if _pause_handle >= 0:
+		TimeManager.release_request(_pause_handle)
+		_pause_handle = -1
+
+func _on_orb_collected(xp_amount: int) -> void:
+	orbs_collected += 1
+	add_xp(xp_amount)
+
+func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
+	if _player != null and is_instance_valid(_player) and kill_heal_per_enemy > 0.0:
+		_player.heal(kill_heal_per_enemy)
+	if not auto_spawn_orbs or _player == null or not is_instance_valid(_player):
+		return
+	var drop_xp: int = _resolve_enemy_xp(enemy)
+	var drop_gold: int = 2 if enemy is EnemyKeyboardWarrior else 1
+	if _run_state != null:
+		_run_state.gold += drop_gold
+	var scatter_angle: float = _rng.randf_range(0.0, TAU)
+	var scatter_speed: float = _rng.randf_range(55.0, 125.0)
+	spawn_xp_orb(world_pos, drop_xp, Vector2.from_angle(scatter_angle) * scatter_speed)
+
+func _resolve_enemy_xp(enemy: Node2D) -> int:
+	if enemy is EnemyBase:
+		var eb: EnemyBase = enemy as EnemyBase
+		if eb.enemy_data != null and eb.enemy_data.exp_value >= _DEFAULT_SLIME_XP:
+			return eb.enemy_data.exp_value
+	if enemy is EnemyKeyboardWarrior:
+		return _DEFAULT_WARRIOR_XP
+	return _DEFAULT_SLIME_XP
+
+func _apply_card_effect(card: DraftCard) -> void:
+	match card.kind:
+		CardKind.WEAPON:
+			if _weapon_controller != null and card.weapon_data != null:
+				_weapon_controller.upgrade_or_add_weapon(card.weapon_data)
+		CardKind.RELIC:
+			if card.relic_data != null:
+				_add_relic_to_run_state(card.relic_data)
+				_apply_relic_stat_effect(card.relic_data.id)
+		CardKind.BOOST:
+			var next_stacks: int = get_boost_stacks(card.id) + 1
+			_boost_stacks[card.id] = next_stacks
+			_apply_boost_stat_effect(card.id)
+
+func _add_relic_to_run_state(relic: RelicData) -> int:
+	if _run_state == null:
+		return 1
+	var max_s: int = maxi(relic.max_stacks, 1)
+	for entry: Dictionary in _run_state.relics:
+		var data_var: Variant = entry.get("data", null)
+		if data_var is RelicData and (data_var as RelicData).id == relic.id:
+			var updated: int = mini(int(entry.get("stacks", 1)) + 1, max_s)
+			entry["stacks"] = updated
+			return updated
+	_run_state.relics.append({
+		"data": relic,
+		"stacks": 1,
+	})
+	return 1
+
+func _apply_relic_stat_effect(relic_id: StringName) -> void:
+	match relic_id:
+		&"R07":
+			if _player != null:
+				_player.add_crit_chance_bonus(0.12)
+		&"R01":
+			if _weapon_controller != null:
+				_weapon_controller.add_cooldown_reduction_ratio(0.10)
+			if _player != null:
+				_player.add_dash_cooldown_reduction_ratio(0.08)
+		&"R08":
+			if _player != null:
+				_player.add_pickup_radius_bonus(45.0)
+			xp_gain_multiplier += 0.20
+		&"R14":
+			if _player != null:
+				_player.add_max_hp(25.0, 25.0)
+				_player.add_move_speed_delta(-8.0)
+			kill_heal_per_enemy += 2.0
+
+func _apply_boost_stat_effect(boost_id: StringName) -> void:
+	match boost_id:
+		&"boost_power", &"fb_power":
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.15)
+		&"boost_charge", &"fb_charge":
+			if _player != null:
+				_player.add_dash_cooldown_reduction_ratio(0.10)
+			if _weapon_controller != null:
+				_weapon_controller.add_cooldown_reduction_ratio(0.06)
+		&"boost_magnet", &"fb_magnet":
+			if _player != null:
+				_player.add_pickup_radius_bonus(35.0)
+			xp_gain_multiplier += 0.12
+		&"boost_overclock":
+			if _player != null:
+				_player.add_crit_chance_bonus(0.10)
+				_player.add_max_hp(-10.0, 0.0)
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.14)
+		&"fb_vitality":
+			if _player != null:
+				_player.add_max_hp(15.0, 15.0)
+
+func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
+	var card: DraftCard = DraftCard.new()
+	var next_level: int = current_level + 1
+	card.id = wpn.id
+	card.kind = CardKind.WEAPON
+	card.rarity = 2 if next_level >= wpn.max_level else 1
+	card.display_name = wpn.display_name if not wpn.display_name.is_empty() else String(wpn.id)
+	card.is_upgrade = current_level > 0
+	card.current_level_or_stacks = current_level
+	card.next_level_or_stacks = next_level
+	card.badge_text = "Lv.%d → Lv.%d" % [current_level, next_level] if card.is_upgrade else "Lv.1"
+	card.category_label = "武器"
+	if card.is_upgrade:
+		var prev_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(current_level)))
+		var next_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(next_level)))
+		var prev_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(current_level)
+		var next_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level)
+		var base_desc: String = wpn.description_bbcode
+		var delta_line: String = "\n• 伤害：%d → [color=#4dff88]%d[/color]\n• 冷却：%.2fs → [color=#4dff88]%.2fs[/color]" % [prev_dmg, next_dmg, prev_cd, next_cd]
+		card.description_bbcode = base_desc + delta_line
+	else:
+		card.description_bbcode = wpn.description_bbcode if not wpn.description_bbcode.is_empty() else "解锁新武器参与自动循环攻击。"
+	card.evolution_preview = wpn.evolution_preview if not wpn.evolution_preview.is_empty() else "升至满级 Lv.%d 解锁高阶质变形态。" % wpn.max_level
+	card.icon = PlaceholderArt.resolve_item_icon(wpn.id, card.rarity, wpn.icon)
+	card.card_art = PlaceholderArt.resolve_card_art(wpn.id, card.rarity, wpn.card_art, wpn.icon)
+	card.weapon_data = wpn
+	return card
+
+func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
+	var card: DraftCard = DraftCard.new()
+	card.id = relic.id
+	card.kind = CardKind.RELIC
+	card.rarity = clampi(relic.rarity, 0, 3)
+	card.display_name = relic.display_name if not relic.display_name.is_empty() else String(relic.id)
+	card.is_upgrade = current_stacks > 0
+	card.current_level_or_stacks = current_stacks
+	card.next_level_or_stacks = current_stacks + 1
+	card.badge_text = "×%d" % current_stacks
+	card.category_label = "遗物"
+	card.description_bbcode = relic.description_bbcode if not relic.description_bbcode.is_empty() else "获得一件可叠加遗物效果。"
+	card.evolution_preview = relic.evolution_preview if not relic.evolution_preview.is_empty() else "最多可叠加至 ×%d 层。" % relic.max_stacks
+	card.icon = PlaceholderArt.resolve_item_icon(relic.id, card.rarity, relic.icon)
+	card.card_art = PlaceholderArt.resolve_card_art(relic.id, card.rarity, relic.card_art, relic.icon)
+	card.relic_data = relic
+	return card
+
+func _build_boost_card(spec: _BoostSpec, current_stacks: int) -> DraftCard:
+	var card: DraftCard = DraftCard.new()
+	card.id = spec.id
+	card.kind = CardKind.BOOST
+	card.rarity = clampi(spec.rarity, 0, 3)
+	card.display_name = spec.display_name
+	card.is_upgrade = current_stacks > 0
+	card.current_level_or_stacks = current_stacks
+	card.next_level_or_stacks = current_stacks + 1
+	card.badge_text = "×%d" % current_stacks
+	card.category_label = "强化"
+	card.description_bbcode = spec.description_bbcode
+	card.evolution_preview = spec.evolution_preview
+	card.icon = PlaceholderArt.resolve_item_icon(spec.id, card.rarity, null)
+	card.card_art = PlaceholderArt.resolve_card_art(spec.id, card.rarity, null, null)
+	return card
+
+func _build_default_boost_specs() -> void:
+	_boost_specs = [
+		_make_boost(&"boost_power", "算力增压", 0, _BOOST_MAX_STACKS, "• 全局武器伤害   [color=#4dff88]+15%[/color]\n直接放大太刀斩击与键帽单发威力。", "可叠加至 ×5，总计 +75% 基础伤害倍率。"),
+		_make_boost(&"boost_charge", "充能加强", 0, _BOOST_MAX_STACKS, "• 冲刺冷却缩减   [color=#4dff88]-10%[/color]\n• 武器冷却缩减   [color=#4dff88]-6%[/color]", "高频冲刺与擦弹联动的核心续航强化。"),
+		_make_boost(&"boost_magnet", "磁力扩容", 0, _BOOST_MAX_STACKS, "• 经验磁吸半径   [color=#4dff88]+35px[/color]\n• 经验获取倍率   [color=#4dff88]+12%[/color]", "显著扩大脚下拾取青蓝提示圈并滚雪球升级。"),
+		_make_boost(&"boost_overclock", "极限摸鱼协议", 1, _BOOST_MAX_STACKS, "• 全局暴击率   [color=#4dff88]+10%[/color]\n• 全局武器伤害   [color=#4dff88]+14%[/color]\n• 最大生命值   [color=#ff5c5c]-10[/color]（最低 50）", "以脆皮风险换取高频太刀剑气与超暴击爆发。"),
+	]
+	_fallback_specs = [
+		_make_boost(&"fb_power", "缓存超频 · 火力", 0, 999, "• 全局武器伤害   [color=#4dff88]+15%[/color]", "满池后仍可持续无限叠层强化。"),
+		_make_boost(&"fb_charge", "缓存超频 · 迅捷", 0, 999, "• 冲刺冷却缩减   [color=#4dff88]-10%[/color]\n• 武器冷却缩减   [color=#4dff88]-6%[/color]", "满池后仍可持续无限叠层强化。"),
+		_make_boost(&"fb_magnet", "缓存超频 · 牵引", 0, 999, "• 经验磁吸半径   [color=#4dff88]+35px[/color]\n• 经验获取倍率   [color=#4dff88]+12%[/color]", "满池后仍可持续无限叠层强化。"),
+		_make_boost(&"fb_vitality", "缓存超频 · 续命", 0, 999, "• 最大生命值   [color=#4dff88]+15[/color]\n• 立即回复   [color=#4dff88]15 HP[/color]", "满池后仍可持续无限叠层强化。"),
+	]
+
+func _make_boost(
+	p_id: StringName,
+	p_name: String,
+	p_rarity: int,
+	p_max_stacks: int,
+	p_desc: String,
+	p_preview: String
+) -> _BoostSpec:
+	var spec: _BoostSpec = _BoostSpec.new()
+	spec.id = p_id
+	spec.display_name = p_name
+	spec.rarity = p_rarity
+	spec.max_stacks = p_max_stacks
+	spec.description_bbcode = p_desc
+	spec.evolution_preview = p_preview
+	return spec
+
+func _find_boost_rarity(boost_id: StringName) -> int:
+	for spec: _BoostSpec in _boost_specs:
+		if spec.id == boost_id:
+			return spec.rarity
+	return 0
+
+func _weight_for_rarity(rarity: int) -> float:
+	return _RARITY_WEIGHTS[clampi(rarity, 0, _RARITY_WEIGHTS.size() - 1)]
+
+func _pick_weighted_index(weights: Array[float]) -> int:
+	var total: float = 0.0
+	for w: float in weights:
+		total += maxf(w, 0.01)
+	var roll: float = _rng.randf_range(0.0, total)
+	var acc: float = 0.0
+	for i: int in range(weights.size()):
+		acc += maxf(weights[i], 0.01)
+		if roll <= acc:
+			return i
+	return weights.size() - 1
+
+func _contains_card_id(list: Array[DraftCard], id: StringName) -> bool:
+	for item: DraftCard in list:
+		if item.id == id:
+			return true
+	return false
+
+func _emit_xp_changed() -> void:
+	if _run_state == null:
+		return
+	xp_changed.emit(_run_state.exp, get_required_xp(_run_state.level), _run_state.level, total_xp_earned, orbs_collected)
+
+func _connect_event_bus() -> void:
+	if not EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+
+func _disconnect_event_bus() -> void:
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)

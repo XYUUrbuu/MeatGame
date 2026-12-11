@@ -12,3 +12,6 @@ range_px = 520.0
 max_level = 5
 tags = Array[StringName]([&"rapid", &"lightning"])
 evolution_key_relic_id = &"R02"
+display_name = "弹幕键帽冲锋枪"
+description_bbcode = "高速连射发光机械 RGB 键帽，单发造成 [color=#4dff88]11[/color] 点基础伤害，射程 [color=#4dff88]520px[/color]。\n支持自动索敌与左键/右摇杆手动压枪。"
+evolution_preview = "Lv.5 配合【高压电弧线圈】超进化为「机械青轴 · 雷神加特林」，化为贯穿电弧束并降下雷柱。"

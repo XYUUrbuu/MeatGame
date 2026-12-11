@@ -18,6 +18,9 @@ static var _slime_tex: ImageTexture = null
 static var _keyboard_tex: ImageTexture = null
 static var _spark_tex: ImageTexture = null
 static var _unit_white_tex: ImageTexture = null
+static var _portrait_tex: ImageTexture = null
+static var _card_art_cache: Dictionary = {}
+static var _item_icon_cache: Dictionary = {}
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
 static func create_outlined_flash_material() -> ShaderMaterial:
@@ -100,6 +103,60 @@ static func get_unit_white_texture() -> ImageTexture:
 	img.fill(Color.WHITE)
 	_unit_white_tex = ImageTexture.create_from_image(img)
 	return _unit_white_tex
+
+## 获取左上角 HUD 方形主角头像（支持 res://assets/art/art_char_player_avatar.png 零代码替换）。
+static func get_player_portrait() -> Texture2D:
+	if _portrait_tex == null:
+		_portrait_tex = _build_player_portrait()
+	return load_slot_or_fallback(null, "res://assets/art/art_char_player_avatar.png", _portrait_tex)
+
+## 获取 4 选 1 票据卡宽幅插画（优先 explicit_art -> res://assets/art/cards/<id>.png -> explicit_icon -> 程序赛博占位图）。
+static func resolve_card_art(
+	card_id: StringName,
+	rarity: int,
+	explicit_art: Texture2D = null,
+	explicit_icon: Texture2D = null
+) -> Texture2D:
+	if explicit_art != null:
+		return explicit_art
+	var drop_in_path: String = "res://assets/art/cards/%s.png" % String(card_id)
+	if not String(card_id).is_empty() and ResourceLoader.exists(drop_in_path):
+		var loaded: Resource = ResourceLoader.load(drop_in_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	if explicit_icon != null:
+		return explicit_icon
+	return get_card_art(card_id, rarity)
+
+## 获取按 ID 与稀有度缓存的程序宽幅赛博梗风占位卡面（240×136）。
+static func get_card_art(card_id: StringName, rarity: int = 0) -> ImageTexture:
+	var cache_key: String = "%s:%d" % [String(card_id), rarity]
+	if _card_art_cache.has(cache_key):
+		return _card_art_cache[cache_key] as ImageTexture
+	var tex: ImageTexture = _build_card_art(card_id, rarity)
+	_card_art_cache[cache_key] = tex
+	return tex
+
+## 获取左上角 HUD 武器/遗物/强化小图标（36×36 缓存占位图，优先使用 explicit_icon）。
+static func resolve_item_icon(item_id: StringName, rarity: int = 0, explicit_icon: Texture2D = null) -> Texture2D:
+	if explicit_icon != null:
+		return explicit_icon
+	var drop_in_path: String = "res://assets/art/ico_%s.png" % String(item_id).to_lower()
+	if ResourceLoader.exists(drop_in_path):
+		var loaded: Resource = ResourceLoader.load(drop_in_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var cache_key: String = "%s:%d" % [String(item_id), rarity]
+	if _item_icon_cache.has(cache_key):
+		return _item_icon_cache[cache_key] as ImageTexture
+	var card_img: Image = get_card_art(item_id, rarity).get_image()
+	var crop_size: int = mini(card_img.get_width(), card_img.get_height())
+	var crop_x: int = (card_img.get_width() - crop_size) / 2
+	var cropped: Image = card_img.get_region(Rect2i(crop_x, 0, crop_size, crop_size))
+	cropped.resize(36, 36, Image.INTERPOLATE_BILINEAR)
+	var icon_tex: ImageTexture = ImageTexture.create_from_image(cropped)
+	_item_icon_cache[cache_key] = icon_tex
+	return icon_tex
 
 static func _build_player_texture(facing_index: int) -> ImageTexture:
 	var w: int = 64
@@ -362,3 +419,219 @@ static func _fill_ellipse(img: Image, cx: float, cy: float, rx: float, ry: float
 			var nx: float = (float(px) + 0.5 - cx) / maxf(rx, 0.001)
 			if nx * nx + ny2 <= 1.0:
 				img.set_pixel(px, py, color)
+
+static func _draw_segment(img: Image, a: Vector2, b: Vector2, thickness: float, color: Color) -> void:
+	var half_t: float = maxf(thickness * 0.5, 0.5)
+	var min_x: int = maxi(int(floorf(minf(a.x, b.x) - half_t)), 0)
+	var max_x: int = mini(int(ceilf(maxf(a.x, b.x) + half_t)), img.get_width() - 1)
+	var min_y: int = maxi(int(floorf(minf(a.y, b.y) - half_t)), 0)
+	var max_y: int = mini(int(ceilf(maxf(a.y, b.y) + half_t)), img.get_height() - 1)
+	var half_t_sq: float = half_t * half_t
+	for py: int in range(min_y, max_y + 1):
+		for px: int in range(min_x, max_x + 1):
+			var p: Vector2 = Vector2(float(px) + 0.5, float(py) + 0.5)
+			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p, a, b)
+			if p.distance_squared_to(closest) <= half_t_sq:
+				var dst: Color = img.get_pixel(px, py)
+				img.set_pixel(px, py, dst.blend(color) if color.a < 0.999 else color)
+
+static func _fill_bg_gradient(img: Image, top_col: Color, bottom_col: Color, glow_col: Color) -> void:
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var center: Vector2 = Vector2(float(w) * 0.5, float(h) * 0.52)
+	var max_r: float = float(w) * 0.56
+	for y: int in range(h):
+		var ty: float = float(y) / maxf(float(h - 1), 1.0)
+		var base_col: Color = top_col.lerp(bottom_col, ty)
+		for x: int in range(w):
+			var d: float = Vector2(float(x), float(y)).distance_to(center) / max_r
+			var radial: float = pow(clampf(1.0 - d, 0.0, 1.0), 1.8) * glow_col.a
+			var stripe: float = 0.04 if ((x / 10 + y / 10) % 2) == 0 else 0.0
+			var c: Color = Color(
+				clampf(base_col.r + glow_col.r * radial + stripe, 0.0, 1.0),
+				clampf(base_col.g + glow_col.g * radial + stripe, 0.0, 1.0),
+				clampf(base_col.b + glow_col.b * radial + stripe, 0.0, 1.0),
+				1.0
+			)
+			img.set_pixel(x, y, c)
+
+static func _build_player_portrait() -> ImageTexture:
+	var w: int = 64
+	var h: int = 64
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	_fill_bg_gradient(img, Color(0.11, 0.16, 0.24), Color(0.06, 0.09, 0.14), Color(0.20, 0.78, 0.92, 0.40))
+	var hair: Color = Color(0.10, 0.13, 0.21, 1.0)
+	var hair_hi: Color = Color(0.28, 0.66, 0.88, 1.0)
+	var skin: Color = Color(0.98, 0.87, 0.80, 1.0)
+	var suit: Color = Color(0.18, 0.23, 0.34, 1.0)
+	var shirt: Color = Color(0.93, 0.97, 1.0, 1.0)
+	var tie: Color = Color(0.96, 0.22, 0.37, 1.0)
+	var cyan: Color = Color(0.32, 0.96, 1.0, 1.0)
+
+	# 领口与西装肩部
+	_fill_ellipse(img, 32.0, 62.0, 26.0, 16.0, suit)
+	_fill_rect(img, 24, 48, 16, 16, shirt)
+	_fill_rect(img, 29, 49, 6, 15, tie)
+	_fill_rect(img, 22, 48, 3, 16, cyan)
+	_fill_rect(img, 39, 48, 3, 16, cyan)
+
+	# 头像脸部与社畜黑发呆毛
+	_fill_ellipse(img, 32.0, 30.0, 21.0, 19.5, OUTLINE_COLOR)
+	_fill_ellipse(img, 32.0, 30.0, 19.0, 17.5, hair)
+	_fill_rect(img, 29, 4, 4, 9, hair)
+	_fill_rect(img, 33, 3, 7, 4, hair)
+	_fill_ellipse(img, 32.0, 34.0, 15.5, 13.0, skin)
+	_fill_rect(img, 16, 18, 32, 8, hair)
+	_fill_rect(img, 20, 24, 5, 5, hair)
+	_fill_rect(img, 29, 24, 6, 6, hair)
+	_fill_rect(img, 39, 24, 5, 5, hair)
+	_fill_rect(img, 19, 17, 10, 3, hair_hi)
+	_fill_rect(img, 35, 17, 10, 3, hair_hi)
+
+	# 青光战术护目镜与自信嘴角
+	_fill_rect(img, 17, 29, 30, 9, Color(0.07, 0.14, 0.22, 1.0))
+	_fill_rect(img, 19, 31, 11, 5, cyan)
+	_fill_rect(img, 34, 31, 11, 5, cyan)
+	_fill_rect(img, 21, 31, 5, 2, Color(0.90, 1.0, 1.0, 1.0))
+	_fill_rect(img, 36, 31, 5, 2, Color(0.90, 1.0, 1.0, 1.0))
+	_draw_segment(img, Vector2(28.0, 42.0), Vector2(36.0, 41.0), 2.2, Color(0.24, 0.16, 0.18, 1.0))
+	return ImageTexture.create_from_image(img)
+
+static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
+	var w: int = 240
+	var h: int = 136
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+
+	var top_col: Color = Color(0.16, 0.19, 0.24)
+	var bot_col: Color = Color(0.09, 0.11, 0.15)
+	var glow_col: Color = Color(0.42, 0.56, 0.68, 0.45)
+	match rarity:
+		1:
+			top_col = Color(0.06, 0.26, 0.39)
+			bot_col = Color(0.04, 0.12, 0.22)
+			glow_col = Color(0.18, 0.84, 1.0, 0.55)
+		2:
+			top_col = Color(0.26, 0.11, 0.40)
+			bot_col = Color(0.11, 0.05, 0.20)
+			glow_col = Color(0.84, 0.32, 1.0, 0.58)
+		3:
+			top_col = Color(0.40, 0.22, 0.05)
+			bot_col = Color(0.18, 0.08, 0.03)
+			glow_col = Color(1.0, 0.80, 0.22, 0.62)
+
+	_fill_bg_gradient(img, top_col, bot_col, glow_col)
+
+	match card_id:
+		&"W01":
+			# 高燃青红新月太刀斩
+			_fill_ellipse(img, 122.0, 74.0, 78.0, 46.0, Color(0.95, 0.18, 0.38, 0.55))
+			_fill_ellipse(img, 114.0, 82.0, 70.0, 40.0, bot_col)
+			_draw_segment(img, Vector2(40.0, 108.0), Vector2(204.0, 26.0), 14.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(78.0, 89.0), Vector2(202.0, 27.0), 8.5, Color(0.32, 0.96, 1.0))
+			_draw_segment(img, Vector2(88.0, 82.0), Vector2(202.0, 25.0), 3.6, Color(0.94, 1.0, 1.0))
+			_draw_segment(img, Vector2(42.0, 107.0), Vector2(78.0, 89.0), 9.0, Color(0.92, 0.20, 0.36))
+			_draw_segment(img, Vector2(71.0, 77.0), Vector2(86.0, 101.0), 6.0, Color(1.0, 0.84, 0.28))
+		&"W02":
+			# RGB 弹幕键帽狂潮
+			var caps: Array[Vector2] = [
+				Vector2(42.0, 34.0), Vector2(96.0, 26.0), Vector2(154.0, 38.0),
+				Vector2(66.0, 76.0), Vector2(128.0, 68.0), Vector2(186.0, 72.0),
+			]
+			var cols: Array[Color] = [
+				Color(0.28, 0.95, 1.0), Color(0.36, 0.98, 0.62), Color(1.0, 0.84, 0.26),
+				Color(0.68, 0.52, 1.0), Color(0.28, 0.95, 1.0), Color(1.0, 0.84, 0.26),
+			]
+			for i: int in range(caps.size()):
+				var p: Vector2 = caps[i]
+				_draw_segment(img, p - Vector2(36.0, -8.0), p, 6.0, Color(cols[i].r, cols[i].g, cols[i].b, 0.40))
+				_fill_rect(img, int(p.x) - 18, int(p.y) - 15, 36, 30, OUTLINE_COLOR)
+				_fill_rect(img, int(p.x) - 15, int(p.y) - 12, 30, 24, cols[i])
+				_fill_rect(img, int(p.x) - 10, int(p.y) - 8, 20, 14, Color(0.92, 0.98, 1.0))
+		&"R07":
+			# 热血飘扬红围巾
+			_draw_segment(img, Vector2(34.0, 96.0), Vector2(114.0, 60.0), 26.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(114.0, 60.0), Vector2(204.0, 36.0), 22.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(38.0, 94.0), Vector2(114.0, 60.0), 20.0, Color(0.94, 0.16, 0.30))
+			_draw_segment(img, Vector2(114.0, 60.0), Vector2(200.0, 38.0), 16.0, Color(1.0, 0.26, 0.38))
+			_draw_segment(img, Vector2(112.0, 66.0), Vector2(186.0, 88.0), 18.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(114.0, 66.0), Vector2(182.0, 86.0), 12.0, Color(0.84, 0.12, 0.26))
+			_fill_ellipse(img, 114.0, 58.0, 26.0, 20.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 114.0, 58.0, 21.0, 15.0, Color(1.0, 0.28, 0.40))
+			_fill_rect(img, 98, 52, 32, 4, Color(1.0, 0.82, 0.34))
+		&"R01":
+			# 双风扇祖传显卡散热器
+			_fill_rect(img, 36, 30, 168, 76, OUTLINE_COLOR)
+			_fill_rect(img, 42, 36, 156, 64, Color(0.24, 0.29, 0.38))
+			_fill_rect(img, 42, 36, 156, 6, Color(0.30, 0.95, 1.0))
+			for fx: float in [86.0, 154.0]:
+				_fill_ellipse(img, fx, 70.0, 26.0, 26.0, OUTLINE_COLOR)
+				_fill_ellipse(img, fx, 70.0, 22.0, 22.0, Color(0.11, 0.18, 0.28))
+				for k: int in range(6):
+					var ang: float = float(k) * TAU / 6.0 + 0.35
+					_draw_segment(img, Vector2(fx, 70.0), Vector2(fx, 70.0) + Vector2.from_angle(ang) * 19.0, 5.5, Color(0.34, 0.94, 1.0))
+				_fill_ellipse(img, fx, 70.0, 7.0, 7.0, Color(0.92, 0.98, 1.0))
+		&"R08":
+			# 电子榨菜磁盒 + 被吸附的翠绿经验粒
+			_fill_rect(img, 80, 28, 80, 82, OUTLINE_COLOR)
+			_fill_rect(img, 86, 34, 68, 70, Color(0.18, 0.72, 0.56))
+			_fill_rect(img, 86, 34, 68, 16, Color(0.98, 0.78, 0.24))
+			_fill_rect(img, 98, 58, 44, 34, Color(0.95, 0.98, 0.96))
+			_fill_ellipse(img, 120.0, 75.0, 12.0, 10.0, Color(0.22, 0.94, 0.56))
+			for orb_p: Vector2 in [Vector2(44.0, 44.0), Vector2(54.0, 92.0), Vector2(194.0, 48.0), Vector2(184.0, 96.0)]:
+				_draw_segment(img, orb_p, Vector2(120.0, 68.0), 2.5, Color(0.36, 1.0, 0.70, 0.55))
+				_fill_ellipse(img, orb_p.x, orb_p.y, 9.0, 9.0, Color(0.24, 0.98, 0.58))
+				_fill_ellipse(img, orb_p.x, orb_p.y, 4.0, 4.0, Color(0.94, 1.0, 0.96))
+		&"R14":
+			# 发光金翠护心能量胶囊 + 心电折线
+			_fill_ellipse(img, 96.0, 68.0, 28.0, 28.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 144.0, 68.0, 28.0, 28.0, OUTLINE_COLOR)
+			_fill_rect(img, 96, 40, 48, 56, OUTLINE_COLOR)
+			_fill_ellipse(img, 96.0, 68.0, 23.0, 23.0, Color(1.0, 0.78, 0.22))
+			_fill_rect(img, 96, 45, 24, 46, Color(1.0, 0.78, 0.22))
+			_fill_ellipse(img, 144.0, 68.0, 23.0, 23.0, Color(0.28, 0.96, 0.58))
+			_fill_rect(img, 120, 45, 24, 46, Color(0.28, 0.96, 0.58))
+			_draw_segment(img, Vector2(52.0, 68.0), Vector2(96.0, 68.0), 4.0, Color.WHITE)
+			_draw_segment(img, Vector2(96.0, 68.0), Vector2(110.0, 44.0), 4.0, Color.WHITE)
+			_draw_segment(img, Vector2(110.0, 44.0), Vector2(126.0, 92.0), 4.0, Color.WHITE)
+			_draw_segment(img, Vector2(126.0, 92.0), Vector2(140.0, 68.0), 4.0, Color.WHITE)
+			_draw_segment(img, Vector2(140.0, 68.0), Vector2(188.0, 68.0), 4.0, Color.WHITE)
+		&"boost_charge":
+			# 霓虹充能电池 + 金色闪电
+			_fill_ellipse(img, 120.0, 68.0, 52.0, 52.0, Color(1.0, 0.45, 0.10, 0.58))
+			_fill_rect(img, 94, 24, 52, 88, OUTLINE_COLOR)
+			_fill_rect(img, 108, 16, 24, 10, OUTLINE_COLOR)
+			_fill_rect(img, 111, 18, 18, 6, Color(0.95, 0.96, 0.98))
+			_fill_rect(img, 99, 29, 42, 28, Color(1.0, 0.80, 0.20))
+			_fill_rect(img, 99, 57, 42, 50, Color(0.16, 0.18, 0.24))
+			_draw_segment(img, Vector2(126.0, 44.0), Vector2(110.0, 70.0), 6.0, Color(1.0, 0.92, 0.36))
+			_draw_segment(img, Vector2(110.0, 70.0), Vector2(130.0, 70.0), 6.0, Color(1.0, 0.92, 0.36))
+			_draw_segment(img, Vector2(130.0, 70.0), Vector2(114.0, 96.0), 6.0, Color(1.0, 0.92, 0.36))
+		&"boost_magnet":
+			# 霓虹 U 型强磁铁
+			_fill_ellipse(img, 120.0, 72.0, 44.0, 42.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 72.0, 38.0, 36.0, Color(0.24, 0.78, 1.0))
+			_fill_ellipse(img, 120.0, 72.0, 20.0, 20.0, bot_col)
+			_fill_rect(img, 76, 28, 24, 44, Color(0.24, 0.78, 1.0))
+			_fill_rect(img, 140, 28, 24, 44, Color(0.24, 0.78, 1.0))
+			_fill_rect(img, 76, 26, 24, 14, Color(0.94, 0.98, 1.0))
+			_fill_rect(img, 140, 26, 24, 14, Color(0.32, 1.0, 0.62))
+		&"boost_overclock":
+			# 高风险红青超频仪表盘
+			_fill_ellipse(img, 120.0, 82.0, 58.0, 52.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 82.0, 51.0, 45.0, Color(0.14, 0.16, 0.22))
+			_fill_rect(img, 58, 86, 124, 50, bot_col)
+			_draw_segment(img, Vector2(82.0, 80.0), Vector2(96.0, 50.0), 7.0, Color(0.30, 0.98, 0.56))
+			_draw_segment(img, Vector2(96.0, 50.0), Vector2(144.0, 50.0), 7.0, Color(1.0, 0.84, 0.26))
+			_draw_segment(img, Vector2(144.0, 50.0), Vector2(158.0, 80.0), 7.0, Color(1.0, 0.26, 0.34))
+			_draw_segment(img, Vector2(120.0, 84.0), Vector2(156.0, 48.0), 6.0, Color(1.0, 0.34, 0.42))
+			_fill_ellipse(img, 120.0, 84.0, 9.0, 9.0, Color.WHITE)
+		_:
+			# 通用算力增压上升能量箭头
+			_fill_rect(img, 64, 78, 22, 34, Color(0.30, 0.82, 0.98))
+			_fill_rect(img, 98, 58, 22, 54, Color(0.30, 0.96, 0.64))
+			_fill_rect(img, 132, 38, 22, 74, Color(1.0, 0.84, 0.28))
+			_draw_segment(img, Vector2(54.0, 74.0), Vector2(174.0, 26.0), 7.0, Color.WHITE)
+			_draw_segment(img, Vector2(150.0, 24.0), Vector2(176.0, 26.0), 6.0, Color.WHITE)
+			_draw_segment(img, Vector2(168.0, 48.0), Vector2(176.0, 26.0), 6.0, Color.WHITE)
+
+	return ImageTexture.create_from_image(img)

@@ -4,6 +4,9 @@
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/combat/camera_controller.gd" id="3_camera"]
 [ext_resource type="Script" path="res://scripts/combat/weapon_controller.gd" id="4_weapons"]
+[ext_resource type="Script" path="res://scripts/combat/level_up_manager.gd" id="5_lvl_mgr"]
+[ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="6_combat_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/level_up_screen.tscn" id="7_lvl_screen"]
 
 [sub_resource type="Environment" id="Environment_hdr_2d"]
 background_mode = 3
@@ -30,7 +33,7 @@ content_margin_left = 12.0
 content_margin_top = 10.0
 content_margin_right = 12.0
 content_margin_bottom = 10.0
-bg_color = Color(0.05, 0.07, 0.11, 0.80)
+bg_color = Color(0.05, 0.07, 0.11, 0.82)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
@@ -66,6 +69,8 @@ shape = SubResource("RectangleShape2D_wall_v")
 position = Vector2(1464, 0)
 shape = SubResource("RectangleShape2D_wall_v")
 
+[node name="XpOrbsContainer" type="Node2D" parent="."]
+
 [node name="TestTurret" type="Node2D" parent="."]
 position = Vector2(300, 0)
 
@@ -80,30 +85,62 @@ position = Vector2(-240, 0)
 [node name="WeaponController" type="Node" parent="."]
 script = ExtResource("4_weapons")
 
+[node name="LevelUpManager" type="Node" parent="."]
+script = ExtResource("5_lvl_mgr")
+
 [node name="CameraController" type="Camera2D" parent="."]
 ignore_rotation = false
 script = ExtResource("3_camera")
 target_path = NodePath("../Player")
+
+[node name="CombatHUD" parent="." instance=ExtResource("6_combat_hud")]
+
+[node name="LevelUpScreen" parent="." instance=ExtResource("7_lvl_screen")]
 
 [node name="DebugHUD" type="CanvasLayer" parent="."]
 process_mode = 3
 layer = 50
 
 [node name="Margin" type="MarginContainer" parent="DebugHUD"]
-offset_left = 16.0
-offset_top = 16.0
+visible = false
+offset_left = 14.0
+offset_top = 144.0
 offset_right = 880.0
-offset_bottom = 340.0
+offset_bottom = 456.0
+mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="DebugHUD/Margin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_debug_panel")
 
 [node name="DebugLabel" type="Label" parent="DebugHUD/Margin/Panel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "Loading debug overlay..."
+
+[node name="QuickHintLabel" type="Label" parent="DebugHUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -560.0
+offset_top = -34.0
+offset_right = -16.0
+offset_bottom = -10.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.84, 0.88, 0.96, 0.72)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 13
+text = "G 刷15怪 | 1/2 武器开关 | B/F 发弹塔 | Esc 暂停 | T 重置 | F3 调试信息"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="PausedLabel" type="Label" parent="DebugHUD"]
 visible = false
@@ -118,7 +155,10 @@ offset_right = 160.0
 offset_bottom = 24.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.9, 0.35, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 1)
+theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 28
 text = "PAUSED — 按 Esc 恢复"
 horizontal_alignment = 1

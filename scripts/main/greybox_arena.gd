@@ -1,14 +1,15 @@
 extends Node2D
-## 阶段一灰盒手感与打击感试玩验证场（2800×2800 赛博沥青广场 + 2D HDR Glow + 武器/怪潮/弹幕测试）。
+## 阶段一灰盒手感与构筑闭环试玩验证场（暗紫斜向菱形赛博网格 + 2D HDR Glow + 经验球吸附 + 4 选 1 票据升级 + 紧凑 HUD）。
 ##
 ## 测试热键（仅用于本验证场，不改动 project.godot 正式输入映射）：
-## - 1：开关 W01【折叠机械太刀】
-## - 2：开关 W02【弹幕键帽冲锋枪】
+## - 1：开关 W01【折叠机械太刀】（升级选卡弹出时由 LevelUpScreen 优先拦截）
+## - 2：开关 W02【弹幕键帽冲锋枪】（升级选卡弹出时由 LevelUpScreen 优先拦截）
 ## - G：围绕主角一键刷出 15 只测试怪潮（10 摸鱼史莱姆 + 5 暴走键盘侠）
 ## - B：切换测试发弹塔弹幕类型（普通红弹 +8 能量 / Boss 品红弹 +12 能量）
 ## - F：切换弹幕发射模式（三向扇形 / 八向环形 / 停火）
+## - F3：开关左上角详细调试信息浮层（默认隐藏，展示正式紧凑街机 HUD）
 ## - Esc（pause 动作）：经 TimeManager 暂停 / 恢复
-## - T：一键重置主角、清空怪潮与全部对象池活跃节点
+## - T：一键重置主角、等级经验、强化构筑、清空怪潮与全部对象池活跃节点
 
 const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
 const _WEAPON_W02: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
@@ -18,9 +19,7 @@ const _KEYBOARD_SCENE: PackedScene = preload("res://scenes/enemies/enemy_keyboar
 ## 封闭竞技场总宽高（px，中心位于原点）。
 const ARENA_SIZE_PX: float = 2800.0
 const ARENA_HALF_PX: float = 1400.0
-const TILE_GRID_STEP_PX: float = 128.0
-const MAJOR_GRID_STEP_PX: float = 512.0
-const ROAD_HALF_WIDTH_PX: float = 176.0
+const DIAMOND_STEP_PX: float = 116.0
 const PLAYER_SPAWN_POS: Vector2 = Vector2(-240.0, 0.0)
 const TURRET_FIRE_INTERVAL_SEC: float = 1.20
 const BULLET_SPEED_NORMAL: float = 310.0
@@ -44,12 +43,17 @@ enum FirePattern {
 
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
 @onready var floor_grid: Node2D = $FloorGrid
+@onready var xp_orbs_container: Node2D = $XpOrbsContainer
 @onready var test_turret: Node2D = $TestTurret
 @onready var enemies_container: Node2D = $EnemiesContainer
 @onready var hazards_container: Node2D = $HazardsContainer
 @onready var player: PlayerController = $Player
 @onready var weapon_controller: WeaponController = $WeaponController
+@onready var level_up_manager: LevelUpManager = $LevelUpManager
 @onready var camera_controller: CameraController = $CameraController
+@onready var combat_hud: CombatHUD = $CombatHUD
+@onready var level_up_screen: LevelUpScreen = $LevelUpScreen
+@onready var debug_margin: MarginContainer = $DebugHUD/Margin
 @onready var debug_label: Label = $DebugHUD/Margin/Panel/DebugLabel
 @onready var paused_label: Label = $DebugHUD/PausedLabel
 
@@ -63,6 +67,7 @@ var _turret_aim_angle: float = PI
 var _pause_handle: int = -1
 var _kill_count: int = 0
 var _last_graze_note: String = "无"
+var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -79,14 +84,23 @@ func _ready() -> void:
 
 	player.position = PLAYER_SPAWN_POS
 	player.bind_run_state(_run_state)
+	_player_diamond_cell = _world_to_diamond_cell(player.position)
 
 	weapon_controller.setup(player)
+	weapon_controller.bind_run_state(_run_state)
 	weapon_controller.add_weapon(_WEAPON_W01, true)
 	weapon_controller.add_weapon(_WEAPON_W02, true)
+
+	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
+	level_up_screen.bind_manager(level_up_manager)
+	combat_hud.bind(player, _run_state, level_up_manager)
+	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
+		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
 	camera_controller.set_arena_bounds(Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX))
 	camera_controller.set_follow_target(player, true)
 	VFXManager.register_camera(camera_controller)
+	debug_margin.visible = false
 	paused_label.visible = false
 
 	if not EventBus.graze_success.is_connected(_on_graze_success):
@@ -96,7 +110,7 @@ func _ready() -> void:
 
 	floor_grid.queue_redraw()
 	test_turret.queue_redraw()
-	Log.info(_LOG_MODULE, "赛博灰盒验证场已就绪（HDR Glow 已开启）。按 G 刷 15 只测试怪，1/2 开关 W01/W02，B 切弹幕类型，F 切弹型，T 重置。")
+	Log.info(_LOG_MODULE, "赛博验证场已就绪（HDR Glow + 经验吸附 + 4选1票据升级 + 紧凑HUD）。按 G 刷 15 只测试怪，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
 	if EventBus.graze_success.is_connected(_on_graze_success):
@@ -106,11 +120,22 @@ func _exit_tree() -> void:
 	VFXManager.register_camera(null)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	PoolManager.release_all(XPOrb.POOL_KEY)
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key_check: InputEventKey = event as InputEventKey
+		if key_check.pressed and not key_check.echo and key_check.physical_keycode == KEY_F3:
+			toggle_debug_overlay()
+			get_viewport().set_input_as_handled()
+			return
+
+	if level_up_screen.is_open():
+		return
+
 	if event.is_action_pressed(&"pause"):
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -144,10 +169,28 @@ func _process(delta: float) -> void:
 	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
 	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
 	if combat_delta > 0.0:
+		_run_state.elapsed_sec += combat_delta
 		_update_turret(combat_delta)
 		_cull_out_of_bounds_hazards()
-	paused_label.visible = TimeManager.is_paused()
-	_refresh_debug_overlay()
+		var cell: Vector2i = _world_to_diamond_cell(player.position)
+		if cell != _player_diamond_cell:
+			_player_diamond_cell = cell
+			floor_grid.queue_redraw()
+
+	paused_label.visible = TimeManager.is_paused() and not level_up_screen.is_open()
+	if debug_margin.visible:
+		_refresh_debug_overlay()
+
+## 切换 F3 详细调试文本浮层的显隐状态并返回切换结果。
+func toggle_debug_overlay() -> bool:
+	debug_margin.visible = not debug_margin.visible
+	if debug_margin.visible:
+		_refresh_debug_overlay()
+	return debug_margin.visible
+
+## 返回当前单局运行态引用。
+func get_run_state() -> RunState:
+	return _run_state
 
 ## 在主角周围环形刷出测试怪潮（默认 15 只，约 2:1 比例混合摸鱼史莱姆与暴走键盘侠）。
 func spawn_test_wave(count: int = TEST_WAVE_SIZE) -> int:
@@ -251,6 +294,8 @@ func _count_live_enemies() -> int:
 	return count
 
 func _toggle_pause() -> void:
+	if level_up_screen.is_open():
+		return
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
@@ -261,21 +306,29 @@ func _reset_arena() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
+	level_up_screen.hide_draft()
+	level_up_manager.reset()
 	TimeManager.reset()
 	DamagePipeline.reset()
 	VFXManager.reset()
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	PoolManager.release_all(XPOrb.POOL_KEY)
 	for child: Node in enemies_container.get_children():
 		child.queue_free()
+	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
-	weapon_controller.reset_cooldowns()
+	weapon_controller.reset_progression()
 	camera_controller.clear_trauma()
 	camera_controller.set_follow_target(player, true)
+	combat_hud.refresh_build_icons()
+	combat_hud.refresh_status()
 	_fire_cooldown = 0.75
 	_kill_count = 0
 	_last_graze_note = "已重置"
-	Log.info(_LOG_MODULE, "赛博灰盒验证场状态已重置。")
+	_player_diamond_cell = _world_to_diamond_cell(player.position)
+	floor_grid.queue_redraw()
+	Log.info(_LOG_MODULE, "赛博验证场状态与升级进度已重置。")
 
 func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _world_pos: Vector2) -> void:
 	var kind: String = "BOSS" if is_boss else "NORMAL"
@@ -283,6 +336,23 @@ func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _wor
 
 func _on_enemy_killed(_enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
 	_kill_count += 1
+
+func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
+	var u: int = int(floorf((pos.x + pos.y) / DIAMOND_STEP_PX))
+	var v: int = int(floorf((pos.x - pos.y) / DIAMOND_STEP_PX))
+	return Vector2i(u, v)
+
+func _diamond_cell_polygon(cell: Vector2i) -> PackedVector2Array:
+	var u0: float = float(cell.x) * DIAMOND_STEP_PX
+	var u1: float = u0 + DIAMOND_STEP_PX
+	var v0: float = float(cell.y) * DIAMOND_STEP_PX
+	var v1: float = v0 + DIAMOND_STEP_PX
+	return PackedVector2Array([
+		Vector2((u0 + v0) * 0.5, (u0 - v0) * 0.5),
+		Vector2((u1 + v0) * 0.5, (u1 - v0) * 0.5),
+		Vector2((u1 + v1) * 0.5, (u1 - v1) * 0.5),
+		Vector2((u0 + v1) * 0.5, (u0 - v1) * 0.5),
+	])
 
 func _get_pattern_label() -> String:
 	match _fire_pattern:
@@ -313,129 +383,79 @@ func _refresh_debug_overlay() -> void:
 	var graze_rate: float = float(_run_state.telemetry.get("graze_success_rate", 0.0)) * 100.0
 	var stationary_text: String = "衰减中 (50%%)" if gs.is_stationary_penalty_active() else "正常 (100%%)"
 	var aim_text: String = "MANUAL" if player.is_manual_aim_active else "AUTO"
-	var w01_text: String = "ON" if weapon_controller.is_weapon_enabled(WeaponController.WEAPON_ID_KATANA) else "OFF"
-	var w02_text: String = "ON" if weapon_controller.is_weapon_enabled(WeaponController.WEAPON_ID_KEYCAP_SMG) else "OFF"
-	var invuln_text: String = "无"
-	if player.is_in_dash_iframes():
-		invuln_text = "冲刺无敌 %.2fs" % player.get_dash_iframes_remaining()
-	elif player.is_in_hurt_iframes():
-		invuln_text = "受击保护 %.2fs" % player.get_hurt_iframes_remaining()
+	var w01_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W01"), "ON" if weapon_controller.is_weapon_enabled(&"W01") else "OFF"]
+	var w02_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W02"), "ON" if weapon_controller.is_weapon_enabled(&"W02") else "OFF"]
+	var req_xp: int = LevelUpManager.get_required_xp(_run_state.level)
 
 	debug_label.text = "\n".join([
-		"[阶段一 · 第三步 赛博灰盒打击感验证场 | 2D HDR Glow]",
+		"[F3 详细调试浮层 | 2D HDR Glow]",
 		"朝向: %s | flip_h=%s | 状态: %s | 速度: %.0f / %.0f px/s" % [player.get_facing_label(), str(player.body_flip_h), player.get_action_state_label(), player.move_velocity.length(), player.move_speed],
-		"瞄准: %s | WeaponPivot.z=%d | flip_v=%s | 武器: [1]W01太刀=%s  [2]W02冲锋枪=%s" % [aim_text, player.weapon_pivot.z_index, str(player.weapon_sprite.flip_v), w01_text, w02_text],
-		"HP: %.0f / %.0f | 无敌: %s | 冲刺: %d/%d (CD %.2fs / %.2fs, 缓冲 %.2fs)" % [player.current_hp, player.max_hp, invuln_text, player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), player.get_dash_buffer_remaining()],
-		"奥义能量: %.1f / 100.0 | 擦弹专注: %.2fs (+%.0f%% 暴击)" % [_run_state.ult_energy, gs.focus_buff_remaining, gs.get_active_focus_crit_bonus() * 100.0],
+		"瞄准: %s | WeaponPivot.z=%d | flip_v=%s | 武器: [1]W01(%s)  [2]W02(%s)" % [aim_text, player.weapon_pivot.z_index, str(player.weapon_sprite.flip_v), w01_text, w02_text],
+		"HP: %.0f / %.0f | 暴击率: %.0f%% | 磁吸半径: %.0fpx | 经验倍率: %.2fx" % [player.current_hp, player.max_hp, player.get_base_crit_chance() * 100.0, player.get_pickup_radius_px(), level_up_manager.xp_gain_multiplier],
+		"等级: Lv.%d (%d / %d) | 累计经验: %d | 经验球: %d | 金币: %d" % [_run_state.level, _run_state.exp, req_xp, level_up_manager.total_xp_earned, level_up_manager.orbs_collected, _run_state.gold],
+		"冲刺: %d/%d (CD %.2fs / %.2fs, 缓冲 %.2fs) | 奥义: %.1f/100" % [player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), player.get_dash_buffer_remaining(), _run_state.ult_energy],
 		"擦弹: %d / %d (%.1f%%) | 全局CD: %.2fs | 最近: %s | 原地衰减: %s (%.0fpx)" % [graze_count, dash_count, graze_rate, gs.global_cooldown_remaining, _last_graze_note, stationary_text, gs.get_window_net_displacement_px()],
 		"怪物: 存活 %d / 击杀 %d | 发弹塔: %s (%s) | Trauma: %.2f" % [_count_live_enemies(), _kill_count, "BOSS(+12)" if _boss_hazard_mode else "普通(+8)", _get_pattern_label(), camera_controller.get_trauma()],
-		"对象池活跃: 投射物 %d | 敌弹 %d | 跳字 %d | 残影 %d | 火花 %d" % [
+		"对象池活跃: 投射物 %d | 敌弹 %d | 经验球 %d | 跳字 %d | 残影 %d | 火花 %d" % [
 			PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE),
 			PoolManager.get_active_count(PoolManager.KEY_ENEMY_HAZARD),
+			PoolManager.get_active_count(XPOrb.POOL_KEY),
 			PoolManager.get_active_count(PoolManager.KEY_DAMAGE_NUMBER),
 			PoolManager.get_active_count(PoolManager.KEY_GHOST_TRAIL),
 			PoolManager.get_active_count(PoolManager.KEY_HIT_SPARK),
 		],
 		"时间域: combat_scale=%.2f (%s) | Engine.time_scale=%.2f" % [TimeManager.combat_scale, _get_time_state_label(), Engine.time_scale],
-		"操作: WASD 移动 | Space/右键 冲刺 | 左键 手动瞄准 | 1/2 开关武器 | G 刷15怪 | B 切弹 | F 切弹型 | Esc 暂停 | T 重置",
 	])
 
 func _on_floor_grid_draw() -> void:
-	# 严格遵守 GDD 第九章 9.4：地面基底低饱和 S<=25%、中暗 V<=35%，不抢高危弹幕视觉焦点
+	# 低饱和暗紫斜向菱形赛博网格（对齐参考图 战斗.png，同时保持与红/品红弹幕和翠绿经验球的高对比度）
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
-	var asphalt_dark: Color = Color.from_hsv(0.60, 0.24, 0.14, 1.0)
-	var asphalt_patch: Color = Color.from_hsv(0.60, 0.22, 0.165, 1.0)
-	var road_fill: Color = Color.from_hsv(0.61, 0.20, 0.19, 1.0)
-	var plaza_fill: Color = Color.from_hsv(0.60, 0.23, 0.17, 1.0)
-	var minor_line: Color = Color.from_hsv(0.59, 0.22, 0.21, 0.72)
-	var major_line: Color = Color.from_hsv(0.57, 0.24, 0.27, 0.85)
-	var zebra_paint: Color = Color.from_hsv(0.56, 0.12, 0.33, 0.82)
-	var stop_line: Color = Color.from_hsv(0.55, 0.15, 0.34, 0.85)
-	var neon_cyan_strip: Color = Color(0.28, 1.18, 1.34, 0.42)
-	var neon_amber_strip: Color = Color(1.24, 0.78, 0.24, 0.42)
+	var base_purple: Color = Color.from_hsv(0.71, 0.21, 0.19, 1.0)
+	var seam_dark: Color = Color.from_hsv(0.70, 0.24, 0.11, 0.94)
+	var seam_accent: Color = Color.from_hsv(0.72, 0.22, 0.25, 0.55)
+	var landmark_violet: Color = Color(0.56, 0.26, 0.72, 0.26)
+	var step_glow_violet: Color = Color(0.72, 0.34, 0.88, 0.42)
+	var step_trail_violet: Color = Color(0.56, 0.24, 0.74, 0.20)
 
-	floor_grid.draw_rect(bg_rect, asphalt_dark, true)
+	floor_grid.draw_rect(bg_rect, base_purple, true)
 
-	# 交错暗调赛博街区地砖纹理，强化高速位移参照感
-	var first_line: float = ceilf(-ARENA_HALF_PX / TILE_GRID_STEP_PX) * TILE_GRID_STEP_PX
-	var tx: float = first_line
-	var col_idx: int = 0
-	while tx < ARENA_HALF_PX:
-		var ty: float = first_line
-		var row_idx: int = 0
-		while ty < ARENA_HALF_PX:
-			if ((col_idx + row_idx) % 2) == 0:
-				var pw: float = minf(TILE_GRID_STEP_PX, ARENA_HALF_PX - tx)
-				var ph: float = minf(TILE_GRID_STEP_PX, ARENA_HALF_PX - ty)
-				floor_grid.draw_rect(Rect2(tx, ty, pw, ph), asphalt_patch, true)
-			ty += TILE_GRID_STEP_PX
-			row_idx += 1
-		tx += TILE_GRID_STEP_PX
-		col_idx += 1
+	# 稀疏暗紫装饰高亮菱形块，提升高速移动的空间参照感
+	for cell: Vector2i in [
+		Vector2i(0, 0), Vector2i(2, -1), Vector2i(-3, 2), Vector2i(4, 3),
+		Vector2i(-5, -2), Vector2i(1, 5), Vector2i(-2, -6), Vector2i(6, -4),
+	]:
+		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_violet)
 
-	# 十字路口沥青主干道与中央广场
-	floor_grid.draw_rect(Rect2(-ARENA_HALF_PX, -ROAD_HALF_WIDTH_PX, ARENA_SIZE_PX, ROAD_HALF_WIDTH_PX * 2.0), road_fill, true)
-	floor_grid.draw_rect(Rect2(-ROAD_HALF_WIDTH_PX, -ARENA_HALF_PX, ROAD_HALF_WIDTH_PX * 2.0, ARENA_SIZE_PX), road_fill, true)
-	floor_grid.draw_rect(Rect2(-ROAD_HALF_WIDTH_PX, -ROAD_HALF_WIDTH_PX, ROAD_HALF_WIDTH_PX * 2.0, ROAD_HALF_WIDTH_PX * 2.0), plaza_fill, true)
+	# 主角脚下柔和发光紫罗兰菱形地砖（参考图视觉点缀）
+	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell + Vector2i(-1, 0)), step_trail_violet)
+	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell + Vector2i(0, -1)), step_trail_violet)
+	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell), step_glow_violet)
 
-	# 细网格与 512px 主刻度线
-	var gx: float = first_line
-	while gx <= ARENA_HALF_PX:
-		var is_major: bool = is_zero_approx(fmod(absf(gx), MAJOR_GRID_STEP_PX))
-		floor_grid.draw_line(
-			Vector2(gx, -ARENA_HALF_PX),
-			Vector2(gx, ARENA_HALF_PX),
-			major_line if is_major else minor_line,
-			2.0 if is_major else 1.0
-		)
-		gx += TILE_GRID_STEP_PX
+	# 45° 斜向菱形双族网格线（严格裁剪至 [-ARENA_HALF_PX, ARENA_HALF_PX]）
+	var max_k: float = ARENA_HALF_PX * 2.0
+	var k_idx: int = int(ceilf(-max_k / DIAMOND_STEP_PX))
+	var k_end: int = int(floorf(max_k / DIAMOND_STEP_PX))
+	for i: int in range(k_idx, k_end + 1):
+		var c: float = float(i) * DIAMOND_STEP_PX
+		var is_major: bool = (i % 4) == 0
+		var col: Color = seam_accent if is_major else seam_dark
+		var width: float = 2.4 if is_major else 1.8
 
-	var gy: float = first_line
-	while gy <= ARENA_HALF_PX:
-		var is_major: bool = is_zero_approx(fmod(absf(gy), MAJOR_GRID_STEP_PX))
-		floor_grid.draw_line(
-			Vector2(-ARENA_HALF_PX, gy),
-			Vector2(ARENA_HALF_PX, gy),
-			major_line if is_major else minor_line,
-			2.0 if is_major else 1.0
-		)
-		gy += TILE_GRID_STEP_PX
+		# 族 1: x + y = c
+		var x1_a: float = maxf(-ARENA_HALF_PX, c - ARENA_HALF_PX)
+		var x1_b: float = minf(ARENA_HALF_PX, c + ARENA_HALF_PX)
+		if x1_b > x1_a:
+			floor_grid.draw_line(Vector2(x1_a, c - x1_a), Vector2(x1_b, c - x1_b), col, width)
 
-	# 四向涩谷十字路口斑马线 + 克制发光霓虹引导细线
-	var stripe_w: float = 24.0
-	var stripe_gap: float = 44.0
-	var zebra_len: float = 96.0
-	var zebra_offset: float = ROAD_HALF_WIDTH_PX + 28.0
-	var s: float = -ROAD_HALF_WIDTH_PX + 22.0
-	while s + stripe_w <= ROAD_HALF_WIDTH_PX - 16.0:
-		floor_grid.draw_rect(Rect2(s, -zebra_offset - zebra_len, stripe_w, zebra_len), zebra_paint, true)
-		floor_grid.draw_rect(Rect2(s, zebra_offset, stripe_w, zebra_len), zebra_paint, true)
-		floor_grid.draw_rect(Rect2(-zebra_offset - zebra_len, s, zebra_len, stripe_w), zebra_paint, true)
-		floor_grid.draw_rect(Rect2(zebra_offset, s, zebra_len, stripe_w), zebra_paint, true)
-		s += stripe_gap
+		# 族 2: x - y = c
+		var x2_a: float = maxf(-ARENA_HALF_PX, c - ARENA_HALF_PX)
+		var x2_b: float = minf(ARENA_HALF_PX, c + ARENA_HALF_PX)
+		if x2_b > x2_a:
+			floor_grid.draw_line(Vector2(x2_a, x2_a - c), Vector2(x2_b, x2_b - c), col, width)
 
-	# 路口停止线与霓虹青色道路边轨（微超 HDR 1.05 产生柔和贴地辉光）
-	for sign_v: float in [-1.0, 1.0]:
-		var edge: float = sign_v * ROAD_HALF_WIDTH_PX
-		floor_grid.draw_line(Vector2(-ARENA_HALF_PX, edge), Vector2(ARENA_HALF_PX, edge), neon_cyan_strip, 2.5)
-		floor_grid.draw_line(Vector2(edge, -ARENA_HALF_PX), Vector2(edge, ARENA_HALF_PX), neon_cyan_strip, 2.5)
-		var stop_pos: float = sign_v * (zebra_offset + zebra_len + 18.0)
-		floor_grid.draw_line(Vector2(-ROAD_HALF_WIDTH_PX + 10.0, stop_pos), Vector2(ROAD_HALF_WIDTH_PX - 10.0, stop_pos), stop_line, 4.0)
-		floor_grid.draw_line(Vector2(stop_pos, -ROAD_HALF_WIDTH_PX + 10.0), Vector2(stop_pos, ROAD_HALF_WIDTH_PX - 10.0), stop_line, 4.0)
-
-	# 中央广场克制几何定位环与四角霓虹地标
-	floor_grid.draw_arc(Vector2.ZERO, 128.0, 0.0, TAU, 64, neon_cyan_strip, 2.0, true)
-	floor_grid.draw_line(Vector2(-28.0, 0.0), Vector2(28.0, 0.0), stop_line, 2.0)
-	floor_grid.draw_line(Vector2(0.0, -28.0), Vector2(0.0, 28.0), stop_line, 2.0)
-	for bx: float in [-512.0, 512.0]:
-		for by: float in [-512.0, 512.0]:
-			var center: Vector2 = Vector2(bx, by)
-			floor_grid.draw_arc(center, 36.0, 0.0, TAU, 32, neon_amber_strip, 2.2, true)
-			floor_grid.draw_line(center + Vector2(-14.0, 0.0), center + Vector2(14.0, 0.0), neon_amber_strip, 2.0)
-			floor_grid.draw_line(center + Vector2(0.0, -14.0), center + Vector2(0.0, 14.0), neon_amber_strip, 2.0)
-
-	# 封闭竞技场外框霓虹警示线
-	floor_grid.draw_rect(bg_rect, Color(1.38, 0.72, 0.22, 0.92), false, 6.0)
+	# 中央克制十字地标与柔和青紫边界外框
+	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, Color(0.46, 0.72, 1.0, 0.24), 1.8, true)
+	floor_grid.draw_rect(bg_rect, Color(0.68, 0.44, 1.24, 0.88), false, 6.0)
 
 func _on_test_turret_draw() -> void:
 	var core_color: Color = Color(1.85, 0.14, 1.48, 1.0) if _boss_hazard_mode else Color(1.78, 0.20, 0.34, 1.0)
