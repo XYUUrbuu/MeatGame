@@ -11,6 +11,14 @@ const HIT_FLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_hit_flash
 const OUTLINE_WIDTH_PX: float = 2.5
 ## 角色与怪物统一深炭色外描边。
 const OUTLINE_COLOR: Color = Color(0.08, 0.09, 0.13, 1.0)
+## 唯一统一的武器/技能/遗物/强化卡梗图投放目录。
+const CARDS_DROP_IN_DIR: String = "res://assets/art/cards/"
+## 独立小图标优先查找目录（未投放时自动复用 CARDS_DROP_IN_DIR 中的梗图）。
+const DEDICATED_ICON_DIR: String = "res://assets/art/"
+## 支持零代码热加载的图片后缀（按优先级排序）。
+const SUPPORTED_IMAGE_EXTENSIONS: Array[String] = ["png", "jpg", "jpeg", "webp"]
+## 从梗图裁切复用到 HUD 图标时的统一输出边长（px）。
+const REUSED_ICON_SIZE_PX: int = 64
 
 static var _player_cache: Dictionary = {}
 static var _weapon_cache: Dictionary = {}
@@ -21,6 +29,7 @@ static var _unit_white_tex: ImageTexture = null
 static var _portrait_tex: ImageTexture = null
 static var _card_art_cache: Dictionary = {}
 static var _item_icon_cache: Dictionary = {}
+static var _drop_in_tex_cache: Dictionary = {}
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
 static func create_outlined_flash_material() -> ShaderMaterial:
@@ -54,12 +63,23 @@ static func get_player_texture(facing_index: int) -> ImageTexture:
 	_player_cache[facing_index] = tex
 	return tex
 
-## 获取武器占位贴图（&"W01" 折叠机械太刀 / &"W02" 弹幕键帽冲锋枪）。
+## 获取武器占位贴图（&"W01" 太刀 / &"W02" 键帽冲锋枪 / &"W03" 物理木鱼 / &"W04" 大运遥控器）。
 static func get_weapon_texture(weapon_id: StringName) -> ImageTexture:
-	var key: StringName = weapon_id if weapon_id == &"W02" else &"W01"
+	var key: StringName = weapon_id
+	if key != &"W02" and key != &"W03" and key != &"W04":
+		key = &"W01"
 	if _weapon_cache.has(key):
 		return _weapon_cache[key] as ImageTexture
-	var tex: ImageTexture = _build_keycap_smg_texture() if key == &"W02" else _build_katana_texture()
+	var tex: ImageTexture = null
+	match key:
+		&"W02":
+			tex = _build_keycap_smg_texture()
+		&"W03":
+			tex = _build_muyu_held_texture()
+		&"W04":
+			tex = _build_truck_remote_texture()
+		_:
+			tex = _build_katana_texture()
 	_weapon_cache[key] = tex
 	return tex
 
@@ -110,20 +130,76 @@ static func get_player_portrait() -> Texture2D:
 		_portrait_tex = _build_player_portrait()
 	return load_slot_or_fallback(null, "res://assets/art/art_char_player_avatar.png", _portrait_tex)
 
-## 获取 4 选 1 票据卡宽幅插画（优先 explicit_art -> res://assets/art/cards/<id>.png -> explicit_icon -> 程序赛博占位图）。
+## 清空外部梗图与复用图标缓存（在运行时替换投放图或单元测试后调用）。
+static func clear_drop_in_cache() -> void:
+	_drop_in_tex_cache.clear()
+	_item_icon_cache.clear()
+
+## 按多格式（png/jpg/jpeg/webp）与大小写（原样优先、全小写兜底）在指定目录查找梗图路径；未找到返回空串。
+static func find_drop_in_card_path(card_id: StringName, drop_in_dir: String = CARDS_DROP_IN_DIR) -> String:
+	var raw_id: String = String(card_id).strip_edges()
+	if raw_id.is_empty():
+		return ""
+	var normalized_dir: String = drop_in_dir if drop_in_dir.ends_with("/") else (drop_in_dir + "/")
+	var stems: Array[String] = [raw_id]
+	var lower_id: String = raw_id.to_lower()
+	if lower_id != raw_id:
+		stems.append(lower_id)
+	var upper_id: String = raw_id.to_upper()
+	if upper_id != raw_id and upper_id != lower_id:
+		stems.append(upper_id)
+	var abs_dir: String = ProjectSettings.globalize_path(normalized_dir)
+	var disk_files: PackedStringArray = PackedStringArray()
+	var exact_lookup: Dictionary = {}
+	var lower_lookup: Dictionary = {}
+	if DirAccess.dir_exists_absolute(abs_dir):
+		disk_files = DirAccess.get_files_at(abs_dir)
+		for file_name: String in disk_files:
+			exact_lookup[file_name] = true
+			var lower_name: String = file_name.to_lower()
+			if not lower_lookup.has(lower_name):
+				lower_lookup[lower_name] = file_name
+	for ext: String in SUPPORTED_IMAGE_EXTENSIONS:
+		for stem: String in stems:
+			var file_candidate: String = "%s.%s" % [stem, ext]
+			if exact_lookup.has(file_candidate):
+				return normalized_dir + file_candidate
+		var lower_candidate: String = "%s.%s" % [lower_id, ext]
+		if lower_lookup.has(lower_candidate):
+			return normalized_dir + String(lower_lookup[lower_candidate])
+		if normalized_dir.begins_with("res://"):
+			for stem: String in stems:
+				var res_candidate: String = "%s%s.%s" % [normalized_dir, stem, ext]
+				if ResourceLoader.exists(res_candidate):
+					return res_candidate
+	return ""
+
+## 从统一梗图投放目录加载对应纹理（支持已导入资源与刚拖入磁盘的未导入 PNG/JPG/JPEG/WEBP）。
+static func find_drop_in_card_texture(card_id: StringName, drop_in_dir: String = CARDS_DROP_IN_DIR) -> Texture2D:
+	var normalized_dir: String = drop_in_dir if drop_in_dir.ends_with("/") else (drop_in_dir + "/")
+	var cache_key: String = "%s|%s" % [normalized_dir, String(card_id)]
+	if _drop_in_tex_cache.has(cache_key):
+		var cached: Variant = _drop_in_tex_cache[cache_key]
+		return cached as Texture2D if cached is Texture2D else null
+	var found_path: String = find_drop_in_card_path(card_id, normalized_dir)
+	var loaded: Texture2D = _load_texture_any(found_path) if not found_path.is_empty() else null
+	if loaded != null:
+		_drop_in_tex_cache[cache_key] = loaded
+	return loaded
+
+## 获取 4 选 1 票据卡/技能卡梗图（优先 explicit_art -> assets/art/cards/<id>.* -> explicit_icon -> 程序占位图）。
 static func resolve_card_art(
 	card_id: StringName,
 	rarity: int,
 	explicit_art: Texture2D = null,
-	explicit_icon: Texture2D = null
+	explicit_icon: Texture2D = null,
+	drop_in_dir: String = CARDS_DROP_IN_DIR
 ) -> Texture2D:
 	if explicit_art != null:
 		return explicit_art
-	var drop_in_path: String = "res://assets/art/cards/%s.png" % String(card_id)
-	if not String(card_id).is_empty() and ResourceLoader.exists(drop_in_path):
-		var loaded: Resource = ResourceLoader.load(drop_in_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
+	var drop_in_tex: Texture2D = find_drop_in_card_texture(card_id, drop_in_dir)
+	if drop_in_tex != null:
+		return drop_in_tex
 	if explicit_icon != null:
 		return explicit_icon
 	return get_card_art(card_id, rarity)
@@ -137,26 +213,70 @@ static func get_card_art(card_id: StringName, rarity: int = 0) -> ImageTexture:
 	_card_art_cache[cache_key] = tex
 	return tex
 
-## 获取左上角 HUD 武器/遗物/强化小图标（36×36 缓存占位图，优先使用 explicit_icon）。
-static func resolve_item_icon(item_id: StringName, rarity: int = 0, explicit_icon: Texture2D = null) -> Texture2D:
+## 获取左上角 HUD 武器/技能/遗物/强化小图标（优先 explicit_icon -> assets/art/ico_<id>.* -> 一图复用 cards/<id>.* 自动居中裁切缩放 -> 程序占位图）。
+static func resolve_item_icon(
+	item_id: StringName,
+	rarity: int = 0,
+	explicit_icon: Texture2D = null,
+	drop_in_dir: String = CARDS_DROP_IN_DIR
+) -> Texture2D:
 	if explicit_icon != null:
 		return explicit_icon
-	var drop_in_path: String = "res://assets/art/ico_%s.png" % String(item_id).to_lower()
-	if ResourceLoader.exists(drop_in_path):
-		var loaded: Resource = ResourceLoader.load(drop_in_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
-	var cache_key: String = "%s:%d" % [String(item_id), rarity]
+	var normalized_dir: String = drop_in_dir if drop_in_dir.ends_with("/") else (drop_in_dir + "/")
+	var cache_key: String = "%s|%s:%d" % [normalized_dir, String(item_id), rarity]
 	if _item_icon_cache.has(cache_key):
-		return _item_icon_cache[cache_key] as ImageTexture
-	var card_img: Image = get_card_art(item_id, rarity).get_image()
-	var crop_size: int = mini(card_img.get_width(), card_img.get_height())
-	var crop_x: int = (card_img.get_width() - crop_size) / 2
-	var cropped: Image = card_img.get_region(Rect2i(crop_x, 0, crop_size, crop_size))
-	cropped.resize(36, 36, Image.INTERPOLATE_BILINEAR)
-	var icon_tex: ImageTexture = ImageTexture.create_from_image(cropped)
+		return _item_icon_cache[cache_key] as Texture2D
+
+	var raw_id: String = String(item_id).strip_edges()
+	if not raw_id.is_empty():
+		var dedicated_key: StringName = StringName("ico_%s" % raw_id.to_lower())
+		var dedicated_path: String = find_drop_in_card_path(dedicated_key, DEDICATED_ICON_DIR)
+		if not dedicated_path.is_empty():
+			var dedicated_tex: Texture2D = _load_texture_any(dedicated_path)
+			if dedicated_tex != null:
+				_item_icon_cache[cache_key] = dedicated_tex
+				return dedicated_tex
+
+	var source_card: Texture2D = find_drop_in_card_texture(item_id, normalized_dir)
+	if source_card == null:
+		source_card = get_card_art(item_id, rarity)
+	var icon_tex: Texture2D = _crop_square_icon(source_card, REUSED_ICON_SIZE_PX)
 	_item_icon_cache[cache_key] = icon_tex
 	return icon_tex
+
+static func _load_texture_any(path: String) -> Texture2D:
+	if path.is_empty():
+		return null
+	if path.begins_with("res://") and ResourceLoader.exists(path):
+		var res: Resource = ResourceLoader.load(path)
+		if res is Texture2D:
+			return res as Texture2D
+	if FileAccess.file_exists(path):
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		var img: Image = Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
+static func _crop_square_icon(source_tex: Texture2D, target_size: int) -> Texture2D:
+	if source_tex == null:
+		return get_unit_white_texture()
+	var img: Image = source_tex.get_image()
+	if img == null or img.is_empty():
+		return source_tex
+	if img.is_compressed():
+		img = img.duplicate() as Image
+		img.decompress()
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var side: int = mini(w, h)
+	if side <= 0:
+		return source_tex
+	var crop_x: int = (w - side) / 2
+	var crop_y: int = (h - side) / 2
+	var cropped: Image = img.get_region(Rect2i(crop_x, crop_y, side, side))
+	cropped.resize(target_size, target_size, Image.INTERPOLATE_BILINEAR)
+	return ImageTexture.create_from_image(cropped)
 
 static func _build_player_texture(facing_index: int) -> ImageTexture:
 	var w: int = 64
@@ -313,6 +433,30 @@ static func _build_keycap_smg_texture() -> ImageTexture:
 	# 枪口发光环
 	_fill_rect(img, 38, 6, 6, 6, Color(0.38, 0.98, 1.0, 1.0))
 	_fill_rect(img, 41, 7, 3, 4, Color(0.92, 1.0, 1.0, 1.0))
+	return ImageTexture.create_from_image(img)
+
+static func _build_muyu_held_texture() -> ImageTexture:
+	var w: int = 40
+	var h: int = 24
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	_fill_ellipse(img, 24.0, 12.0, 13.0, 10.0, OUTLINE_COLOR)
+	_fill_ellipse(img, 24.0, 12.0, 10.5, 7.8, Color(0.92, 0.72, 0.22, 1.0))
+	_fill_rect(img, 20, 10, 15, 3, Color(0.14, 0.12, 0.10, 1.0))
+	_fill_ellipse(img, 20.0, 11.5, 3.0, 3.0, Color(0.32, 0.98, 0.88, 1.0))
+	_draw_segment(img, Vector2(3.0, 18.0), Vector2(18.0, 4.0), 4.0, OUTLINE_COLOR)
+	_draw_segment(img, Vector2(4.0, 17.0), Vector2(17.0, 5.0), 2.2, Color(0.35, 0.96, 1.0, 1.0))
+	return ImageTexture.create_from_image(img)
+
+static func _build_truck_remote_texture() -> ImageTexture:
+	var w: int = 38
+	var h: int = 22
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	_fill_rect(img, 4, 4, 24, 14, OUTLINE_COLOR)
+	_fill_rect(img, 6, 6, 20, 10, Color(0.24, 0.30, 0.42, 1.0))
+	_fill_rect(img, 28, 9, 8, 4, Color(0.34, 0.96, 1.0, 1.0))
+	_fill_ellipse(img, 16.0, 11.0, 4.2, 4.2, Color(1.0, 0.80, 0.20, 1.0))
 	return ImageTexture.create_from_image(img)
 
 static func _build_slime_texture() -> ImageTexture:
@@ -547,6 +691,63 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 				_fill_rect(img, int(p.x) - 18, int(p.y) - 15, 36, 30, OUTLINE_COLOR)
 				_fill_rect(img, int(p.x) - 15, int(p.y) - 12, 30, 24, cols[i])
 				_fill_rect(img, int(p.x) - 10, int(p.y) - 8, 20, 14, Color(0.92, 0.98, 1.0))
+		&"W03":
+			# 青金发光物理超度木鱼 + 敲击声波环
+			_fill_ellipse(img, 120.0, 76.0, 82.0, 48.0, Color(0.26, 0.96, 0.84, 0.26))
+			_fill_ellipse(img, 120.0, 76.0, 62.0, 38.0, Color(1.0, 0.84, 0.28, 0.34))
+			_fill_ellipse(img, 120.0, 78.0, 48.0, 34.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 78.0, 42.0, 28.0, Color(0.92, 0.68, 0.18))
+			_fill_ellipse(img, 114.0, 67.0, 26.0, 12.0, Color(1.0, 0.88, 0.46))
+			_fill_rect(img, 108, 75, 52, 9, OUTLINE_COLOR)
+			_fill_ellipse(img, 108.0, 79.5, 9.0, 9.0, Color(0.30, 0.98, 0.88))
+			_draw_segment(img, Vector2(50.0, 24.0), Vector2(118.0, 52.0), 12.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(52.0, 25.0), Vector2(114.0, 50.0), 6.0, Color(0.32, 0.96, 1.0))
+			_fill_ellipse(img, 120.0, 52.0, 11.0, 11.0, Color(0.96, 1.0, 0.92))
+		&"W04":
+			# 次元裂隙高速大运卡车 + 霓虹车灯光束
+			_fill_ellipse(img, 42.0, 72.0, 28.0, 56.0, Color(0.26, 0.92, 1.0, 0.48))
+			_draw_segment(img, Vector2(182.0, 82.0), Vector2(236.0, 62.0), 18.0, Color(0.42, 0.98, 1.0, 0.45))
+			_draw_segment(img, Vector2(182.0, 86.0), Vector2(236.0, 102.0), 18.0, Color(1.0, 0.92, 0.42, 0.40))
+			_fill_rect(img, 44, 34, 96, 62, OUTLINE_COLOR)
+			_fill_rect(img, 49, 39, 86, 52, Color(0.22, 0.78, 0.96))
+			_fill_rect(img, 55, 48, 74, 14, Color(0.92, 0.98, 1.0))
+			_fill_rect(img, 55, 70, 74, 10, Color(1.0, 0.82, 0.22))
+			_fill_rect(img, 138, 48, 52, 48, OUTLINE_COLOR)
+			_fill_rect(img, 142, 53, 43, 38, Color(0.94, 0.96, 1.0))
+			_fill_rect(img, 158, 57, 23, 18, Color(0.14, 0.86, 1.0))
+			_fill_rect(img, 178, 79, 8, 8, Color(1.0, 0.95, 0.45))
+			for wx: float in [74.0, 118.0, 164.0]:
+				_fill_ellipse(img, wx, 98.0, 13.0, 13.0, OUTLINE_COLOR)
+				_fill_ellipse(img, wx, 98.0, 6.0, 6.0, Color(0.36, 0.96, 1.0))
+		&"S01":
+			# 紧急加班咖啡：暖金发光能量热杯 + 提神闪电蒸汽
+			_fill_ellipse(img, 120.0, 76.0, 64.0, 50.0, Color(1.0, 0.74, 0.18, 0.46))
+			_draw_segment(img, Vector2(96.0, 38.0), Vector2(106.0, 18.0), 5.0, Color(1.0, 0.92, 0.56))
+			_draw_segment(img, Vector2(120.0, 34.0), Vector2(126.0, 12.0), 5.0, Color(1.0, 0.96, 0.74))
+			_draw_segment(img, Vector2(142.0, 38.0), Vector2(150.0, 20.0), 5.0, Color(1.0, 0.88, 0.44))
+			_fill_ellipse(img, 158.0, 78.0, 18.0, 18.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 158.0, 78.0, 11.0, 11.0, Color(1.0, 0.78, 0.24))
+			_fill_ellipse(img, 158.0, 78.0, 6.0, 6.0, bot_col)
+			_fill_rect(img, 78, 44, 78, 68, OUTLINE_COLOR)
+			_fill_rect(img, 84, 50, 66, 56, Color(0.95, 0.92, 0.86))
+			_fill_rect(img, 84, 62, 66, 26, Color(0.98, 0.70, 0.16))
+			_fill_rect(img, 74, 38, 86, 12, OUTLINE_COLOR)
+			_fill_rect(img, 78, 41, 78, 6, Color(1.0, 0.86, 0.34))
+			_draw_segment(img, Vector2(122.0, 56.0), Vector2(109.0, 76.0), 5.0, Color.WHITE)
+			_draw_segment(img, Vector2(109.0, 76.0), Vector2(127.0, 76.0), 5.0, Color.WHITE)
+			_draw_segment(img, Vector2(127.0, 76.0), Vector2(114.0, 96.0), 5.0, Color.WHITE)
+		&"S02":
+			# 领域展开·静音结界：青紫同心结界法阵 + 斜杠静音扬声器
+			_fill_ellipse(img, 120.0, 68.0, 58.0, 58.0, Color(0.58, 0.28, 0.98, 0.46))
+			_fill_ellipse(img, 120.0, 68.0, 48.0, 48.0, Color(0.18, 0.86, 1.0, 0.55))
+			_fill_ellipse(img, 120.0, 68.0, 40.0, 40.0, bot_col)
+			_fill_rect(img, 90, 56, 16, 24, Color(0.94, 0.98, 1.0))
+			_draw_segment(img, Vector2(106.0, 58.0), Vector2(128.0, 42.0), 10.0, Color(0.34, 0.96, 1.0))
+			_draw_segment(img, Vector2(106.0, 78.0), Vector2(128.0, 94.0), 10.0, Color(0.34, 0.96, 1.0))
+			_fill_rect(img, 122, 42, 10, 52, Color(0.34, 0.96, 1.0))
+			_draw_segment(img, Vector2(142.0, 56.0), Vector2(160.0, 80.0), 6.0, Color(0.86, 0.48, 1.0))
+			_draw_segment(img, Vector2(160.0, 56.0), Vector2(142.0, 80.0), 6.0, Color(0.86, 0.48, 1.0))
+			_draw_segment(img, Vector2(78.0, 108.0), Vector2(162.0, 28.0), 6.0, Color(0.96, 0.99, 1.0))
 		&"R07":
 			# 热血飘扬红围巾
 			_draw_segment(img, Vector2(34.0, 96.0), Vector2(114.0, 60.0), 26.0, OUTLINE_COLOR)

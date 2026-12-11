@@ -147,6 +147,10 @@ var max_hp: float = 110.0
 var current_hp: float = 110.0
 ## 当前基础移动速度（px/s）。
 var move_speed: float = DEFAULT_MOVE_SPEED
+## 主动战术技能（如 S01 紧急加班咖啡）提供的临时移速倍率（结束精准归回 1.0）。
+var skill_speed_multiplier: float = 1.0
+## 是否显示 S01 紧急加班咖啡暖金提神光晕 VFX。
+var coffee_aura_active: bool = false
 ## 基础暴击率（默认 0.10 = 10%）。
 var base_crit_chance: float = 0.10
 ## 当前生效的经验球磁吸拾取半径（px）。
@@ -250,6 +254,17 @@ func get_base_crit_chance() -> float:
 func get_pickup_radius_px() -> float:
 	return pickup_radius_px
 
+## 返回叠加主动技能临时倍率后的当前有效移动速度上限（px/s）。
+func get_effective_move_speed() -> float:
+	return move_speed * maxf(skill_speed_multiplier, 0.1)
+
+## 开关 S01 紧急加班咖啡暖金提神光晕可视化效果。
+func set_coffee_aura_active(active: bool) -> void:
+	if coffee_aura_active == active:
+		return
+	coffee_aura_active = active
+	queue_redraw()
+
 ## 增加经验球磁吸拾取半径并刷新脚下提示圈。
 func add_pickup_radius_bonus(delta_px: float) -> void:
 	pickup_radius_px = maxf(pickup_radius_px + delta_px, 24.0)
@@ -288,6 +303,8 @@ func add_move_speed_delta(delta_speed: float) -> void:
 func reset_stat_modifiers() -> void:
 	dash_cooldown_multiplier = 1.0
 	dash_cooldown_flat_reduction = 0.0
+	skill_speed_multiplier = 1.0
+	coffee_aura_active = false
 	pickup_radius_px = base_pickup_radius_px
 	_apply_character_data()
 	queue_redraw()
@@ -386,17 +403,18 @@ func step_simulation(
 		var progress: float = clampf(1.0 - (_dash_timer / DASH_DURATION_SEC), 0.0, 1.0)
 		move_velocity = dash_direction * sample_dash_speed(progress)
 	else:
+		var eff_move_speed: float = get_effective_move_speed()
 		if move_dir != Vector2.ZERO:
 			if not _was_moving:
 				_squash_scale = Vector2(0.92, 1.08)
 			_was_moving = true
-			var accel_rate: float = move_speed / ACCEL_TIME_SEC
-			move_velocity = move_velocity.move_toward(move_dir * move_speed, accel_rate * dt)
+			var accel_rate: float = eff_move_speed / ACCEL_TIME_SEC
+			move_velocity = move_velocity.move_toward(move_dir * eff_move_speed, accel_rate * dt)
 			update_facing_from_direction(move_dir)
 			_move_bob_phase += dt * 17.5
 		else:
 			_was_moving = false
-			var decel_rate: float = move_speed / DECEL_TIME_SEC
+			var decel_rate: float = eff_move_speed / DECEL_TIME_SEC
 			move_velocity = move_velocity.move_toward(Vector2.ZERO, decel_rate * dt)
 			_move_bob_phase = 0.0
 
@@ -968,6 +986,13 @@ func _draw() -> void:
 	# 经验球拾取磁吸范围淡青蓝细线提示圈（对齐参考战斗视图）
 	if show_pickup_radius_ring and pickup_radius_px > 0.0:
 		draw_arc(Vector2.ZERO, pickup_radius_px, 0.0, TAU, 96, Color(0.46, 0.80, 1.0, 0.34), 1.5, true)
+
+	# S01 紧急加班咖啡暖金提神光晕 VFX
+	if coffee_aura_active:
+		var pulse_c: float = 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.014)
+		var aura_r: float = lerpf(32.0, 40.0, pulse_c)
+		draw_circle(Vector2(0.0, -6.0), aura_r, Color(1.65, 1.18, 0.24, lerpf(0.16, 0.28, pulse_c)))
+		draw_arc(Vector2(0.0, -6.0), aura_r, 0.0, TAU, 36, Color(2.05, 1.56, 0.34, lerpf(0.68, 0.96, pulse_c)), 3.0, true)
 
 	# 脚底柔和接地阴影与赛博青光定位环
 	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.0, 0.46))

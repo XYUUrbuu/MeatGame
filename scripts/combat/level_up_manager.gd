@@ -14,6 +14,8 @@ const PAUSE_REASON: StringName = &"level_up_draft"
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
 	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
+	"res://data/weapons/res_wpn_w03_muyu.tres",
+	"res://data/weapons/res_wpn_w04_truck.tres",
 ]
 const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r07_red_scarf.tres",
@@ -470,6 +472,14 @@ func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
 		var next_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level)
 		var base_desc: String = wpn.description_bbcode
 		var delta_line: String = "\n• 伤害：%d → [color=#4dff88]%d[/color]\n• 冷却：%.2fs → [color=#4dff88]%.2fs[/color]" % [prev_dmg, next_dmg, prev_cd, next_cd]
+		if wpn.id == WeaponController.WEAPON_ID_MUYU or wpn.archetype == 2:
+			var prev_r: int = int(roundf(wpn.range_px * (1.0 + float(current_level - 1) * 0.12)))
+			var next_r: int = int(roundf(wpn.range_px * (1.0 + float(next_level - 1) * 0.12)))
+			delta_line += "\n• 范围：%dpx → [color=#4dff88]%dpx[/color]" % [prev_r, next_r]
+		elif wpn.id == WeaponController.WEAPON_ID_TRUCK or wpn.archetype == 4:
+			var prev_w: int = int(roundf(WeaponController.get_truck_half_width(current_level) * 2.0))
+			var next_w: int = int(roundf(WeaponController.get_truck_half_width(next_level) * 2.0))
+			delta_line += "\n• 车宽：%dpx → [color=#4dff88]%dpx[/color]" % [prev_w, next_w]
 		card.description_bbcode = base_desc + delta_line
 	else:
 		card.description_bbcode = wpn.description_bbcode if not wpn.description_bbcode.is_empty() else "解锁新武器参与自动循环攻击。"

@@ -13,6 +13,8 @@ extends Node2D
 
 const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
 const _WEAPON_W02: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
+const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
+const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _KEYBOARD_SCENE: PackedScene = preload("res://scenes/enemies/enemy_keyboard_warrior.tscn")
 
@@ -49,6 +51,7 @@ enum FirePattern {
 @onready var hazards_container: Node2D = $HazardsContainer
 @onready var player: PlayerController = $Player
 @onready var weapon_controller: WeaponController = $WeaponController
+@onready var skill_controller: SkillController = $SkillController
 @onready var level_up_manager: LevelUpManager = $LevelUpManager
 @onready var camera_controller: CameraController = $CameraController
 @onready var combat_hud: CombatHUD = $CombatHUD
@@ -90,10 +93,11 @@ func _ready() -> void:
 	weapon_controller.bind_run_state(_run_state)
 	weapon_controller.add_weapon(_WEAPON_W01, true)
 	weapon_controller.add_weapon(_WEAPON_W02, true)
+	skill_controller.setup(player, weapon_controller, hazards_container, true)
 
 	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
 	level_up_screen.bind_manager(level_up_manager)
-	combat_hud.bind(player, _run_state, level_up_manager)
+	combat_hud.bind(player, _run_state, level_up_manager, skill_controller)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -146,11 +150,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match key_event.physical_keycode:
 			KEY_1:
-				var on_w01: bool = weapon_controller.toggle_weapon(WeaponController.WEAPON_ID_KATANA)
+				var on_w01: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_KATANA)
 				Log.info(_LOG_MODULE, "W01【折叠机械太刀】: %s" % ("开启" if on_w01 else "关闭"))
 			KEY_2:
-				var on_w02: bool = weapon_controller.toggle_weapon(WeaponController.WEAPON_ID_KEYCAP_SMG)
+				var on_w02: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_KEYCAP_SMG)
 				Log.info(_LOG_MODULE, "W02【弹幕键帽冲锋枪】: %s" % ("开启" if on_w02 else "关闭"))
+			KEY_3:
+				var on_w03: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_MUYU)
+				Log.info(_LOG_MODULE, "W03【物理超度木鱼】: %s" % ("开启" if on_w03 else "关闭"))
+			KEY_4:
+				var on_w04: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_TRUCK)
+				Log.info(_LOG_MODULE, "W04【次元裂隙大运卡车】: %s" % ("开启" if on_w04 else "关闭"))
 			KEY_G:
 				var spawned: int = spawn_test_wave(TEST_WAVE_SIZE)
 				Log.info(_LOG_MODULE, "已围绕主角刷出 %d 只测试怪潮（当前存活 %d）。" % [spawned, _count_live_enemies()])
@@ -187,6 +197,26 @@ func toggle_debug_overlay() -> bool:
 	if debug_margin.visible:
 		_refresh_debug_overlay()
 	return debug_margin.visible
+
+## 快捷测试开关 W01–W04：若武器尚未解锁则立即以 Lv.1 装配启用并刷新 HUD，否则切换启停状态。
+func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
+	if weapon_controller.has_weapon(weapon_id):
+		return weapon_controller.toggle_weapon(weapon_id)
+	var data: WeaponData = null
+	match weapon_id:
+		WeaponController.WEAPON_ID_KATANA:
+			data = _WEAPON_W01
+		WeaponController.WEAPON_ID_KEYCAP_SMG:
+			data = _WEAPON_W02
+		WeaponController.WEAPON_ID_MUYU:
+			data = _WEAPON_W03
+		WeaponController.WEAPON_ID_TRUCK:
+			data = _WEAPON_W04
+	if data == null:
+		return false
+	var added_lv: int = weapon_controller.upgrade_or_add_weapon(data)
+	combat_hud.refresh_build_icons()
+	return added_lv > 0
 
 ## 返回当前单局运行态引用。
 func get_run_state() -> RunState:
@@ -316,6 +346,7 @@ func _reset_arena() -> void:
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	for child: Node in enemies_container.get_children():
 		child.queue_free()
+	skill_controller.reset()
 	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
 	weapon_controller.reset_progression()
@@ -385,12 +416,17 @@ func _refresh_debug_overlay() -> void:
 	var aim_text: String = "MANUAL" if player.is_manual_aim_active else "AUTO"
 	var w01_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W01"), "ON" if weapon_controller.is_weapon_enabled(&"W01") else "OFF"]
 	var w02_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W02"), "ON" if weapon_controller.is_weapon_enabled(&"W02") else "OFF"]
+	var w03_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W03"), "ON" if weapon_controller.is_weapon_enabled(&"W03") else "OFF"] if weapon_controller.has_weapon(&"W03") else "未解锁"
+	var w04_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W04"), "ON" if weapon_controller.is_weapon_enabled(&"W04") else "OFF"] if weapon_controller.has_weapon(&"W04") else "未解锁"
+	var s01_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S01") if skill_controller.is_skill_active(&"S01") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S01") if skill_controller.get_cooldown_remaining(&"S01") > 0.0 else "就绪")
+	var s02_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S02") if skill_controller.is_skill_active(&"S02") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S02") if skill_controller.get_cooldown_remaining(&"S02") > 0.0 else "就绪")
 	var req_xp: int = LevelUpManager.get_required_xp(_run_state.level)
 
 	debug_label.text = "\n".join([
 		"[F3 详细调试浮层 | 2D HDR Glow]",
-		"朝向: %s | flip_h=%s | 状态: %s | 速度: %.0f / %.0f px/s" % [player.get_facing_label(), str(player.body_flip_h), player.get_action_state_label(), player.move_velocity.length(), player.move_speed],
-		"瞄准: %s | WeaponPivot.z=%d | flip_v=%s | 武器: [1]W01(%s)  [2]W02(%s)" % [aim_text, player.weapon_pivot.z_index, str(player.weapon_sprite.flip_v), w01_text, w02_text],
+		"朝向: %s | flip_h=%s | 状态: %s | 速度: %.0f / %.0f px/s" % [player.get_facing_label(), str(player.body_flip_h), player.get_action_state_label(), player.move_velocity.length(), player.get_effective_move_speed()],
+		"武器: [1]W01(%s) | [2]W02(%s) | [3]W03(%s) | [4]W04(%s)" % [w01_text, w02_text, w03_text, w04_text],
+		"主动技: [Q]S01咖啡(%s) | [E]S02静音结界(%s) | 瞄准: %s" % [s01_text, s02_text, aim_text],
 		"HP: %.0f / %.0f | 暴击率: %.0f%% | 磁吸半径: %.0fpx | 经验倍率: %.2fx" % [player.current_hp, player.max_hp, player.get_base_crit_chance() * 100.0, player.get_pickup_radius_px(), level_up_manager.xp_gain_multiplier],
 		"等级: Lv.%d (%d / %d) | 累计经验: %d | 经验球: %d | 金币: %d" % [_run_state.level, _run_state.exp, req_xp, level_up_manager.total_xp_earned, level_up_manager.orbs_collected, _run_state.gold],
 		"冲刺: %d/%d (CD %.2fs / %.2fs, 缓冲 %.2fs) | 奥义: %.1f/100" % [player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), player.get_dash_buffer_remaining(), _run_state.ult_energy],

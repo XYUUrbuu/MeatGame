@@ -1,0 +1,377 @@
+extends Node
+## 阶段一 · 第五步自动化验证测试套件（支持 Godot 4.7.2-stable headless 直接运行或编辑器 F6 运行）。
+##
+## 运行命令示例：
+## Godot_v4.7.2-stable_win64.exe --headless --path d:\MeatGame res://tests/test_stage1_step5.tscn
+
+const _PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
+const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
+const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _W01_DATA: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
+const _W03_DATA: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
+const _W04_DATA: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
+const _S01_DATA: SkillData = preload("res://data/skills/res_skill_s01_coffee.tres")
+const _S02_DATA: SkillData = preload("res://data/skills/res_skill_s02_mute_domain.tres")
+const _README_PATH: String = "res://assets/art/cards/README_梗图投放指南.md"
+const _LOG_MODULE: String = "TestStage1Step5"
+
+var _passed_cases: int = 0
+var _failed_cases: int = 0
+var _current_case_failures: Array[String] = []
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Log.info(_LOG_MODULE, "========== 开始执行阶段一 · 第五步梗图投放区/W03/W04/S01/S02验证 ==========")
+	Log.info(_LOG_MODULE, "Godot 版本: %s" % Engine.get_version_info().get("string", "unknown"))
+
+	_run_case("Card_Art_DropIn_And_Fallback: 投放指南、多格式大小写查找、一图复用与占位回退", _test_card_art_dropin_and_fallback)
+	_run_case("Weapon_W03_Muyu_AOE_And_Upgrade: W03 环形 AOE 扣血击退与升阶成长", _test_weapon_w03_muyu)
+	_run_case("Weapon_W04_Truck_Pierce_And_Pool: W04 高速穿透碾压与 PoolManager 回收无泄漏", _test_weapon_w04_truck)
+	_run_case("Active_Skills_S01_S02_Effects: S01 回血增幅还原、S02 减速清弹与暂停冻结", _test_active_skills_s01_s02)
+	_run_case("Arena_Full_Kit_And_HUD_Sync: greybox_arena 四武器、双主动技与 HUD 联动", _test_arena_full_kit_and_hud)
+
+	_cleanup_singletons()
+	Log.info(
+		_LOG_MODULE,
+		"========== 验证汇总: %d 通过 / %d 失败 ==========" % [_passed_cases, _failed_cases]
+	)
+	get_tree().quit(0 if _failed_cases == 0 else 1)
+
+func _cleanup_singletons() -> void:
+	TimeManager.reset()
+	DamagePipeline.reset()
+	VFXManager.reset()
+	PoolManager.release_all_pools()
+	HazardBase.reset_id_counter(1)
+	PlaceholderArt.clear_drop_in_cache()
+
+func _run_case(case_name: String, fn: Callable) -> void:
+	_current_case_failures.clear()
+	_cleanup_singletons()
+	VFXManager.ensure_pools_ready()
+	var start_usec: int = Time.get_ticks_usec()
+	fn.call()
+	var elapsed_ms: float = float(Time.get_ticks_usec() - start_usec) / 1000.0
+	if _current_case_failures.is_empty():
+		_passed_cases += 1
+		Log.info(_LOG_MODULE, "[PASS] %s (%.3f ms)" % [case_name, elapsed_ms])
+	else:
+		_failed_cases += 1
+		Log.error(_LOG_MODULE, "[FAIL] %s (%.3f ms)" % [case_name, elapsed_ms])
+		for detail: String in _current_case_failures:
+			Log.error(_LOG_MODULE, "       -> %s" % detail)
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_current_case_failures.append(message)
+
+func _expect_eq(actual: Variant, expected: Variant, message: String) -> void:
+	if actual != expected:
+		_current_case_failures.append("%s (expected=%s, actual=%s)" % [message, str(expected), str(actual)])
+
+func _expect_approx(actual: float, expected: float, tolerance: float, message: String) -> void:
+	if is_nan(actual) or is_inf(actual) or absf(actual - expected) > tolerance:
+		_current_case_failures.append(
+			"%s (expected=%.5f, actual=%s, tol=%.5f)" % [message, expected, str(actual), tolerance]
+		)
+
+func _test_card_art_dropin_and_fallback() -> void:
+	_expect(FileAccess.file_exists(_README_PATH), "缺少 res://assets/art/cards/README_梗图投放指南.md")
+	if FileAccess.file_exists(_README_PATH):
+		var guide: String = FileAccess.get_file_as_string(_README_PATH)
+		for token: String in [
+			"W01", "W02", "W03", "W04",
+			"S01", "S02",
+			"R01", "R07", "R08", "R14",
+			"boost_power", "boost_charge", "boost_magnet", "boost_overclock",
+		]:
+			_expect(guide.contains(token), "README_梗图投放指南.md 缺少条目对照: %s" % token)
+
+	var tmp_dir: String = "user://test_cards_dropin_step5/"
+	var abs_dir: String = ProjectSettings.globalize_path(tmp_dir)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+
+	var green_img: Image = Image.create(40, 24, false, Image.FORMAT_RGBA8)
+	green_img.fill(Color(0.10, 0.92, 0.25, 1.0))
+	_expect_eq(green_img.save_png(abs_dir.path_join("w03.png")), OK, "写入临时测试 w03.png 应成功")
+
+	var gold_img: Image = Image.create(48, 30, false, Image.FORMAT_RGB8)
+	gold_img.fill(Color(0.96, 0.78, 0.12, 1.0))
+	_expect_eq(gold_img.save_jpg(abs_dir.path_join("W04.jpg")), OK, "写入临时测试 W04.jpg 应成功")
+
+	var cyan_img: Image = Image.create(36, 24, false, Image.FORMAT_RGBA8)
+	cyan_img.fill(Color(0.12, 0.85, 0.98, 1.0))
+	_expect_eq(cyan_img.save_webp(abs_dir.path_join("s01.webp")), OK, "写入临时测试 s01.webp 应成功")
+
+	PlaceholderArt.clear_drop_in_cache()
+	_expect(PlaceholderArt.find_drop_in_card_path(&"W03", tmp_dir).ends_with("w03.png"), "W03 应命中全小写 w03.png")
+	_expect(PlaceholderArt.find_drop_in_card_path(&"W04", tmp_dir).ends_with("W04.jpg"), "W04 应命中 W04.jpg")
+	_expect(PlaceholderArt.find_drop_in_card_path(&"S01", tmp_dir).ends_with("s01.webp"), "S01 应命中全小写 s01.webp")
+
+	var w03_card: Texture2D = PlaceholderArt.resolve_card_art(&"W03", 1, null, null, tmp_dir)
+	_expect(w03_card != null and w03_card.get_width() == 40 and w03_card.get_height() == 24, "resolve_card_art 应返回外部投放图 w03.png")
+	var w03_icon: Texture2D = PlaceholderArt.resolve_item_icon(&"W03", 1, null, tmp_dir)
+	_expect(w03_icon != null and w03_icon.get_width() == PlaceholderArt.REUSED_ICON_SIZE_PX and w03_icon.get_height() == PlaceholderArt.REUSED_ICON_SIZE_PX, "resolve_item_icon 应一图复用并裁切缩放为 64×64 正方形")
+	if w03_icon != null:
+		var px: Color = w03_icon.get_image().get_pixel(32, 32)
+		_expect(px.g > 0.8 and px.r < 0.3, "复用裁切后的 HUD 图标像素应源自投放图 w03.png")
+
+	var w04_card: Texture2D = PlaceholderArt.resolve_card_art(&"W04", 1, null, null, tmp_dir)
+	_expect(w04_card != null and w04_card.get_width() == 48, "resolve_card_art 应支持 JPG 格式")
+	var s01_card: Texture2D = PlaceholderArt.resolve_card_art(&"S01", 3, null, null, tmp_dir)
+	_expect(s01_card != null and s01_card.get_width() == 36, "resolve_card_art 应支持 WEBP 格式")
+
+	# 缺失文件时无缝回退至程序赛博占位图
+	for fallback_id: StringName in [&"W03", &"W04", &"S01", &"S02", &"NONEXISTENT_ID"]:
+		var fb_card: Texture2D = PlaceholderArt.resolve_card_art(fallback_id, 1, null, null, "user://empty_cards_dir_step5/")
+		var fb_icon: Texture2D = PlaceholderArt.resolve_item_icon(fallback_id, 1, null, "user://empty_cards_dir_step5/")
+		_expect(fb_card != null and fb_card.get_width() > 0, "%s 卡面回退纹理不得为空" % String(fallback_id))
+		_expect(fb_icon != null and fb_icon.get_width() > 0, "%s 图标回退纹理不得为空" % String(fallback_id))
+
+	DirAccess.remove_absolute(abs_dir.path_join("w03.png"))
+	DirAccess.remove_absolute(abs_dir.path_join("W04.jpg"))
+	DirAccess.remove_absolute(abs_dir.path_join("s01.webp"))
+	DirAccess.remove_absolute(abs_dir)
+
+func _test_weapon_w03_muyu() -> void:
+	_expect_eq(_W03_DATA.id, &"W03", "W03 ID 应为 W03")
+	_expect_eq(_W03_DATA.archetype, 2, "W03 原型应为 AURA (2)")
+
+	var run_state: RunState = RunState.new()
+	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
+	player.position = Vector2.ZERO
+	add_child(player)
+	player.bind_run_state(run_state)
+
+	var weapons: WeaponController = WeaponController.new()
+	add_child(weapons)
+	weapons.setup(player)
+	weapons.bind_run_state(run_state)
+	_expect_eq(weapons.upgrade_or_add_weapon(_W03_DATA), 1, "首次加入 W03 应返回 Lv.1")
+
+	var s_in_a: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+	var s_in_b: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+	var s_out: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+	s_in_a.position = Vector2(110.0, 0.0)
+	s_in_b.position = Vector2(-120.0, 40.0)
+	s_out.position = Vector2(310.0, 0.0)
+	for s: EnemySlime in [s_in_a, s_in_b, s_out]:
+		add_child(s)
+		s.max_hp = 200.0
+		s.current_hp = 200.0
+
+	var pulse_hits: Array[int] = []
+	weapons.muyu_pulsed.connect(func(_origin: Vector2, _radius: float, count: int) -> void:
+		pulse_hits.append(count)
+	)
+
+	var dmg_lv1: float = weapons.get_effective_weapon_damage(&"W03")
+	var cd_lv1: float = weapons.get_effective_weapon_cooldown(&"W03")
+	var range_lv1: float = weapons.get_effective_weapon_range(&"W03")
+	_expect(weapons.fire_weapon_now(&"W03", 0.99, 0.99, [s_in_a, s_in_b, s_out], true), "W03 释放应成功")
+	_expect_eq(pulse_hits, [2], "W03 环形 AOE 应恰好命中范围内 2 只史莱姆")
+	_expect_approx(s_in_a.current_hp, 200.0 - dmg_lv1, 0.05, "范围内目标 A 应按 W03 伤害扣血")
+	_expect_approx(s_in_b.current_hp, 200.0 - dmg_lv1, 0.05, "范围内目标 B 应按 W03 伤害扣血")
+	_expect_approx(s_out.current_hp, 200.0, 0.01, "范围外目标不应受 W03 伤害")
+	_expect(s_in_a.knockback_velocity.x > 50.0 and s_in_b.knockback_velocity.x < -50.0, "W03 应施加背离主角的外推击退")
+	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_COMIC_TEXT), 1, "W03 敲击应弹出“功德+1”漂浮字效")
+
+	_expect_eq(weapons.upgrade_or_add_weapon(_W03_DATA), 2, "W03 升阶后应返回 Lv.2")
+	_expect(weapons.get_effective_weapon_damage(&"W03") > dmg_lv1, "W03 升级后伤害应提升")
+	_expect(weapons.get_effective_weapon_cooldown(&"W03") < cd_lv1, "W03 升级后冷却应缩短")
+	_expect(weapons.get_effective_weapon_range(&"W03") > range_lv1, "W03 升级后范围应扩大")
+
+	for s: EnemySlime in [s_in_a, s_in_b, s_out]:
+		s.free()
+	weapons.free()
+	player.free()
+
+func _test_weapon_w04_truck() -> void:
+	_expect_eq(_W04_DATA.id, &"W04", "W04 ID 应为 W04")
+	_expect_eq(_W04_DATA.archetype, 4, "W04 原型应为 STRIKE (4)")
+
+	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
+	player.position = Vector2.ZERO
+	add_child(player)
+	player.update_aim(0.016, true, Vector2.RIGHT)
+
+	var weapons: WeaponController = WeaponController.new()
+	add_child(weapons)
+	weapons.setup(player)
+	_expect_eq(weapons.upgrade_or_add_weapon(_W04_DATA), 1, "首次加入 W04 应返回 Lv.1")
+
+	var enemies: Array[Node2D] = []
+	for x_pos: float in [140.0, 240.0, 340.0]:
+		var s: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+		s.position = Vector2(x_pos, 0.0)
+		add_child(s)
+		s.max_hp = 300.0
+		s.current_hp = 300.0
+		enemies.append(s)
+
+	var spawned: Array[PlayerProjectile] = []
+	weapons.truck_spawned.connect(func(proj: PlayerProjectile, _ctx: AttackContext) -> void:
+		spawned.append(proj)
+	)
+
+	var dmg_lv1: float = weapons.get_effective_weapon_damage(&"W04")
+	_expect(weapons.fire_weapon_now(&"W04", 0.99, 0.99, enemies, true), "W04 召唤大运卡车应成功")
+	_expect_eq(spawned.size(), 1, "应发射 truck_spawned 信号")
+	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE), 1, "大运卡车应从 PoolManager 借出")
+
+	if spawned.size() == 1:
+		var truck: PlayerProjectile = spawned[0]
+		_expect_eq(truck.mode, PlayerProjectile.Mode.TRUCK, "投射物模式必须为 TRUCK")
+		_expect_eq(truck.z_index, PlayerProjectile.TRUCK_Z_INDEX, "卡车渲染层级必须为 Z=20 低于敌弹")
+		var total_hits: int = 0
+		for _step_i: int in range(95):
+			total_hits += truck.step_projectile(0.02, enemies, true)
+		_expect_eq(total_hits, 3, "大运卡车必须全穿透命中同线全部 3 只敌人（每只仅 1 次）")
+		for node: Node2D in enemies:
+			var s: EnemySlime = node as EnemySlime
+			_expect_approx(s.current_hp, 300.0 - dmg_lv1, 0.05, "每只被碾压敌人应扣血 55")
+			_expect(s.knockback_velocity.x > 300.0, "大运卡车应施加高额击退冲量")
+		_expect_eq(PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE), 0, "卡车驶出射程后必须自动回收到 PoolManager 无泄漏")
+
+	var cd_lv1: float = weapons.get_effective_weapon_cooldown(&"W04")
+	var w_lv1: float = WeaponController.get_truck_half_width(1)
+	var spd_lv1: float = WeaponController.get_truck_speed(1)
+	_expect_eq(weapons.upgrade_or_add_weapon(_W04_DATA), 2, "W04 升阶应返回 Lv.2")
+	_expect(weapons.get_effective_weapon_damage(&"W04") > dmg_lv1, "W04 升级后伤害应提升")
+	_expect(weapons.get_effective_weapon_cooldown(&"W04") < cd_lv1, "W04 升级后冷却应缩短")
+	_expect(WeaponController.get_truck_half_width(2) > w_lv1 and WeaponController.get_truck_speed(2) > spd_lv1, "W04 升级后车宽与速度均应提升")
+
+	for node: Node2D in enemies:
+		node.free()
+	weapons.free()
+	player.free()
+
+func _test_active_skills_s01_s02() -> void:
+	_expect(InputMap.has_action(&"skill_1"), "project.godot 必须注册输入动作 skill_1 (Q)")
+	_expect(InputMap.has_action(&"skill_2"), "project.godot 必须注册输入动作 skill_2 (E)")
+	_expect_approx(_S01_DATA.cooldown, 18.0, 0.001, "S01 冷却应为 18.0s")
+	_expect_approx(_S01_DATA.duration, 6.0, 0.001, "S01 持续应为 6.0s")
+	_expect_approx(_S02_DATA.cooldown, 24.0, 0.001, "S02 冷却应为 24.0s")
+	_expect_approx(_S02_DATA.duration, 5.0, 0.001, "S02 持续应为 5.0s")
+
+	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
+	player.position = Vector2.ZERO
+	add_child(player)
+	player.current_hp = 70.0 # max_hp = 110.0, 15% = 16.5
+
+	var weapons: WeaponController = WeaponController.new()
+	add_child(weapons)
+	weapons.setup(player)
+	weapons.add_weapon(_W01_DATA, true)
+
+	var hazards_box: Node2D = Node2D.new()
+	add_child(hazards_box)
+	var skills: SkillController = SkillController.new()
+	add_child(skills)
+	skills.setup(player, weapons, hazards_box, true)
+
+	# 1. S01 紧急加班咖啡：回血 15%、移速 +25%、武器冷却 -30% 及结束精准还原
+	var base_speed: float = player.get_effective_move_speed()
+	var base_cd: float = weapons.get_effective_weapon_cooldown(&"W01")
+	_expect(skills.activate_skill(0), "首次激活 S01 应成功")
+	_expect(not skills.activate_skill(0), "S01 冷却中不得重复激活")
+	_expect_approx(player.current_hp, 86.5, 0.01, "S01 应立即回复 15% 最大生命（70 + 16.5 = 86.5）")
+	_expect_approx(player.get_effective_move_speed(), base_speed * 1.25, 0.05, "S01 期间有效移速应提升 +25%")
+	_expect(player.coffee_aura_active, "S01 期间主角暖金提神光晕应激活")
+	_expect_approx(weapons.get_effective_weapon_cooldown(&"W01"), base_cd * 0.70, 0.002, "S01 期间武器冷却应缩减 30%")
+
+	skills.step_skills(6.0, [], true, [], true)
+	_expect(not skills.is_skill_active(&"S01"), "经过 6.0s 后 S01 应自动结束")
+	_expect_approx(player.get_effective_move_speed(), base_speed, 0.01, "S01 结束后移速必须精准还原")
+	_expect(not player.coffee_aura_active, "S01 结束后暖金光晕应关闭")
+	_expect_approx(weapons.get_effective_weapon_cooldown(&"W01"), base_cd, 0.001, "S01 结束后武器冷却必须精准还原")
+	_expect_approx(skills.get_cooldown_remaining(&"S01"), 12.0, 0.01, "S01 剩余冷却应为 18 - 6 = 12.0s")
+
+	# 2. S02 领域展开·静音结界：普通怪减速 50%、清除非 Boss 普通弹幕（保留 Boss 弹与圈外弹）
+	var enemy_in: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+	var enemy_out: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime
+	enemy_in.position = Vector2(140.0, 0.0)
+	enemy_out.position = Vector2(420.0, 0.0)
+	add_child(enemy_in)
+	add_child(enemy_out)
+
+	PoolManager.register_factory_pool(
+		PoolManager.KEY_ENEMY_HAZARD,
+		func() -> Node: return HazardBase.new(),
+		PoolManager.DEFAULT_MAX_ENEMY_HAZARDS,
+		4,
+		true
+	)
+	var b_in_normal: HazardBase = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, hazards_box) as HazardBase
+	b_in_normal.position = Vector2(120.0, 0.0)
+	b_in_normal.configure(false, 10.0, &"orb_n", Vector2.LEFT, 10.0, 5.0)
+	var b_out_normal: HazardBase = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, hazards_box) as HazardBase
+	b_out_normal.position = Vector2(400.0, 0.0)
+	b_out_normal.configure(false, 10.0, &"orb_out", Vector2.LEFT, 10.0, 5.0)
+	var b_in_boss: HazardBase = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, hazards_box) as HazardBase
+	b_in_boss.position = Vector2(130.0, 0.0)
+	b_in_boss.configure(true, 16.0, &"orb_boss", Vector2.LEFT, 14.0, 5.0)
+
+	_expect(skills.activate_skill(1), "首次激活 S02 静音结界应成功")
+	var cleared: int = skills.step_skills(0.10, [enemy_in, enemy_out], true, [b_in_normal, b_out_normal, b_in_boss], true)
+	_expect_eq(cleared, 1, "S02 应仅清除圈内 1 颗非 Boss 普通弹幕")
+	_expect(not b_in_normal.visible, "被清除的圈内普通弹幕应已回池隐藏")
+	_expect(b_out_normal.visible, "圈外普通弹幕不应被清除")
+	_expect(b_in_boss.visible, "圈内 Boss 弹幕不得被普通静音结界清除")
+	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_ENEMY_HAZARD), 2, "对象池活跃敌弹应从 3 降至 2")
+	_expect_approx(enemy_in.external_speed_multiplier, 0.50, 0.001, "结界内普通敌人移速倍率必须为 0.50")
+	_expect_approx(enemy_out.external_speed_multiplier, 1.0, 0.001, "结界外普通敌人移速倍率应保持 1.0")
+
+	# 3. 冷却与持续时长受 TimeManager 暂停严格冻结
+	var s01_cd_before: float = skills.get_cooldown_remaining(&"S01")
+	var s02_cd_before: float = skills.get_cooldown_remaining(&"S02")
+	var s02_dur_before: float = skills.get_duration_remaining(&"S02")
+	var pause_handle: int = TimeManager.push_pause(&"test_skill_pause")
+	skills.step_skills(4.0, [enemy_in, enemy_out], true, [], true)
+	_expect_approx(skills.get_cooldown_remaining(&"S01"), s01_cd_before, 0.0001, "暂停期间 S01 冷却必须冻结")
+	_expect_approx(skills.get_cooldown_remaining(&"S02"), s02_cd_before, 0.0001, "暂停期间 S02 冷却必须冻结")
+	_expect_approx(skills.get_duration_remaining(&"S02"), s02_dur_before, 0.0001, "暂停期间 S02 持续时长必须冻结")
+	TimeManager.release_request(pause_handle)
+
+	# 4. 恢复并走完剩余 4.90s 后，领域关闭且敌人移速恢复 1.0
+	skills.step_skills(4.90, [enemy_in, enemy_out], true, [], true)
+	_expect(not skills.is_skill_active(&"S02"), "满 5.0s 后 S02 静音结界应自动结束")
+	_expect_approx(enemy_in.external_speed_multiplier, 1.0, 0.001, "S02 结束后敌人移速倍率必须精准还原为 1.0")
+
+	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
+	enemy_in.free()
+	enemy_out.free()
+	skills.free()
+	hazards_box.free()
+	weapons.free()
+	player.free()
+
+func _test_arena_full_kit_and_hud() -> void:
+	_expect_eq(LevelUpManager.DEFAULT_WEAPON_PATHS.size(), 4, "LevelUpManager 默认武器池应包含 W01–W04 共 4 把武器")
+	_expect_eq(WeaponController.DEFAULT_WEAPON_PATHS.size(), 4, "WeaponController 默认武器目录应包含 W01–W04 共 4 把武器")
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+
+	var wc: WeaponController = arena.get_node_or_null(^"WeaponController") as WeaponController
+	var sc: SkillController = arena.get_node_or_null(^"SkillController") as SkillController
+	var hud: CombatHUD = arena.get_node_or_null(^"CombatHUD") as CombatHUD
+	_expect(wc != null and sc != null and hud != null, "greybox_arena 必须完整挂载 WeaponController / SkillController / CombatHUD")
+
+	if wc != null and sc != null and hud != null:
+		_expect_eq(hud.get_displayed_weapon_count(), 2, "初始 CombatHUD 顶排保持显示 W01/W02 兼容第四步基线")
+		_expect_eq(sc.get_slot_count(), 2, "SkillController 应装配 S01/S02 共 2 个主动技槽位")
+		_expect_eq(hud.get_displayed_skill_slot_count(), 2, "CombatHUD 应渲染 Q/E 共 2 个主动技能槽")
+
+		_expect(bool(arena.call(&"toggle_or_unlock_test_weapon", &"W03")), "按测试键 3 应解锁并开启 W03")
+		_expect(bool(arena.call(&"toggle_or_unlock_test_weapon", &"W04")), "按测试键 4 应解锁并开启 W04")
+		_expect_eq(wc.get_weapon_count(), 4, "解锁后 WeaponController 应同时持有 W01–W04 共 4 把武器")
+		_expect_eq(hud.get_displayed_weapon_count(), 4, "CombatHUD 顶排应同步刷新为 4 个武器图标")
+		_expect(not bool(arena.call(&"toggle_or_unlock_test_weapon", &"W03")), "再次按测试键 3 应关闭 W03")
+
+		_expect(sc.activate_skill(0), "验证场中激活 S01 应成功")
+		_expect(sc.activate_skill(1), "验证场中激活 S02 应成功")
+		hud.refresh_status()
+		Log.info(_LOG_MODULE, "Arena 全套件明细: weapons=%d, skills=%d, hud_skill_slots=%d" % [wc.get_weapon_count(), sc.get_slot_count(), hud.get_displayed_skill_slot_count()])
+
+	arena.free()

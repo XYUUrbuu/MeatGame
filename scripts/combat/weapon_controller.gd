@@ -11,6 +11,15 @@ const MAX_WEAPON_SLOTS: int = 4
 ## 武器 ID 常量。
 const WEAPON_ID_KATANA: StringName = &"W01"
 const WEAPON_ID_KEYCAP_SMG: StringName = &"W02"
+const WEAPON_ID_MUYU: StringName = &"W03"
+const WEAPON_ID_TRUCK: StringName = &"W04"
+## Demo 首批 4 把默认基础武器资源路径。
+const DEFAULT_WEAPON_PATHS: Array[String] = [
+	"res://data/weapons/res_wpn_w01_katana.tres",
+	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
+	"res://data/weapons/res_wpn_w03_muyu.tres",
+	"res://data/weapons/res_wpn_w04_truck.tres",
+]
 
 const _KATANA_HALF_ARC_RAD: float = 1.18
 const _KATANA_POINT_BLANK_PX: float = 34.0
@@ -24,6 +33,17 @@ const _SMG_BULLET_SPEED: float = 760.0
 const _SMG_BULLET_RADIUS: float = 9.0
 const _SMG_KNOCKBACK: float = 115.0
 const _SMG_SPREAD_RAD: float = 0.035
+const _MUYU_KNOCKBACK: float = 145.0
+const _MUYU_RANGE_GROWTH_PER_LV: float = 0.12
+const _TRUCK_BASE_HALF_WIDTH: float = 45.0
+const _TRUCK_WIDTH_GROWTH_PER_LV: float = 0.12
+const _TRUCK_BASE_SPEED: float = 740.0
+const _TRUCK_SPEED_BONUS_PER_LV: float = 75.0
+const _TRUCK_SPAWN_BACK_OFFSET: float = 460.0
+const _TRUCK_TRAVEL_RANGE: float = 1180.0
+const _TRUCK_CLUSTER_RADIUS_PX: float = 170.0
+const _TRUCK_KNOCKBACK: float = 440.0
+const _TRUCK_TRAUMA: float = 0.24
 
 ## W02 键帽 HDR 霓虹配色轮播（避开敌方独占纯红/品红）。
 const _KEYCAP_COLORS: Array[Color] = [
@@ -47,6 +67,10 @@ class _WeaponSlot extends RefCounted:
 
 ## W01 暴击派生出穿透剑气时发出的本地信号（便于特效扩展与测试断言）。
 signal crit_sword_wave_spawned(projectile: PlayerProjectile, parent_ctx: AttackContext)
+## W04 召唤次元裂隙大运卡车时发出的本地信号（便于测试断言与扩展）。
+signal truck_spawned(projectile: PlayerProjectile, ctx: AttackContext)
+## W03 敲响物理超度木鱼脉冲时发出的本地信号。
+signal muyu_pulsed(origin: Vector2, radius_px: float, hit_count: int)
 ## 武器新增或升阶时发出的本地信号。
 signal weapon_level_changed(weapon_id: StringName, new_level: int)
 
@@ -54,6 +78,8 @@ signal weapon_level_changed(weapon_id: StringName, new_level: int)
 var bonus_damage_multiplier: float = 1.0
 ## 遗物/强化提供的全局武器冷却倍率修正（攻速仍受 DamagePipeline 12/s 上限保护）。
 var bonus_cooldown_multiplier: float = 1.0
+## 主动战术技能（如 S01 紧急加班咖啡）提供的临时冷却倍率修正（结束精准归回 1.0）。
+var skill_cooldown_multiplier: float = 1.0
 
 var _player: PlayerController = null
 var _run_state: RunState = null
@@ -187,10 +213,28 @@ func add_cooldown_reduction_ratio(ratio: float) -> void:
 	var factor: float = clampf(1.0 - ratio, 0.1, 2.0)
 	bonus_cooldown_multiplier = maxf(bonus_cooldown_multiplier * factor, 0.1)
 
+## 查询指定武器叠加等级成长后的有效作用范围/索敌射程（px）。
+func get_effective_weapon_range(weapon_id: StringName) -> float:
+	var slot: _WeaponSlot = _find_slot(weapon_id)
+	if slot == null or slot.data == null:
+		return 0.0
+	if slot.data.archetype == 2 or slot.data.id == WEAPON_ID_MUYU:
+		return slot.data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV)
+	return slot.data.range_px
+
+## 查询 W04 大运卡车在指定等级下的碰撞半宽（px，Lv.1 半宽 45 / 全宽 90）。
+static func get_truck_half_width(level: int) -> float:
+	return _TRUCK_BASE_HALF_WIDTH * (1.0 + float(maxi(level, 1) - 1) * _TRUCK_WIDTH_GROWTH_PER_LV)
+
+## 查询 W04 大运卡车在指定等级下的碾压移速（px/s）。
+static func get_truck_speed(level: int) -> float:
+	return _TRUCK_BASE_SPEED + float(maxi(level, 1) - 1) * _TRUCK_SPEED_BONUS_PER_LV
+
 ## 重置全部武器等级、全局倍率修正与冷却，并同步回 RunState.weapons。
 func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
 	bonus_cooldown_multiplier = 1.0
+	skill_cooldown_multiplier = 1.0
 	for slot: _WeaponSlot in _slots:
 		slot.level = 1
 		slot.evolved = false
@@ -256,7 +300,8 @@ func step_weapons(
 			slot.cooldown_remaining = maxf(slot.cooldown_remaining - dt, 0.0)
 		if slot.cooldown_remaining > 0.00001:
 			continue
-		if not _player.is_manual_aim_active and not _has_enemy_in_range(enemies, slot.data.range_px + 28.0):
+		var check_range: float = get_effective_weapon_range(slot.data.id) + 28.0
+		if not _player.is_manual_aim_active and not _has_enemy_in_range(enemies, check_range):
 			continue
 		if _execute_slot(slot, enemies, -1.0, -1.0):
 			fired_count += 1
@@ -301,6 +346,10 @@ func _execute_slot(
 	_sync_player_held_sprite(data.id)
 	if data.archetype == 0 or data.id == WEAPON_ID_KATANA:
 		return _cast_katana(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.archetype == 2 or data.id == WEAPON_ID_MUYU:
+		return _cast_muyu(slot, scaled_damage, total_crit, _player.global_position, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.archetype == 4 or data.archetype == 3 or data.id == WEAPON_ID_TRUCK:
+		return _cast_truck(slot, scaled_damage, total_crit, _player.global_position, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	return _cast_keycap_smg(data, scaled_damage, total_crit, origin, aim_dir, forced_crit_roll, forced_super_crit_roll)
 
 func _cast_katana(
@@ -452,6 +501,150 @@ func _cast_keycap_smg(
 		EventBus.weapon_cast.emit(data.id, origin, shot_dir)
 	return true
 
+func _cast_muyu(
+	slot: _WeaponSlot,
+	damage: float,
+	crit_chance: float,
+	center: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var data: WeaponData = slot.data
+	var radius: float = data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV)
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		data.id,
+		damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var hit_count: int = 0
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var enemy_radius: float = float(enemy.call(&"get_hit_radius_px")) if enemy.has_method(&"get_hit_radius_px") else 18.0
+		var to_enemy: Vector2 = enemy.global_position - center
+		var dist: float = to_enemy.length()
+		if dist > radius + enemy_radius:
+			continue
+		var push_dir: Vector2 = (to_enemy / dist) if dist > 0.001 else Vector2.RIGHT
+		if enemy.has_method(&"apply_knockback"):
+			enemy.call(&"apply_knockback", push_dir * _MUYU_KNOCKBACK)
+		DamagePipeline.process_damage(ctx, enemy, forced_crit_roll, forced_super_crit_roll)
+		hit_count += 1
+
+	if is_inside_tree():
+		VFXManager.spawn_aura_pulse(
+			center,
+			radius,
+			Color(1.75, 1.92, 0.46, 1.0),
+			Color(0.36, 2.02, 1.72, 1.0),
+			0.36
+		)
+		var jitter_x: float = _rng.randf_range(-24.0, 24.0)
+		VFXManager.spawn_comic_pop(
+			center + Vector2(jitter_x, -44.0),
+			"功德+1",
+			Color(1.58, 2.15, 0.96, 1.0),
+			22
+		)
+		EventBus.weapon_cast.emit(data.id, center, Vector2.RIGHT)
+	muyu_pulsed.emit(center, radius, hit_count)
+	return true
+
+func _cast_truck(
+	slot: _WeaponSlot,
+	damage: float,
+	crit_chance: float,
+	player_center: Vector2,
+	fallback_dir: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var data: WeaponData = slot.data
+	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+	if not (node is PlayerProjectile):
+		return false
+	var target_anchor: Vector2 = _select_densest_enemy_position(player_center, data.range_px, enemies)
+	var strike_dir: Vector2 = fallback_dir
+	var line_anchor: Vector2 = player_center
+	if target_anchor != Vector2.INF:
+		line_anchor = target_anchor
+		var delta_vec: Vector2 = target_anchor - player_center
+		if delta_vec.length_squared() > 1.0:
+			strike_dir = delta_vec.normalized()
+
+	var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET
+	var half_w: float = get_truck_half_width(slot.level)
+	var speed: float = get_truck_speed(slot.level)
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		data.id,
+		damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var truck: PlayerProjectile = node as PlayerProjectile
+	truck.launch(
+		PlayerProjectile.Mode.TRUCK,
+		spawn_origin,
+		strike_dir,
+		speed,
+		_TRUCK_TRAVEL_RANGE,
+		half_w,
+		999,
+		_TRUCK_KNOCKBACK,
+		Color(0.42, 2.08, 2.48, 1.0),
+		ctx,
+		forced_crit_roll,
+		forced_super_crit_roll
+	)
+	if is_inside_tree():
+		VFXManager.spawn_aura_pulse(
+			spawn_origin,
+			half_w * 1.65,
+			Color(0.46, 2.15, 2.55, 1.0),
+			Color(1.45, 0.72, 2.25, 1.0),
+			0.32
+		)
+		VFXManager.add_camera_trauma(_TRUCK_TRAUMA)
+		EventBus.weapon_cast.emit(data.id, spawn_origin, strike_dir)
+	truck_spawned.emit(truck, ctx)
+	return true
+
+func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: Array[Node2D]) -> Vector2:
+	var in_range: Array[Node2D] = []
+	var range_sq: float = max_range * max_range
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		if origin.distance_squared_to(enemy.global_position) <= range_sq:
+			in_range.append(enemy)
+	if in_range.is_empty():
+		return Vector2.INF
+	var cluster_sq: float = _TRUCK_CLUSTER_RADIUS_PX * _TRUCK_CLUSTER_RADIUS_PX
+	var best_pos: Vector2 = in_range[0].global_position
+	var best_score: int = -1
+	var best_dist_sq: float = INF
+	for candidate: Node2D in in_range:
+		var cpos: Vector2 = candidate.global_position
+		var neighbors: int = 0
+		for other: Node2D in in_range:
+			if cpos.distance_squared_to(other.global_position) <= cluster_sq:
+				neighbors += 1
+		var dist_sq: float = origin.distance_squared_to(cpos)
+		if neighbors > best_score or (neighbors == best_score and dist_sq < best_dist_sq):
+			best_score = neighbors
+			best_dist_sq = dist_sq
+			best_pos = cpos
+	return best_pos
+
 func _gather_enemies(candidate_enemies: Array[Node2D], use_override_enemies: bool) -> Array[Node2D]:
 	if use_override_enemies:
 		return candidate_enemies
@@ -481,7 +674,7 @@ func _find_slot(weapon_id: StringName) -> _WeaponSlot:
 	return null
 
 func _compute_raw_cooldown(slot: _WeaponSlot) -> float:
-	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1)
+	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1) * maxf(skill_cooldown_multiplier, 0.1)
 	return maxf(slot.data.base_cooldown * cd_mult, 0.01)
 
 func _sync_run_state_weapons() -> void:
@@ -501,7 +694,7 @@ func _sync_run_state_weapons() -> void:
 func _sync_player_held_sprite(weapon_id: StringName) -> void:
 	if _player == null:
 		return
-	var drop_in: String = "res://assets/art/tex_wpn_w02.png" if weapon_id == WEAPON_ID_KEYCAP_SMG else PlayerController.ART_PATH_WEAPON_W01
+	var drop_in: String = "res://assets/art/tex_wpn_%s.png" % String(weapon_id).to_lower()
 	var tex: Texture2D = PlaceholderArt.load_slot_or_fallback(
 		null,
 		drop_in,

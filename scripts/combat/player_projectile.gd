@@ -8,8 +8,9 @@ extends Area2D
 ## 物理层位掩码常量。
 const LAYER_PLAYER_HITBOX: int = 1 << 2
 const LAYER_ENEMY_BODY: int = 1 << 1
-## 渲染层级（GDD 9.4：玩家投射物与刀光独占 80–95）。
+## 渲染层级（GDD 9.4：玩家投射物与刀光独占 80–95；巨型卡车固定 Z=20 低于敌方弹幕）。
 const PROJECTILE_Z_INDEX: int = 86
+const TRUCK_Z_INDEX: int = 20
 
 const _MAX_TRAIL_POINTS: int = 6
 
@@ -17,6 +18,7 @@ const _MAX_TRAIL_POINTS: int = 6
 enum Mode {
 	KEYCAP = 0,
 	SWORD_WAVE = 1,
+	TRUCK = 2,
 }
 
 ## 当前投射物模式。
@@ -82,6 +84,7 @@ func launch(
 	forced_super_crit_roll: float = -1.0
 ) -> void:
 	mode = p_mode
+	z_index = TRUCK_Z_INDEX if mode == Mode.TRUCK else PROJECTILE_Z_INDEX
 	global_position = origin
 	direction = p_direction.normalized() if p_direction.length_squared() > 0.0001 else Vector2.RIGHT
 	rotation = direction.angle()
@@ -234,6 +237,45 @@ func _draw() -> void:
 		draw_rect(Rect2(-9.0, -7.0, 18.0, 14.0), Color(0.06, 0.08, 0.13, 1.0), true)
 		draw_rect(Rect2(-7.5, -5.5, 15.0, 11.0), accent_color, true)
 		draw_rect(Rect2(-4.5, -3.5, 9.0, 6.0), Color(1.55, 1.72, 1.85, 0.95), true)
+	elif mode == Mode.TRUCK:
+		# W04 次元裂隙发光大运卡车（Z=20，中心半透明防遮挡，带车灯远光与霓虹拖尾）
+		var fade_t: float = 1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)
+		var half_w: float = hit_radius_px
+		var cargo_len: float = half_w * 2.15
+		var cab_len: float = half_w * 0.92
+		var total_front: float = cab_len
+		var total_back: float = -cargo_len
+		if count >= 2:
+			for i: int in range(1, count):
+				var p_local: Vector2 = to_local(_trail_world_points[i - 1])
+				var ratio: float = float(i) / float(count)
+				var wake_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, ratio * 0.24 * fade_t)
+				draw_rect(Rect2(p_local.x - cargo_len * 0.65, p_local.y - half_w * 0.86, cargo_len * 0.5, half_w * 1.72), wake_col, true)
+		# 双前照灯高能光束
+		var beam_col: Color = Color(0.52, 2.05, 2.35, 0.24 * fade_t)
+		var beam_len: float = half_w * 2.2
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(total_front, -half_w * 0.72),
+			Vector2(total_front + beam_len, -half_w * 1.18),
+			Vector2(total_front + beam_len, half_w * 1.18),
+			Vector2(total_front, half_w * 0.72),
+		]), beam_col)
+		# 半透明发光货箱主体（遵守 GDD 中心 Alpha 节制避免盖住预警）
+		var body_fill: Color = Color(0.18, 0.66, 0.88, 0.34 * fade_t)
+		var rim_col_t: Color = Color(accent_color.r, accent_color.g, accent_color.b, 0.95 * fade_t)
+		var gold_col: Color = Color(1.92, 1.56, 0.34, 0.86 * fade_t)
+		var cargo_rect: Rect2 = Rect2(total_back, -half_w * 0.92, cargo_len - 4.0, half_w * 1.84)
+		draw_rect(cargo_rect, body_fill, true)
+		draw_rect(cargo_rect, rim_col_t, false, 4.0)
+		draw_line(Vector2(total_back + 12.0, -half_w * 0.56), Vector2(-12.0, -half_w * 0.56), gold_col, 3.0)
+		draw_line(Vector2(total_back + 12.0, half_w * 0.56), Vector2(-12.0, half_w * 0.56), gold_col, 3.0)
+		# 驾驶室与高亮保险杠
+		var cab_rect: Rect2 = Rect2(0.0, -half_w * 0.84, cab_len, half_w * 1.68)
+		draw_rect(cab_rect, Color(0.75, 0.94, 1.0, 0.42 * fade_t), true)
+		draw_rect(cab_rect, Color(1.65, 2.35, 2.65, 0.96 * fade_t), false, 3.8)
+		draw_rect(Rect2(cab_len * 0.44, -half_w * 0.66, cab_len * 0.34, half_w * 1.32), Color(0.28, 1.55, 1.95, 0.58 * fade_t), true)
+		draw_circle(Vector2(total_front - 3.0, -half_w * 0.58), 6.0, gold_col)
+		draw_circle(Vector2(total_front - 3.0, half_w * 0.58), 6.0, gold_col)
 	else:
 		# W01 暴击穿透新月剑气（高燃青白 HDR 月牙 + 残影拖尾）
 		var fade: float = 1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.68) / 0.32, 0.0, 1.0)

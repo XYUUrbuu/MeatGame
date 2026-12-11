@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"S01"
+cooldown = 18.0
+duration = 6.0
+display_name = "紧急加班咖啡"
+description_bbcode = "立即回复 [color=#4dff88]15%[/color] 最大生命；持续 [color=#4dff88]6.0s[/color] 内移速 [color=#4dff88]+25%[/color]、所有武器冷却缩减 [color=#4dff88]-30%[/color]（攻速大幅提升），并附加暖金提神光晕。"
+evolution_preview = "冷却 18.0s · 按 Q 主动触发，危机续航与爆发输出兼备。"

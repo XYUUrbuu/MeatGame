@@ -27,6 +27,7 @@ signal pause_button_pressed()
 @onready var dash_glyph_label: Label = $Root/TopLeft/MainRow/DashWrap/DashSlot/GlyphLabel
 @onready var dash_cd_mask: ColorRect = $Root/TopLeft/MainRow/DashWrap/DashSlot/CooldownMask
 @onready var dash_cd_label: Label = $Root/TopLeft/MainRow/DashWrap/DashSlot/CooldownLabel
+@onready var skill_slots_row: HBoxContainer = $Root/TopLeft/MainRow/SkillSlotsRow
 @onready var timer_label: Label = $Root/TopRight/TimerLabel
 @onready var pause_button: Button = $Root/TopRight/PauseButton
 @onready var total_exp_label: Label = $Root/BottomLeft/TotalExpLabel
@@ -35,9 +36,23 @@ signal pause_button_pressed()
 @onready var coin_icon_canvas: Control = $Root/BottomLeft/CoinRow/CoinIcon
 @onready var coin_count_label: Label = $Root/BottomLeft/CoinRow/CoinCountLabel
 
+class _SkillSlotView extends RefCounted:
+	var slot_index: int = 0
+	var panel: Panel = null
+	var panel_style: StyleBoxFlat = null
+	var title_label: Label = null
+	var icon_rect: TextureRect = null
+	var key_label: Label = null
+	var active_bar: ColorRect = null
+	var active_label: Label = null
+	var cd_mask: ColorRect = null
+	var cd_label: Label = null
+
 var _player: PlayerController = null
 var _run_state: RunState = null
 var _level_up_manager: LevelUpManager = null
+var _skill_controller: SkillController = null
+var _skill_slot_views: Array[_SkillSlotView] = []
 
 var _hp_ratio: float = 1.0
 var _dash_ratio: float = 1.0
@@ -62,12 +77,18 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_unbind_manager()
+	_unbind_skill_controller()
 
 func _process(_delta: float) -> void:
 	refresh_status()
 
-## 绑定主角、单局运行态与 LevelUpManager，并立即同步状态条与左上角构筑图标排。
-func bind(p_player: PlayerController, p_run_state: RunState, p_level_up_manager: LevelUpManager) -> void:
+## 绑定主角、单局运行态、LevelUpManager 与可选的 SkillController，并立即同步状态条、构筑图标与主动技能槽。
+func bind(
+	p_player: PlayerController,
+	p_run_state: RunState,
+	p_level_up_manager: LevelUpManager,
+	p_skill_controller: SkillController = null
+) -> void:
 	_unbind_manager()
 	_player = p_player
 	_run_state = p_run_state
@@ -77,8 +98,40 @@ func bind(p_player: PlayerController, p_run_state: RunState, p_level_up_manager:
 			_level_up_manager.build_changed.connect(refresh_build_icons)
 		if not _level_up_manager.xp_changed.is_connected(_on_xp_changed):
 			_level_up_manager.xp_changed.connect(_on_xp_changed)
+	bind_skill_controller(p_skill_controller)
 	refresh_build_icons()
 	refresh_status()
+
+## 单独绑定或更换主动技能控制器并重建 Q / E 技能槽显示。
+func bind_skill_controller(p_skill_controller: SkillController) -> void:
+	_unbind_skill_controller()
+	_skill_controller = p_skill_controller
+	if _skill_controller != null:
+		if not _skill_controller.skills_changed.is_connected(refresh_skill_slots):
+			_skill_controller.skills_changed.connect(refresh_skill_slots)
+	refresh_skill_slots()
+
+## 重建左上角冲刺框右侧的主动战术技能槽（Q / E，自动复用 res://assets/art/cards/ 梗图）。
+func refresh_skill_slots() -> void:
+	if skill_slots_row == null:
+		return
+	for child: Node in skill_slots_row.get_children():
+		child.free()
+	_skill_slot_views.clear()
+	if _skill_controller == null:
+		return
+	var count: int = _skill_controller.get_slot_count()
+	for i: int in range(count):
+		var snap: Dictionary = _skill_controller.get_slot_snapshot(i)
+		if snap.is_empty():
+			continue
+		var view: _SkillSlotView = _create_skill_slot_view(i, snap)
+		_skill_slot_views.append(view)
+	_refresh_skill_slot_states()
+
+## 返回当前左上角已渲染的主动技能槽数量（不含冲刺槽，正常为 2：Q / E）。
+func get_displayed_skill_slot_count() -> int:
+	return _skill_slot_views.size()
 
 ## 按 RunState 与 LevelUpManager 重建左上角武器（I–V）与遗物/强化（×N）小图标排。
 func refresh_build_icons() -> void:
@@ -158,6 +211,7 @@ func refresh_status() -> void:
 		total_exp_label.text = "经验存量 %d" % _level_up_manager.total_xp_earned
 		orb_count_label.text = "×%d" % _level_up_manager.orbs_collected
 
+	_refresh_skill_slot_states()
 	pause_button.text = "▶" if TimeManager.is_paused() else "II"
 	bars_canvas.queue_redraw()
 
@@ -289,6 +343,179 @@ func _on_xp_changed(_cur: int, _req: int, _lv: int, _total: int, _orbs: int) -> 
 
 func _on_pause_pressed() -> void:
 	pause_button_pressed.emit()
+
+func _create_skill_slot_view(slot_index: int, snap: Dictionary) -> _SkillSlotView:
+	var wrap: Control = Control.new()
+	wrap.name = "SkillWrap_%d" % (slot_index + 1)
+	wrap.custom_minimum_size = Vector2(76.0, 76.0)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	skill_slots_row.add_child(wrap)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.position = Vector2(-4.0, -15.0)
+	title_lbl.size = Vector2(84.0, 16.0)
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = str(snap.get("title", ""))
+	title_lbl.add_theme_font_size_override(&"font_size", 11)
+	title_lbl.add_theme_color_override(&"font_color", Color(0.94, 0.97, 1.0, 0.96))
+	title_lbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.06, 1.0))
+	title_lbl.add_theme_constant_override(&"outline_size", 3)
+	wrap.add_child(title_lbl)
+
+	var panel: Panel = Panel.new()
+	panel.name = "SkillSlot_%s" % str(snap.get("id", slot_index))
+	panel.position = Vector2.ZERO
+	panel.size = Vector2(76.0, 76.0)
+	panel.clip_contents = true
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.09, 0.14, 0.95)
+	style.border_color = Color(0.86, 0.91, 0.98, 0.90)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	panel.add_theme_stylebox_override(&"panel", style)
+	wrap.add_child(panel)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	icon_rect.offset_left = 3.0
+	icon_rect.offset_top = 3.0
+	icon_rect.offset_right = -3.0
+	icon_rect.offset_bottom = -18.0
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = snap.get("icon", null) as Texture2D
+	panel.add_child(icon_rect)
+
+	var key_bg: ColorRect = ColorRect.new()
+	key_bg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	key_bg.offset_top = -18.0
+	key_bg.color = Color(0.05, 0.06, 0.10, 0.92)
+	key_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(key_bg)
+
+	var key_lbl: Label = Label.new()
+	key_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	key_lbl.offset_top = -18.0
+	key_lbl.offset_bottom = -1.0
+	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	key_lbl.text = str(snap.get("key_label", ""))
+	key_lbl.add_theme_font_size_override(&"font_size", 12)
+	key_lbl.add_theme_color_override(&"font_color", Color(0.95, 0.97, 1.0, 0.96))
+	panel.add_child(key_lbl)
+
+	var cd_mask: ColorRect = ColorRect.new()
+	cd_mask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cd_mask.color = Color(0.03, 0.04, 0.08, 0.72)
+	cd_mask.visible = false
+	cd_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(cd_mask)
+
+	var active_bar: ColorRect = ColorRect.new()
+	active_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	active_bar.offset_left = 2.0
+	active_bar.offset_top = 2.0
+	active_bar.offset_right = -2.0
+	active_bar.offset_bottom = 7.0
+	active_bar.visible = false
+	active_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(active_bar)
+
+	var active_lbl: Label = Label.new()
+	active_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	active_lbl.offset_bottom = -16.0
+	active_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	active_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	active_lbl.visible = false
+	active_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	active_lbl.add_theme_font_size_override(&"font_size", 18)
+	active_lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.03, 0.05, 1.0))
+	active_lbl.add_theme_constant_override(&"outline_size", 5)
+	panel.add_child(active_lbl)
+
+	var cd_lbl: Label = Label.new()
+	cd_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cd_lbl.offset_bottom = -14.0
+	cd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cd_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cd_lbl.visible = false
+	cd_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cd_lbl.add_theme_font_size_override(&"font_size", 18)
+	cd_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.95, 0.68, 1.0))
+	cd_lbl.add_theme_color_override(&"font_outline_color", Color(0.02, 0.03, 0.05, 1.0))
+	cd_lbl.add_theme_constant_override(&"outline_size", 5)
+	panel.add_child(cd_lbl)
+
+	var view: _SkillSlotView = _SkillSlotView.new()
+	view.slot_index = slot_index
+	view.panel = panel
+	view.panel_style = style
+	view.title_label = title_lbl
+	view.icon_rect = icon_rect
+	view.key_label = key_lbl
+	view.active_bar = active_bar
+	view.active_label = active_lbl
+	view.cd_mask = cd_mask
+	view.cd_label = cd_lbl
+	return view
+
+func _refresh_skill_slot_states() -> void:
+	if _skill_controller == null:
+		return
+	for view: _SkillSlotView in _skill_slot_views:
+		var snap: Dictionary = _skill_controller.get_slot_snapshot(view.slot_index)
+		if snap.is_empty():
+			continue
+		var accent: Color = snap.get("accent_color", Color.WHITE) as Color
+		var is_active: bool = bool(snap.get("is_active", false))
+		var cd_rem: float = float(snap.get("cooldown_remaining", 0.0))
+		var cd_total: float = maxf(float(snap.get("cooldown", 1.0)), 0.01)
+		var dur_rem: float = float(snap.get("duration_remaining", 0.0))
+		var dur_total: float = maxf(float(snap.get("duration", 1.0)), 0.01)
+
+		if is_active:
+			view.panel_style.border_color = accent
+			view.panel_style.set_border_width_all(3)
+			view.icon_rect.modulate = Color(1.18, 1.18, 1.18, 1.0)
+			view.active_bar.visible = true
+			view.active_bar.color = accent
+			view.active_bar.anchor_right = clampf(dur_rem / dur_total, 0.0, 1.0)
+			view.active_label.visible = true
+			view.active_label.text = "%.1fs" % dur_rem
+			view.active_label.add_theme_color_override(&"font_color", accent.lightened(0.25))
+			view.cd_mask.visible = false
+			view.cd_label.visible = false
+		elif cd_rem > 0.001:
+			view.panel_style.border_color = Color(0.45, 0.50, 0.58, 0.85)
+			view.panel_style.set_border_width_all(2)
+			view.icon_rect.modulate = Color(0.48, 0.52, 0.58, 0.90)
+			view.active_bar.visible = false
+			view.active_label.visible = false
+			view.cd_mask.visible = true
+			view.cd_mask.anchor_top = 1.0 - clampf(cd_rem / cd_total, 0.0, 1.0)
+			view.cd_mask.anchor_bottom = 1.0
+			view.cd_label.visible = true
+			view.cd_label.text = "%.1fs" % cd_rem
+		else:
+			view.panel_style.border_color = Color(0.86, 0.91, 0.98, 0.92)
+			view.panel_style.set_border_width_all(2)
+			view.icon_rect.modulate = Color.WHITE
+			view.active_bar.visible = false
+			view.active_label.visible = false
+			view.cd_mask.visible = false
+			view.cd_label.visible = false
+
+func _unbind_skill_controller() -> void:
+	if _skill_controller == null or not is_instance_valid(_skill_controller):
+		_skill_controller = null
+		return
+	if _skill_controller.skills_changed.is_connected(refresh_skill_slots):
+		_skill_controller.skills_changed.disconnect(refresh_skill_slots)
+	_skill_controller = null
 
 func _unbind_manager() -> void:
 	if _level_up_manager == null or not is_instance_valid(_level_up_manager):

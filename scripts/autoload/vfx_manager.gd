@@ -29,12 +29,15 @@ const TRAUMA_HIT_CRIT_BONUS: float = 0.10
 const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.20
 const TRAUMA_ENEMY_KILL: float = 0.14
 
+const _Z_AURA_PULSE: int = 22
 const _Z_SLASH_ARC: int = 88
 const _Z_HIT_SPARK: int = 92
 const _Z_GRAZE_RING: int = 94
 const _Z_DAMAGE_NUMBER: int = 140
 const _Z_COMIC_POP: int = 148
 const _SPEEDLINES_LAYER: int = 40
+const _KEY_AURA_PULSE: StringName = &"aura_pulse"
+const _MAX_AURA_PULSES: int = 20
 
 ## 冲刺青蓝残影池节点。
 class _GhostTrailNode extends Sprite2D:
@@ -305,7 +308,7 @@ class _GrazeRingNode extends Node2D:
 		var inner_col: Color = Color(1.9, 2.4, 2.6, alpha * 0.55)
 		draw_arc(Vector2.ZERO, r * 0.80, 0.0, TAU, 36, inner_col, lerpf(2.8, 0.6, eased), true)
 
-## 动态弹性缩放漫画拟声词池节点（如擦弹“唰！”）。
+## 动态弹性缩放漫画拟声词池节点（如擦弹“唰！”与木鱼“功德+1”）。
 class _ComicPopNode extends Node2D:
 	var label: Label = null
 	var age: float = 0.0
@@ -317,8 +320,8 @@ class _ComicPopNode extends Node2D:
 		label = Label.new()
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.position = Vector2(-72.0, -32.0)
-		label.size = Vector2(144.0, 64.0)
+		label.position = Vector2(-92.0, -32.0)
+		label.size = Vector2(184.0, 64.0)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override(&"font_size", 34)
 		label.add_theme_color_override(&"font_color", Color(1.45, 2.25, 2.55, 1.0))
@@ -326,13 +329,16 @@ class _ComicPopNode extends Node2D:
 		label.add_theme_constant_override(&"outline_size", 8)
 		add_child(label)
 
-	func activate(world_pos: Vector2, text_value: String, tint: Color) -> void:
+	func activate(world_pos: Vector2, text_value: String, tint: Color, font_size_px: int = 34) -> void:
 		global_position = world_pos
 		label.text = text_value
+		label.add_theme_font_size_override(&"font_size", font_size_px)
+		label.add_theme_constant_override(&"outline_size", 5 if font_size_px <= 24 else 8)
 		label.add_theme_color_override(&"font_color", tint)
-		rotation = -0.16
+		rotation = -0.06 if font_size_px <= 24 else -0.16
 		age = 0.0
-		velocity = Vector2(28.0, -82.0)
+		duration = 0.62 if font_size_px <= 24 else 0.44
+		velocity = Vector2(10.0, -72.0) if font_size_px <= 24 else Vector2(28.0, -82.0)
 		scale = Vector2(0.35, 0.35)
 		modulate = Color.WHITE
 
@@ -355,6 +361,59 @@ class _ComicPopNode extends Node2D:
 		modulate.a = 1.0 - clampf((t - 0.60) / 0.40, 0.0, 1.0)
 		if t >= 1.0:
 			PoolManager.release_node(self)
+
+## W03 木鱼功德声波 / W04 次元裂隙入口扩散光环（z_index = 22，严格位于敌弹与角色下方）。
+class _AuraPulseNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.34
+	var max_radius: float = 170.0
+	var primary_color: Color = Color(1.55, 1.88, 0.55, 1.0)
+	var secondary_color: Color = Color(0.38, 1.95, 1.65, 1.0)
+
+	func _init() -> void:
+		z_index = _Z_AURA_PULSE
+
+	func activate(
+		origin: Vector2,
+		p_max_radius: float,
+		p_primary: Color,
+		p_secondary: Color,
+		p_duration: float
+	) -> void:
+		global_position = origin
+		max_radius = maxf(p_max_radius, 12.0)
+		primary_color = p_primary
+		secondary_color = p_secondary
+		duration = maxf(p_duration, 0.06)
+		age = 0.0
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var engine_scale: float = Engine.time_scale
+		var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+		var entity_delta: float = TimeManager.get_combat_delta(real_delta)
+		if entity_delta <= 0.0:
+			return
+		age += entity_delta
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var eased: float = 1.0 - pow(1.0 - t, 3.0)
+		var r: float = lerpf(max_radius * 0.16, max_radius, eased)
+		var alpha: float = 1.0 - t * t
+		draw_circle(Vector2.ZERO, r, Color(secondary_color.r * 0.45, secondary_color.g * 0.45, secondary_color.b * 0.45, alpha * 0.22))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.94), lerpf(8.5, 1.8, eased), true)
+		draw_arc(Vector2.ZERO, r * 0.84, 0.0, TAU, 48, Color(secondary_color.r, secondary_color.g, secondary_color.b, alpha * 0.72), lerpf(4.0, 0.9, eased), true)
+		var rot: float = t * 1.15
+		var hex_pts: PackedVector2Array = PackedVector2Array()
+		for k: int in range(7):
+			var ang: float = rot + float(k) * TAU / 6.0
+			hex_pts.append(Vector2.from_angle(ang) * (r * 0.68))
+		draw_polyline(hex_pts, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.48), 2.0, true)
 
 class _FlashEntry extends RefCounted:
 	var material: ShaderMaterial = null
@@ -424,9 +483,14 @@ func step_vfx(real_delta: float) -> void:
 			_speedlines_peak = 0.0
 			_speedlines_material.set_shader_parameter(&"intensity", 0.0)
 
-## 绑定当前场景的 Trauma 摄像机以接收命中与击杀轻度震屏。
+## 绑定当前场景的 Trauma 摄像机以接收命中、击杀与武器/技能震屏。
 func register_camera(camera: CameraController) -> void:
 	_camera = camera
+
+## 向当前已绑定的摄像机注入轻度 Trauma 震屏（未绑定摄像机时安全忽略）。
+func add_camera_trauma(amount: float) -> void:
+	if _camera != null and is_instance_valid(_camera):
+		_camera.add_trauma(amount)
 
 ## 确保 VFXManager 所需的全部对象池已在 PoolManager 完成注册与轻量预热。
 func ensure_pools_ready() -> void:
@@ -550,16 +614,31 @@ func spawn_graze_ring(world_pos: Vector2) -> Node:
 		(node as _GrazeRingNode).activate(world_pos)
 	return node
 
-## 从对象池生成漫画拟声词弹性弹字（如“唰！”）。
+## 从对象池生成漫画拟声词弹性弹字（如“唰！”或“功德+1”）。
 func spawn_comic_pop(
 	world_pos: Vector2,
 	text_value: String,
-	tint: Color = Color(1.45, 2.25, 2.55, 1.0)
+	tint: Color = Color(1.45, 2.25, 2.55, 1.0),
+	font_size_px: int = 34
 ) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(PoolManager.KEY_COMIC_TEXT)
 	if node is _ComicPopNode:
-		(node as _ComicPopNode).activate(world_pos, text_value, tint)
+		(node as _ComicPopNode).activate(world_pos, text_value, tint, font_size_px)
+	return node
+
+## 从对象池生成环形 HDR 光环脉冲（用于 W03 木鱼功德声波、W04 裂隙入口或技能爆发波纹）。
+func spawn_aura_pulse(
+	origin: Vector2,
+	max_radius: float,
+	primary_color: Color = Color(1.55, 1.88, 0.55, 1.0),
+	secondary_color: Color = Color(0.38, 1.95, 1.65, 1.0),
+	duration: float = 0.34
+) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_AURA_PULSE)
+	if node is _AuraPulseNode:
+		(node as _AuraPulseNode).activate(origin, max_radius, primary_color, secondary_color, duration)
 	return node
 
 ## 清空活跃闪白、速度线与全部 VFX 池内活跃节点（用于场景复位或单元测试隔离）。
@@ -582,6 +661,7 @@ func reset() -> void:
 		PoolManager.KEY_SLASH_ARC,
 		PoolManager.KEY_GRAZE_RING,
 		PoolManager.KEY_COMIC_TEXT,
+		_KEY_AURA_PULSE,
 	]:
 		PoolManager.release_all(key)
 
@@ -626,6 +706,13 @@ func _ensure_pools_registered() -> void:
 		func() -> Node: return _ComicPopNode.new(),
 		PoolManager.DEFAULT_MAX_COMIC_TEXTS,
 		4,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_AURA_PULSE,
+		func() -> Node: return _AuraPulseNode.new(),
+		_MAX_AURA_PULSES,
+		6,
 		true
 	)
 

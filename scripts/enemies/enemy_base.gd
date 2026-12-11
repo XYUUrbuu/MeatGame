@@ -37,6 +37,10 @@ const _EPSILON: float = 1e-6
 var current_hp: float = 50.0
 ## 是否已死亡等待清理。
 var is_dead: bool = false
+## 是否为 Boss 实体（Boss 不受 S02 静音结界普通减速影响）。
+var is_boss_enemy: bool = false
+## 外部领域/状态施加的临时移速倍率（如 S02 静音结界内为 0.50）。
+var external_speed_multiplier: float = 1.0
 ## 当前主逻辑移动速度向量（不含击退速度）。
 var ai_velocity: Vector2 = Vector2.ZERO
 ## 当前残余击退速度向量。
@@ -90,6 +94,10 @@ func get_hit_radius_px() -> float:
 ## 返回独立实例化的 2.5px 外描边 + 受击闪白 ShaderMaterial（供 VFXManager 调用）。
 func get_hit_flash_material() -> ShaderMaterial:
 	return _flash_material
+
+## 设置外部临时移速倍率（例如领域减速 0.50，离开领域或领域结束时恢复 1.0）。
+func set_external_speed_multiplier(mult: float) -> void:
+	external_speed_multiplier = clampf(mult, 0.1, 3.0)
 
 ## 施加击退冲量（受 knockback_resistance 折减）。
 func apply_knockback(impulse: Vector2) -> void:
@@ -166,7 +174,7 @@ func step_ai(
 	var separation: Vector2 = compute_separation_force(neighbors, use_override_neighbors)
 	_update_behavior(dt, separation)
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, _KNOCKBACK_DECAY * dt)
-	_integrate_motion((ai_velocity + knockback_velocity), dt, physics_base_delta)
+	_integrate_motion((ai_velocity * external_speed_multiplier + knockback_velocity), dt, physics_base_delta)
 
 	var recover_w: float = clampf(1.0 - exp(-_SQUASH_RECOVER_SPEED * dt), 0.0, 1.0)
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, recover_w)
@@ -223,6 +231,7 @@ func _setup_contact_hazard() -> void:
 	if contact_hazard == null:
 		return
 	contact_hazard.visible = false
+	contact_hazard.is_contact_hazard = true
 	contact_hazard.configure(false, contact_damage, _get_hazard_source_id(), Vector2.ZERO, hit_radius_px * 0.85, 0.0)
 
 func _integrate_motion(total_velocity: Vector2, entity_delta: float, physics_base_delta: float) -> void:

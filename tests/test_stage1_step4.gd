@@ -226,9 +226,10 @@ func _test_draft_4cards_and_unique_pool() -> void:
 			if card.id == &"W01":
 				_expect_eq(card.badge_text, "Lv.1 → Lv.2", "已持有 W01 徽章应显示 Lv.1 → Lv.2")
 				saw_weapon_upgrade = true
-			elif card.id == &"W02":
-				_expect_eq(card.badge_text, "Lv.1", "未解锁 W02 徽章应显示 Lv.1")
-				saw_weapon_new = true
+			elif card.kind == LevelUpManager.CardKind.WEAPON:
+				_expect_eq(card.badge_text, "Lv.1", "未解锁武器 %s 徽章应显示 Lv.1" % String(card.id))
+				if card.id == &"W02":
+					saw_weapon_new = true
 			else:
 				_expect(card.badge_text.begins_with("×"), "遗物/强化徽章必须为 ×N 格式 (actual=%s)" % card.badge_text)
 				saw_stack_badge = true

@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/combat/level_up_manager.gd" id="5_lvl_mgr"]
 [ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="6_combat_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/level_up_screen.tscn" id="7_lvl_screen"]
+[ext_resource type="Script" path="res://scripts/combat/skill_controller.gd" id="8_skill_ctrl"]
 
 [sub_resource type="Environment" id="Environment_hdr_2d"]
 background_mode = 3
@@ -85,6 +86,9 @@ position = Vector2(-240, 0)
 [node name="WeaponController" type="Node" parent="."]
 script = ExtResource("4_weapons")
 
+[node name="SkillController" type="Node" parent="."]
+script = ExtResource("8_skill_ctrl")
+
 [node name="LevelUpManager" type="Node" parent="."]
 script = ExtResource("5_lvl_mgr")
 
@@ -138,7 +142,7 @@ theme_override_colors/font_color = Color(0.84, 0.88, 0.96, 0.72)
 theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 13
-text = "G 刷15怪 | 1/2 武器开关 | B/F 发弹塔 | Esc 暂停 | T 重置 | F3 调试信息"
+text = "G 刷15怪 | 1–4 武器开关 | Q/E 主动技 | B/F 发弹塔 | Esc 暂停 | T 重置 | F3 调试信息"
 horizontal_alignment = 2
 vertical_alignment = 1
 

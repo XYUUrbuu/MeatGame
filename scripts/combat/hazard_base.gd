@@ -32,6 +32,8 @@ var hazard_id: int = 0
 	set(value):
 		is_boss = value
 		queue_redraw()
+## 是否为敌人近战本体接触判定体（true 时不会被 S02 静音结界消融清除）。
+var is_contact_hazard: bool = false
 ## 命中玩家 Hurtbox 时造成的基础伤害。
 @export var damage: float = 10.0
 ## 伤害来源标识（供 player_damaged 事件上报）。
