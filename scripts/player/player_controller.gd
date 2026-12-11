@@ -1,0 +1,939 @@
+class_name PlayerController
+extends CharacterBody2D
+## 阶段一主角控制器（集成手感调优、Ease-Out 冲刺曲线、0.12s 输入缓冲、残影与标准美术槽位）。
+##
+## 职责范围：
+## - 8 方向平滑无惯性移动（default_move_speed 默认 260 px/s 可在 Inspector 微调，0.04s 加速，0.03s 刹停）；
+## - 冲刺（0.18s Ease-Out 前 40% 高速爆发 / 后 60% 顺滑收尾、0.22s 无敌帧、2.2s 冷却下限 0.8s、0.12s 输入缓冲）；
+## - 挤压拉伸动画（Squash & Stretch）、冲刺 0.03s 青蓝残影与 0.18s 全屏极坐标速度线反馈；
+## - 4 方向身体朝向状态机（Down / Up / Side + flip_h，1.15 滞回死区防抖）与统一 2.5px 深炭色外描边材质；
+## - 严格动作态优先级：Death > UltCutIn > Dash > Move > Idle（HurtFlash 仅视觉叠加，不打断动作态）；
+## - 独立 WeaponPivot 360° 旋转、默认自动索敌、轻量手动瞄准（松开 0.25s 后平滑切回）、左侧 flip_v 与朝上 z_index = -1；
+## - 驱动 GrazeRing（Layer 6，半径 44 px，仅检 Layer 4）与 GrazeSystem 结算。
+
+## 物理层位掩码常量（对齐 project.godot）。
+const LAYER_PLAYER_HURTBOX: int = 1 << 0
+const LAYER_ENEMY_BODY: int = 1 << 1
+const LAYER_ENEMY_HAZARD: int = 1 << 3
+const LAYER_GRAZE_RING: int = 1 << 5
+const LAYER_ENVIRONMENT: int = 1 << 6
+
+## 实机手感调优后的默认基础移动速度（px/s；绑定 CharacterData 时仍优先读取其配置）。
+const DEFAULT_MOVE_SPEED: float = 260.0
+## 起步加速至满速耗时（秒）。
+const ACCEL_TIME_SEC: float = 0.04
+## 松手刹停至静止耗时（秒）。
+const DECEL_TIME_SEC: float = 0.03
+## 真实受击盒尺寸（px，使用 CapsuleShape2D(radius=10, height=24) 实现非缩放 20×24 椭圆胶囊）。
+const HURTBOX_WIDTH_PX: float = 20.0
+const HURTBOX_HEIGHT_PX: float = 24.0
+## 受击后无敌保护时长（秒）。
+const HURT_IFRAMES_SEC: float = 0.65
+## 冲刺位移持续时长（秒）。
+const DASH_DURATION_SEC: float = 0.18
+## 冲刺曲线基准速度（px/s）。
+const DASH_SPEED: float = 620.0
+## Ease-Out 爆发曲线拐点（前 40% 高速爆发，后 60% 顺滑收尾）。
+const DASH_BURST_SPLIT: float = 0.40
+## 冲刺起手峰值速度倍率（620 * 1.55 = 961 px/s）。
+const DASH_PEAK_SPEED_MULT: float = 1.55
+## 冲刺 40% 拐点速度倍率（620 * 1.25 = 775 px/s）。
+const DASH_MID_SPEED_MULT: float = 1.25
+## 冲刺收尾速度倍率（620 * 0.42 = 260.4 px/s，无缝衔接 260 px/s 常规奔跑）。
+const DASH_END_SPEED_MULT: float = 0.42
+## 冲刺输入缓冲窗口时长（秒）：冷却剩余 <= 0.12s 时按键会在归零瞬间自动冲刺。
+const DASH_INPUT_BUFFER_SEC: float = 0.12
+## 冲刺无敌帧时长（秒）。
+const DASH_IFRAMES_SEC: float = 0.22
+## 默认冲刺基础冷却时间（秒）。
+const DEFAULT_DASH_COOLDOWN_SEC: float = 2.2
+## 冲刺有效冷却绝对下限（秒，任何减冷却均不得低于此值）。
+const MIN_DASH_COOLDOWN_SEC: float = 0.8
+## 冲刺期间残影生成间隔（秒）。
+const GHOST_TRAIL_INTERVAL_SEC: float = 0.03
+## 冲刺触发全屏极坐标速度线的峰值强度与时长。
+const DASH_SPEEDLINES_DURATION_SEC: float = 0.18
+const DASH_SPEEDLINES_INTENSITY: float = 0.52
+## 身体 4 方向切换滞回比（abs(y) > abs(x) * 1.15 时切为 Up/Down）。
+const FACING_HYSTERESIS_RATIO: float = 1.15
+## 手动瞄准松开后切回自动索敌的平滑延迟（秒）。
+const MANUAL_AIM_RELEASE_DELAY_SEC: float = 0.25
+## 默认智能索敌射程（px）。
+const AUTO_AIM_RANGE_PX: float = 520.0
+## 自动索敌平滑回转角速度（rad/s）。
+const AUTO_AIM_RETURN_TURN_SPEED: float = 14.0
+## 手柄右摇杆切入手动瞄准的死区阈值。
+const RIGHT_STICK_DEADZONE: float = 0.25
+## 武器节点朝向渲染层级（相对 Player）。
+const WEAPON_Z_BEHIND: int = -1
+const WEAPON_Z_FRONT: int = 1
+## 默认自动索敌节点分组名。
+const AIM_TARGET_GROUP: StringName = &"aim_targets"
+
+## 零代码美术替换约定的默认贴图路径（将正式 2.5 头身 PNG 放入 res://assets/art/ 即可生效）。
+const ART_PATH_DOWN: String = "res://assets/art/spr_char_player_down.png"
+const ART_PATH_UP: String = "res://assets/art/spr_char_player_up.png"
+const ART_PATH_SIDE: String = "res://assets/art/spr_char_player_side.png"
+const ART_PATH_WEAPON_W01: String = "res://assets/art/tex_wpn_w01.png"
+
+const _HURT_FLASH_DURATION_SEC: float = 0.10
+const _GRAZE_SPARK_FLASH_SEC: float = 0.14
+const _GRAZE_SUCCESS_FLASH_SEC: float = 0.24
+const _SQUASH_RECOVER_SPEED: float = 18.0
+const _WEAPON_SWING_RECOVER_SPEED: float = 16.0
+const _WEAPON_RECOIL_RECOVER_PX_PER_SEC: float = 54.0
+const _BODY_BASE_OFFSET: Vector2 = Vector2(0.0, -14.0)
+const _EPSILON: float = 1e-6
+
+## 仅有的 3 套身体视觉朝向态（朝左由 SIDE + flip_h = true 镜像实现）。
+enum FacingDirection {
+	DOWN = 0,
+	UP = 1,
+	SIDE = 2,
+}
+
+## 动作状态机（数值越大优先级越高：Death > UltCutIn > Dash > Move > Idle）。
+enum ActionState {
+	IDLE = 0,
+	MOVE = 1,
+	DASH = 2,
+	ULT_CUT_IN = 3,
+	DEATH = 4,
+}
+
+class _ManualAimInput extends RefCounted:
+	var active: bool = false
+	var direction: Vector2 = Vector2.ZERO
+
+## 成功起手冲刺时发出的本地信号。
+signal dash_started(direction: Vector2)
+## 身体朝向或镜像状态变更时发出的本地信号。
+signal facing_changed(facing: FacingDirection, flipped_h: bool)
+## 主动作状态变更时发出的本地信号。
+signal action_state_changed(new_state: ActionState)
+
+## 可选角色静态配置（留空时采用下方导出默认值与第十八章 SSOT 常量）。
+@export var character_data: CharacterData = null
+## 无 CharacterData 覆盖时的基础移动速度（px/s，可在 Inspector 直接微调手感）。
+@export var default_move_speed: float = DEFAULT_MOVE_SPEED:
+	set(value):
+		default_move_speed = maxf(value, 1.0)
+		if character_data == null:
+			move_speed = default_move_speed
+## 自动索敌检测半径（px）。
+@export var auto_aim_range_px: float = AUTO_AIM_RANGE_PX
+## 冲刺冷却乘法修正系数（例如 0.8 表示 -20%，最终结果仍受 0.8s 下限钳制）。
+@export var dash_cooldown_multiplier: float = 1.0
+## 冲刺冷却固定缩减秒数（最终结果仍受 0.8s 下限钳制）。
+@export var dash_cooldown_flat_reduction: float = 0.0
+## 零代码美术替换槽位：朝下/朝上/侧向身体精灵与默认武器贴图。
+@export_group("Art Slots")
+@export var custom_texture_down: Texture2D = null
+@export var custom_texture_up: Texture2D = null
+@export var custom_texture_side: Texture2D = null
+@export var custom_weapon_texture: Texture2D = null
+
+## 最大生命值。
+var max_hp: float = 110.0
+## 当前生命值。
+var current_hp: float = 110.0
+## 当前基础移动速度（px/s）。
+var move_speed: float = DEFAULT_MOVE_SPEED
+## 基础暴击率（默认 0.10 = 10%）。
+var base_crit_chance: float = 0.10
+## 最大冲刺充能次数。
+var max_dash_charges: int = 1
+## 当前可用冲刺充能次数。
+var current_dash_charges: int = 1
+## 基础冲刺冷却（秒，未叠加修正前）。
+var base_dash_cooldown: float = DEFAULT_DASH_COOLDOWN_SEC
+## 当前冲刺充能剩余冷却（秒）。
+var dash_cooldown_remaining: float = 0.0
+## 逻辑战斗速度向量（单位为未缩放战斗时间下的 px/s）。
+var move_velocity: Vector2 = Vector2.ZERO
+## 当前冲刺锁定方向（单位向量）。
+var dash_direction: Vector2 = Vector2.RIGHT
+## 当前身体视觉朝向（DOWN / UP / SIDE）。
+var facing: FacingDirection = FacingDirection.DOWN
+## 身体精灵是否水平镜像（仅 SIDE 且朝左时为 true）。
+var body_flip_h: bool = false
+## 当前最高优先级动作状态。
+var action_state: ActionState = ActionState.IDLE
+## 当前武器瞄准角度（弧度）。
+var aim_angle: float = 0.0
+## 当前武器瞄准单位向量。
+var aim_direction: Vector2 = Vector2.RIGHT
+## 当前是否仍处于手动瞄准锁定态（含松开后 0.25s 缓冲期）。
+var is_manual_aim_active: bool = false
+## 是否已死亡。
+var is_dead: bool = false
+## 绑定的单局运行状态（若外部未注入，自动创建独立实例供擦弹遥测使用）。
+var run_state: RunState = null
+
+@onready var body_sprite: Sprite2D = $BodySprite
+@onready var weapon_pivot: Node2D = $WeaponPivot
+@onready var weapon_sprite: Sprite2D = $WeaponPivot/WeaponSprite
+@onready var hurtbox: Area2D = $Hurtbox
+@onready var graze_ring: Area2D = $GrazeRing
+@onready var graze_system: GrazeSystem = $GrazeSystem
+
+var _dash_timer: float = 0.0
+var _dash_iframes_timer: float = 0.0
+var _dash_buffer_timer: float = 0.0
+var _buffered_dash_dir: Vector2 = Vector2.ZERO
+var _ghost_spawn_timer: float = 0.0
+var _hurt_iframes_timer: float = 0.0
+var _hurt_flash_timer: float = 0.0
+var _graze_spark_timer: float = 0.0
+var _graze_success_timer: float = 0.0
+var _manual_aim_release_timer: float = 0.0
+var _move_bob_phase: float = 0.0
+var _squash_scale: Vector2 = Vector2.ONE
+var _weapon_recoil_px: float = 0.0
+var _weapon_swing_rad: float = 0.0
+var _was_dashing: bool = false
+var _was_moving: bool = false
+var _is_ult_cutin_active: bool = false
+var _last_input_dir: Vector2 = Vector2.ZERO
+var _override_aim_targets: Array[Node2D] = []
+var _has_override_aim_targets: bool = false
+var _body_material: ShaderMaterial = null
+var _tex_down: Texture2D = null
+var _tex_up: Texture2D = null
+var _tex_side: Texture2D = null
+var _tex_weapon: Texture2D = null
+
+func _ready() -> void:
+	_configure_collision_contracts()
+	_apply_character_data()
+	if run_state == null:
+		run_state = RunState.new()
+	graze_system.setup(graze_ring, run_state, global_position)
+	if not graze_system.graze_spark_triggered.is_connected(_on_graze_spark_triggered):
+		graze_system.graze_spark_triggered.connect(_on_graze_spark_triggered)
+	_build_visual_slots()
+	_sync_facing_visuals()
+	_sync_weapon_visuals()
+	_sync_state_visuals()
+	queue_redraw()
+
+func _physics_process(delta: float) -> void:
+	var engine_scale: float = Engine.time_scale
+	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+	var combat_delta: float = TimeManager.get_entity_delta(self, real_delta)
+	var raw_input: Vector2 = _read_move_input()
+	var dash_pressed: bool = Input.is_action_just_pressed(&"dash")
+	var manual_aim: _ManualAimInput = _read_manual_aim_input()
+	step_simulation(combat_delta, raw_input, dash_pressed, manual_aim.active, manual_aim.direction, delta)
+
+## 返回身体精灵绑定的统一外描边 + 受击闪白材质（供 VFXManager 调用）。
+func get_hit_flash_material() -> ShaderMaterial:
+	return _body_material
+
+## 返回主角当前基础暴击率（不含临时擦弹专注加成）。
+func get_base_crit_chance() -> float:
+	return base_crit_chance
+
+## 替换手持武器显示贴图（用于 W01/W02 切换反馈）。
+func set_weapon_visual(tex: Texture2D) -> void:
+	if tex == null:
+		return
+	_tex_weapon = tex
+	if weapon_sprite != null:
+		weapon_sprite.texture = tex
+
+## 施加武器挥斩摆角或射击后坐位移脉冲，表现层自动弹性复位。
+func apply_weapon_recoil(kick_px: float, swing_rad: float = 0.0) -> void:
+	_weapon_recoil_px = kick_px
+	if not is_zero_approx(swing_rad):
+		_weapon_swing_rad = swing_rad
+	_sync_weapon_visuals()
+
+## 重新从 character_data 与导出默认值同步基础属性（方便在运行时注入 CharacterData）。
+func apply_character_data(data: CharacterData = null) -> void:
+	if data != null:
+		character_data = data
+	_apply_character_data()
+
+## 采样冲刺 Ease-Out 爆发位移速度（前 40% 高速爆发，后 60% 顺滑收尾至常规跑速）。
+func sample_dash_speed(normalized_progress: float) -> float:
+	var t: float = clampf(normalized_progress, 0.0, 1.0)
+	var mult: float = DASH_END_SPEED_MULT
+	if t <= DASH_BURST_SPLIT:
+		var local_t: float = t / DASH_BURST_SPLIT
+		var eased_front: float = 1.0 - pow(1.0 - local_t, 2.0)
+		mult = lerpf(DASH_PEAK_SPEED_MULT, DASH_MID_SPEED_MULT, eased_front)
+	else:
+		var local_t: float = (t - DASH_BURST_SPLIT) / (1.0 - DASH_BURST_SPLIT)
+		var eased_tail: float = 1.0 - pow(1.0 - local_t, 2.4)
+		mult = lerpf(DASH_MID_SPEED_MULT, DASH_END_SPEED_MULT, eased_tail)
+	return DASH_SPEED * mult
+
+## 绑定外部 RunState 并同步重置擦弹系统的位移追踪起点。
+func bind_run_state(p_run_state: RunState) -> void:
+	run_state = p_run_state
+	if is_node_ready():
+		graze_system.setup(graze_ring, run_state, global_position)
+
+## 显式注入自动索敌候选目标列表（传入后优先生效于 aim_targets 分组）。
+func set_auto_aim_targets(targets: Array[Node2D]) -> void:
+	_override_aim_targets = targets
+	_has_override_aim_targets = true
+
+## 清除显式注入的自动索敌列表，恢复读取 aim_targets 分组。
+func clear_auto_aim_targets_override() -> void:
+	_override_aim_targets.clear()
+	_has_override_aim_targets = false
+
+## 设置觉醒奥义 Cut-in 锁定位移与无敌态（优先级仅次于 Death）。
+func set_ult_cutin_active(active: bool) -> void:
+	_is_ult_cutin_active = active
+	if active:
+		move_velocity = Vector2.ZERO
+		_dash_buffer_timer = 0.0
+	_sync_action_state(_last_input_dir)
+	_sync_state_visuals()
+
+## 按指定战斗逻辑时间步长推进移动、冲刺缓冲、朝向、瞄准、擦弹与受击检测（实机与测试共用）。
+func step_simulation(
+	combat_delta: float,
+	raw_input: Vector2,
+	dash_pressed: bool = false,
+	manual_aim_active: bool = false,
+	manual_aim_dir: Vector2 = Vector2.ZERO,
+	physics_base_delta: float = -1.0
+) -> void:
+	var dt: float = maxf(combat_delta, 0.0)
+	var move_dir: Vector2 = raw_input.normalized() if raw_input.length_squared() > _EPSILON else Vector2.ZERO
+	_last_input_dir = move_dir
+
+	if dash_pressed and not is_dead and not _is_ult_cutin_active:
+		if not try_start_dash(move_dir):
+			_dash_buffer_timer = DASH_INPUT_BUFFER_SEC
+			_buffered_dash_dir = move_dir
+
+	if dt <= 0.0:
+		_sync_action_state(move_dir)
+		_sync_state_visuals()
+		queue_redraw()
+		return
+
+	if is_dead:
+		move_velocity = Vector2.ZERO
+		_was_moving = false
+	elif _is_ult_cutin_active:
+		move_velocity = Vector2.ZERO
+		_was_moving = false
+	elif is_dashing():
+		var progress: float = clampf(1.0 - (_dash_timer / DASH_DURATION_SEC), 0.0, 1.0)
+		move_velocity = dash_direction * sample_dash_speed(progress)
+	else:
+		if move_dir != Vector2.ZERO:
+			if not _was_moving:
+				_squash_scale = Vector2(0.92, 1.08)
+			_was_moving = true
+			var accel_rate: float = move_speed / ACCEL_TIME_SEC
+			move_velocity = move_velocity.move_toward(move_dir * move_speed, accel_rate * dt)
+			update_facing_from_direction(move_dir)
+			_move_bob_phase += dt * 17.5
+		else:
+			_was_moving = false
+			var decel_rate: float = move_speed / DECEL_TIME_SEC
+			move_velocity = move_velocity.move_toward(Vector2.ZERO, decel_rate * dt)
+			_move_bob_phase = 0.0
+
+	_integrate_motion(dt, physics_base_delta)
+	var cd_before_tick: float = dash_cooldown_remaining
+	var charges_before_tick: int = current_dash_charges
+	var dash_before_tick: float = _dash_timer
+	_tick_timers(dt)
+	_try_consume_buffered_dash(dt, move_dir, cd_before_tick, charges_before_tick, dash_before_tick)
+
+	var currently_dashing: bool = is_dashing()
+	if _was_dashing and not currently_dashing:
+		_squash_scale = Vector2(1.16, 0.86)
+	_was_dashing = currently_dashing
+
+	if currently_dashing:
+		_ghost_spawn_timer -= dt
+		while _ghost_spawn_timer <= _EPSILON:
+			_ghost_spawn_timer += GHOST_TRAIL_INTERVAL_SEC
+			_emit_ghost_trail()
+
+	graze_system.step(dt, global_position)
+
+	if not is_dead:
+		update_aim(dt, manual_aim_active, manual_aim_dir)
+		if move_dir == Vector2.ZERO and not currently_dashing and is_manual_aim_active and facing == FacingDirection.SIDE:
+			if aim_direction.x < -0.1:
+				_set_facing(FacingDirection.SIDE, true)
+			elif aim_direction.x > 0.1:
+				_set_facing(FacingDirection.SIDE, false)
+
+	if is_inside_tree() and not is_dead:
+		_check_graze_overlaps()
+		_check_hurtbox_overlaps()
+
+	var squash_weight: float = clampf(1.0 - exp(-_SQUASH_RECOVER_SPEED * dt), 0.0, 1.0)
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, squash_weight)
+	_weapon_recoil_px = move_toward(_weapon_recoil_px, 0.0, _WEAPON_RECOIL_RECOVER_PX_PER_SEC * dt)
+	var swing_weight: float = clampf(1.0 - exp(-_WEAPON_SWING_RECOVER_SPEED * dt), 0.0, 1.0)
+	_weapon_swing_rad = lerpf(_weapon_swing_rad, 0.0, swing_weight)
+
+	_sync_action_state(move_dir)
+	_sync_weapon_visuals()
+	_sync_state_visuals()
+	queue_redraw()
+
+## 尝试立即起手冲刺；若处于死亡、Cut-in、冲刺中或无充能则返回 false。
+func try_start_dash(raw_dir: Vector2 = Vector2.ZERO) -> bool:
+	if is_dead or _is_ult_cutin_active or is_dashing() or current_dash_charges <= 0:
+		return false
+	dash_direction = raw_dir.normalized() if raw_dir.length_squared() > _EPSILON else _facing_to_vector()
+	current_dash_charges -= 1
+	if current_dash_charges < max_dash_charges and dash_cooldown_remaining <= _EPSILON:
+		dash_cooldown_remaining = get_effective_dash_cooldown()
+	_dash_timer = DASH_DURATION_SEC
+	_dash_iframes_timer = DASH_IFRAMES_SEC
+	_dash_buffer_timer = 0.0
+	_ghost_spawn_timer = GHOST_TRAIL_INTERVAL_SEC
+	_was_dashing = true
+	move_velocity = dash_direction * sample_dash_speed(0.0)
+	if absf(dash_direction.x) >= absf(dash_direction.y):
+		_squash_scale = Vector2(1.30, 0.76)
+	else:
+		_squash_scale = Vector2(0.78, 1.28)
+	update_facing_from_direction(dash_direction)
+	graze_system.on_dash_started()
+	_sync_action_state(dash_direction)
+	_emit_ghost_trail()
+	if is_inside_tree():
+		VFXManager.flash_speedlines(DASH_SPEEDLINES_DURATION_SEC, DASH_SPEEDLINES_INTENSITY)
+	dash_started.emit(dash_direction)
+	return true
+
+## 对单个敌方威胁执行极限擦弹判定，并在成功时返还 25% 当前冲刺剩余冷却。
+func evaluate_graze_hazard(hazard: HazardBase) -> GrazeSystem.GrazeResult:
+	var result: GrazeSystem.GrazeResult = graze_system.try_graze(
+		hazard,
+		is_in_dash_iframes(),
+		global_position,
+		dash_cooldown_remaining
+	)
+	if result.outcome == GrazeSystem.GrazeOutcome.SUCCESS:
+		dash_cooldown_remaining = maxf(dash_cooldown_remaining - result.dash_cd_refunded_sec, 0.0)
+		_graze_success_timer = _GRAZE_SUCCESS_FLASH_SEC
+		_squash_scale = Vector2(1.18, 0.86)
+		queue_redraw()
+	return result
+
+## 严格按 GDD v2.1 第三章 3.2 规则更新 4 方向身体视觉态（abs(y) > abs(x) * 1.15）。
+func update_facing_from_direction(dir: Vector2) -> void:
+	if dir.length_squared() <= _EPSILON:
+		return
+	var abs_x: float = absf(dir.x)
+	var abs_y: float = absf(dir.y)
+	if abs_y > abs_x * FACING_HYSTERESIS_RATIO:
+		if dir.y < 0.0:
+			_set_facing(FacingDirection.UP, false)
+		else:
+			_set_facing(FacingDirection.DOWN, false)
+	else:
+		var next_flip: bool = body_flip_h
+		if dir.x < 0.0:
+			next_flip = true
+		elif dir.x > 0.0:
+			next_flip = false
+		_set_facing(FacingDirection.SIDE, next_flip)
+
+## 更新 WeaponPivot 360° 瞄准角度、左侧垂直翻转（90°–270°）与前后层级。
+func update_aim(combat_delta: float, manual_active: bool, manual_dir: Vector2) -> void:
+	var dt: float = maxf(combat_delta, 0.0)
+	if manual_active and manual_dir.length_squared() > _EPSILON:
+		aim_direction = manual_dir.normalized()
+		aim_angle = aim_direction.angle()
+		is_manual_aim_active = true
+		_manual_aim_release_timer = MANUAL_AIM_RELEASE_DELAY_SEC
+	else:
+		if _manual_aim_release_timer > _EPSILON:
+			_manual_aim_release_timer = maxf(_manual_aim_release_timer - dt, 0.0)
+			if _manual_aim_release_timer <= _EPSILON:
+				_manual_aim_release_timer = 0.0
+				is_manual_aim_active = false
+		else:
+			is_manual_aim_active = false
+			var desired_dir: Vector2 = _resolve_auto_aim_direction()
+			var desired_angle: float = desired_dir.angle()
+			aim_angle = rotate_toward(aim_angle, desired_angle, AUTO_AIM_RETURN_TURN_SPEED * dt)
+			aim_direction = Vector2.from_angle(aim_angle)
+	_sync_weapon_visuals()
+
+## 对玩家施加伤害；若处于无敌帧、Cut-in 或已死亡则忽略并返回 false。
+func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
+	if is_dead or amount <= 0.0 or is_invulnerable():
+		return false
+	current_hp = maxf(current_hp - amount, 0.0)
+	_hurt_iframes_timer = HURT_IFRAMES_SEC
+	_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
+	_squash_scale = Vector2(1.26, 0.78)
+	if is_inside_tree():
+		VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
+	if current_hp <= _EPSILON:
+		current_hp = 0.0
+		is_dead = true
+		move_velocity = Vector2.ZERO
+		_dash_timer = 0.0
+		_dash_buffer_timer = 0.0
+	_sync_action_state(_last_input_dir)
+	_sync_state_visuals()
+	queue_redraw()
+	if is_inside_tree():
+		EventBus.player_damaged.emit(amount, current_hp, source_id)
+	return true
+
+## 计算叠加所有减冷却修正后的有效冲刺冷却时长（严格钳制 >= 0.8s）。
+func get_effective_dash_cooldown() -> float:
+	var raw_cd: float = base_dash_cooldown * maxf(dash_cooldown_multiplier, 0.0) - maxf(dash_cooldown_flat_reduction, 0.0)
+	return maxf(raw_cd, MIN_DASH_COOLDOWN_SEC)
+
+## 当前是否处于冲刺位移阶段（0.18s）。
+func is_dashing() -> bool:
+	return _dash_timer > _EPSILON
+
+## 当前是否处于冲刺无敌帧阶段（0.22s，用于极限擦弹判定）。
+func is_in_dash_iframes() -> bool:
+	return _dash_iframes_timer > _EPSILON
+
+## 当前是否处于受击后无敌保护阶段（0.65s）。
+func is_in_hurt_iframes() -> bool:
+	return _hurt_iframes_timer > _EPSILON
+
+## 当前是否对伤害免疫（冲刺无敌、受击无敌或奥义 Cut-in）。
+func is_invulnerable() -> bool:
+	return is_in_dash_iframes() or is_in_hurt_iframes() or _is_ult_cutin_active
+
+## 查询剩余冲刺输入缓冲时间（秒）。
+func get_dash_buffer_remaining() -> float:
+	return _dash_buffer_timer
+
+## 查询剩余冲刺位移时间（秒）。
+func get_dash_timer_remaining() -> float:
+	return _dash_timer
+
+## 查询剩余冲刺无敌帧时间（秒）。
+func get_dash_iframes_remaining() -> float:
+	return _dash_iframes_timer
+
+## 查询剩余受击无敌保护时间（秒）。
+func get_hurt_iframes_remaining() -> float:
+	return _hurt_iframes_timer
+
+## 查询当前是否处于受击闪白叠加态（不打断动作态）。
+func is_hurt_flashing() -> bool:
+	return _hurt_flash_timer > _EPSILON
+
+## 查询剩余手动瞄准松手缓冲时间（秒）。
+func get_manual_aim_release_remaining() -> float:
+	return _manual_aim_release_timer
+
+## 重置主角生命、冲刺、缓冲、形变、状态机与擦弹系统（用于灰盒验证场一键复位）。
+func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
+	global_position = spawn_position
+	current_hp = max_hp
+	current_dash_charges = max_dash_charges
+	dash_cooldown_remaining = 0.0
+	move_velocity = Vector2.ZERO
+	velocity = Vector2.ZERO
+	_dash_timer = 0.0
+	_dash_iframes_timer = 0.0
+	_dash_buffer_timer = 0.0
+	_buffered_dash_dir = Vector2.ZERO
+	_ghost_spawn_timer = 0.0
+	_hurt_iframes_timer = 0.0
+	_hurt_flash_timer = 0.0
+	_graze_spark_timer = 0.0
+	_graze_success_timer = 0.0
+	_manual_aim_release_timer = 0.0
+	_move_bob_phase = 0.0
+	_squash_scale = Vector2.ONE
+	_weapon_recoil_px = 0.0
+	_weapon_swing_rad = 0.0
+	_was_dashing = false
+	_was_moving = false
+	_is_ult_cutin_active = false
+	is_manual_aim_active = false
+	is_dead = false
+	if _body_material != null:
+		_body_material.set_shader_parameter(&"flash_mix", 0.0)
+		_body_material.set_shader_parameter(&"tint_mix", 0.0)
+	_set_facing(FacingDirection.DOWN, false)
+	aim_direction = Vector2.DOWN
+	aim_angle = aim_direction.angle()
+	graze_system.reset(spawn_position)
+	_sync_action_state(Vector2.ZERO)
+	_sync_weapon_visuals()
+	_sync_state_visuals()
+	queue_redraw()
+
+## 返回便于调试浮层显示的方向文本。
+func get_facing_label() -> String:
+	match facing:
+		FacingDirection.DOWN:
+			return "DOWN"
+		FacingDirection.UP:
+			return "UP"
+		FacingDirection.SIDE:
+			return "SIDE (LEFT)" if body_flip_h else "SIDE (RIGHT)"
+	return "UNKNOWN"
+
+## 返回便于调试浮层显示的动作状态文本。
+func get_action_state_label() -> String:
+	match action_state:
+		ActionState.IDLE:
+			return "IDLE"
+		ActionState.MOVE:
+			return "MOVE"
+		ActionState.DASH:
+			return "DASH"
+		ActionState.ULT_CUT_IN:
+			return "ULT_CUT_IN"
+		ActionState.DEATH:
+			return "DEATH"
+	return "UNKNOWN"
+
+func _configure_collision_contracts() -> void:
+	collision_layer = 0
+	collision_mask = LAYER_ENVIRONMENT
+	z_index = 50
+	hurtbox.collision_layer = LAYER_PLAYER_HURTBOX
+	hurtbox.collision_mask = LAYER_ENEMY_HAZARD | LAYER_ENEMY_BODY
+	graze_ring.collision_layer = LAYER_GRAZE_RING
+	graze_ring.collision_mask = LAYER_ENEMY_HAZARD
+
+func _apply_character_data() -> void:
+	if character_data != null:
+		max_hp = character_data.max_hp
+		move_speed = character_data.move_speed
+		base_crit_chance = character_data.base_crit_chance
+		max_dash_charges = maxi(character_data.dash_charges, 1)
+		base_dash_cooldown = character_data.dash_cooldown
+	else:
+		max_hp = 110.0
+		move_speed = default_move_speed
+		base_crit_chance = 0.10
+		max_dash_charges = 1
+		base_dash_cooldown = DEFAULT_DASH_COOLDOWN_SEC
+	current_hp = max_hp
+	current_dash_charges = max_dash_charges
+	dash_cooldown_remaining = 0.0
+
+func _integrate_motion(combat_delta: float, physics_base_delta: float) -> void:
+	var displacement: Vector2 = move_velocity * combat_delta
+	var base_dt: float = physics_base_delta if physics_base_delta > _EPSILON else get_physics_process_delta_time()
+	if Engine.is_in_physics_frame() and is_inside_tree() and base_dt > _EPSILON:
+		var scale_ratio: float = combat_delta / base_dt
+		velocity = move_velocity * scale_ratio
+		move_and_slide()
+		if scale_ratio > _EPSILON:
+			move_velocity = velocity / scale_ratio
+	elif is_inside_tree():
+		if displacement != Vector2.ZERO:
+			var collision: KinematicCollision2D = move_and_collide(displacement)
+			if collision != null:
+				var remainder: Vector2 = collision.get_remainder().slide(collision.get_normal())
+				move_and_collide(remainder)
+	else:
+		position += displacement
+
+func _tick_timers(dt: float) -> void:
+	if _dash_timer > 0.0:
+		_dash_timer = _decrement_timer(_dash_timer, dt)
+	if _dash_iframes_timer > 0.0:
+		_dash_iframes_timer = _decrement_timer(_dash_iframes_timer, dt)
+	if _hurt_iframes_timer > 0.0:
+		_hurt_iframes_timer = _decrement_timer(_hurt_iframes_timer, dt)
+	if _hurt_flash_timer > 0.0:
+		_hurt_flash_timer = _decrement_timer(_hurt_flash_timer, dt)
+	if _graze_spark_timer > 0.0:
+		_graze_spark_timer = _decrement_timer(_graze_spark_timer, dt)
+	if _graze_success_timer > 0.0:
+		_graze_success_timer = _decrement_timer(_graze_success_timer, dt)
+
+	if current_dash_charges < max_dash_charges:
+		dash_cooldown_remaining = _decrement_timer(dash_cooldown_remaining, dt)
+		if dash_cooldown_remaining <= 0.0:
+			current_dash_charges += 1
+			if current_dash_charges < max_dash_charges:
+				dash_cooldown_remaining = get_effective_dash_cooldown()
+
+func _try_consume_buffered_dash(
+	dt: float,
+	live_move_dir: Vector2,
+	cd_before_tick: float,
+	charges_before_tick: int,
+	dash_before_tick: float
+) -> void:
+	if _dash_buffer_timer <= _EPSILON:
+		return
+	var wait_for_charge: float = cd_before_tick if charges_before_tick <= 0 else 0.0
+	var wait_needed: float = maxf(wait_for_charge, dash_before_tick)
+	var ready_within_buffer: bool = (
+		not is_dead
+		and not _is_ult_cutin_active
+		and current_dash_charges > 0
+		and not is_dashing()
+		and wait_needed <= _dash_buffer_timer + _EPSILON
+	)
+	if ready_within_buffer:
+		var chosen_dir: Vector2 = live_move_dir if live_move_dir != Vector2.ZERO else _buffered_dash_dir
+		if try_start_dash(chosen_dir):
+			_dash_buffer_timer = 0.0
+			return
+	_dash_buffer_timer = _decrement_timer(_dash_buffer_timer, dt)
+
+func _emit_ghost_trail() -> void:
+	if not is_inside_tree() or body_sprite == null or body_sprite.texture == null:
+		return
+	VFXManager.spawn_ghost_trail(
+		body_sprite.texture,
+		global_position,
+		body_sprite.offset,
+		body_sprite.flip_h,
+		_squash_scale,
+		z_index - 2,
+		VFXManager.GHOST_TRAIL_DURATION_SEC
+	)
+
+func _decrement_timer(current: float, dt: float) -> float:
+	var remaining: float = current - dt
+	return 0.0 if remaining <= _EPSILON else remaining
+
+func _check_graze_overlaps() -> void:
+	if not is_in_dash_iframes() or graze_system.has_grazed_this_dash:
+		return
+	var result: GrazeSystem.GrazeResult = graze_system.scan_overlapping_hazards(
+		true,
+		global_position,
+		dash_cooldown_remaining
+	)
+	if result.outcome == GrazeSystem.GrazeOutcome.SUCCESS:
+		dash_cooldown_remaining = maxf(dash_cooldown_remaining - result.dash_cd_refunded_sec, 0.0)
+		_graze_success_timer = _GRAZE_SUCCESS_FLASH_SEC
+		_squash_scale = Vector2(1.18, 0.86)
+
+func _check_hurtbox_overlaps() -> void:
+	if is_invulnerable():
+		return
+	for area: Area2D in hurtbox.get_overlapping_areas():
+		if area is HazardBase:
+			var hazard: HazardBase = area as HazardBase
+			if take_damage(hazard.damage, hazard.source_id):
+				return
+
+func _on_graze_spark_triggered(_world_pos: Vector2) -> void:
+	_graze_spark_timer = _GRAZE_SPARK_FLASH_SEC
+	queue_redraw()
+
+func _set_facing(next_facing: FacingDirection, next_flip_h: bool) -> void:
+	var normalized_flip: bool = next_flip_h if next_facing == FacingDirection.SIDE else false
+	if facing == next_facing and body_flip_h == normalized_flip:
+		return
+	facing = next_facing
+	body_flip_h = normalized_flip
+	_sync_facing_visuals()
+	_sync_weapon_visuals()
+	facing_changed.emit(facing, body_flip_h)
+
+func _sync_action_state(move_dir: Vector2) -> void:
+	var next_state: ActionState = ActionState.IDLE
+	if is_dead:
+		next_state = ActionState.DEATH
+	elif _is_ult_cutin_active:
+		next_state = ActionState.ULT_CUT_IN
+	elif is_dashing():
+		next_state = ActionState.DASH
+	elif move_dir != Vector2.ZERO or move_velocity.length_squared() > 1.0:
+		next_state = ActionState.MOVE
+	if next_state != action_state:
+		action_state = next_state
+		action_state_changed.emit(action_state)
+
+func _sync_facing_visuals() -> void:
+	if body_sprite == null:
+		return
+	match facing:
+		FacingDirection.DOWN:
+			body_sprite.texture = _tex_down
+		FacingDirection.UP:
+			body_sprite.texture = _tex_up
+		FacingDirection.SIDE:
+			body_sprite.texture = _tex_side
+	body_sprite.flip_h = body_flip_h
+
+func _sync_weapon_visuals() -> void:
+	if weapon_pivot == null or weapon_sprite == null:
+		return
+	var wrapped_aim: float = wrapf(aim_angle, -PI, PI)
+	weapon_pivot.rotation = wrapf(aim_angle + _weapon_swing_rad, -PI, PI)
+	weapon_sprite.position = Vector2(_weapon_recoil_px, 0.0)
+	weapon_sprite.flip_v = absf(wrapped_aim) > (PI * 0.5)
+	weapon_pivot.z_index = WEAPON_Z_BEHIND if facing == FacingDirection.UP else WEAPON_Z_FRONT
+
+func _sync_state_visuals() -> void:
+	if body_sprite == null:
+		return
+	var bob_y: float = -absf(sin(_move_bob_phase)) * 3.8 if action_state == ActionState.MOVE else 0.0
+	body_sprite.offset = _BODY_BASE_OFFSET + Vector2(0.0, bob_y)
+	var run_tilt_scale: Vector2 = Vector2.ONE
+	if action_state == ActionState.MOVE:
+		var pulse_run: float = sin(_move_bob_phase * 2.0) * 0.045
+		run_tilt_scale = Vector2(1.0 - pulse_run, 1.0 + pulse_run)
+	body_sprite.scale = _squash_scale * run_tilt_scale
+
+	var tint: Color = Color.WHITE
+	match action_state:
+		ActionState.IDLE, ActionState.MOVE:
+			tint = Color.WHITE
+		ActionState.DASH:
+			tint = Color(0.82, 1.38, 1.55, 0.84)
+		ActionState.ULT_CUT_IN:
+			tint = Color(1.45, 1.25, 0.55, 1.0)
+		ActionState.DEATH:
+			tint = Color(0.32, 0.34, 0.40, 0.85)
+
+	if is_in_dash_iframes() and action_state != ActionState.DASH:
+		tint.a = 0.84
+	body_sprite.modulate = tint
+
+	if _body_material != null:
+		if is_in_hurt_iframes() and not is_dead:
+			var pulse: float = 0.50 + 0.50 * sin(_hurt_iframes_timer * 42.0)
+			_body_material.set_shader_parameter(&"tint_color", Color(1.45, 0.22, 0.32, 1.0))
+			_body_material.set_shader_parameter(&"tint_mix", pulse * 0.55)
+		else:
+			_body_material.set_shader_parameter(&"tint_mix", 0.0)
+
+func _resolve_auto_aim_direction() -> Vector2:
+	var origin: Vector2 = weapon_pivot.global_position if weapon_pivot != null else global_position
+	var max_dist_sq: float = auto_aim_range_px * auto_aim_range_px
+	var best_dist_sq: float = max_dist_sq
+	var best_target: Node2D = null
+
+	if _has_override_aim_targets:
+		for candidate: Node2D in _override_aim_targets:
+			if candidate == null or not is_instance_valid(candidate):
+				continue
+			var dist_sq: float = origin.distance_squared_to(candidate.global_position)
+			if dist_sq <= best_dist_sq:
+				best_dist_sq = dist_sq
+				best_target = candidate
+	elif is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(AIM_TARGET_GROUP):
+			if node is Node2D and is_instance_valid(node):
+				var candidate: Node2D = node as Node2D
+				var dist_sq: float = origin.distance_squared_to(candidate.global_position)
+				if dist_sq <= best_dist_sq:
+					best_dist_sq = dist_sq
+					best_target = candidate
+
+	if best_target != null:
+		var delta_vec: Vector2 = best_target.global_position - origin
+		if delta_vec.length_squared() > _EPSILON:
+			return delta_vec.normalized()
+	return _facing_to_vector()
+
+func _facing_to_vector() -> Vector2:
+	match facing:
+		FacingDirection.UP:
+			return Vector2.UP
+		FacingDirection.DOWN:
+			return Vector2.DOWN
+		FacingDirection.SIDE:
+			return Vector2.LEFT if body_flip_h else Vector2.RIGHT
+	return Vector2.DOWN
+
+func _read_move_input() -> Vector2:
+	return Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+
+func _read_manual_aim_input() -> _ManualAimInput:
+	var state: _ManualAimInput = _ManualAimInput.new()
+	for device_id: int in Input.get_connected_joypads():
+		var stick: Vector2 = Vector2(
+			Input.get_joy_axis(device_id, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(device_id, JOY_AXIS_RIGHT_Y)
+		)
+		if stick.length() >= RIGHT_STICK_DEADZONE:
+			state.active = true
+			state.direction = stick.normalized()
+			return state
+
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed(&"manual_aim"):
+		var origin: Vector2 = weapon_pivot.global_position if weapon_pivot != null else global_position
+		var to_mouse: Vector2 = get_global_mouse_position() - origin
+		if to_mouse.length_squared() > _EPSILON:
+			state.active = true
+			state.direction = to_mouse.normalized()
+	return state
+
+func _build_visual_slots() -> void:
+	_body_material = PlaceholderArt.create_outlined_flash_material()
+	body_sprite.material = _body_material
+	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	_tex_down = PlaceholderArt.load_slot_or_fallback(
+		custom_texture_down,
+		ART_PATH_DOWN,
+		PlaceholderArt.get_player_texture(FacingDirection.DOWN)
+	)
+	_tex_up = PlaceholderArt.load_slot_or_fallback(
+		custom_texture_up,
+		ART_PATH_UP,
+		PlaceholderArt.get_player_texture(FacingDirection.UP)
+	)
+	_tex_side = PlaceholderArt.load_slot_or_fallback(
+		custom_texture_side,
+		ART_PATH_SIDE,
+		PlaceholderArt.get_player_texture(FacingDirection.SIDE)
+	)
+	_tex_weapon = PlaceholderArt.load_slot_or_fallback(
+		custom_weapon_texture,
+		ART_PATH_WEAPON_W01,
+		PlaceholderArt.get_weapon_texture(&"W01")
+	)
+	weapon_sprite.texture = _tex_weapon
+	weapon_sprite.offset = Vector2(20.0, 0.0)
+
+func _draw() -> void:
+	# 脚底柔和接地阴影与赛博青光定位环
+	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.0, 0.46))
+	draw_circle(Vector2.ZERO, 22.0, Color(0.03, 0.05, 0.09, 0.62))
+	draw_arc(Vector2.ZERO, 20.5, 0.0, TAU, 32, Color(0.32, 1.25, 1.48, 0.52), 2.0, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 擦弹环（半径 44 px）参考圈（平时克制，冲刺无敌与擦弹成功时 HDR 高亮）
+	var ring_color: Color = Color(0.32, 0.88, 1.0, 0.22)
+	var ring_width: float = 1.4
+	if _graze_success_timer > _EPSILON:
+		ring_color = Color(1.55, 2.35, 2.55, 0.96)
+		ring_width = 3.5
+	elif _graze_spark_timer > _EPSILON:
+		ring_color = Color(1.35, 1.55, 1.75, 0.78)
+		ring_width = 2.4
+	elif is_in_dash_iframes():
+		ring_color = Color(0.45, 1.85, 2.15, 0.88)
+		ring_width = 2.6
+	draw_arc(Vector2.ZERO, GrazeSystem.GRAZE_RING_RADIUS_PX, 0.0, TAU, 48, ring_color, ring_width, true)
+
+	# 真实 20×24 px 受击盒弱提示（受击保护期转为醒目红脉冲）
+	var hurt_color: Color = Color(1.75, 0.28, 0.38, 0.88) if is_in_hurt_iframes() else Color(0.38, 1.0, 0.66, 0.34)
+	draw_arc(Vector2(0.0, -2.0), 10.0, PI, TAU, 16, hurt_color, 1.3, true)
+	draw_arc(Vector2(0.0, 2.0), 10.0, 0.0, PI, 16, hurt_color, 1.3, true)
+	draw_line(Vector2(-10.0, -2.0), Vector2(-10.0, 2.0), hurt_color, 1.3, true)
+	draw_line(Vector2(10.0, -2.0), Vector2(10.0, 2.0), hurt_color, 1.3, true)
+
+	# 【擦弹专注】Buff（+40% 暴击）脚下金色剩余时长条
+	if graze_system != null and graze_system.focus_buff_remaining > _EPSILON:
+		var ratio: float = clampf(graze_system.focus_buff_remaining / GrazeSystem.FOCUS_BUFF_DURATION_SEC, 0.0, 1.0)
+		draw_rect(Rect2(-22.0, 28.0, 44.0, 4.5), Color(0.06, 0.08, 0.13, 0.88), true)
+		draw_rect(Rect2(-22.0, 28.0, 44.0 * ratio, 4.5), Color(1.65, 1.32, 0.28, 1.0), true)

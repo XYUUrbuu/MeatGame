@@ -1,0 +1,38 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Exported builds and sensitive preset overrides
+build/
+exports/
+*.pck
+*.zip
+*.exe
+*.x86_64
+*.dmg
+*.app/
+export_presets.cfg
+
+# Imported translations (automatically generated from CSV files)
+*.translation
+
+# Mono / C# (unused in Phases 1-3, ignored defensively)
+.mono/
+data_*/
+mono_crash.*.json
+
+# System and temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.log
+*.swp
+*~
+~$*.docx
+
+# IDE / Editor settings
+.vscode/
+.idea/
+*.code-workspace

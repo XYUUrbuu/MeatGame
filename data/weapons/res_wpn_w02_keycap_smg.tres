@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = &"W02"
+archetype = 1
+base_damage = 11.0
+base_cooldown = 0.28
+range_px = 520.0
+max_level = 5
+tags = Array[StringName]([&"rapid", &"lightning"])
+evolution_key_relic_id = &"R02"
