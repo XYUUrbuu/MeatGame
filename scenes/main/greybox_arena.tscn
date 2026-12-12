@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="6_combat_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/level_up_screen.tscn" id="7_lvl_screen"]
 [ext_resource type="Script" path="res://scripts/combat/skill_controller.gd" id="8_skill_ctrl"]
+[ext_resource type="Script" path="res://scripts/combat/wave_director.gd" id="9_wave_dir"]
+[ext_resource type="PackedScene" path="res://scenes/ui/run_result_screen.tscn" id="10_result_screen"]
 
 [sub_resource type="Environment" id="Environment_hdr_2d"]
 background_mode = 3
@@ -92,6 +94,9 @@ script = ExtResource("8_skill_ctrl")
 [node name="LevelUpManager" type="Node" parent="."]
 script = ExtResource("5_lvl_mgr")
 
+[node name="WaveDirector" type="Node" parent="."]
+script = ExtResource("9_wave_dir")
+
 [node name="CameraController" type="Camera2D" parent="."]
 ignore_rotation = false
 script = ExtResource("3_camera")
@@ -100,6 +105,8 @@ target_path = NodePath("../Player")
 [node name="CombatHUD" parent="." instance=ExtResource("6_combat_hud")]
 
 [node name="LevelUpScreen" parent="." instance=ExtResource("7_lvl_screen")]
+
+[node name="RunResultScreen" parent="." instance=ExtResource("10_result_screen")]
 
 [node name="DebugHUD" type="CanvasLayer" parent="."]
 process_mode = 3
@@ -131,7 +138,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -560.0
+offset_left = -640.0
 offset_top = -34.0
 offset_right = -16.0
 offset_bottom = -10.0
@@ -142,7 +149,7 @@ theme_override_colors/font_color = Color(0.84, 0.88, 0.96, 0.72)
 theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 13
-text = "G 刷15怪 | 1–4 武器开关 | Q/E 主动技 | B/F 发弹塔 | Esc 暂停 | T 重置 | F3 调试信息"
+text = "V 自动波次 | G 刷15怪 | 1–4 武器 | Q/E 主动技 | B/F 发弹塔 | Esc 暂停 | T 重置 | F3 调试"
 horizontal_alignment = 2
 vertical_alignment = 1
 
