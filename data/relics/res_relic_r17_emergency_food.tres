@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R17"
+rarity = 1
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"sustain", &"utility"])
+display_name = "应急食品储备"
+description_bbcode = "虽然很嫌弃但关键时刻真能顶饿：每层最大生命 [color=#4dff88]+20[/color] 并立即回复 [color=#4dff88]20 HP[/color]，击杀回血 [color=#4dff88]+1 HP[/color]，磁吸半径 [color=#4dff88]+45px[/color]。"
+evolution_preview = "叠满 3 层常驻额外 +60 生命上限与 +135px 搜刮半径，摸鱼续航双拉满。"

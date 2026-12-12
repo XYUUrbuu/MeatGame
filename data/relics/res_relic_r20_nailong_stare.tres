@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R20"
+rarity = 3
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"legendary", &"meme"])
+display_name = "我是奶龙"
+description_bbcode = "用最呆滞的凝视打出最离谱的六边形数值：每层武器伤害 [color=#4dff88]+12%[/color]，武器冷却 [color=#4dff88]-10%[/color]，最大生命 [color=#4dff88]+15[/color] 并回血 [color=#4dff88]15 HP[/color]，移速 [color=#4dff88]+12 px/s[/color]。"
+evolution_preview = "叠满 3 层解锁终极压迫感，攻防速全面碾压，让全屏小怪怀疑人生。"

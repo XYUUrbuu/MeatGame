@@ -29,6 +29,7 @@ func _ready() -> void:
 	_run_case("Weapon_W04_Truck_Pierce_And_Pool: W04 高速穿透碾压与 PoolManager 回收无泄漏", _test_weapon_w04_truck)
 	_run_case("Active_Skills_S01_S02_Effects: S01 回血增幅还原、S02 减速清弹与暂停冻结", _test_active_skills_s01_s02)
 	_run_case("Arena_Full_Kit_And_HUD_Sync: greybox_arena 四武器、双主动技与 HUD 联动", _test_arena_full_kit_and_hud)
+	_run_case("Meme_Assets_And_New_Relics_R15_R20: 9 张精裁梗图 512x268 与 6 件新遗物 R15–R20 效果校验", _test_meme_assets_and_new_relics)
 
 	_cleanup_singletons()
 	Log.info(
@@ -375,3 +376,95 @@ func _test_arena_full_kit_and_hud() -> void:
 		Log.info(_LOG_MODULE, "Arena 全套件明细: weapons=%d, skills=%d, hud_skill_slots=%d" % [wc.get_weapon_count(), sc.get_slot_count(), hud.get_displayed_skill_slot_count()])
 
 	arena.free()
+
+func _test_meme_assets_and_new_relics() -> void:
+	# 1. 校验 9 张实装精裁梗图均可从默认目录加载且精确为 512×268，HUD 复用图标为 64×64
+	PlaceholderArt.clear_drop_in_cache()
+	var installed_ids: Array[StringName] = [
+		&"boost_overclock", &"S02", &"R14",
+		&"R15", &"R16", &"R17", &"R18", &"R19", &"R20",
+	]
+	for cid: StringName in installed_ids:
+		var found: String = PlaceholderArt.find_drop_in_card_path(cid)
+		_expect(found.ends_with(".png"), "实装梗图 %s 必须在 assets/art/cards/ 下命中 .png" % String(cid))
+		var card_tex: Texture2D = PlaceholderArt.resolve_card_art(cid, 2)
+		_expect(card_tex != null and card_tex.get_width() == 512 and card_tex.get_height() == 268,
+			"实装梗图 %s 必须为 512×268 (actual=%s)" % [String(cid), str(card_tex.get_size()) if card_tex != null else "null"])
+		var icon_tex: Texture2D = PlaceholderArt.resolve_item_icon(cid, 2)
+		_expect(icon_tex != null and icon_tex.get_width() == 64 and icon_tex.get_height() == 64,
+			"实装梗图 %s 复用 HUD 图标必须为 64×64" % String(cid))
+
+	# 2. 校验 6 件新遗物 R15–R20 均已注册在 DEFAULT_RELIC_PATHS 且选中后产生真实数值加成
+	_expect_eq(LevelUpManager.DEFAULT_RELIC_PATHS.size(), 10, "DEFAULT_RELIC_PATHS 应包含全部 10 件遗物")
+	var new_relic_paths: Array[String] = [
+		"res://data/relics/res_relic_r15_iron_shoulder.tres",
+		"res://data/relics/res_relic_r16_wisdom_siphon.tres",
+		"res://data/relics/res_relic_r17_emergency_food.tres",
+		"res://data/relics/res_relic_r18_hold_laugh.tres",
+		"res://data/relics/res_relic_r19_grin_cat.tres",
+		"res://data/relics/res_relic_r20_nailong_stare.tres",
+	]
+	var run_state: RunState = RunState.new()
+	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
+	add_child(player)
+	player.bind_run_state(run_state)
+	var weapons: WeaponController = WeaponController.new()
+	add_child(weapons)
+	weapons.setup(player)
+	weapons.bind_run_state(run_state)
+	weapons.add_weapon(_W01_DATA, true)
+
+	var manager: LevelUpManager = LevelUpManager.new()
+	add_child(manager)
+	manager.setup(player, weapons, run_state, null, true)
+	manager.set_rng_seed(2026)
+
+	var init_speed: float = player.get_effective_move_speed()
+	var init_crit: float = player.get_base_crit_chance()
+	var init_pickup: float = player.get_pickup_radius_px()
+	var init_dmg: float = weapons.get_effective_weapon_damage(&"W01")
+	var init_cd: float = weapons.get_effective_weapon_cooldown(&"W01")
+
+	for rpath: String in new_relic_paths:
+		var res: Resource = ResourceLoader.load(rpath)
+		_expect(res is RelicData, "新遗物资源加载失败: %s" % rpath)
+		if res is RelicData:
+			var r: RelicData = res as RelicData
+			manager.set_card_pools([], [r])
+			var chosen_seed: int = -1
+			for seed_try: int in range(1, 200):
+				manager.set_rng_seed(seed_try * 31)
+				var preview: Array[LevelUpManager.DraftCard] = manager.generate_draft_choices(4)
+				for pc: LevelUpManager.DraftCard in preview:
+					if pc.id == r.id:
+						chosen_seed = seed_try * 31
+						break
+				if chosen_seed >= 0:
+					break
+			_expect(chosen_seed >= 0, "升级候选池应能稳定刷出新遗物 %s" % String(r.id))
+			if chosen_seed >= 0:
+				manager.set_rng_seed(chosen_seed)
+				manager.add_xp(manager.get_required_xp(run_state.level))
+				var choices: Array[LevelUpManager.DraftCard] = manager.get_current_choices()
+				var target_idx: int = -1
+				for i: int in range(choices.size()):
+					if choices[i].id == r.id:
+						target_idx = i
+						break
+				_expect(target_idx >= 0, "固定种子触发升级后应包含新遗物 %s" % String(r.id))
+				if target_idx >= 0:
+					manager.apply_choice(target_idx)
+					_expect_eq(manager.get_relic_stacks(r.id), 1, "选中新遗物 %s 后层数应为 1" % String(r.id))
+
+	_expect(player.get_effective_move_speed() > init_speed + 40.0, "R15+R19+R20 应显著提升基础移速 (+48 px/s)")
+	_expect(player.get_base_crit_chance() > init_crit + 0.23, "R18+R19 应显著提升暴击率 (+24%)")
+	_expect(player.get_pickup_radius_px() > init_pickup + 80.0, "R16+R17 应显著提升磁吸半径 (+85px)")
+	_expect(manager.xp_gain_multiplier >= 1.25 - 0.001, "R16 应提升经验倍率至至少 1.25x")
+	_expect(manager.kill_heal_per_enemy >= 1.0 - 0.001, "R17 应提供击杀回血 +1 HP")
+	_expect(weapons.get_effective_weapon_damage(&"W01") > init_dmg * 1.35, "R15+R18+R20 应提升全局武器伤害 (+40%)")
+	_expect(weapons.get_effective_weapon_cooldown(&"W01") < init_cd * 0.88, "R16+R20 应缩短全局武器冷却 (-16%)")
+	_expect(not TimeManager.is_paused(), "全部新遗物测试选卡结束后应恢复非暂停态")
+
+	manager.free()
+	weapons.free()
+	player.free()

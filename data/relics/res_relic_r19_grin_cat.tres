@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R19"
+rarity = 1
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"crit", &"mobility"])
+display_name = "咧嘴暴击猫"
+description_bbcode = "嚣张假笑拉满全场嘲讽：每层全局暴击率 [color=#4dff88]+14%[/color]，基础移速 [color=#4dff88]+14 px/s[/color]。"
+evolution_preview = "叠满 3 层坐拥 +42% 常驻暴击率与疾风风筝移速，刀刀金红超暴击笑到最后。"

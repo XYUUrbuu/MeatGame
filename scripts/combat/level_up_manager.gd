@@ -22,6 +22,12 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r01_gpu_cooler.tres",
 	"res://data/relics/res_relic_r08_magnet_snack.tres",
 	"res://data/relics/res_relic_r14_night_pill.tres",
+	"res://data/relics/res_relic_r15_iron_shoulder.tres",
+	"res://data/relics/res_relic_r16_wisdom_siphon.tres",
+	"res://data/relics/res_relic_r17_emergency_food.tres",
+	"res://data/relics/res_relic_r18_hold_laugh.tres",
+	"res://data/relics/res_relic_r19_grin_cat.tres",
+	"res://data/relics/res_relic_r20_nailong_stare.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -428,6 +434,40 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_player.add_max_hp(25.0, 25.0)
 				_player.add_move_speed_delta(-8.0)
 			kill_heal_per_enemy += 2.0
+		&"R15":
+			if _player != null:
+				_player.add_dash_cooldown_reduction_ratio(0.15)
+				_player.add_move_speed_delta(22.0)
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
+		&"R16":
+			xp_gain_multiplier += 0.25
+			if _player != null:
+				_player.add_pickup_radius_bonus(40.0)
+			if _weapon_controller != null:
+				_weapon_controller.add_cooldown_reduction_ratio(0.06)
+		&"R17":
+			if _player != null:
+				_player.add_max_hp(20.0, 20.0)
+				_player.add_pickup_radius_bonus(45.0)
+			kill_heal_per_enemy += 1.0
+		&"R18":
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.18)
+			if _player != null:
+				_player.add_crit_chance_bonus(0.10)
+				_player.add_max_hp(-10.0, 0.0)
+		&"R19":
+			if _player != null:
+				_player.add_crit_chance_bonus(0.14)
+				_player.add_move_speed_delta(14.0)
+		&"R20":
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.12)
+				_weapon_controller.add_cooldown_reduction_ratio(0.10)
+			if _player != null:
+				_player.add_max_hp(15.0, 15.0)
+				_player.add_move_speed_delta(12.0)
 
 func _apply_boost_stat_effect(boost_id: StringName) -> void:
 	match boost_id:

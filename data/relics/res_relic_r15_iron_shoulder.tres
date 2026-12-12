@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R15"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"mobility", &"martial"])
+display_name = "两年半铁山靠"
+description_bbcode = "练习时长两年半的极速身法：每层冲刺冷却 [color=#4dff88]-15%[/color]，基础移速 [color=#4dff88]+22 px/s[/color]，全局武器伤害 [color=#4dff88]+10%[/color]。"
+evolution_preview = "叠满 3 层冲刺近乎无缝衔接，配合极限擦弹如铁山靠般在弹幕中反复横跳。"
