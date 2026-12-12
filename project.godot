@@ -13,7 +13,7 @@ config_version=5
 config/name="次元暴走：梗王肉鸽"
 config/description="2D 日漫高燃特效 × 原创梗构筑动作肉鸽 (Dimension Overdrive: Meme Rogue)"
 config/version="0.1.0-alpha"
-run/main_scene="res://scenes/main/greybox_arena.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]

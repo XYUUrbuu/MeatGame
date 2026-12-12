@@ -46,6 +46,8 @@ enum FirePattern {
 
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
 @onready var floor_grid: Node2D = $FloorGrid
+@onready var battlefield_decals: BattlefieldDecals = $BattlefieldDecals
+@onready var props_container: Node2D = $PropsContainer
 @onready var xp_orbs_container: Node2D = $XpOrbsContainer
 @onready var test_turret: Node2D = $TestTurret
 @onready var enemies_container: Node2D = $EnemiesContainer
@@ -62,6 +64,7 @@ enum FirePattern {
 @onready var combat_hud: CombatHUD = $CombatHUD
 @onready var level_up_screen: LevelUpScreen = $LevelUpScreen
 @onready var run_result_screen: RunResultScreen = $RunResultScreen
+@onready var pause_menu: PauseMenu = $PauseMenu
 @onready var debug_margin: MarginContainer = $DebugHUD/Margin
 @onready var debug_label: Label = $DebugHUD/Margin/Panel/DebugLabel
 @onready var paused_label: Label = $DebugHUD/PausedLabel
@@ -69,7 +72,7 @@ enum FirePattern {
 var _run_state: RunState = RunState.new()
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _boss_hazard_mode: bool = false
-var _fire_pattern: FirePattern = FirePattern.SPREAD_3
+var _fire_pattern: FirePattern = FirePattern.PAUSED
 var _fire_cooldown: float = 0.75
 var _ring_phase_angle: float = 0.0
 var _turret_aim_angle: float = PI
@@ -78,6 +81,8 @@ var _kill_count: int = 0
 var _elite_kill_count: int = 0
 var _last_graze_note: String = "无"
 var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
+var _step_trail: Dictionary = {}
+var _vending_spawn_timer: float = 18.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -91,6 +96,7 @@ func _ready() -> void:
 	test_turret.z_index = 45
 	test_turret.add_to_group(PlayerController.AIM_TARGET_GROUP)
 	test_turret.draw.connect(_on_test_turret_draw)
+	test_turret.visible = false
 
 	player.position = PLAYER_SPAWN_POS
 	player.bind_run_state(_run_state)
@@ -110,10 +116,24 @@ func _ready() -> void:
 	ultimate_controller.setup(player, weapon_controller, _run_state, hazards_container, ultimate_cutin_overlay)
 	if not wave_director.run_timer_completed.is_connected(_on_run_timer_completed):
 		wave_director.run_timer_completed.connect(_on_run_timer_completed)
+	if not wave_director.wave_changed.is_connected(_on_wave_changed):
+		wave_director.wave_changed.connect(_on_wave_changed)
+	if not wave_director.elite_spawned.is_connected(_on_elite_spawned):
+		wave_director.elite_spawned.connect(_on_elite_spawned)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
 		run_result_screen.restart_requested.connect(_reset_arena)
+	if not run_result_screen.main_menu_requested.is_connected(_go_to_main_menu):
+		run_result_screen.main_menu_requested.connect(_go_to_main_menu)
+	if pause_menu != null:
+		if not pause_menu.resume_requested.is_connected(_toggle_pause):
+			pause_menu.resume_requested.connect(_toggle_pause)
+		if not pause_menu.restart_requested.is_connected(_reset_arena):
+			pause_menu.restart_requested.connect(_reset_arena)
+		if not pause_menu.main_menu_requested.is_connected(_go_to_main_menu):
+			pause_menu.main_menu_requested.connect(_go_to_main_menu)
 
 	combat_hud.bind(player, _run_state, level_up_manager, skill_controller)
+	combat_hud.bind_synergy_manager(synergy_manager)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -196,6 +216,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Log.info(_LOG_MODULE, "测试发弹塔已切换为: %s" % ("BOSS 弹 (+12 能量)" if _boss_hazard_mode else "普通弹 (+8 能量)"))
 			KEY_F:
 				_fire_pattern = ((int(_fire_pattern) + 1) % 3) as FirePattern
+				test_turret.visible = (_fire_pattern != FirePattern.PAUSED) or debug_margin.visible
 				Log.info(_LOG_MODULE, "测试发弹塔弹型已切换为: %s" % _get_pattern_label())
 			KEY_T:
 				_reset_arena()
@@ -209,17 +230,42 @@ func _process(delta: float) -> void:
 		_update_turret(combat_delta)
 		_cull_out_of_bounds_hazards()
 		var cell: Vector2i = _world_to_diamond_cell(player.position)
+		var floor_dirty: bool = false
 		if cell != _player_diamond_cell:
 			_player_diamond_cell = cell
+			_step_trail[cell] = 1.0
+			floor_dirty = true
+		elif not _step_trail.has(cell):
+			_step_trail[cell] = 1.0
+			floor_dirty = true
+		var expired_cells: Array[Vector2i] = []
+		for k: Variant in _step_trail.keys():
+			var c: Vector2i = k as Vector2i
+			if c == _player_diamond_cell:
+				_step_trail[c] = 1.0
+				continue
+			var v: float = float(_step_trail[c]) - combat_delta * 1.15
+			if v <= 0.01:
+				expired_cells.append(c)
+			else:
+				_step_trail[c] = v
+			floor_dirty = true
+		for ec: Vector2i in expired_cells:
+			_step_trail.erase(ec)
+		if floor_dirty:
 			floor_grid.queue_redraw()
+		_update_vending_spawner(combat_delta)
 
-	paused_label.visible = TimeManager.is_paused() and not level_up_screen.is_open() and not run_result_screen.is_open()
+	paused_label.visible = false
 	if debug_margin.visible:
 		_refresh_debug_overlay()
 
 ## 切换 F3 详细调试文本浮层的显隐状态并返回切换结果。
 func toggle_debug_overlay() -> bool:
 	debug_margin.visible = not debug_margin.visible
+	player.show_debug_hurtbox = debug_margin.visible
+	player.queue_redraw()
+	test_turret.visible = debug_margin.visible or (_fire_pattern != FirePattern.PAUSED)
 	if debug_margin.visible:
 		_refresh_debug_overlay()
 	return debug_margin.visible
@@ -355,15 +401,28 @@ func _toggle_pause() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
+		if pause_menu != null:
+			pause_menu.hide_menu()
 	else:
 		_pause_handle = TimeManager.push_pause(_PAUSE_REASON)
+		if pause_menu != null:
+			pause_menu.show_menu()
 
 func _reset_arena() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
+	if pause_menu != null:
+		pause_menu.hide_menu()
 	run_result_screen.hide_result()
 	level_up_screen.hide_draft()
+	if battlefield_decals != null:
+		battlefield_decals.clear_all()
+	if props_container != null:
+		for p: Node in props_container.get_children():
+			p.queue_free()
+	_step_trail.clear()
+	_vending_spawn_timer = 18.0
 	level_up_manager.reset()
 	wave_director.reset()
 	synergy_manager.reset()
@@ -411,6 +470,7 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 			var angle: float = (TAU * float(i) / 4.0) + _rng.randf_range(-0.25, 0.25)
 			var speed: float = _rng.randf_range(100.0, 175.0)
 			level_up_manager.spawn_xp_orb(world_pos, 10, Vector2.from_angle(angle) * speed)
+		spawn_field_pickup(FieldPickup.PickupKind.MAGNET, world_pos)
 
 func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringName) -> void:
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
@@ -499,24 +559,39 @@ func _refresh_debug_overlay() -> void:
 
 func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
-	var base_purple: Color = Color.from_hsv(0.71, 0.21, 0.19, 1.0)
-	var seam_dark: Color = Color.from_hsv(0.70, 0.24, 0.11, 0.94)
-	var seam_accent: Color = Color.from_hsv(0.72, 0.22, 0.25, 0.55)
-	var landmark_violet: Color = Color(0.56, 0.26, 0.72, 0.26)
-	var step_glow_violet: Color = Color(0.72, 0.34, 0.88, 0.42)
-	var step_trail_violet: Color = Color(0.56, 0.24, 0.74, 0.20)
+	var base_purple: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
+	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
+	var seam_dark: Color = Color.from_hsv(0.70, 0.28, 0.08, 0.96)
+	var seam_accent: Color = Color.from_hsv(0.73, 0.24, 0.28, 0.52)
+	var landmark_violet: Color = Color(0.56, 0.24, 0.74, 0.24)
 
 	floor_grid.draw_rect(bg_rect, base_purple, true)
 
+	# 棋盘交错暗紫菱形砖面（营造立体地砖层次感，低饱和避免干扰弹幕）
+	var cell_span: int = int(ceilf((ARENA_HALF_PX * 2.0) / DIAMOND_STEP_PX))
+	for u: int in range(-cell_span, cell_span + 1):
+		for v: int in range(-cell_span, cell_span + 1):
+			if ((u + v) & 1) != 0:
+				continue
+			var cx: float = float(u + v + 1) * DIAMOND_STEP_PX * 0.5
+			var cy: float = float(u - v) * DIAMOND_STEP_PX * 0.5
+			if absf(cx) > ARENA_HALF_PX + DIAMOND_STEP_PX or absf(cy) > ARENA_HALF_PX + DIAMOND_STEP_PX:
+				continue
+			floor_grid.draw_colored_polygon(_diamond_cell_polygon(Vector2i(u, v)), alt_tile)
+
+	# 场地科技紫地标砖块
 	for cell: Vector2i in [
 		Vector2i(0, 0), Vector2i(2, -1), Vector2i(-3, 2), Vector2i(4, 3),
 		Vector2i(-5, -2), Vector2i(1, 5), Vector2i(-2, -6), Vector2i(6, -4),
 	]:
 		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_violet)
 
-	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell + Vector2i(-1, 0)), step_trail_violet)
-	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell + Vector2i(0, -1)), step_trail_violet)
-	floor_grid.draw_colored_polygon(_diamond_cell_polygon(_player_diamond_cell), step_glow_violet)
+	# 主角踩过的亮粉紫发光菱形残影拖尾（平滑衰减，对齐预览图战斗.png）
+	for k: Variant in _step_trail.keys():
+		var c: Vector2i = k as Vector2i
+		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
+		var glow_col: Color = Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		floor_grid.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
 
 	var max_k: float = ARENA_HALF_PX * 2.0
 	var k_idx: int = int(ceilf(-max_k / DIAMOND_STEP_PX))
@@ -549,3 +624,77 @@ func _on_test_turret_draw() -> void:
 	test_turret.draw_line(Vector2.ZERO, muzzle_dir * 32.0, core_color, 7.0)
 	test_turret.draw_circle(Vector2.ZERO, 10.0, core_color)
 	test_turret.draw_arc(Vector2.ZERO, 33.0, 0.0, TAU, 32, Color(core_color.r, core_color.g, core_color.b, 0.55), 2.2, true)
+
+func _go_to_main_menu() -> void:
+	if _pause_handle >= 0:
+		TimeManager.release_request(_pause_handle)
+		_pause_handle = -1
+	TimeManager.reset()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+func _on_wave_changed(_wave_index: int, wave_title: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("▶ 波次推进：%s" % wave_title, Color(0.32, 0.94, 1.0, 1.0))
+
+func _on_elite_spawned(_enemy: EnemyBase, _elapsed_sec: float) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("⚠ 精英登场：KPI 监工正在巡场！", Color(1.0, 0.30, 0.44, 1.0))
+
+func _update_vending_spawner(dt: float) -> void:
+	if props_container == null or player == null or player.is_dead:
+		return
+	_vending_spawn_timer -= dt
+	if _vending_spawn_timer > 0.0:
+		return
+	_vending_spawn_timer = 65.0
+	var live_vending: int = 0
+	for child: Node in props_container.get_children():
+		if child is VendingMachine and not (child as VendingMachine).is_consumed():
+			live_vending += 1
+	if live_vending >= 2:
+		return
+	var ang: float = _rng.randf_range(0.0, TAU)
+	var dist: float = _rng.randf_range(340.0, 560.0)
+	var limit: float = ARENA_HALF_PX - 140.0
+	var pos: Vector2 = player.global_position + Vector2.from_angle(ang) * dist
+	pos.x = clampf(pos.x, -limit, limit)
+	pos.y = clampf(pos.y, -limit, limit)
+	spawn_vending_machine(pos)
+
+## 在指定世界坐标生成一台可交互赛博能量贩卖机。
+func spawn_vending_machine(world_pos: Vector2) -> VendingMachine:
+	if props_container == null:
+		return null
+	var vm: VendingMachine = VendingMachine.new()
+	vm.global_position = world_pos
+	vm.setup(player, _run_state)
+	vm.interacted.connect(_on_vending_interacted)
+	props_container.add_child(vm)
+	if combat_hud != null:
+		combat_hud.show_banner("🥤 路边刷新了赛博能量贩卖机，靠近即可补给！", Color(0.36, 0.96, 0.72, 1.0))
+	return vm
+
+## 在指定世界坐标生成场内可拾取道具（如精英掉落的全图磁铁）。
+func spawn_field_pickup(kind: FieldPickup.PickupKind, world_pos: Vector2) -> FieldPickup:
+	if props_container == null:
+		return null
+	var pickup: FieldPickup = FieldPickup.new()
+	pickup.global_position = world_pos
+	pickup.setup(kind, player)
+	pickup.collected.connect(_on_field_pickup_collected)
+	props_container.add_child(pickup)
+	return pickup
+
+func _on_vending_interacted(_world_pos: Vector2, _heal_amount: float, gold_amount: int) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("🥤 踢爆能量贩卖机！恢复 25%% 生命 + %d 金币" % gold_amount, Color(0.36, 1.0, 0.64, 1.0))
+
+func _on_field_pickup_collected(kind: FieldPickup.PickupKind, _world_pos: Vector2) -> void:
+	if kind == FieldPickup.PickupKind.MAGNET:
+		var count: int = level_up_manager.magnetize_all_orbs()
+		if combat_hud != null:
+			combat_hud.show_banner("🧲 全图经验磁铁触发！吸引 %d 颗经验晶体" % count, Color(0.28, 0.96, 1.0, 1.0))
+	elif kind == FieldPickup.PickupKind.HEAL_PACK:
+		player.heal(player.max_hp * 0.30)
+		if combat_hud != null:
+			combat_hud.show_banner("💚 拾取能量补给包！恢复 30%% 生命", Color(0.36, 1.0, 0.56, 1.0))

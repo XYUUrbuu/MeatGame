@@ -13,6 +13,8 @@
 [ext_resource type="Script" path="res://scripts/combat/synergy_manager.gd" id="11_synergy"]
 [ext_resource type="Script" path="res://scripts/combat/ultimate_controller.gd" id="12_ult_ctrl"]
 [ext_resource type="PackedScene" path="res://scenes/ui/ultimate_cutin_overlay.tscn" id="13_ult_cutin"]
+[ext_resource type="Script" path="res://scripts/arena/battlefield_decals.gd" id="14_decals"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="15_pause_menu"]
 
 [sub_resource type="Environment" id="Environment_hdr_2d"]
 background_mode = 3
@@ -54,6 +56,13 @@ environment = SubResource("Environment_hdr_2d")
 
 [node name="FloorGrid" type="Node2D" parent="."]
 z_index = -80
+
+[node name="BattlefieldDecals" type="Node2D" parent="."]
+z_index = -30
+script = ExtResource("14_decals")
+
+[node name="PropsContainer" type="Node2D" parent="."]
+y_sort_enabled = true
 
 [node name="BoundaryWalls" type="StaticBody2D" parent="."]
 collision_layer = 64
@@ -118,6 +127,8 @@ target_path = NodePath("../Player")
 [node name="UltimateCutinOverlay" parent="." instance=ExtResource("13_ult_cutin")]
 
 [node name="RunResultScreen" parent="." instance=ExtResource("10_result_screen")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("15_pause_menu")]
 
 [node name="DebugHUD" type="CanvasLayer" parent="."]
 process_mode = 3

@@ -52,6 +52,15 @@ var _player: PlayerController = null
 var _run_state: RunState = null
 var _level_up_manager: LevelUpManager = null
 var _skill_controller: SkillController = null
+var _synergy_manager: SynergyManager = null
+var _tooltip_panel: PanelContainer = null
+var _tooltip_label: Label = null
+var _ult_ready_badge: Label = null
+var _synergy_label: Label = null
+var _banner_panel: PanelContainer = null
+var _banner_label: Label = null
+var _banner_timer: float = 0.0
+var _hud_pulse: float = 0.0
 var _skill_slot_views: Array[_SkillSlotView] = []
 
 var _hp_ratio: float = 1.0
@@ -74,12 +83,22 @@ func _ready() -> void:
 	bars_canvas.queue_redraw()
 	orb_icon_canvas.queue_redraw()
 	coin_icon_canvas.queue_redraw()
+	_build_overlay_widgets()
 
 func _exit_tree() -> void:
 	_unbind_manager()
 	_unbind_skill_controller()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+	dt = clampf(dt, 0.0, 0.05)
+	_hud_pulse += dt * 6.5
+	if _banner_timer > 0.0 and _banner_panel != null:
+		_banner_timer = maxf(_banner_timer - dt, 0.0)
+		var alpha: float = clampf(_banner_timer / 0.45, 0.0, 1.0) if _banner_timer < 0.45 else 1.0
+		_banner_panel.modulate.a = alpha
+		if _banner_timer <= 0.001:
+			_banner_panel.visible = false
 	refresh_status()
 
 ## 绑定主角、单局运行态、LevelUpManager 与可选的 SkillController，并立即同步状态条、构筑图标与主动技能槽。
@@ -128,6 +147,7 @@ func refresh_skill_slots() -> void:
 		var view: _SkillSlotView = _create_skill_slot_view(i, snap)
 		_skill_slot_views.append(view)
 	_refresh_skill_slot_states()
+	_refresh_ult_and_synergies()
 
 ## 返回当前左上角已渲染的主动技能槽数量（不含冲刺槽，正常为 2：Q / E）。
 func get_displayed_skill_slot_count() -> int:
@@ -153,7 +173,10 @@ func refresh_build_icons() -> void:
 			var rarity: int = 3 if evolved else (2 if lv >= wpn.max_level else 1)
 			var icon_tex: Texture2D = PlaceholderArt.resolve_item_icon(wpn.id, rarity, wpn.icon)
 			var badge: String = _to_roman(lv)
-			item_strip.add_child(_create_icon_tile(icon_tex, badge, rarity, 36))
+			var w_title: String = wpn.display_name if not wpn.display_name.is_empty() else String(wpn.id)
+			var evo_tag: String = " [已超进化]" if evolved else (" [满级可超进化]" if lv >= wpn.max_level else "")
+			var tip: String = "%s  Lv.%d%s" % [w_title, lv, evo_tag]
+			item_strip.add_child(_create_icon_tile(icon_tex, badge, rarity, 36, tip))
 			_weapon_slot_count += 1
 
 	if _level_up_manager != null:
@@ -162,7 +185,9 @@ func refresh_build_icons() -> void:
 			var icon_tex: Texture2D = item.get("icon", null) as Texture2D
 			var stacks: int = int(item.get("stacks", 1))
 			var rarity: int = int(item.get("rarity", 0))
-			item_strip.add_child(_create_icon_tile(icon_tex, "×%d" % stacks, rarity, 34))
+			var p_name: String = String(item.get("title", String(item.get("id", "遗物"))))
+			var tip: String = "%s  ×%d" % [p_name, stacks]
+			item_strip.add_child(_create_icon_tile(icon_tex, "×%d" % stacks, rarity, 34, tip))
 			_passive_slot_count += 1
 
 ## 刷新血条、黄分段冲刺/奥义条、经验条、冲刺槽遮罩、右上计时器与左下资源数字。
@@ -212,6 +237,7 @@ func refresh_status() -> void:
 		orb_count_label.text = "×%d" % _level_up_manager.orbs_collected
 
 	_refresh_skill_slot_states()
+	_refresh_ult_and_synergies()
 	pause_button.text = "▶" if TimeManager.is_paused() else "II"
 	bars_canvas.queue_redraw()
 
@@ -223,10 +249,13 @@ func get_displayed_weapon_count() -> int:
 func get_displayed_passive_count() -> int:
 	return _passive_slot_count
 
-func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, tile_size: int) -> Control:
+func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, tile_size: int, tooltip_text: String = "") -> Control:
 	var frame: PanelContainer = PanelContainer.new()
 	frame.custom_minimum_size = Vector2(float(tile_size), float(tile_size))
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.mouse_filter = Control.MOUSE_FILTER_PASS if not tooltip_text.is_empty() else Control.MOUSE_FILTER_IGNORE
+	if not tooltip_text.is_empty():
+		frame.mouse_entered.connect(func() -> void: _show_tooltip(tooltip_text, frame.global_position + Vector2(0.0, float(tile_size) + 8.0)))
+		frame.mouse_exited.connect(_hide_tooltip)
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Color(0.10, 0.12, 0.17, 0.94)
 	style.border_color = _RARITY_BORDERS[clampi(rarity, 0, _RARITY_BORDERS.size() - 1)]
@@ -526,3 +555,126 @@ func _unbind_manager() -> void:
 	if _level_up_manager.xp_changed.is_connected(_on_xp_changed):
 		_level_up_manager.xp_changed.disconnect(_on_xp_changed)
 	_level_up_manager = null
+
+## 绑定羁绊管理器以在左上角实时展示已激活羁绊。
+func bind_synergy_manager(p_synergy_manager: SynergyManager) -> void:
+	_synergy_manager = p_synergy_manager
+	_refresh_ult_and_synergies()
+
+## 顶部弹出 2.4 秒非模态赛博事件播报横幅（波次切换/精英登场/贩卖机/全图磁铁）。
+func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0)) -> void:
+	if _banner_panel == null or _banner_label == null:
+		return
+	_banner_label.text = text
+	var style: StyleBoxFlat = _banner_panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if style != null:
+		style.border_color = accent
+	_banner_label.add_theme_color_override(&"font_color", accent.lightened(0.35))
+	_banner_panel.visible = true
+	_banner_panel.modulate.a = 1.0
+	_banner_timer = 2.4
+
+func _build_overlay_widgets() -> void:
+	var root_node: Control = get_node_or_null(^"Root") as Control
+	if root_node == null:
+		return
+
+	# 1. 武器/遗物悬停 Tooltip
+	_tooltip_panel = PanelContainer.new()
+	_tooltip_panel.name = "ItemTooltip"
+	_tooltip_panel.visible = false
+	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_panel.z_index = 40
+	var tip_style: StyleBoxFlat = StyleBoxFlat.new()
+	tip_style.bg_color = Color(0.06, 0.08, 0.14, 0.95)
+	tip_style.border_color = Color(0.32, 0.88, 1.0, 0.90)
+	tip_style.set_border_width_all(2)
+	tip_style.set_corner_radius_all(6)
+	tip_style.content_margin_left = 10.0
+	tip_style.content_margin_right = 10.0
+	tip_style.content_margin_top = 6.0
+	tip_style.content_margin_bottom = 6.0
+	_tooltip_panel.add_theme_stylebox_override(&"panel", tip_style)
+	_tooltip_label = Label.new()
+	_tooltip_label.add_theme_font_size_override(&"font_size", 14)
+	_tooltip_label.add_theme_color_override(&"font_color", Color(0.95, 0.98, 1.0, 1.0))
+	_tooltip_panel.add_child(_tooltip_label)
+	root_node.add_child(_tooltip_panel)
+
+	# 2. 奥义满槽呼吸提示（左上角状态栏下方）
+	_ult_ready_badge = Label.new()
+	_ult_ready_badge.name = "UltReadyBadge"
+	_ult_ready_badge.visible = false
+	_ult_ready_badge.position = Vector2(22.0, 148.0)
+	_ult_ready_badge.text = "⚡ [R] 觉醒奥义已就绪！"
+	_ult_ready_badge.add_theme_font_size_override(&"font_size", 16)
+	_ult_ready_badge.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.28, 1.0))
+	_ult_ready_badge.add_theme_color_override(&"font_outline_color", Color(0.06, 0.04, 0.02, 1.0))
+	_ult_ready_badge.add_theme_constant_override(&"outline_size", 4)
+	root_node.add_child(_ult_ready_badge)
+
+	# 3. 激活羁绊紧凑提示
+	_synergy_label = Label.new()
+	_synergy_label.name = "SynergyLabel"
+	_synergy_label.visible = false
+	_synergy_label.position = Vector2(22.0, 174.0)
+	_synergy_label.add_theme_font_size_override(&"font_size", 13)
+	_synergy_label.add_theme_color_override(&"font_color", Color(0.64, 0.94, 1.0, 0.94))
+	_synergy_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.05, 0.09, 1.0))
+	_synergy_label.add_theme_constant_override(&"outline_size", 3)
+	root_node.add_child(_synergy_label)
+
+	# 4. 顶部居中非模态播报横幅
+	_banner_panel = PanelContainer.new()
+	_banner_panel.name = "EventBanner"
+	_banner_panel.visible = false
+	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner_panel.offset_left = -240.0
+	_banner_panel.offset_right = 240.0
+	_banner_panel.offset_top = 18.0
+	_banner_panel.offset_bottom = 60.0
+	var b_style: StyleBoxFlat = StyleBoxFlat.new()
+	b_style.bg_color = Color(0.06, 0.07, 0.13, 0.90)
+	b_style.border_color = Color(0.32, 0.96, 1.0, 0.95)
+	b_style.set_border_width_all(2)
+	b_style.set_corner_radius_all(10)
+	b_style.content_margin_left = 18.0
+	b_style.content_margin_right = 18.0
+	b_style.content_margin_top = 6.0
+	b_style.content_margin_bottom = 6.0
+	_banner_panel.add_theme_stylebox_override(&"panel", b_style)
+	_banner_label = Label.new()
+	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_banner_label.add_theme_font_size_override(&"font_size", 18)
+	_banner_label.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.07, 1.0))
+	_banner_label.add_theme_constant_override(&"outline_size", 4)
+	_banner_panel.add_child(_banner_label)
+	root_node.add_child(_banner_panel)
+
+func _show_tooltip(text: String, pos: Vector2) -> void:
+	if _tooltip_panel == null or _tooltip_label == null:
+		return
+	_tooltip_label.text = text
+	_tooltip_panel.position = pos
+	_tooltip_panel.visible = true
+
+func _hide_tooltip() -> void:
+	if _tooltip_panel != null:
+		_tooltip_panel.visible = false
+
+func _refresh_ult_and_synergies() -> void:
+	if _ult_ready_badge != null:
+		var ready: bool = _ult_ratio >= 0.999
+		_ult_ready_badge.visible = ready
+		if ready:
+			var a: float = 0.68 + 0.32 * sin(_hud_pulse)
+			_ult_ready_badge.modulate = Color(1.0, 1.0, 1.0, a)
+	if _synergy_label != null and _synergy_manager != null and is_instance_valid(_synergy_manager):
+		var summary: String = _synergy_manager.get_active_summary_text()
+		if summary.is_empty() or summary == "无":
+			_synergy_label.visible = false
+		else:
+			_synergy_label.visible = true
+			_synergy_label.text = "激活羁绊：" + summary
