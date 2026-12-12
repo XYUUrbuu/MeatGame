@@ -1,0 +1,203 @@
+class_name AudioManagerNode
+extends Node
+## 全局音效与 BGM 播放器（支持 res://assets/audio/ 自动热加载 + 12 通道复音池 + 节流防爆音）。
+##
+## 已在 project.godot 注册为 Autoload `AudioManager`，自动响应 EventBus 全部打击/武器/擦弹/奥义事件。
+
+const SFX_DIR: String = "res://assets/audio/sfx/"
+const BGM_DIR: String = "res://assets/audio/bgm/"
+const MAX_SFX_CHANNELS: int = 12
+const DEFAULT_THROTTLE_SEC: float = 0.045
+
+const BGM_CANDIDATES: Array[String] = [
+	"bgm_battle_cyberpunk.ogg",
+	"bgm_battle_synth.wav",
+]
+
+var sfx_volume_db: float = -4.0
+var bgm_volume_db: float = -10.0
+var muted: bool = false
+
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _bgm_player: AudioStreamPlayer = null
+var _stream_cache: Dictionary = {}
+var _last_play_msec: Dictionary = {}
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
+	for i: int in range(MAX_SFX_CHANNELS):
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
+		p.name = "SfxChannel_%d" % i
+		add_child(p)
+		_sfx_players.append(p)
+
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "BgmPlayer"
+	_bgm_player.finished.connect(_on_bgm_finished)
+	add_child(_bgm_player)
+
+	_connect_event_bus()
+	if DisplayServer.get_name() != "headless":
+		play_default_bgm()
+
+func _exit_tree() -> void:
+	_disconnect_event_bus()
+
+func play_sfx(
+	sfx_id: StringName,
+	pitch_jitter: float = 0.06,
+	volume_offset_db: float = 0.0,
+	throttle_sec: float = DEFAULT_THROTTLE_SEC
+) -> bool:
+	if muted or sfx_id == &"" or DisplayServer.get_name() == "headless":
+		return false
+	var now_ms: int = Time.get_ticks_msec()
+	var prev_ms: int = int(_last_play_msec.get(sfx_id, -99999))
+	if throttle_sec > 0.0 and float(now_ms - prev_ms) < throttle_sec * 1000.0:
+		return false
+	var stream: AudioStream = _resolve_sfx_stream(sfx_id)
+	if stream == null:
+		return false
+	var player: AudioStreamPlayer = _acquire_channel()
+	if player == null:
+		return false
+	_last_play_msec[sfx_id] = now_ms
+	player.stream = stream
+	player.volume_db = sfx_volume_db + volume_offset_db
+	player.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 1.0
+	player.play()
+	return true
+
+func play_default_bgm() -> bool:
+	for filename: String in BGM_CANDIDATES:
+		var stream: AudioStream = _load_audio_file(BGM_DIR + filename)
+		if stream != null:
+			return play_bgm(stream)
+	return false
+
+func play_bgm(stream: AudioStream) -> bool:
+	if _bgm_player == null or stream == null:
+		return false
+	_bgm_player.stream = stream
+	_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+	_bgm_player.play()
+	return true
+
+func stop_bgm() -> void:
+	if _bgm_player != null:
+		_bgm_player.stop()
+
+func set_muted(is_muted: bool) -> void:
+	muted = is_muted
+	if _bgm_player != null:
+		_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+
+func _on_bgm_finished() -> void:
+	if _bgm_player != null and _bgm_player.stream != null and not muted:
+		_bgm_player.play()
+
+func _acquire_channel() -> AudioStreamPlayer:
+	for p: AudioStreamPlayer in _sfx_players:
+		if not p.playing:
+			return p
+	return _sfx_players[0] if not _sfx_players.is_empty() else null
+
+func _resolve_sfx_stream(sfx_id: StringName) -> AudioStream:
+	if _stream_cache.has(sfx_id):
+		return _stream_cache[sfx_id] as AudioStream
+	var base: String = SFX_DIR + String(sfx_id)
+	for ext: String in [".wav", ".ogg", ".mp3"]:
+		var loaded: AudioStream = _load_audio_file(base + ext)
+		if loaded != null:
+			_stream_cache[sfx_id] = loaded
+			return loaded
+	_stream_cache[sfx_id] = null
+	return null
+
+func _load_audio_file(res_path: String) -> AudioStream:
+	if ResourceLoader.exists(res_path):
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is AudioStream:
+			return res as AudioStream
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(abs_path):
+		return null
+	if res_path.ends_with(".wav"):
+		return AudioStreamWAV.load_from_file(abs_path)
+	if res_path.ends_with(".ogg"):
+		return AudioStreamOggVorbis.load_from_file(abs_path)
+	return null
+
+func _connect_event_bus() -> void:
+	if not EventBus.weapon_cast.is_connected(_on_weapon_cast):
+		EventBus.weapon_cast.connect(_on_weapon_cast)
+	if not EventBus.enemy_hit.is_connected(_on_enemy_hit):
+		EventBus.enemy_hit.connect(_on_enemy_hit)
+	if not EventBus.crit_triggered.is_connected(_on_crit_triggered):
+		EventBus.crit_triggered.connect(_on_crit_triggered)
+	if not EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.connect(_on_enemy_killed)
+	if not EventBus.player_damaged.is_connected(_on_player_damaged):
+		EventBus.player_damaged.connect(_on_player_damaged)
+	if not EventBus.graze_success.is_connected(_on_graze_success):
+		EventBus.graze_success.connect(_on_graze_success)
+	if not EventBus.weapon_evolved.is_connected(_on_weapon_evolved):
+		EventBus.weapon_evolved.connect(_on_weapon_evolved)
+	if not EventBus.ultimate_cast.is_connected(_on_ultimate_cast):
+		EventBus.ultimate_cast.connect(_on_ultimate_cast)
+
+func _disconnect_event_bus() -> void:
+	if EventBus.weapon_cast.is_connected(_on_weapon_cast):
+		EventBus.weapon_cast.disconnect(_on_weapon_cast)
+	if EventBus.enemy_hit.is_connected(_on_enemy_hit):
+		EventBus.enemy_hit.disconnect(_on_enemy_hit)
+	if EventBus.crit_triggered.is_connected(_on_crit_triggered):
+		EventBus.crit_triggered.disconnect(_on_crit_triggered)
+	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
+		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	if EventBus.player_damaged.is_connected(_on_player_damaged):
+		EventBus.player_damaged.disconnect(_on_player_damaged)
+	if EventBus.graze_success.is_connected(_on_graze_success):
+		EventBus.graze_success.disconnect(_on_graze_success)
+	if EventBus.weapon_evolved.is_connected(_on_weapon_evolved):
+		EventBus.weapon_evolved.disconnect(_on_weapon_evolved)
+	if EventBus.ultimate_cast.is_connected(_on_ultimate_cast):
+		EventBus.ultimate_cast.disconnect(_on_ultimate_cast)
+
+func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector2) -> void:
+	match weapon_id:
+		&"W01", &"W01_EVO":
+			play_sfx(&"sfx_wpn_katana", 0.08, -2.0, 0.06)
+		&"W02", &"W02_EVO":
+			play_sfx(&"sfx_wpn_keycap", 0.12, -5.0, 0.05)
+		&"W03":
+			play_sfx(&"sfx_wpn_muyu", 0.04, -1.0, 0.08)
+		&"W04", &"W04_EVO":
+			play_sfx(&"sfx_wpn_truck", 0.05, 0.0, 0.15)
+
+func _on_enemy_hit(_enemy: Node2D, _ctx: AttackContext, _final_damage: float, is_crit: bool) -> void:
+	if not is_crit:
+		play_sfx(&"sfx_hit_normal", 0.10, -4.0, 0.045)
+
+func _on_crit_triggered(_target: Node2D, _ctx: AttackContext, is_super_crit: bool) -> void:
+	if is_super_crit:
+		play_sfx(&"sfx_hit_super_crit", 0.05, 1.5, 0.07)
+	else:
+		play_sfx(&"sfx_hit_crit", 0.08, 0.0, 0.055)
+
+func _on_enemy_killed(_enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
+	play_sfx(&"sfx_enemy_kill", 0.12, -3.5, 0.055)
+
+func _on_player_damaged(_amount: float, _remaining_hp: float, _source_id: StringName) -> void:
+	play_sfx(&"sfx_player_hurt", 0.04, 1.0, 0.10)
+
+func _on_graze_success(_hazard_id: int, _is_boss: bool, _energy_gained: float, _world_pos: Vector2) -> void:
+	play_sfx(&"sfx_graze", 0.06, 0.5, 0.06)
+
+func _on_weapon_evolved(_old_weapon_id: StringName, _new_weapon_id: StringName) -> void:
+	play_sfx(&"sfx_weapon_evolve", 0.0, 2.0, 0.15)
+
+func _on_ultimate_cast(_character_id: StringName) -> void:
+	play_sfx(&"sfx_ult_cutin", 0.0, 2.5, 0.25)
