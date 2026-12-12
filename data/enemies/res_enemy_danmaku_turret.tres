@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/enemy_danmaku_turret.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"danmaku_turret"
+is_elite = false
+max_hp = 64.0
+move_speed = 76.0
+contact_damage = 8.0
+exp_value = 9
+spawn_cost = 1.6
+scene = ExtResource("2_scene")

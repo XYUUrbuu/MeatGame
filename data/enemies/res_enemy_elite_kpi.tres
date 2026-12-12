@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/enemy_elite_kpi.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"elite_kpi"
+is_elite = true
+max_hp = 520.0
+move_speed = 108.0
+contact_damage = 20.0
+exp_value = 45
+spawn_cost = 6.0
+scene = ExtResource("2_scene")
