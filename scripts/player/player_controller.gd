@@ -157,6 +157,8 @@ var base_crit_chance: float = 0.10
 var pickup_radius_px: float = DEFAULT_PICKUP_RADIUS_PX
 ## 是否在脚下绘制淡青蓝拾取范围细线提示圈。
 var show_pickup_radius_ring: bool = true
+## 是否绘制调试用受击椭圆线框（正常游戏默认关闭，按 F3 调试时开启）。
+@export var show_debug_hurtbox: bool = false
 ## 最大冲刺充能次数。
 var max_dash_charges: int = 1
 ## 当前可用冲刺充能次数。
@@ -205,6 +207,7 @@ var _graze_success_timer: float = 0.0
 var _manual_aim_release_timer: float = 0.0
 var _move_bob_phase: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
+var _body_base_scale: float = 0.5
 var _weapon_recoil_px: float = 0.0
 var _weapon_swing_rad: float = 0.0
 var _was_dashing: bool = false
@@ -777,7 +780,7 @@ func _emit_ghost_trail() -> void:
 		global_position,
 		body_sprite.offset,
 		body_sprite.flip_h,
-		_squash_scale,
+		_squash_scale * _body_base_scale,
 		z_index - 2,
 		VFXManager.GHOST_TRAIL_DURATION_SEC
 	)
@@ -866,7 +869,7 @@ func _sync_state_visuals() -> void:
 	if action_state == ActionState.MOVE:
 		var pulse_run: float = sin(_move_bob_phase * 2.0) * 0.045
 		run_tilt_scale = Vector2(1.0 - pulse_run, 1.0 + pulse_run)
-	body_sprite.scale = _squash_scale * run_tilt_scale
+	body_sprite.scale = _squash_scale * run_tilt_scale * _body_base_scale
 
 	var tint: Color = Color.WHITE
 	match action_state:
@@ -956,8 +959,8 @@ func _read_manual_aim_input() -> _ManualAimInput:
 func _build_visual_slots() -> void:
 	_body_material = PlaceholderArt.create_outlined_flash_material()
 	body_sprite.material = _body_material
-	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 	_tex_down = PlaceholderArt.load_slot_or_fallback(
 		custom_texture_down,
@@ -981,6 +984,8 @@ func _build_visual_slots() -> void:
 	)
 	weapon_sprite.texture = _tex_weapon
 	weapon_sprite.offset = Vector2(20.0, 0.0)
+	if _tex_down != null and _tex_down.get_width() > 0:
+		_body_base_scale = clampf(60.0 / float(_tex_down.get_width()), 0.25, 1.5)
 
 func _draw() -> void:
 	# 经验球拾取磁吸范围淡青蓝细线提示圈（对齐参考战斗视图）
@@ -1014,12 +1019,13 @@ func _draw() -> void:
 		ring_width = 2.6
 	draw_arc(Vector2.ZERO, GrazeSystem.GRAZE_RING_RADIUS_PX, 0.0, TAU, 48, ring_color, ring_width, true)
 
-	# 真实 20×24 px 受击盒弱提示（受击保护期转为醒目红脉冲）
-	var hurt_color: Color = Color(1.75, 0.28, 0.38, 0.88) if is_in_hurt_iframes() else Color(0.38, 1.0, 0.66, 0.34)
-	draw_arc(Vector2(0.0, -2.0), 10.0, PI, TAU, 16, hurt_color, 1.3, true)
-	draw_arc(Vector2(0.0, 2.0), 10.0, 0.0, PI, 16, hurt_color, 1.3, true)
-	draw_line(Vector2(-10.0, -2.0), Vector2(-10.0, 2.0), hurt_color, 1.3, true)
-	draw_line(Vector2(10.0, -2.0), Vector2(10.0, 2.0), hurt_color, 1.3, true)
+	# 真实 20×24 px 受击盒提示（正常游戏隐藏以保持画面干净，仅受击无敌期或 F3 调试时显示）
+	if show_debug_hurtbox or is_in_hurt_iframes():
+		var hurt_color: Color = Color(1.75, 0.28, 0.38, 0.88) if is_in_hurt_iframes() else Color(0.38, 1.0, 0.66, 0.34)
+		draw_arc(Vector2(0.0, -2.0), 10.0, PI, TAU, 16, hurt_color, 1.3, true)
+		draw_arc(Vector2(0.0, 2.0), 10.0, 0.0, PI, 16, hurt_color, 1.3, true)
+		draw_line(Vector2(-10.0, -2.0), Vector2(-10.0, 2.0), hurt_color, 1.3, true)
+		draw_line(Vector2(10.0, -2.0), Vector2(10.0, 2.0), hurt_color, 1.3, true)
 
 	# 【擦弹专注】Buff（+40% 暴击）脚下金色剩余时长条
 	if graze_system != null and graze_system.focus_buff_remaining > _EPSILON:

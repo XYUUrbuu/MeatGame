@@ -9,6 +9,8 @@ const _CARD_SLOT_WIDTH: float = TicketCard.CARD_WIDTH
 const _CARD_SLOT_HEIGHT: float = TicketCard.CARD_HEIGHT
 const _CARD_SEPARATION: float = 34.0
 const _STAGGER_DELAY_SEC: float = 0.055
+## 升级弹卡后的防误触保护时间（秒，仅限实时键盘/鼠标交互，不阻塞测试直调 select_card）。
+const ANTI_MISCLICK_SEC: float = 0.35
 
 ## 用户通过鼠标、数字键或 Enter/Space 选定第 index（0..3）张票据卡时发出。
 signal choice_selected(index: int)
@@ -22,15 +24,23 @@ var _manager: LevelUpManager = null
 var _cards: Array[TicketCard] = []
 var _focused_index: int = 0
 var _is_open: bool = false
+var _input_guard_remaining: float = 0.0
+var _reroll_button: Button = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 80
 	visible = false
 	_build_card_slots()
+	_ensure_reroll_button()
 
 func _exit_tree() -> void:
 	_unbind_manager()
+
+func _process(delta: float) -> void:
+	if _is_open and _input_guard_remaining > 0.0:
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		_input_guard_remaining = maxf(_input_guard_remaining - clampf(dt, 0.0, 0.05), 0.0)
 
 func _input(event: InputEvent) -> void:
 	if not _is_open or not visible:
@@ -39,7 +49,13 @@ func _input(event: InputEvent) -> void:
 		var key_event: InputEventKey = event as InputEventKey
 		if not key_event.pressed or key_event.echo:
 			return
+		if _input_guard_remaining > 0.001:
+			get_viewport().set_input_as_handled()
+			return
 		match key_event.physical_keycode:
+			KEY_R:
+				_on_reroll_pressed()
+				get_viewport().set_input_as_handled()
 			KEY_1, KEY_KP_1:
 				select_card(0)
 				get_viewport().set_input_as_handled()
@@ -97,8 +113,10 @@ func show_draft(target_level: int, choices: Array[LevelUpManager.DraftCard], pen
 			slot_parent.visible = false
 
 	_is_open = true
+	_input_guard_remaining = ANTI_MISCLICK_SEC
 	visible = true
 	_set_focus(0)
+	_refresh_reroll_button()
 	_fade_in_backdrop()
 
 ## 关闭升级选卡界面。
@@ -115,6 +133,7 @@ func select_card(index: int) -> bool:
 	if not slot_parent.visible:
 		return false
 	_set_focus(index)
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	choice_selected.emit(index)
 	if _manager != null:
 		return _manager.apply_choice(index) != null
@@ -183,9 +202,13 @@ func _fade_in_backdrop() -> void:
 	tween.tween_property(backdrop, "color:a", 0.74, 0.16)
 
 func _on_card_hovered(index: int) -> void:
+	if index != _focused_index:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.10, -6.0, 0.05)
 	_set_focus(index)
 
 func _on_card_pressed(index: int) -> void:
+	if _input_guard_remaining > 0.001:
+		return
 	select_card(index)
 
 func _on_manager_draft_opened(target_level: int, choices: Array[LevelUpManager.DraftCard]) -> void:
@@ -204,3 +227,37 @@ func _unbind_manager() -> void:
 	if _manager.draft_closed.is_connected(_on_manager_draft_closed):
 		_manager.draft_closed.disconnect(_on_manager_draft_closed)
 	_manager = null
+
+func _ensure_reroll_button() -> void:
+	if _reroll_button != null and is_instance_valid(_reroll_button):
+		return
+	var root_node: Control = get_node_or_null(^"Root") as Control
+	if root_node == null:
+		return
+	_reroll_button = Button.new()
+	_reroll_button.name = "RerollButton"
+	_reroll_button.custom_minimum_size = Vector2(220.0, 42.0)
+	_reroll_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_reroll_button.offset_left = -110.0
+	_reroll_button.offset_right = 110.0
+	_reroll_button.offset_top = -104.0
+	_reroll_button.offset_bottom = -62.0
+	_reroll_button.add_theme_font_size_override(&"font_size", 17)
+	_reroll_button.pressed.connect(_on_reroll_pressed)
+	root_node.add_child(_reroll_button)
+	_refresh_reroll_button()
+
+func _refresh_reroll_button() -> void:
+	if _reroll_button == null:
+		return
+	var left: int = _manager.rerolls_remaining if _manager != null else 0
+	_reroll_button.text = "刷新卡池 [R] (剩余 %d)" % left
+	_reroll_button.disabled = left <= 0
+	_reroll_button.visible = _manager != null
+
+func _on_reroll_pressed() -> void:
+	if not _is_open or _manager == null:
+		return
+	if _manager.reroll_current_draft():
+		AudioManager.play_sfx(&"sfx_ui_click", 0.08, 0.0, 0.03)
+		_refresh_reroll_button()

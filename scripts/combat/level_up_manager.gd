@@ -8,6 +8,8 @@ extends Node
 
 ## 每次升级展示的固定候选票据卡数量。
 const DRAFT_CHOICE_COUNT: int = 4
+## 每局默认免费刷新选卡次数。
+const DEFAULT_REROLLS_PER_RUN: int = 2
 ## 暂停状态栈 reason 标识。
 const PAUSE_REASON: StringName = &"level_up_draft"
 ## 默认测试期武器与遗物池资源路径。
@@ -93,6 +95,8 @@ var xp_gain_multiplier: float = 1.0
 var total_xp_earned: int = 0
 ## 本局累计拾取的翠绿经验球颗数。
 var orbs_collected: int = 0
+## 本局剩余免费刷新次数。
+var rerolls_remaining: int = DEFAULT_REROLLS_PER_RUN
 ## 每次击杀敌人触发的回复生命值（来自熬夜护心丸 R14）。
 var kill_heal_per_enemy: float = 0.0
 
@@ -289,6 +293,32 @@ func apply_choice(index: int) -> DraftCard:
 		draft_closed.emit()
 	return chosen
 
+## 消耗 1 次刷新次数重新生成当前 4 张候选票据卡，成功返回 true。
+func reroll_current_draft() -> bool:
+	if not _is_draft_open or rerolls_remaining <= 0:
+		return false
+	rerolls_remaining -= 1
+	_current_choices = generate_draft_choices(DRAFT_CHOICE_COUNT)
+	var target_level: int = _run_state.level if _run_state != null else 1
+	draft_opened.emit(target_level, _current_choices)
+	return true
+
+## 强制激活场上全部活跃经验球高速飞向主角，返回被磁吸的数量。
+func magnetize_all_orbs() -> int:
+	var count: int = 0
+	var containers: Array[Node] = []
+	if _orb_parent != null and is_instance_valid(_orb_parent):
+		containers.append(_orb_parent)
+	var pool_container: Node = PoolManager.get_node_or_null("Pool_%s" % String(XPOrb.POOL_KEY))
+	if pool_container != null and not containers.has(pool_container):
+		containers.append(pool_container)
+	for box: Node in containers:
+		for child: Node in box.get_children():
+			if child is XPOrb and (child as CanvasItem).visible:
+				(child as XPOrb).force_magnetize()
+				count += 1
+	return count
+
 ## 当前是否正处于 4 选 1 升级选卡冻结状态。
 func is_draft_open() -> bool:
 	return _is_draft_open
@@ -353,6 +383,7 @@ func reset() -> void:
 	xp_gain_multiplier = 1.0
 	total_xp_earned = 0
 	orbs_collected = 0
+	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
 	kill_heal_per_enemy = 0.0
 	if _run_state != null:
 		_run_state.elapsed_sec = 0.0

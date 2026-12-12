@@ -5,12 +5,14 @@ extends CanvasLayer
 const PAUSE_REASON: StringName = &"run_result"
 
 signal restart_requested()
+signal main_menu_requested()
 
 @onready var root_control: Control = $Root
 @onready var title_label: Label = $Root/Center/Panel/VBox/TitleLabel
 @onready var subtitle_label: Label = $Root/Center/Panel/VBox/SubtitleLabel
 @onready var stats_label: RichTextLabel = $Root/Center/Panel/VBox/StatsLabel
 @onready var restart_button: Button = $Root/Center/Panel/VBox/Buttons/RestartButton
+@onready var main_menu_button: Button = $Root/Center/Panel/VBox/Buttons/MainMenuButton
 
 var _is_open: bool = false
 var _pause_handle: int = -1
@@ -22,6 +24,8 @@ func _ready() -> void:
 	root_control.visible = false
 	if not restart_button.pressed.is_connected(_on_restart_pressed):
 		restart_button.pressed.connect(_on_restart_pressed)
+	if main_menu_button != null and not main_menu_button.pressed.is_connected(_on_main_menu_pressed):
+		main_menu_button.pressed.connect(_on_main_menu_pressed)
 
 func _exit_tree() -> void:
 	_release_pause()
@@ -116,3 +120,10 @@ func _release_pause() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
+
+func _on_main_menu_pressed() -> void:
+	if not _is_open:
+		return
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	hide_result()
+	main_menu_requested.emit()

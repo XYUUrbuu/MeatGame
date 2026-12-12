@@ -83,6 +83,7 @@ text = ""
 
 [node name="Buttons" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 20
 alignment = 1
 
 [node name="RestartButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
@@ -90,3 +91,9 @@ custom_minimum_size = Vector2(240, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "再来一局 (Enter)"
+
+[node name="MainMenuButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
+custom_minimum_size = Vector2(200, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "返回主菜单"
