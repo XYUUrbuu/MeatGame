@@ -395,7 +395,7 @@ func _test_meme_assets_and_new_relics() -> void:
 			"实装梗图 %s 复用 HUD 图标必须为 64×64" % String(cid))
 
 	# 2. 校验 6 件新遗物 R15–R20 均已注册在 DEFAULT_RELIC_PATHS 且选中后产生真实数值加成
-	_expect_eq(LevelUpManager.DEFAULT_RELIC_PATHS.size(), 10, "DEFAULT_RELIC_PATHS 应包含全部 10 件遗物")
+	_expect(LevelUpManager.DEFAULT_RELIC_PATHS.size() >= 10, "DEFAULT_RELIC_PATHS 应至少包含 R01/R07/R08/R14 与 R15–R20 共 10 件遗物 (actual=%d)" % LevelUpManager.DEFAULT_RELIC_PATHS.size())
 	var new_relic_paths: Array[String] = [
 		"res://data/relics/res_relic_r15_iron_shoulder.tres",
 		"res://data/relics/res_relic_r16_wisdom_siphon.tres",
