@@ -29,7 +29,7 @@ func _update_visuals(_dt: float) -> void:
 	var wave: float = sin(_hop_phase)
 	var jelly: Vector2 = Vector2(1.0 + wave * 0.11, 1.0 - wave * 0.11)
 	var hop_y: float = -maxf(-wave, 0.0) * 5.5
-	body_sprite.scale = _squash_scale * jelly
+	body_sprite.scale = _squash_scale * jelly * _sprite_base_scale
 	body_sprite.offset = _base_sprite_offset + Vector2(0.0, hop_y)
 
 func _on_damaged_feedback() -> void:

@@ -279,267 +279,253 @@ static func _crop_square_icon(source_tex: Texture2D, target_size: int) -> Textur
 	return ImageTexture.create_from_image(cropped)
 
 static func _build_player_texture(facing_index: int) -> ImageTexture:
-	var w: int = 64
-	var h: int = 72
+	# 128×128 高清 Q 版赛博小电视主角（对齐预览图简约萌系风格，配合 Sprite 0.5x 显示呈 2x 超采样抗锯齿）。
+	var w: int = 128
+	var h: int = 128
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 
-	var hair: Color = Color(0.11, 0.14, 0.22, 1.0)
-	var hair_hi: Color = Color(0.24, 0.52, 0.72, 1.0)
-	var skin: Color = Color(0.98, 0.87, 0.80, 1.0)
-	var skin_sh: Color = Color(0.86, 0.70, 0.64, 1.0)
-	var suit: Color = Color(0.18, 0.23, 0.34, 1.0)
-	var suit_sh: Color = Color(0.12, 0.15, 0.24, 1.0)
-	var shirt: Color = Color(0.92, 0.96, 1.0, 1.0)
-	var tie: Color = Color(0.96, 0.21, 0.36, 1.0)
-	var tie_hi: Color = Color(1.0, 0.48, 0.58, 1.0)
-	var cyan: Color = Color(0.32, 0.96, 1.0, 1.0)
-	var cyan_core: Color = Color(0.86, 1.0, 1.0, 1.0)
-	var pack: Color = Color(0.22, 0.27, 0.38, 1.0)
-	var boot: Color = Color(0.13, 0.16, 0.22, 1.0)
+	var ink: Color = Color(0.08, 0.09, 0.14, 1.0)
+	var shell_hi: Color = Color(0.98, 0.99, 1.0, 1.0)
+	var shell_mid: Color = Color(0.88, 0.92, 0.97, 1.0)
+	var shell_sh: Color = Color(0.74, 0.80, 0.89, 1.0)
+	var screen_bg: Color = Color(0.96, 0.98, 1.0, 1.0)
+	var screen_tint: Color = Color(0.86, 0.93, 0.99, 1.0)
+	var cyan: Color = Color(0.24, 0.92, 1.0, 1.0)
+	var tie: Color = Color(0.96, 0.22, 0.36, 1.0)
+	var tie_hi: Color = Color(1.0, 0.48, 0.56, 1.0)
+	var blush: Color = Color(1.0, 0.54, 0.68, 0.65)
+	var shoe: Color = Color(0.16, 0.18, 0.28, 1.0)
 
-	# 腿部与战术靴
+	# 顶部双呆毛小天线（带圆头）
+	var ant_l_base: Vector2 = Vector2(52.0, 30.0) if facing_index != 2 else Vector2(56.0, 30.0)
+	var ant_l_tip: Vector2 = Vector2(38.0, 14.0) if facing_index != 2 else Vector2(44.0, 14.0)
+	var ant_r_base: Vector2 = Vector2(76.0, 30.0) if facing_index != 2 else Vector2(74.0, 30.0)
+	var ant_r_tip: Vector2 = Vector2(90.0, 14.0) if facing_index != 2 else Vector2(88.0, 16.0)
+	_draw_segment(img, ant_l_base, ant_l_tip, 6.0, ink)
+	_draw_segment(img, ant_r_base, ant_r_tip, 6.0, ink)
+	_draw_segment(img, ant_l_base, ant_l_tip, 2.8, shell_mid)
+	_draw_segment(img, ant_r_base, ant_r_tip, 2.8, shell_mid)
+	_fill_aa_circle(img, ant_l_tip.x, ant_l_tip.y, 5.5, ink)
+	_fill_aa_circle(img, ant_l_tip.x, ant_l_tip.y, 3.2, cyan)
+	_fill_aa_circle(img, ant_r_tip.x, ant_r_tip.y, 5.5, ink)
+	_fill_aa_circle(img, ant_r_tip.x, ant_r_tip.y, 3.2, tie)
+
+	# Q 版小短腿（居中或侧身跨步）
 	if facing_index == 2:
-		_fill_rect(img, 24, 52, 8, 12, suit_sh)
-		_fill_rect(img, 33, 51, 9, 13, suit)
-		_fill_rect(img, 23, 60, 9, 5, boot)
-		_fill_rect(img, 33, 60, 11, 5, boot)
-		_fill_rect(img, 39, 62, 4, 2, cyan)
+		_fill_aa_round_rect(img, 46.0, 96.0, 16.0, 20.0, 6.0, ink)
+		_fill_aa_round_rect(img, 49.0, 99.0, 10.0, 14.0, 4.0, shoe)
+		_fill_aa_round_rect(img, 68.0, 94.0, 18.0, 20.0, 6.0, ink)
+		_fill_aa_round_rect(img, 71.0, 97.0, 12.0, 14.0, 4.0, shoe)
 	else:
-		_fill_rect(img, 22, 52, 8, 12, suit_sh)
-		_fill_rect(img, 34, 52, 8, 12, suit)
-		_fill_rect(img, 21, 60, 9, 5, boot)
-		_fill_rect(img, 34, 60, 9, 5, boot)
-		_fill_rect(img, 23, 62, 5, 2, cyan)
-		_fill_rect(img, 36, 62, 5, 2, cyan)
+		_fill_aa_round_rect(img, 44.0, 96.0, 16.0, 20.0, 6.0, ink)
+		_fill_aa_round_rect(img, 47.0, 99.0, 10.0, 14.0, 4.0, shoe)
+		_fill_aa_round_rect(img, 68.0, 96.0, 16.0, 20.0, 6.0, ink)
+		_fill_aa_round_rect(img, 71.0, 99.0, 10.0, 14.0, 4.0, shoe)
 
-	# 躯干（敞开西装 + 战术马甲青色滚边 + 绯红领带）
-	if facing_index == 0: # DOWN
-		_fill_rect(img, 18, 35, 28, 19, suit)
-		_fill_rect(img, 18, 46, 28, 8, suit_sh)
-		_fill_rect(img, 16, 37, 5, 14, suit_sh)
-		_fill_rect(img, 43, 37, 5, 14, suit)
-		_fill_rect(img, 26, 35, 12, 17, shirt)
-		_fill_rect(img, 25, 36, 2, 15, cyan)
-		_fill_rect(img, 37, 36, 2, 15, cyan)
-		_fill_rect(img, 30, 36, 4, 14, tie)
-		_fill_rect(img, 29, 46, 6, 4, tie)
-		_fill_rect(img, 31, 38, 2, 7, tie_hi)
-		_fill_rect(img, 20, 49, 24, 3, Color(0.14, 0.18, 0.26, 1.0))
-		_fill_rect(img, 29, 49, 6, 3, cyan_core)
-	elif facing_index == 1: # UP
-		_fill_rect(img, 17, 35, 30, 19, suit)
-		_fill_rect(img, 17, 47, 30, 7, suit_sh)
-		_fill_rect(img, 21, 37, 22, 13, pack)
-		_fill_rect(img, 23, 39, 18, 3, suit_sh)
-		_fill_rect(img, 29, 43, 6, 3, cyan)
-		_fill_rect(img, 31, 44, 2, 1, cyan_core)
-		_fill_rect(img, 18, 35, 28, 3, cyan)
-	else: # SIDE (面向右侧)
-		# 向后飘起的领带尾与西装衣摆，强化速度感
-		_fill_rect(img, 13, 42, 9, 4, tie)
-		_fill_rect(img, 10, 44, 5, 3, tie_hi)
-		_fill_rect(img, 18, 36, 8, 14, pack)
-		_fill_rect(img, 19, 41, 3, 5, cyan)
-		_fill_rect(img, 23, 35, 18, 19, suit)
-		_fill_rect(img, 23, 47, 18, 7, suit_sh)
-		_fill_rect(img, 34, 36, 7, 15, shirt)
-		_fill_rect(img, 33, 36, 2, 15, cyan)
-		_fill_rect(img, 38, 37, 4, 13, tie)
-		_fill_rect(img, 39, 39, 2, 7, tie_hi)
+	# 迷你社畜小身体 + 绯红领带
+	_fill_aa_round_rect(img, 40.0, 82.0, 48.0, 22.0, 10.0, ink)
+	_fill_aa_round_rect(img, 44.0, 85.0, 40.0, 16.0, 7.0, Color(0.20, 0.24, 0.36, 1.0))
+	if facing_index != 1:
+		var tie_x: float = 61.0 if facing_index == 0 else 70.0
+		_fill_aa_round_rect(img, tie_x - 3.0, 84.0, 12.0, 16.0, 4.0, shell_hi)
+		_fill_aa_round_rect(img, tie_x, 86.0, 6.0, 15.0, 3.0, tie)
+		_fill_aa_round_rect(img, tie_x + 1.0, 87.0, 2.5, 6.0, 1.0, tie_hi)
 
-	# 头部圆润 2.5 头身轮廓
-	_fill_ellipse(img, 32.0, 23.5, 14.0, 13.0, hair)
-	# 呆毛与凌乱社畜发刺
-	_fill_rect(img, 30, 6, 3, 6, hair)
-	_fill_rect(img, 33, 5, 4, 3, hair)
-	_fill_rect(img, 16, 21, 5, 7, hair)
-	_fill_rect(img, 43, 21, 5, 7, hair)
-	_fill_rect(img, 20, 11, 6, 4, hair)
-	_fill_rect(img, 38, 11, 6, 4, hair)
-	# 赛璐璐天使环发丝高光
-	_fill_rect(img, 22, 14, 7, 2, hair_hi)
-	_fill_rect(img, 34, 14, 7, 2, hair_hi)
+	# Q 版大圆角小电视头外壳（粗黑描边 + 赛璐璐明暗）
+	_fill_aa_round_rect(img, 20.0, 26.0, 88.0, 64.0, 18.0, ink)
+	_fill_aa_round_rect(img, 25.0, 31.0, 78.0, 54.0, 14.0, shell_sh)
+	_fill_aa_round_rect(img, 25.0, 31.0, 78.0, 48.0, 14.0, shell_hi)
 
-	if facing_index == 0: # DOWN 脸部 + 发光赛博护目镜
-		_fill_ellipse(img, 32.0, 26.5, 11.2, 9.2, skin)
-		_fill_rect(img, 22, 18, 20, 4, skin_sh)
-		# 刘海锯齿垂落
-		_fill_rect(img, 20, 15, 24, 5, hair)
-		_fill_rect(img, 23, 19, 4, 4, hair)
-		_fill_rect(img, 30, 19, 4, 5, hair)
-		_fill_rect(img, 37, 19, 4, 4, hair)
-		# 青色发光战术护目镜
-		_fill_rect(img, 21, 23, 22, 6, Color(0.08, 0.16, 0.24, 1.0))
-		_fill_rect(img, 22, 24, 8, 4, cyan)
-		_fill_rect(img, 34, 24, 8, 4, cyan)
-		_fill_rect(img, 23, 24, 4, 2, cyan_core)
-		_fill_rect(img, 35, 24, 4, 2, cyan_core)
-	elif facing_index == 1: # UP 后脑勺层次阴影与发尾
-		_fill_ellipse(img, 32.0, 25.5, 13.5, 11.2, hair)
-		_fill_rect(img, 21, 15, 22, 3, hair_hi)
-		_fill_rect(img, 21, 30, 5, 5, hair)
-		_fill_rect(img, 29, 31, 6, 5, hair)
-		_fill_rect(img, 38, 30, 5, 5, hair)
-		_fill_rect(img, 28, 34, 8, 2, skin_sh)
-	else: # SIDE 侧脸 + 朝右护目镜 + 飘动后发
-		_fill_rect(img, 14, 18, 6, 9, hair)
-		_fill_ellipse(img, 35.5, 26.5, 9.8, 9.0, skin)
-		_fill_rect(img, 20, 15, 16, 17, hair)
-		_fill_rect(img, 26, 15, 18, 5, hair)
-		_fill_rect(img, 36, 19, 5, 4, hair)
-		_fill_rect(img, 22, 14, 12, 2, hair_hi)
-		_fill_rect(img, 31, 23, 14, 6, Color(0.08, 0.16, 0.24, 1.0))
-		_fill_rect(img, 33, 24, 11, 4, cyan)
-		_fill_rect(img, 37, 24, 6, 2, cyan_core)
+	if facing_index == 1:
+		# 背面：散热格栅 + 青色电源指示灯
+		_fill_aa_round_rect(img, 36.0, 40.0, 56.0, 34.0, 8.0, shell_mid)
+		for row: int in range(3):
+			_fill_aa_round_rect(img, 44.0, 46.0 + float(row) * 8.0, 40.0, 4.0, 2.0, Color(0.42, 0.48, 0.58, 1.0))
+		_fill_aa_circle(img, 84.0, 76.0, 4.0, cyan)
+	else:
+		# 正面 / 侧面屏幕脸
+		var sx: float = 31.0 if facing_index == 0 else 36.0
+		var sw: float = 66.0 if facing_index == 0 else 62.0
+		_fill_aa_round_rect(img, sx - 2.0, 36.0, sw + 4.0, 42.0, 10.0, Color(0.24, 0.28, 0.38, 1.0))
+		_fill_aa_round_rect(img, sx, 38.0, sw, 38.0, 8.0, screen_bg)
+		_fill_aa_round_rect(img, sx + 2.0, 40.0, sw - 4.0, 10.0, 5.0, screen_tint)
+
+		# 俏皮 ^ω^ 颜文字表情 + 腮红（呼应预览图小电视萌感）
+		var cx: float = 64.0 if facing_index == 0 else 70.0
+		var eye_span: float = 16.0 if facing_index == 0 else 13.0
+		# 左眼 ^
+		_draw_segment(img, Vector2(cx - eye_span - 6.0, 56.0), Vector2(cx - eye_span, 49.0), 3.6, ink)
+		_draw_segment(img, Vector2(cx - eye_span, 49.0), Vector2(cx - eye_span + 6.0, 56.0), 3.6, ink)
+		# 右眼 ^
+		_draw_segment(img, Vector2(cx + eye_span - 6.0, 56.0), Vector2(cx + eye_span, 49.0), 3.6, ink)
+		_draw_segment(img, Vector2(cx + eye_span, 49.0), Vector2(cx + eye_span + 6.0, 56.0), 3.6, ink)
+		# 猫嘴 ω
+		_draw_segment(img, Vector2(cx - 7.0, 61.0), Vector2(cx - 3.5, 65.0), 3.0, ink)
+		_draw_segment(img, Vector2(cx - 3.5, 65.0), Vector2(cx, 61.0), 3.0, ink)
+		_draw_segment(img, Vector2(cx, 61.0), Vector2(cx + 3.5, 65.0), 3.0, ink)
+		_draw_segment(img, Vector2(cx + 3.5, 65.0), Vector2(cx + 7.0, 61.0), 3.0, ink)
+		# 腮红
+		_fill_aa_ellipse(img, cx - eye_span - 3.0, 62.0, 6.0, 3.6, blush)
+		_fill_aa_ellipse(img, cx + eye_span + 3.0, 62.0, 6.0, 3.6, blush)
 
 	return ImageTexture.create_from_image(img)
 
 static func _build_katana_texture() -> ImageTexture:
-	var w: int = 58
-	var h: int = 16
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(64, 24, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_rect(img, 1, 4, 54, 8, OUTLINE_COLOR)
-	# 绯红缠柄 + 金色刀镡
-	_fill_rect(img, 3, 6, 11, 4, Color(0.88, 0.18, 0.34, 1.0))
-	_fill_rect(img, 5, 6, 2, 4, Color(0.14, 0.16, 0.22, 1.0))
-	_fill_rect(img, 9, 6, 2, 4, Color(0.14, 0.16, 0.22, 1.0))
-	_fill_rect(img, 13, 2, 4, 12, OUTLINE_COLOR)
-	_fill_rect(img, 14, 3, 2, 10, Color(1.0, 0.84, 0.28, 1.0))
-	# 上刀背深钢色 + 下刀刃发光等离子青白边
-	_fill_rect(img, 17, 5, 34, 3, Color(0.24, 0.30, 0.42, 1.0))
-	_fill_rect(img, 17, 8, 36, 3, Color(0.36, 0.96, 1.0, 1.0))
-	_fill_rect(img, 24, 9, 28, 1, Color(0.92, 1.0, 1.0, 1.0))
-	_fill_rect(img, 51, 6, 5, 3, Color(0.82, 0.99, 1.0, 1.0))
+	var handle: Color = Color(0.14, 0.16, 0.22, 1.0)
+	var guard: Color = Color(0.95, 0.24, 0.42, 1.0)
+	var blade: Color = Color(0.84, 0.96, 1.0, 1.0)
+	var edge: Color = Color(0.32, 0.96, 1.0, 1.0)
+
+	_fill_aa_round_rect(img, 2.0, 9.0, 16.0, 6.0, 2.5, handle)
+	_fill_rect(img, 5, 10, 2, 4, guard)
+	_fill_rect(img, 10, 10, 2, 4, guard)
+	_fill_aa_round_rect(img, 17.0, 5.0, 4.0, 14.0, 1.5, guard)
+	_fill_aa_round_rect(img, 21.0, 8.0, 37.0, 7.0, 2.5, blade)
+	_fill_rect(img, 21, 8, 39, 2, edge)
+	_draw_segment(img, Vector2(56.0, 9.0), Vector2(62.0, 12.0), 2.8, edge)
 	return ImageTexture.create_from_image(img)
 
 static func _build_keycap_smg_texture() -> ImageTexture:
-	var w: int = 46
-	var h: int = 20
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(56, 28, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_rect(img, 2, 4, 36, 11, OUTLINE_COLOR)
-	_fill_rect(img, 7, 13, 8, 6, OUTLINE_COLOR)
-	_fill_rect(img, 23, 13, 6, 6, OUTLINE_COLOR)
-	_fill_rect(img, 4, 6, 32, 7, Color(0.24, 0.29, 0.40, 1.0))
-	_fill_rect(img, 9, 14, 4, 4, Color(0.16, 0.20, 0.28, 1.0))
-	_fill_rect(img, 24, 14, 4, 4, Color(0.32, 0.92, 1.0, 1.0))
-	# 顶部机械 RGB 键帽排（便于 flip_v 辨识）
-	_fill_rect(img, 7, 2, 5, 4, Color(1.0, 0.84, 0.26, 1.0))
-	_fill_rect(img, 14, 2, 5, 4, Color(0.30, 0.96, 1.0, 1.0))
-	_fill_rect(img, 21, 2, 5, 4, Color(0.45, 1.0, 0.68, 1.0))
-	_fill_rect(img, 28, 2, 5, 4, Color(0.68, 0.56, 1.0, 1.0))
-	# 枪口发光环
-	_fill_rect(img, 38, 6, 6, 6, Color(0.38, 0.98, 1.0, 1.0))
-	_fill_rect(img, 41, 7, 3, 4, Color(0.92, 1.0, 1.0, 1.0))
+	var body: Color = Color(0.16, 0.19, 0.28, 1.0)
+	var top_hi: Color = Color(0.28, 0.34, 0.46, 1.0)
+	var cyan: Color = Color(0.32, 0.94, 1.0, 1.0)
+	var accent: Color = Color(0.95, 0.26, 0.44, 1.0)
+
+	_fill_aa_round_rect(img, 6.0, 7.0, 32.0, 12.0, 4.0, body)
+	_fill_aa_round_rect(img, 8.0, 7.0, 28.0, 4.0, 2.0, top_hi)
+	_fill_aa_round_rect(img, 36.0, 10.0, 15.0, 6.0, 2.0, Color(0.22, 0.27, 0.38, 1.0))
+	_fill_rect(img, 49, 10, 4, 6, cyan)
+	_fill_rect(img, 11, 10, 5, 4, cyan)
+	_fill_rect(img, 18, 10, 5, 4, accent)
+	_fill_rect(img, 25, 10, 5, 4, cyan)
+	_fill_aa_round_rect(img, 12.0, 18.0, 6.0, 8.0, 2.0, body)
+	_fill_aa_round_rect(img, 26.0, 18.0, 6.0, 7.0, 2.0, Color(0.20, 0.25, 0.36, 1.0))
 	return ImageTexture.create_from_image(img)
 
 static func _build_muyu_held_texture() -> ImageTexture:
-	var w: int = 40
-	var h: int = 24
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(48, 36, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_ellipse(img, 24.0, 12.0, 13.0, 10.0, OUTLINE_COLOR)
-	_fill_ellipse(img, 24.0, 12.0, 10.5, 7.8, Color(0.92, 0.72, 0.22, 1.0))
-	_fill_rect(img, 20, 10, 15, 3, Color(0.14, 0.12, 0.10, 1.0))
-	_fill_ellipse(img, 20.0, 11.5, 3.0, 3.0, Color(0.32, 0.98, 0.88, 1.0))
-	_draw_segment(img, Vector2(3.0, 18.0), Vector2(18.0, 4.0), 4.0, OUTLINE_COLOR)
-	_draw_segment(img, Vector2(4.0, 17.0), Vector2(17.0, 5.0), 2.2, Color(0.35, 0.96, 1.0, 1.0))
+	_fill_aa_ellipse(img, 22.0, 19.0, 15.0, 11.5, Color(0.76, 0.48, 0.20, 1.0))
+	_fill_aa_ellipse(img, 20.0, 15.0, 10.5, 6.5, Color(0.92, 0.66, 0.32, 1.0))
+	_fill_aa_round_rect(img, 22.0, 17.0, 15.0, 4.5, 2.0, Color(0.20, 0.12, 0.06, 1.0))
+	_draw_segment(img, Vector2(30.0, 26.0), Vector2(42.0, 10.0), 3.2, Color(0.42, 0.25, 0.12, 1.0))
+	_fill_aa_circle(img, 41.0, 10.0, 4.8, Color(0.98, 0.84, 0.36, 1.0))
 	return ImageTexture.create_from_image(img)
 
 static func _build_truck_remote_texture() -> ImageTexture:
-	var w: int = 38
-	var h: int = 22
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(44, 32, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_rect(img, 4, 4, 24, 14, OUTLINE_COLOR)
-	_fill_rect(img, 6, 6, 20, 10, Color(0.24, 0.30, 0.42, 1.0))
-	_fill_rect(img, 28, 9, 8, 4, Color(0.34, 0.96, 1.0, 1.0))
-	_fill_ellipse(img, 16.0, 11.0, 4.2, 4.2, Color(1.0, 0.80, 0.20, 1.0))
+	_fill_aa_round_rect(img, 8.0, 9.0, 24.0, 16.0, 4.0, Color(0.18, 0.22, 0.32, 1.0))
+	_fill_aa_round_rect(img, 11.0, 12.0, 10.0, 10.0, 2.5, Color(0.32, 0.94, 1.0, 1.0))
+	_fill_aa_circle(img, 26.0, 17.0, 4.4, Color(1.0, 0.26, 0.38, 1.0))
+	_draw_segment(img, Vector2(30.0, 10.0), Vector2(39.0, 4.0), 2.6, Color(0.78, 0.86, 0.96, 1.0))
+	_fill_aa_circle(img, 39.0, 4.0, 2.8, Color(1.0, 0.88, 0.28, 1.0))
 	return ImageTexture.create_from_image(img)
 
 static func _build_slime_texture() -> ImageTexture:
-	var w: int = 58
-	var h: int = 50
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	# 128×128 圆润赛璐璐摸鱼史莱姆（深梅紫/果冻光泽 + 粗黑描边 + 俏皮表情 + 体内橙色小鱼）
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 
-	var body: Color = Color(0.19, 0.86, 0.84, 0.92)
-	var body_sh: Color = Color(0.09, 0.54, 0.62, 0.96)
-	var body_hi: Color = Color(0.68, 1.0, 0.98, 0.96)
-	var fish: Color = Color(1.0, 0.58, 0.18, 0.95)
-	var fish_hi: Color = Color(1.0, 0.82, 0.42, 0.95)
-	var eye: Color = Color(0.08, 0.14, 0.22, 1.0)
+	var ink: Color = Color(0.08, 0.07, 0.13, 1.0)
+	var body_dark: Color = Color(0.30, 0.22, 0.38, 1.0)
+	var body_mid: Color = Color(0.44, 0.33, 0.54, 1.0)
+	var body_hi: Color = Color(0.66, 0.56, 0.78, 0.82)
+	var gloss: Color = Color(0.92, 0.88, 1.0, 0.85)
+	var fish: Color = Color(1.0, 0.58, 0.20, 0.96)
+	var fish_hi: Color = Color(1.0, 0.84, 0.42, 0.96)
+	var cheek: Color = Color(0.96, 0.34, 0.48, 0.72)
 
-	# 果冻半球主体与底部弹性压平边缘
-	_fill_ellipse(img, 29.0, 29.0, 20.5, 15.0, body)
-	_fill_ellipse(img, 29.0, 35.5, 21.5, 8.5, body_sh)
-	_fill_ellipse(img, 29.0, 28.0, 18.5, 12.0, body)
-	# 内嵌摸鱼小橙鱼剪影
-	_fill_ellipse(img, 30.0, 31.0, 7.2, 4.2, fish)
-	_fill_rect(img, 19, 28, 4, 6, fish)
-	_fill_rect(img, 21, 29, 3, 4, fish_hi)
-	_fill_rect(img, 27, 29, 5, 2, fish_hi)
-	_fill_rect(img, 34, 30, 2, 2, eye)
-	# 顶部赛璐璐水润高光
-	_fill_ellipse(img, 22.0, 21.0, 5.2, 2.7, body_hi)
-	_fill_rect(img, 29, 18, 3, 2, body_hi)
-	# 朝右微偏的慵懒“摸鱼眼”
-	_fill_rect(img, 28, 22, 6, 2, eye)
-	_fill_rect(img, 38, 22, 6, 2, eye)
-	_fill_rect(img, 34, 25, 4, 2, Color(0.09, 0.42, 0.50, 1.0))
+	# 粗黑外轮廓 + 圆润果冻体
+	_fill_aa_ellipse(img, 64.0, 74.0, 48.0, 40.0, ink)
+	_fill_aa_ellipse(img, 64.0, 74.0, 42.5, 34.5, body_dark)
+	_fill_aa_ellipse(img, 62.0, 68.0, 38.0, 29.0, body_mid)
+	_fill_aa_ellipse(img, 54.0, 56.0, 24.0, 14.0, body_hi)
+
+	# 顶部萌系小花/贴纸点缀（呼应预览图史莱姆辨识度）
+	_fill_aa_circle(img, 42.0, 44.0, 8.5, ink)
+	_fill_aa_circle(img, 42.0, 44.0, 5.5, Color(0.95, 0.34, 0.54, 1.0))
+	_fill_aa_circle(img, 42.0, 44.0, 2.2, Color(1.0, 0.90, 0.44, 1.0))
+
+	# 体内游动的橙色摸鱼小鱼剪影
+	_fill_aa_ellipse(img, 76.0, 84.0, 12.0, 6.5, fish)
+	_fill_aa_ellipse(img, 74.0, 82.0, 7.0, 3.2, fish_hi)
+	_draw_segment(img, Vector2(86.0, 84.0), Vector2(94.0, 78.0), 4.0, fish)
+	_draw_segment(img, Vector2(86.0, 84.0), Vector2(94.0, 90.0), 4.0, fish)
+	_fill_aa_circle(img, 69.0, 83.0, 1.8, ink)
+
+	# 顶部玻璃高光点
+	_fill_aa_ellipse(img, 48.0, 52.0, 9.0, 4.5, gloss)
+	_fill_aa_circle(img, 37.0, 58.0, 3.2, gloss)
+
+	# 搞怪瞌睡眯眼 + 小咧嘴 + 腮红
+	_draw_segment(img, Vector2(44.0, 67.0), Vector2(56.0, 69.0), 4.5, ink)
+	_draw_segment(img, Vector2(72.0, 69.0), Vector2(84.0, 67.0), 4.5, ink)
+	_fill_aa_ellipse(img, 64.0, 76.0, 7.5, 4.0, Color(0.20, 0.08, 0.14, 1.0))
+	_fill_aa_ellipse(img, 64.0, 77.5, 4.5, 2.0, Color(0.96, 0.36, 0.46, 1.0))
+	_fill_aa_ellipse(img, 43.0, 74.0, 5.5, 3.2, cheek)
+	_fill_aa_ellipse(img, 85.0, 74.0, 5.5, 3.2, cheek)
 
 	return ImageTexture.create_from_image(img)
 
 static func _build_keyboard_warrior_texture() -> ImageTexture:
-	var w: int = 64
-	var h: int = 56
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	# 128×128 立体赛博键帽蜘蛛怪（粗黑描边 + RGB 发光键位 + 愤怒红眼）
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 
-	var leg: Color = Color(0.22, 0.25, 0.34, 1.0)
-	var leg_joint: Color = Color(1.0, 0.36, 0.24, 1.0)
-	var deck: Color = Color(0.25, 0.29, 0.40, 1.0)
-	var deck_sh: Color = Color(0.14, 0.17, 0.25, 1.0)
-	var cap_light: Color = Color(0.84, 0.89, 0.96, 1.0)
-	var cap_esc: Color = Color(1.0, 0.24, 0.34, 1.0)
-	var cap_glow: Color = Color(1.0, 0.72, 0.22, 1.0)
-	var visor: Color = Color(0.09, 0.11, 0.16, 1.0)
+	var ink: Color = Color(0.07, 0.08, 0.13, 1.0)
+	var leg_col: Color = Color(0.24, 0.28, 0.38, 1.0)
+	var leg_joint: Color = Color(0.96, 0.24, 0.44, 1.0)
+	var chassis: Color = Color(0.18, 0.21, 0.30, 1.0)
+	var cap_top: Color = Color(0.32, 0.38, 0.52, 1.0)
+	var cap_hi: Color = Color(0.46, 0.54, 0.70, 1.0)
+	var rgb_cyan: Color = Color(0.24, 0.96, 1.0, 1.0)
+	var rgb_pink: Color = Color(1.0, 0.24, 0.52, 1.0)
+	var eye_red: Color = Color(1.0, 0.22, 0.30, 1.0)
 
-	# 4 条机械蜘蛛腿
-	_fill_rect(img, 8, 34, 9, 4, leg)
-	_fill_rect(img, 7, 37, 4, 12, leg)
-	_fill_rect(img, 14, 34, 3, 3, leg_joint)
-	_fill_rect(img, 16, 38, 7, 4, leg)
-	_fill_rect(img, 16, 41, 4, 10, leg)
+	# 4 条机械蜘蛛腿（先画粗黑底再画金属骨架）
+	var legs: Array = [
+		[Vector2(34.0, 74.0), Vector2(16.0, 62.0), Vector2(12.0, 96.0)],
+		[Vector2(42.0, 86.0), Vector2(26.0, 96.0), Vector2(28.0, 114.0)],
+		[Vector2(94.0, 74.0), Vector2(112.0, 62.0), Vector2(116.0, 96.0)],
+		[Vector2(86.0, 86.0), Vector2(102.0, 96.0), Vector2(100.0, 114.0)],
+	]
+	for leg: Array in legs:
+		var p0: Vector2 = leg[0]
+		var p1: Vector2 = leg[1]
+		var p2: Vector2 = leg[2]
+		_draw_segment(img, p0, p1, 11.0, ink)
+		_draw_segment(img, p1, p2, 10.0, ink)
+		_draw_segment(img, p0, p1, 5.5, leg_col)
+		_draw_segment(img, p1, p2, 5.0, leg_col)
+		_fill_aa_circle(img, p1.x, p1.y, 4.5, leg_joint)
 
-	_fill_rect(img, 47, 34, 9, 4, leg)
-	_fill_rect(img, 53, 37, 4, 12, leg)
-	_fill_rect(img, 47, 34, 3, 3, leg_joint)
-	_fill_rect(img, 41, 38, 7, 4, leg)
-	_fill_rect(img, 44, 41, 4, 10, leg)
+	# 立体机械键帽机身
+	_fill_aa_round_rect(img, 24.0, 28.0, 80.0, 68.0, 16.0, ink)
+	_fill_aa_round_rect(img, 29.0, 33.0, 70.0, 58.0, 12.0, chassis)
+	# RGB 底灯带
+	_fill_aa_round_rect(img, 32.0, 82.0, 32.0, 6.0, 3.0, rgb_cyan)
+	_fill_aa_round_rect(img, 64.0, 82.0, 32.0, 6.0, 3.0, rgb_pink)
+	# 键帽顶面斜面
+	_fill_aa_round_rect(img, 34.0, 36.0, 60.0, 42.0, 10.0, cap_top)
+	_fill_aa_round_rect(img, 38.0, 39.0, 52.0, 12.0, 6.0, cap_hi)
 
-	# 发光机械键盘主体外壳
-	_fill_rect(img, 11, 14, 42, 26, deck_sh)
-	_fill_rect(img, 11, 12, 42, 22, deck)
-	# 两排立体发光键帽
-	_fill_rect(img, 14, 15, 6, 5, cap_esc)
-	_fill_rect(img, 22, 15, 6, 5, cap_light)
-	_fill_rect(img, 30, 15, 6, 5, cap_glow)
-	_fill_rect(img, 38, 15, 6, 5, cap_light)
-	_fill_rect(img, 46, 15, 5, 5, cap_glow)
+	# 顶部怒气符号 + 发光愤怒双目
+	_draw_segment(img, Vector2(44.0, 55.0), Vector2(58.0, 62.0), 5.0, ink)
+	_draw_segment(img, Vector2(84.0, 55.0), Vector2(70.0, 62.0), 5.0, ink)
+	_fill_aa_ellipse(img, 51.0, 65.0, 7.5, 5.0, eye_red)
+	_fill_aa_ellipse(img, 77.0, 65.0, 7.5, 5.0, eye_red)
+	_fill_aa_circle(img, 50.0, 64.0, 2.2, Color(1.0, 0.94, 0.92, 1.0))
+	_fill_aa_circle(img, 76.0, 64.0, 2.2, Color(1.0, 0.94, 0.92, 1.0))
 
-	_fill_rect(img, 14, 22, 8, 4, cap_glow)
-	_fill_rect(img, 24, 22, 16, 4, cap_light)
-	_fill_rect(img, 42, 22, 9, 4, cap_esc)
-
-	# 前沿暴走电子愤怒眼槽
-	_fill_rect(img, 15, 29, 34, 8, visor)
-	_fill_rect(img, 20, 31, 7, 2, cap_esc)
-	_fill_rect(img, 24, 33, 5, 2, cap_glow)
-	_fill_rect(img, 37, 31, 7, 2, cap_esc)
-	_fill_rect(img, 35, 33, 5, 2, cap_glow)
+	# 键帽侧角小霓虹灯点
+	_fill_aa_round_rect(img, 44.0, 43.0, 12.0, 5.0, 2.0, rgb_cyan)
+	_fill_aa_round_rect(img, 72.0, 43.0, 12.0, 5.0, 2.0, rgb_pink)
 
 	return ImageTexture.create_from_image(img)
 
@@ -549,35 +535,76 @@ static func _fill_rect(img: Image, x: int, y: int, rw: int, rh: int, color: Colo
 		return
 	img.fill_rect(rect, color)
 
-static func _fill_ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, color: Color) -> void:
-	var min_x: int = maxi(int(floorf(cx - rx)), 0)
-	var max_x: int = mini(int(ceilf(cx + rx)), img.get_width() - 1)
-	var min_y: int = maxi(int(floorf(cy - ry)), 0)
-	var max_y: int = mini(int(ceilf(cy + ry)), img.get_height() - 1)
+static func _blend_pixel(img: Image, px: int, py: int, color: Color, cov: float) -> void:
+	var a: float = color.a * clampf(cov, 0.0, 1.0)
+	if a <= 0.002:
+		return
+	var src: Color = Color(color.r, color.g, color.b, a)
+	if a >= 0.998:
+		img.set_pixel(px, py, src)
+	else:
+		var dst: Color = img.get_pixel(px, py)
+		img.set_pixel(px, py, dst.blend(src))
+
+static func _fill_aa_circle(img: Image, cx: float, cy: float, r: float, color: Color) -> void:
+	_fill_aa_ellipse(img, cx, cy, r, r, color)
+
+static func _fill_aa_ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, color: Color) -> void:
+	var min_x: int = maxi(int(floorf(cx - rx - 1.5)), 0)
+	var max_x: int = mini(int(ceilf(cx + rx + 1.5)), img.get_width() - 1)
+	var min_y: int = maxi(int(floorf(cy - ry - 1.5)), 0)
+	var max_y: int = mini(int(ceilf(cy + ry + 1.5)), img.get_height() - 1)
+	var inv_rx: float = 1.0 / maxf(rx, 0.001)
+	var inv_ry: float = 1.0 / maxf(ry, 0.001)
+	var avg_r: float = maxf((rx + ry) * 0.5, 1.0)
+	var feather: float = 1.25 / avg_r
 	for py: int in range(min_y, max_y + 1):
-		var ny: float = (float(py) + 0.5 - cy) / maxf(ry, 0.001)
-		var ny2: float = ny * ny
-		if ny2 > 1.0:
-			continue
+		var ny: float = (float(py) + 0.5 - cy) * inv_ry
 		for px: int in range(min_x, max_x + 1):
-			var nx: float = (float(px) + 0.5 - cx) / maxf(rx, 0.001)
-			if nx * nx + ny2 <= 1.0:
-				img.set_pixel(px, py, color)
+			var nx: float = (float(px) + 0.5 - cx) * inv_rx
+			var d: float = sqrt(nx * nx + ny * ny)
+			if d <= 1.0 + feather:
+				var cov: float = clampf((1.0 + feather * 0.5 - d) / feather, 0.0, 1.0)
+				_blend_pixel(img, px, py, color, cov)
+
+static func _fill_aa_round_rect(img: Image, x: float, y: float, rw: float, rh: float, radius: float, color: Color) -> void:
+	var r: float = minf(radius, minf(rw, rh) * 0.5)
+	var cx: float = x + rw * 0.5
+	var cy: float = y + rh * 0.5
+	var hx: float = rw * 0.5 - r
+	var hy: float = rh * 0.5 - r
+	var min_x: int = maxi(int(floorf(x - 1.5)), 0)
+	var max_x: int = mini(int(ceilf(x + rw + 1.5)), img.get_width() - 1)
+	var min_y: int = maxi(int(floorf(y - 1.5)), 0)
+	var max_y: int = mini(int(ceilf(y + rh + 1.5)), img.get_height() - 1)
+	for py: int in range(min_y, max_y + 1):
+		var qy: float = absf(float(py) + 0.5 - cy) - hy
+		for px: int in range(min_x, max_x + 1):
+			var qx: float = absf(float(px) + 0.5 - cx) - hx
+			var outside: float = Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length()
+			var inside: float = minf(maxf(qx, qy), 0.0)
+			var sdf: float = outside + inside - r
+			if sdf <= 1.0:
+				var cov: float = clampf(0.5 - sdf, 0.0, 1.0)
+				_blend_pixel(img, px, py, color, cov)
+
+static func _fill_ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, color: Color) -> void:
+	_fill_aa_ellipse(img, cx, cy, rx, ry, color)
 
 static func _draw_segment(img: Image, a: Vector2, b: Vector2, thickness: float, color: Color) -> void:
 	var half_t: float = maxf(thickness * 0.5, 0.5)
-	var min_x: int = maxi(int(floorf(minf(a.x, b.x) - half_t)), 0)
-	var max_x: int = mini(int(ceilf(maxf(a.x, b.x) + half_t)), img.get_width() - 1)
-	var min_y: int = maxi(int(floorf(minf(a.y, b.y) - half_t)), 0)
-	var max_y: int = mini(int(ceilf(maxf(a.y, b.y) + half_t)), img.get_height() - 1)
-	var half_t_sq: float = half_t * half_t
+	var min_x: int = maxi(int(floorf(minf(a.x, b.x) - half_t - 1.5)), 0)
+	var max_x: int = mini(int(ceilf(maxf(a.x, b.x) + half_t + 1.5)), img.get_width() - 1)
+	var min_y: int = maxi(int(floorf(minf(a.y, b.y) - half_t - 1.5)), 0)
+	var max_y: int = mini(int(ceilf(maxf(a.y, b.y) + half_t + 1.5)), img.get_height() - 1)
 	for py: int in range(min_y, max_y + 1):
 		for px: int in range(min_x, max_x + 1):
 			var p: Vector2 = Vector2(float(px) + 0.5, float(py) + 0.5)
 			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p, a, b)
-			if p.distance_squared_to(closest) <= half_t_sq:
-				var dst: Color = img.get_pixel(px, py)
-				img.set_pixel(px, py, dst.blend(color) if color.a < 0.999 else color)
+			var dist: float = p.distance_to(closest)
+			if dist <= half_t + 1.0:
+				var cov: float = clampf(half_t + 0.5 - dist, 0.0, 1.0)
+				_blend_pixel(img, px, py, color, cov)
 
 static func _fill_bg_gradient(img: Image, top_col: Color, bottom_col: Color, glow_col: Color) -> void:
 	var w: int = img.get_width()
@@ -600,45 +627,46 @@ static func _fill_bg_gradient(img: Image, top_col: Color, bottom_col: Color, glo
 			img.set_pixel(x, y, c)
 
 static func _build_player_portrait() -> ImageTexture:
-	var w: int = 64
-	var h: int = 64
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	_fill_bg_gradient(img, Color(0.11, 0.16, 0.24), Color(0.06, 0.09, 0.14), Color(0.20, 0.78, 0.92, 0.40))
-	var hair: Color = Color(0.10, 0.13, 0.21, 1.0)
-	var hair_hi: Color = Color(0.28, 0.66, 0.88, 1.0)
-	var skin: Color = Color(0.98, 0.87, 0.80, 1.0)
-	var suit: Color = Color(0.18, 0.23, 0.34, 1.0)
-	var shirt: Color = Color(0.93, 0.97, 1.0, 1.0)
-	var tie: Color = Color(0.96, 0.22, 0.37, 1.0)
-	var cyan: Color = Color(0.32, 0.96, 1.0, 1.0)
+	# 128×128 与场内 Q 版小电视主角完全统一的头像
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	_fill_bg_gradient(img, Color(0.14, 0.13, 0.24), Color(0.07, 0.07, 0.13), Color(0.32, 0.84, 1.0, 0.36))
+	var ink: Color = Color(0.08, 0.09, 0.14, 1.0)
+	var shell_hi: Color = Color(0.98, 0.99, 1.0, 1.0)
+	var screen_bg: Color = Color(0.96, 0.98, 1.0, 1.0)
+	var cyan: Color = Color(0.24, 0.92, 1.0, 1.0)
+	var tie: Color = Color(0.96, 0.22, 0.36, 1.0)
+	var blush: Color = Color(1.0, 0.54, 0.68, 0.65)
 
-	# 领口与西装肩部
-	_fill_ellipse(img, 32.0, 62.0, 26.0, 16.0, suit)
-	_fill_rect(img, 24, 48, 16, 16, shirt)
-	_fill_rect(img, 29, 49, 6, 15, tie)
-	_fill_rect(img, 22, 48, 3, 16, cyan)
-	_fill_rect(img, 39, 48, 3, 16, cyan)
+	# 小天线
+	_draw_segment(img, Vector2(50.0, 32.0), Vector2(36.0, 14.0), 6.0, ink)
+	_draw_segment(img, Vector2(78.0, 32.0), Vector2(92.0, 14.0), 6.0, ink)
+	_fill_aa_circle(img, 36.0, 14.0, 5.5, ink)
+	_fill_aa_circle(img, 36.0, 14.0, 3.2, cyan)
+	_fill_aa_circle(img, 92.0, 14.0, 5.5, ink)
+	_fill_aa_circle(img, 92.0, 14.0, 3.2, tie)
 
-	# 头像脸部与社畜黑发呆毛
-	_fill_ellipse(img, 32.0, 30.0, 21.0, 19.5, OUTLINE_COLOR)
-	_fill_ellipse(img, 32.0, 30.0, 19.0, 17.5, hair)
-	_fill_rect(img, 29, 4, 4, 9, hair)
-	_fill_rect(img, 33, 3, 7, 4, hair)
-	_fill_ellipse(img, 32.0, 34.0, 15.5, 13.0, skin)
-	_fill_rect(img, 16, 18, 32, 8, hair)
-	_fill_rect(img, 20, 24, 5, 5, hair)
-	_fill_rect(img, 29, 24, 6, 6, hair)
-	_fill_rect(img, 39, 24, 5, 5, hair)
-	_fill_rect(img, 19, 17, 10, 3, hair_hi)
-	_fill_rect(img, 35, 17, 10, 3, hair_hi)
+	# 领口与绯红领带
+	_fill_aa_round_rect(img, 30.0, 96.0, 68.0, 34.0, 16.0, Color(0.18, 0.22, 0.34, 1.0))
+	_fill_aa_round_rect(img, 54.0, 98.0, 20.0, 30.0, 6.0, shell_hi)
+	_fill_aa_round_rect(img, 60.0, 100.0, 8.0, 28.0, 3.0, tie)
 
-	# 青光战术护目镜与自信嘴角
-	_fill_rect(img, 17, 29, 30, 9, Color(0.07, 0.14, 0.22, 1.0))
-	_fill_rect(img, 19, 31, 11, 5, cyan)
-	_fill_rect(img, 34, 31, 11, 5, cyan)
-	_fill_rect(img, 21, 31, 5, 2, Color(0.90, 1.0, 1.0, 1.0))
-	_fill_rect(img, 36, 31, 5, 2, Color(0.90, 1.0, 1.0, 1.0))
-	_draw_segment(img, Vector2(28.0, 42.0), Vector2(36.0, 41.0), 2.2, Color(0.24, 0.16, 0.18, 1.0))
+	# Q 版大头电视框
+	_fill_aa_round_rect(img, 14.0, 28.0, 100.0, 74.0, 20.0, ink)
+	_fill_aa_round_rect(img, 20.0, 34.0, 88.0, 62.0, 15.0, shell_hi)
+	_fill_aa_round_rect(img, 26.0, 40.0, 76.0, 50.0, 10.0, Color(0.24, 0.28, 0.38, 1.0))
+	_fill_aa_round_rect(img, 29.0, 43.0, 70.0, 44.0, 8.0, screen_bg)
+
+	# ^ω^ 萌系表情
+	_draw_segment(img, Vector2(39.0, 64.0), Vector2(47.0, 56.0), 4.2, ink)
+	_draw_segment(img, Vector2(47.0, 56.0), Vector2(55.0, 64.0), 4.2, ink)
+	_draw_segment(img, Vector2(73.0, 64.0), Vector2(81.0, 56.0), 4.2, ink)
+	_draw_segment(img, Vector2(81.0, 56.0), Vector2(89.0, 64.0), 4.2, ink)
+	_draw_segment(img, Vector2(56.0, 71.0), Vector2(60.0, 76.0), 3.4, ink)
+	_draw_segment(img, Vector2(60.0, 76.0), Vector2(64.0, 71.0), 3.4, ink)
+	_draw_segment(img, Vector2(64.0, 71.0), Vector2(68.0, 76.0), 3.4, ink)
+	_draw_segment(img, Vector2(68.0, 76.0), Vector2(72.0, 71.0), 3.4, ink)
+	_fill_aa_ellipse(img, 42.0, 72.0, 7.0, 4.0, blush)
+	_fill_aa_ellipse(img, 86.0, 72.0, 7.0, 4.0, blush)
 	return ImageTexture.create_from_image(img)
 
 static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:

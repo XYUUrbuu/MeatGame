@@ -1,87 +1,115 @@
 class_name PlaceholderArtEnemiesExt
 extends RefCounted
-## 第六步新增敌人（弹幕喷子炮台、404 自爆弹窗、精英怪 KPI 监工）的赛璐璐程序占位贴图扩展。
+## 高清赛璐璐敌人贴图扩展（弹幕喷子炮台 128×128、404 自爆弹窗 128×128、精英怪 KPI 监工 160×160）。
 
 static var _turret_enemy_tex: ImageTexture = null
 static var _popup_bomber_tex: ImageTexture = null
 static var _elite_kpi_tex: ImageTexture = null
 
-## 获取弹幕喷子炮台占位贴图（机械三脚炮塔 + 荧光红炮口 + 高对比度核心）。
+## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
 static func get_turret_enemy_texture() -> ImageTexture:
 	if _turret_enemy_tex != null:
 		return _turret_enemy_tex
-	var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_draw_segment(img, Vector2(32.0, 38.0), Vector2(14.0, 56.0), 3.0, Color(0.20, 0.24, 0.32, 1.0))
-	_draw_segment(img, Vector2(32.0, 38.0), Vector2(50.0, 56.0), 3.0, Color(0.20, 0.24, 0.32, 1.0))
-	_draw_segment(img, Vector2(32.0, 38.0), Vector2(32.0, 58.0), 3.0, Color(0.15, 0.18, 0.26, 1.0))
-	_fill_ellipse(img, 32.0, 30.0, 18.0, 16.0, Color(0.26, 0.20, 0.38, 1.0))
-	_fill_ellipse(img, 32.0, 26.0, 14.0, 10.0, Color(0.38, 0.28, 0.54, 1.0))
-	_fill_rect(img, 40, 25, 18, 10, Color(0.18, 0.20, 0.28, 1.0))
-	_fill_rect(img, 53, 26, 6, 8, Color(1.0, 0.22, 0.36, 1.0))
-	_fill_ellipse(img, 34.0, 30.0, 6.0, 6.0, Color(1.0, 0.28, 0.42, 1.0))
-	_fill_ellipse(img, 34.0, 30.0, 2.5, 2.5, Color(1.0, 0.94, 0.96, 1.0))
+	var ink: Color = Color(0.07, 0.08, 0.13, 1.0)
+	var leg: Color = Color(0.24, 0.28, 0.38, 1.0)
+	var body: Color = Color(0.26, 0.20, 0.40, 1.0)
+	var body_hi: Color = Color(0.42, 0.32, 0.62, 1.0)
+	var red_core: Color = Color(1.0, 0.22, 0.38, 1.0)
+
+	# 粗黑描边三脚支架
+	for end_pt: Vector2 in [Vector2(26.0, 108.0), Vector2(102.0, 108.0), Vector2(64.0, 114.0)]:
+		PlaceholderArt._draw_segment(img, Vector2(64.0, 72.0), end_pt, 14.0, ink)
+		PlaceholderArt._draw_segment(img, Vector2(64.0, 72.0), end_pt, 7.5, leg)
+		PlaceholderArt._fill_aa_circle(img, end_pt.x, end_pt.y, 7.0, ink)
+		PlaceholderArt._fill_aa_circle(img, end_pt.x, end_pt.y, 4.0, Color(0.36, 0.42, 0.56, 1.0))
+
+	# 炮管（朝右）
+	PlaceholderArt._fill_aa_round_rect(img, 76.0, 44.0, 42.0, 26.0, 8.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 79.0, 48.0, 34.0, 18.0, 5.0, Color(0.20, 0.24, 0.34, 1.0))
+	PlaceholderArt._fill_aa_round_rect(img, 104.0, 50.0, 10.0, 14.0, 3.0, red_core)
+
+	# 主炮塔圆甲
+	PlaceholderArt._fill_aa_ellipse(img, 62.0, 58.0, 36.0, 32.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 62.0, 58.0, 31.0, 27.0, body)
+	PlaceholderArt._fill_aa_ellipse(img, 58.0, 48.0, 24.0, 16.0, body_hi)
+	# 核心发光红眼
+	PlaceholderArt._fill_aa_circle(img, 66.0, 58.0, 14.5, ink)
+	PlaceholderArt._fill_aa_circle(img, 66.0, 58.0, 11.0, red_core)
+	PlaceholderArt._fill_aa_circle(img, 63.0, 55.0, 4.5, Color(1.0, 0.94, 0.96, 1.0))
 	_turret_enemy_tex = ImageTexture.create_from_image(img)
 	return _turret_enemy_tex
 
-## 获取 404 自爆弹窗占位贴图（经典报错弹窗框 + 霓虹红感叹号核心）。
+## 获取 404 自爆弹窗高清贴图（复古操作系统报错窗 + 亮红标题栏 × + 居中感叹号警报）。
 static func get_popup_bomber_texture() -> ImageTexture:
 	if _popup_bomber_tex != null:
 		return _popup_bomber_tex
-	var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_rect(img, 10, 14, 44, 36, Color(0.16, 0.14, 0.24, 1.0))
-	_fill_rect(img, 10, 14, 44, 10, Color(0.95, 0.20, 0.32, 1.0))
-	_fill_rect(img, 45, 16, 6, 6, Color(1.0, 0.88, 0.90, 1.0))
-	_fill_rect(img, 13, 26, 38, 21, Color(0.90, 0.92, 0.98, 1.0))
-	_fill_rect(img, 30, 28, 4, 10, Color(0.96, 0.16, 0.28, 1.0))
-	_fill_rect(img, 30, 41, 4, 4, Color(0.96, 0.16, 0.28, 1.0))
+	var ink: Color = Color(0.07, 0.08, 0.13, 1.0)
+	var red_bar: Color = Color(0.96, 0.20, 0.34, 1.0)
+	var win_bg: Color = Color(0.94, 0.96, 1.0, 1.0)
+
+	# 外框粗黑描边
+	PlaceholderArt._fill_aa_round_rect(img, 14.0, 22.0, 100.0, 84.0, 12.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 19.0, 27.0, 90.0, 74.0, 8.0, win_bg)
+	# 顶部亮红标题栏 + 右上角关闭按钮 ×
+	PlaceholderArt._fill_aa_round_rect(img, 19.0, 27.0, 90.0, 22.0, 6.0, red_bar)
+	PlaceholderArt._fill_rect(img, 19, 41, 90, 8, red_bar)
+	PlaceholderArt._fill_aa_round_rect(img, 90.0, 31.0, 14.0, 14.0, 3.0, Color(1.0, 0.92, 0.94, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(94.0, 35.0), Vector2(100.0, 41.0), 2.4, red_bar)
+	PlaceholderArt._draw_segment(img, Vector2(100.0, 35.0), Vector2(94.0, 41.0), 2.4, red_bar)
+	# 标题栏左侧装饰三点
+	PlaceholderArt._fill_aa_circle(img, 29.0, 38.0, 3.0, Color(1.0, 0.88, 0.36, 1.0))
+	PlaceholderArt._fill_aa_circle(img, 39.0, 38.0, 3.0, Color(1.0, 0.88, 0.36, 1.0))
+	# 中央红色警示圆标 + 感叹号
+	PlaceholderArt._fill_aa_circle(img, 64.0, 74.0, 20.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 74.0, 16.5, red_bar)
+	PlaceholderArt._fill_aa_round_rect(img, 60.5, 62.0, 7.0, 15.0, 3.0, Color.WHITE)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 83.0, 3.6, Color.WHITE)
 	_popup_bomber_tex = ImageTexture.create_from_image(img)
 	return _popup_bomber_tex
 
-## 获取精英怪 KPI 监工占位贴图（加大体型暗紫西装机甲 + 红金警示肩甲 + 发光红镜片）。
+## 获取精英怪 KPI 监工高清贴图（160×160 重装暗紫西装机甲 + 红金警示肩甲 + 发光红镜片）。
 static func get_elite_kpi_texture() -> ImageTexture:
 	if _elite_kpi_tex != null:
 		return _elite_kpi_tex
-	var img: Image = Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(160, 160, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_ellipse(img, 48.0, 56.0, 30.0, 26.0, Color(0.20, 0.14, 0.30, 1.0))
-	_fill_rect(img, 20, 36, 16, 18, Color(0.88, 0.18, 0.34, 1.0))
-	_fill_rect(img, 60, 36, 16, 18, Color(0.88, 0.18, 0.34, 1.0))
-	_fill_rect(img, 44, 46, 8, 26, Color(1.0, 0.26, 0.38, 1.0))
-	_fill_ellipse(img, 48.0, 28.0, 18.0, 16.0, Color(0.28, 0.22, 0.40, 1.0))
-	_fill_rect(img, 34, 24, 28, 8, Color(1.0, 0.18, 0.42, 1.0))
-	_fill_rect(img, 38, 26, 20, 4, Color(1.0, 0.88, 0.92, 1.0))
+	var ink: Color = Color(0.07, 0.06, 0.12, 1.0)
+	var suit: Color = Color(0.22, 0.15, 0.34, 1.0)
+	var suit_hi: Color = Color(0.36, 0.24, 0.52, 1.0)
+	var armor_red: Color = Color(0.92, 0.18, 0.34, 1.0)
+	var gold: Color = Color(1.0, 0.78, 0.24, 1.0)
+	var visor: Color = Color(1.0, 0.20, 0.40, 1.0)
+
+	# 宽大西装机甲躯干
+	PlaceholderArt._fill_aa_ellipse(img, 80.0, 96.0, 52.0, 44.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 80.0, 96.0, 46.0, 38.0, suit)
+	PlaceholderArt._fill_aa_ellipse(img, 76.0, 86.0, 34.0, 22.0, suit_hi)
+
+	# 左右红金重型肩甲
+	PlaceholderArt._fill_aa_round_rect(img, 24.0, 56.0, 32.0, 32.0, 10.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 28.0, 60.0, 24.0, 24.0, 7.0, armor_red)
+	PlaceholderArt._fill_aa_round_rect(img, 32.0, 63.0, 16.0, 5.0, 2.0, gold)
+
+	PlaceholderArt._fill_aa_round_rect(img, 104.0, 56.0, 32.0, 32.0, 10.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 108.0, 60.0, 24.0, 24.0, 7.0, armor_red)
+	PlaceholderArt._fill_aa_round_rect(img, 112.0, 63.0, 16.0, 5.0, 2.0, gold)
+
+	# 亮红领带 + 白领口
+	PlaceholderArt._fill_aa_round_rect(img, 68.0, 74.0, 24.0, 18.0, 5.0, Color(0.94, 0.96, 1.0, 1.0))
+	PlaceholderArt._fill_aa_round_rect(img, 74.0, 76.0, 12.0, 46.0, 5.0, armor_red)
+	PlaceholderArt._fill_aa_round_rect(img, 77.0, 80.0, 4.0, 20.0, 2.0, gold)
+
+	# 头部 + 霸气红光墨镜护目 + 顶冠红条
+	PlaceholderArt._fill_aa_ellipse(img, 80.0, 46.0, 32.0, 28.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 80.0, 46.0, 27.0, 23.0, Color(0.30, 0.24, 0.44, 1.0))
+	PlaceholderArt._fill_aa_round_rect(img, 64.0, 20.0, 32.0, 10.0, 4.0, gold)
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 38.0, 52.0, 16.0, 6.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 58.0, 41.0, 44.0, 10.0, 4.0, visor)
+	PlaceholderArt._fill_aa_round_rect(img, 64.0, 43.0, 28.0, 4.0, 2.0, Color(1.0, 0.94, 0.96, 1.0))
+
 	_elite_kpi_tex = ImageTexture.create_from_image(img)
 	return _elite_kpi_tex
-
-static func _fill_rect(img: Image, x: int, y: int, rw: int, rh: int, color: Color) -> void:
-	var x0: int = clampi(x, 0, img.get_width() - 1)
-	var y0: int = clampi(y, 0, img.get_height() - 1)
-	var x1: int = clampi(x + rw, 0, img.get_width())
-	var y1: int = clampi(y + rh, 0, img.get_height())
-	for py: int in range(y0, y1):
-		for px: int in range(x0, x1):
-			img.set_pixel(px, py, color)
-
-static func _fill_ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, color: Color) -> void:
-	var x0: int = clampi(int(floorf(cx - rx)), 0, img.get_width() - 1)
-	var y0: int = clampi(int(floorf(cy - ry)), 0, img.get_height() - 1)
-	var x1: int = clampi(int(ceilf(cx + rx)), 0, img.get_width())
-	var y1: int = clampi(int(ceilf(cy + ry)), 0, img.get_height())
-	var inv_rx: float = 1.0 / maxf(rx, 0.001)
-	var inv_ry: float = 1.0 / maxf(ry, 0.001)
-	for py: int in range(y0, y1):
-		var dy: float = (float(py) + 0.5 - cy) * inv_ry
-		for px: int in range(x0, x1):
-			var dx: float = (float(px) + 0.5 - cx) * inv_rx
-			if dx * dx + dy * dy <= 1.0:
-				img.set_pixel(px, py, color)
-
-static func _draw_segment(img: Image, a: Vector2, b: Vector2, thickness: float, color: Color) -> void:
-	var steps: int = maxi(int(ceilf(a.distance_to(b) * 2.0)), 1)
-	var half_t: float = maxf(thickness * 0.5, 0.5)
-	for i: int in range(steps + 1):
-		var t: float = float(i) / float(steps)
-		var pt: Vector2 = a.lerp(b, t)
-		_fill_ellipse(img, pt.x, pt.y, half_t, half_t, color)

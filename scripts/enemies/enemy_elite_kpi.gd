@@ -45,6 +45,7 @@ func _ready() -> void:
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"outline_color", Color(1.95, 0.14, 0.30, 1.0))
 		_flash_material.set_shader_parameter(&"outline_width", 3.2)
+	_ensure_elite_badge()
 
 func set_hazards_container(container: Node2D) -> void:
 	hazards_container = container
@@ -155,7 +156,7 @@ func _update_visuals(_dt: float) -> void:
 			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.22, 0.72, pulse))
 		else:
 			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
-	body_sprite.scale = _squash_scale
+	body_sprite.scale = _squash_scale * _sprite_base_scale
 	body_sprite.offset = _base_sprite_offset
 
 func _get_default_placeholder_texture() -> Texture2D:
@@ -184,11 +185,23 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	if not is_dead:
-		var font: Font = ThemeDB.fallback_font
-		if font != null:
-			draw_string_outline(font, Vector2(-16.0, -44.0), "精英", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0.06, 0.04, 0.08, 1.0))
-			draw_string(font, Vector2(-16.0, -44.0), "精英", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.30, 0.40, 1.0))
 		var bar_w: float = 58.0
 		var ratio: float = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 		draw_rect(Rect2(-bar_w * 0.5, 28.0, bar_w, 6.0), Color(0.05, 0.06, 0.10, 0.92), true)
 		draw_rect(Rect2(-bar_w * 0.5, 28.0, bar_w * ratio, 6.0), Color(1.0, 0.22, 0.36, 0.98), true)
+
+func _ensure_elite_badge() -> void:
+	if get_node_or_null(^"EliteBadge") != null:
+		return
+	var badge: Label = Label.new()
+	badge.name = "EliteBadge"
+	badge.text = "精英"
+	badge.position = Vector2(-24.0, -68.0)
+	badge.size = Vector2(48.0, 22.0)
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.add_theme_font_size_override(&"font_size", 14)
+	badge.add_theme_color_override(&"font_color", Color(1.0, 0.36, 0.44, 1.0))
+	badge.add_theme_color_override(&"font_outline_color", Color(0.05, 0.02, 0.04, 1.0))
+	badge.add_theme_constant_override(&"outline_size", 4)
+	badge.z_index = 20
+	add_child(badge)

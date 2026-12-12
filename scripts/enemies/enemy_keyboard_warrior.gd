@@ -134,7 +134,7 @@ func _update_visuals(_dt: float) -> void:
 
 	var tilt_y: float = -absf(sin(_zigzag_phase * 0.9)) * 2.8 if state == BehaviorState.CHASE else 0.0
 	body_sprite.offset = _base_sprite_offset + shake_offset + Vector2(0.0, tilt_y)
-	body_sprite.scale = _squash_scale
+	body_sprite.scale = _squash_scale * _sprite_base_scale
 
 func _on_damaged_feedback() -> void:
 	trigger_squash(Vector2(1.26, 0.76))

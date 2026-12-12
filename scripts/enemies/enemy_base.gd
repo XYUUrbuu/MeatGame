@@ -53,6 +53,8 @@ var _target: Node2D = null
 var _flash_material: ShaderMaterial = null
 var _squash_scale: Vector2 = Vector2.ONE
 var _base_sprite_offset: Vector2 = Vector2(0.0, -8.0)
+var _sprite_base_scale: float = 0.5
+var _walk_wobble_phase: float = 0.0
 
 func _ready() -> void:
 	collision_layer = LAYER_ENEMY_BODY
@@ -190,10 +192,15 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 	if body_sprite != null and absf(desired.x) > 4.0:
 		body_sprite.flip_h = desired.x < 0.0
 
-func _update_visuals(_dt: float) -> void:
+func _update_visuals(dt: float) -> void:
 	if body_sprite != null:
-		body_sprite.scale = _squash_scale
-		body_sprite.offset = _base_sprite_offset
+		var moving: bool = ai_velocity.length_squared() > 25.0
+		if moving:
+			_walk_wobble_phase += dt * 11.0
+		var wobble: float = sin(_walk_wobble_phase) * 0.05 if moving else sin(_walk_wobble_phase * 0.5) * 0.02
+		var hop_y: float = -absf(sin(_walk_wobble_phase)) * 3.0 if moving else 0.0
+		body_sprite.scale = _squash_scale * Vector2(1.0 + wobble, 1.0 - wobble) * _sprite_base_scale
+		body_sprite.offset = _base_sprite_offset + Vector2(0.0, hop_y)
 
 func _on_damaged_feedback() -> void:
 	trigger_squash(Vector2(1.28, 0.74))
@@ -219,13 +226,17 @@ func _setup_visual_slot() -> void:
 		return
 	_flash_material = PlaceholderArt.create_outlined_flash_material()
 	body_sprite.material = _flash_material
-	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	body_sprite.texture = PlaceholderArt.load_slot_or_fallback(
 		custom_sprite_texture,
 		_get_drop_in_art_path(),
 		_get_default_placeholder_texture()
 	)
 	_base_sprite_offset = body_sprite.offset
+	if body_sprite.texture != null and body_sprite.texture.get_width() > 0:
+		var target_px: float = 96.0 if (enemy_data != null and enemy_data.is_elite) or hit_radius_px >= 30.0 else 64.0
+		_sprite_base_scale = clampf(target_px / float(body_sprite.texture.get_width()), 0.25, 1.5)
+	body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 
 func _setup_contact_hazard() -> void:
 	if contact_hazard == null:

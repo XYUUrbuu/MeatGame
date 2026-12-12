@@ -142,6 +142,14 @@ func step_orb(combat_delta: float) -> bool:
 	queue_redraw()
 	return false
 
+## 强制进入全图高速磁吸态（由全图磁铁掉落物触发）。
+func force_magnetize() -> void:
+	if not _active:
+		return
+	is_magnetized = true
+	magnet_speed_px = maxf(magnet_speed_px, MAGNET_INITIAL_SPEED_PX * 1.8)
+	_scatter_velocity = Vector2.ZERO
+
 ## 对象池借出钩子。
 func on_pool_acquired() -> void:
 	z_index = ORB_Z_INDEX

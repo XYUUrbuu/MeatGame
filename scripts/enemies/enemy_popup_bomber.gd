@@ -95,12 +95,12 @@ func _update_visuals(_dt: float) -> void:
 		var amp: float = lerpf(1.5, 5.0, progress)
 		shake = Vector2(sin(_wobble_phase * 2.5) * amp, cos(_wobble_phase * 3.0) * amp * 0.5)
 		var pulse_scale: float = 1.0 + sin(progress * PI * 8.0) * 0.10 + progress * 0.18
-		body_sprite.scale = Vector2(pulse_scale, pulse_scale)
+		body_sprite.scale = Vector2(pulse_scale, pulse_scale) * _sprite_base_scale
 		if _flash_material != null:
 			_flash_material.set_shader_parameter(&"tint_color", Color(2.2, 0.16, 0.28, 1.0))
 			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.25, 0.90, progress))
 	else:
-		body_sprite.scale = _squash_scale
+		body_sprite.scale = _squash_scale * _sprite_base_scale
 		if _flash_material != null:
 			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
 	body_sprite.offset = _base_sprite_offset + shake

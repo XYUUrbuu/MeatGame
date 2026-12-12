@@ -141,7 +141,7 @@ func _update_visuals(_dt: float) -> void:
 			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.20, 0.72, ratio))
 		else:
 			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
-	body_sprite.scale = _squash_scale
+	body_sprite.scale = _squash_scale * _sprite_base_scale
 	body_sprite.offset = _base_sprite_offset
 
 func _get_default_placeholder_texture() -> Texture2D:
