@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+[ext_resource type="Resource" path="res://data/weapons/res_wpn_w04_evo.tres" id="2_evo"]
 
 [resource]
 script = ExtResource("1_wpn")
@@ -12,6 +13,7 @@ range_px = 680.0
 max_level = 5
 tags = Array[StringName]([&"summon", &"meme"])
 evolution_key_relic_id = &"R04"
+evolved_weapon_data = ExtResource("2_evo")
 display_name = "次元裂隙大运卡车"
 description_bbcode = "锁定最密集敌群方向，从侧方次元裂隙召唤发光卡车直线高速碾压，造成 [color=#4dff88]55[/color] 点高额 [color=#4dff88]全穿透伤害[/color] 与强击退。"
 evolution_preview = "Lv.5 配合【异世界转生申请表】超进化为「黄金新干线 · 全次元特快」，双轨列车横扫全屏。"

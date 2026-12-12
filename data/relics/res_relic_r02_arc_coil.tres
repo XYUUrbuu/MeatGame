@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R02"
+rarity = 2
+max_stacks = 1
+internal_cooldown = 0.12
+tags = Array[StringName]([&"rapid", &"lightning"])
+display_name = "高压电弧线圈"
+description_bbcode = "【W02 超进化钥匙】全局武器冷却缩短 [color=#4dff88]-12%[/color]，并解锁【雷霆弹幕】羁绊充能。"
+evolution_preview = "持有本遗物且【弹幕键帽冲锋枪】达 Lv.5 时，下次升级可超进化为「机械青轴 · 雷神加特林」。"

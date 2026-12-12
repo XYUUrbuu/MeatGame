@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = &"W04_EVO"
+archetype = 4
+base_damage = 115.0
+base_cooldown = 3.1
+range_px = 760.0
+max_level = 5
+tags = Array[StringName]([&"summon", &"meme"])
+evolution_key_relic_id = &""
+display_name = "黄金新干线 · 全次元特快"
+description_bbcode = "【超进化】召唤 [color=#4dff88]双轨黄金新干线[/color] 齐发高速横穿全屏，造成毁灭级全穿透碾压与强力震屏！"
+evolution_preview = "已完成终极形态超进化：双轨并进全屏碾压，整活爆发拉满。"

@@ -81,7 +81,7 @@ func _trigger_detonation() -> void:
 		if dist <= BLAST_RADIUS_PX:
 			hit_player = p.take_damage(BLAST_DAMAGE, &"enemy_popup_bomber_blast")
 
-	VFXManager.spawn_hit_sparks(global_position, Vector2.UP, Color(2.05, 0.24, 0.34, 1.0), 10)
+	VFXManager.spawn_hit_spark(global_position, Color(2.05, 0.24, 0.34, 1.0), 1.0)
 	VFXManager.add_camera_trauma(0.32)
 	detonated.emit(global_position, BLAST_RADIUS_PX, hit_player)
 	call_deferred(&"queue_free")

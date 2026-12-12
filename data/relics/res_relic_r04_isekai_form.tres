@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R04"
+rarity = 2
+max_stacks = 1
+internal_cooldown = 0.0
+tags = Array[StringName]([&"summon", &"meme"])
+display_name = "异世界转生申请表"
+description_bbcode = "【W04 超进化钥匙】全局武器伤害提升 [color=#4dff88]+14%[/color]，基础移速提升 [color=#4dff88]+16 px/s[/color]。"
+evolution_preview = "持有本遗物且【次元裂隙大运卡车】达 Lv.5 时，下次升级可超进化为「黄金新干线 · 全次元特快」。"

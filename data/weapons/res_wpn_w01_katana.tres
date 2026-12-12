@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+[ext_resource type="Resource" path="res://data/weapons/res_wpn_w01_evo.tres" id="2_evo"]
 
 [resource]
 script = ExtResource("1_wpn")
@@ -12,6 +13,8 @@ range_px = 140.0
 max_level = 5
 tags = Array[StringName]([&"martial", &"crit"])
 evolution_key_relic_id = &"R03"
+evolved_weapon_data = ExtResource("2_evo")
 display_name = "折叠机械太刀"
-description_bbcode = "周期挥出 [color=#4dff88]135°[/color] 高频等离子弧光斩，造成 [color=#4dff88]28[/color] 点基础伤害。\n暴击时额外发射一道高速 [color=#4dff88]穿透剑气[/color]。"
+description_bbcode = "周期挥出 [color=#4dff88]135°[/color] 高频等离子弧光斩，造成 [color=#4dff88]28[/color] 点基础伤害。
+暴击时额外发射一道高速 [color=#4dff88]穿透剑气[/color]。"
 evolution_preview = "Lv.5 配合【赛博念珠】超进化为「终焉加班刃 · 次元一闪」，每 3 刀附加延时爆裂裂痕。"

@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/ultimate_cutin_overlay.gd" id="1_cutin"]
+
+[node name="UltimateCutinOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 92
+script = ExtResource("1_cutin")
+
+[node name="Root" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DimBackdrop" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.01, 0.02, 0.05, 0.68)
+
+[node name="BannerCanvas" type="Control" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PortraitRect" type="TextureRect" parent="Root"]
+offset_left = 140.0
+offset_top = 410.0
+offset_right = 340.0
+offset_bottom = 610.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="NameLabel" type="Label" parent="Root"]
+offset_left = 390.0
+offset_top = 450.0
+offset_right = 1280.0
+offset_bottom = 496.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.36, 0.96, 1, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.06, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "林加班 · 社畜剑圣"
+
+[node name="QuoteLabel" type="Label" parent="Root"]
+offset_left = 390.0
+offset_top = 504.0
+offset_right = 1780.0
+offset_bottom = 588.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.94, 0.42, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.06, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 46
+text = "下班时间到——全部需求，一刀两断！"
