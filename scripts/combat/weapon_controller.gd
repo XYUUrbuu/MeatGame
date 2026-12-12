@@ -1,9 +1,11 @@
 class_name WeaponController
 extends Node
-## 武器栏位自动循环、手动/自动瞄准衔接与 W01/W02 释放调度器（对齐 GDD v2.1 附录 A.1）。
+## 武器栏位自动循环、手动/自动瞄准衔接与 W01–W04 及超进化形态释放调度器（对齐 GDD v2.1 附录 A.1）。
 ##
-## - W01【折叠机械太刀】：近战 135° 扇形弧光斩 + UV 溶解 HDR 刀光，暴击时发射 1 道高速穿透剑气；
-## - W02【弹幕键帽冲锋枪】：高频发光 RGB 键帽弹道 + 轻量拖尾 + 枪身后坐力；
+## - W01【折叠机械太刀】/ W01_EVO【终焉加班刃 · 次元一闪】；
+## - W02【弹幕键帽冲锋枪】/ W02_EVO【机械青轴 · 雷神加特林】；
+## - W03【物理超度木鱼】；
+## - W04【次元裂隙大运卡车】/ W04_EVO【黄金新干线 · 全次元特快】；
 ## - 所有伤害均通过 DamagePipeline 结算，自动吃满 GrazeSystem 提供的 +40% 暴击专注 Buff。
 
 ## 最大同时装备武器栏位数。
@@ -13,6 +15,9 @@ const WEAPON_ID_KATANA: StringName = &"W01"
 const WEAPON_ID_KEYCAP_SMG: StringName = &"W02"
 const WEAPON_ID_MUYU: StringName = &"W03"
 const WEAPON_ID_TRUCK: StringName = &"W04"
+const WEAPON_ID_KATANA_EVO: StringName = &"W01_EVO"
+const WEAPON_ID_KEYCAP_SMG_EVO: StringName = &"W02_EVO"
+const WEAPON_ID_TRUCK_EVO: StringName = &"W04_EVO"
 ## Demo 首批 4 把默认基础武器资源路径。
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
@@ -59,6 +64,7 @@ const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
 const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
 
 class _WeaponSlot extends RefCounted:
+	var base_data: WeaponData = null
 	var data: WeaponData = null
 	var level: int = 1
 	var evolved: bool = false
@@ -85,6 +91,7 @@ var _player: PlayerController = null
 var _run_state: RunState = null
 var _slots: Array[_WeaponSlot] = []
 var _katana_swing_sign: float = 1.0
+var _katana_evo_swing_count: int = 0
 var _keycap_color_index: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -132,6 +139,7 @@ func add_weapon(data: WeaponData, enabled: bool = true) -> bool:
 	if _find_slot(data.id) != null:
 		return false
 	var slot: _WeaponSlot = _WeaponSlot.new()
+	slot.base_data = data
 	slot.data = data
 	slot.level = 1
 	slot.evolved = false
@@ -171,6 +179,28 @@ func get_weapon_level(weapon_id: StringName) -> int:
 ## 判断当前是否已持有指定武器。
 func has_weapon(weapon_id: StringName) -> bool:
 	return _find_slot(weapon_id) != null
+
+## 将已达到满级的指定基础武器超进化为目标形态，并同步 RunState 与发射 EventBus.weapon_evolved。
+func evolve_weapon(base_weapon_id: StringName, evolved_data: WeaponData) -> bool:
+	if base_weapon_id == &"" or evolved_data == null or evolved_data.id == &"":
+		return false
+	var slot: _WeaponSlot = _find_slot(base_weapon_id)
+	if slot == null or slot.evolved:
+		return false
+	slot.data = evolved_data
+	slot.level = maxi(evolved_data.max_level, 5)
+	slot.evolved = true
+	slot.enabled = true
+	slot.cooldown_remaining = 0.0
+	_sync_run_state_weapons()
+	EventBus.weapon_evolved.emit(base_weapon_id, evolved_data.id)
+	weapon_level_changed.emit(evolved_data.id, slot.level)
+	return true
+
+## 判断指定武器（按当前 ID 或超进化 ID）是否已完成超进化。
+func is_weapon_evolved(weapon_id: StringName) -> bool:
+	var slot: _WeaponSlot = _find_slot(weapon_id)
+	return slot != null and slot.evolved
 
 ## 返回当前已装备栏位总数。
 func get_weapon_count() -> int:
@@ -230,12 +260,15 @@ static func get_truck_half_width(level: int) -> float:
 static func get_truck_speed(level: int) -> float:
 	return _TRUCK_BASE_SPEED + float(maxi(level, 1) - 1) * _TRUCK_SPEED_BONUS_PER_LV
 
-## 重置全部武器等级、全局倍率修正与冷却，并同步回 RunState.weapons。
+## 重置全部武器等级、超进化状态、全局倍率修正与冷却，并同步回 RunState.weapons。
 func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
 	bonus_cooldown_multiplier = 1.0
 	skill_cooldown_multiplier = 1.0
+	_katana_evo_swing_count = 0
 	for slot: _WeaponSlot in _slots:
+		if slot.base_data != null:
+			slot.data = slot.base_data
 		slot.level = 1
 		slot.evolved = false
 		slot.cooldown_remaining = 0.0
@@ -344,6 +377,12 @@ func _execute_slot(
 	var aim_dir: Vector2 = _player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.0001 else Vector2.RIGHT
 
 	_sync_player_held_sprite(data.id)
+	if data.id == WEAPON_ID_KATANA_EVO:
+		return _cast_katana_evo(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.id == WEAPON_ID_KEYCAP_SMG_EVO:
+		return _cast_keycap_smg_evo(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.id == WEAPON_ID_TRUCK_EVO:
+		return _cast_truck_evo(slot, scaled_damage, total_crit, _player.global_position, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 0 or data.id == WEAPON_ID_KATANA:
 		return _cast_katana(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 2 or data.id == WEAPON_ID_MUYU:
@@ -615,6 +654,244 @@ func _cast_truck(
 		EventBus.weapon_cast.emit(data.id, spawn_origin, strike_dir)
 	truck_spawned.emit(truck, ctx)
 	return true
+
+func _cast_katana_evo(
+	data: WeaponData,
+	damage: float,
+	crit_chance: float,
+	origin: Vector2,
+	aim_dir: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		data.id,
+		damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var swing_sign: float = _katana_swing_sign
+	_katana_swing_sign = -_katana_swing_sign
+	_katana_evo_swing_count += 1
+	var is_rift_burst: bool = (_katana_evo_swing_count % 3) == 0
+	var slash_range: float = maxf(data.range_px, 195.0)
+	var aim_angle: float = aim_dir.angle()
+
+	if is_inside_tree():
+		VFXManager.spawn_slash_arc(
+			origin,
+			aim_angle,
+			slash_range,
+			swing_sign,
+			0.19,
+			_player,
+			_player.weapon_pivot.position,
+			ctx.attack_id
+		)
+		EventBus.weapon_cast.emit(data.id, origin, aim_dir)
+	_player.apply_weapon_recoil(9.5, swing_sign * 1.32)
+
+	var min_dot: float = cos(1.44)
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var enemy_radius: float = float(enemy.call(&"get_hit_radius_px")) if enemy.has_method(&"get_hit_radius_px") else 18.0
+		var to_enemy: Vector2 = enemy.global_position - origin
+		var dist: float = to_enemy.length()
+		if dist > slash_range + enemy_radius:
+			continue
+		if dist > _KATANA_POINT_BLANK_PX and aim_dir.dot(to_enemy / dist) < min_dot:
+			continue
+		var push_dir: Vector2 = (to_enemy / dist) if dist > 0.001 else aim_dir
+		if enemy.has_method(&"apply_knockback"):
+			enemy.call(&"apply_knockback", push_dir * (_KATANA_KNOCKBACK * 1.25))
+		DamagePipeline.process_damage(ctx, enemy, forced_crit_roll, forced_super_crit_roll)
+		if is_rift_burst and enemy.has_method(&"is_alive") and bool(enemy.call(&"is_alive")):
+			var derived: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
+				ctx,
+				enemy,
+				&"W01_EVO_rift_burst",
+				damage * 0.65,
+				&"w01_evo_rift_burst",
+				-1,
+				0.05,
+				0.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false,
+				1
+			)
+			if derived.allowed and derived.context != null:
+				DamagePipeline.process_damage(derived.context, enemy, forced_crit_roll, forced_super_crit_roll)
+				if is_inside_tree():
+					VFXManager.spawn_hit_spark(enemy.global_position, Color(2.10, 0.85, 0.25, 1.0), 0.9)
+
+	# 终焉加班刃必发双道穿透次元剑气
+	for angle_offset: float in [-0.14, 0.14]:
+		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (node is PlayerProjectile):
+			continue
+		var wave_dir: Vector2 = aim_dir.rotated(angle_offset)
+		var wave_ctx: AttackContext = DamagePipeline.create_primary_context(
+			&"W01_EVO_wave",
+			damage * 0.72,
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false
+		)
+		var wave: PlayerProjectile = node as PlayerProjectile
+		wave.launch(
+			PlayerProjectile.Mode.SWORD_WAVE,
+			origin + wave_dir * 28.0,
+			wave_dir,
+			_KATANA_WAVE_SPEED * 1.18,
+			_KATANA_WAVE_RANGE * 1.25,
+			_KATANA_WAVE_RADIUS * 1.20,
+			999,
+			_KATANA_WAVE_KNOCKBACK * 1.2,
+			Color(1.95, 0.92, 0.30, 1.0) if is_rift_burst else Color(0.32, 2.15, 2.55, 1.0),
+			wave_ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+		crit_sword_wave_spawned.emit(wave, ctx)
+	return true
+
+func _cast_keycap_smg_evo(
+	data: WeaponData,
+	damage: float,
+	crit_chance: float,
+	origin: Vector2,
+	aim_dir: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+	if not (node is PlayerProjectile):
+		return false
+	var spread: float = 0.0 if forced_crit_roll >= 0.0 else _rng.randf_range(-0.025, 0.025)
+	var shot_dir: Vector2 = aim_dir.rotated(spread)
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		data.id,
+		damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var proj: PlayerProjectile = node as PlayerProjectile
+	proj.launch(
+		PlayerProjectile.Mode.KEYCAP,
+		origin + shot_dir * 26.0,
+		shot_dir,
+		_SMG_BULLET_SPEED * 1.25,
+		maxf(data.range_px, 600.0),
+		_SMG_BULLET_RADIUS * 1.25,
+		2,
+		_SMG_KNOCKBACK * 1.1,
+		Color(0.35, 1.95, 2.45, 1.0),
+		ctx,
+		forced_crit_roll,
+		forced_super_crit_roll
+	)
+	_player.apply_weapon_recoil(-4.5, 0.0)
+	if is_inside_tree():
+		EventBus.weapon_cast.emit(data.id, origin, shot_dir)
+
+	# 雷神加特林附带高频连锁落雷派生（走 DamagePipeline 防递归截断）
+	var strike_target: Node2D = null
+	var best_dist_sq: float = INF
+	var max_r_sq: float = maxf(data.range_px, 600.0) * maxf(data.range_px, 600.0)
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var d_sq: float = _player.global_position.distance_squared_to(enemy.global_position)
+		if d_sq <= max_r_sq and d_sq < best_dist_sq:
+			best_dist_sq = d_sq
+			strike_target = enemy
+	if strike_target != null:
+		var derived: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
+			ctx,
+			strike_target,
+			&"W02_EVO_thunder_bolt",
+			damage * 0.55,
+			&"w02_evo_thunder_bolt",
+			-1,
+			0.12,
+			0.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false,
+			1
+		)
+		if derived.allowed and derived.context != null:
+			DamagePipeline.process_damage(derived.context, strike_target, forced_crit_roll, forced_super_crit_roll)
+			if is_inside_tree():
+				VFXManager.spawn_hit_spark(strike_target.global_position, Color(0.42, 1.78, 2.55, 1.0), 0.75)
+	return true
+
+func _cast_truck_evo(
+	slot: _WeaponSlot,
+	damage: float,
+	crit_chance: float,
+	player_center: Vector2,
+	fallback_dir: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var data: WeaponData = slot.data
+	var target_anchor: Vector2 = _select_densest_enemy_position(player_center, maxf(data.range_px, 760.0), enemies)
+	var strike_dir: Vector2 = fallback_dir
+	var line_anchor: Vector2 = player_center
+	if target_anchor != Vector2.INF:
+		line_anchor = target_anchor
+		var delta_vec: Vector2 = target_anchor - player_center
+		if delta_vec.length_squared() > 1.0:
+			strike_dir = delta_vec.normalized()
+	var perp: Vector2 = Vector2(-strike_dir.y, strike_dir.x)
+	var half_w: float = get_truck_half_width(slot.level) * 1.32
+	var speed: float = get_truck_speed(slot.level) + 340.0
+	var spawned_any: bool = false
+
+	for lane_sign: float in [-1.0, 1.0]:
+		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (node is PlayerProjectile):
+			continue
+		var ctx: AttackContext = DamagePipeline.create_primary_context(
+			data.id,
+			damage,
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			true
+		)
+		var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET + perp * (48.0 * lane_sign)
+		var truck: PlayerProjectile = node as PlayerProjectile
+		truck.launch(
+			PlayerProjectile.Mode.TRUCK,
+			spawn_origin,
+			strike_dir,
+			speed,
+			_TRUCK_TRAVEL_RANGE + 180.0,
+			half_w,
+			9999,
+			_TRUCK_KNOCKBACK * 1.35,
+			Color(2.25, 1.82, 0.28, 1.0),
+			ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+		truck_spawned.emit(truck, ctx)
+		spawned_any = true
+	if spawned_any and is_inside_tree():
+		VFXManager.add_camera_trauma(_TRUCK_TRAUMA * 1.45)
+		VFXManager.spawn_comic_pop(player_center + Vector2(0.0, -48.0), "黄金新干线 · 发车!", Color(1.0, 0.88, 0.28, 1.0), 30)
+		EventBus.weapon_cast.emit(data.id, player_center, strike_dir)
+	return spawned_any
 
 func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: Array[Node2D]) -> Vector2:
 	var in_range: Array[Node2D] = []

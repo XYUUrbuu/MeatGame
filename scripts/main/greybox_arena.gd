@@ -3,6 +3,7 @@ extends Node2D
 ##
 ## 测试热键（仅用于本验证场，不改动 project.godot 正式输入映射）：
 ## - 1–4：开关/解锁 W01–W04（升级选卡弹出时由 LevelUpScreen 优先拦截）
+## - R：能量满 100 时释放觉醒奥义全屏 Cut-in；U：调试一键满奥义能量
 ## - V：开关自动波次刷怪导演 WaveDirector（默认开启，2s 宽限期后开始出怪）
 ## - G：围绕主角一键刷出 15 只测试怪潮（10 摸鱼史莱姆 + 5 暴走键盘侠）
 ## - B：切换测试发弹塔弹幕类型（普通红弹 +8 能量 / Boss 品红弹 +12 能量）
@@ -54,6 +55,9 @@ enum FirePattern {
 @onready var skill_controller: SkillController = $SkillController
 @onready var level_up_manager: LevelUpManager = $LevelUpManager
 @onready var wave_director: WaveDirector = $WaveDirector
+@onready var synergy_manager: SynergyManager = $SynergyManager
+@onready var ultimate_controller: UltimateController = $UltimateController
+@onready var ultimate_cutin_overlay: UltimateCutinOverlay = $UltimateCutinOverlay
 @onready var camera_controller: CameraController = $CameraController
 @onready var combat_hud: CombatHUD = $CombatHUD
 @onready var level_up_screen: LevelUpScreen = $LevelUpScreen
@@ -102,6 +106,8 @@ func _ready() -> void:
 	level_up_screen.bind_manager(level_up_manager)
 	wave_director.arena_half_px = ARENA_HALF_PX
 	wave_director.setup(player, _run_state, enemies_container, hazards_container)
+	synergy_manager.setup(player, weapon_controller, level_up_manager, _run_state)
+	ultimate_controller.setup(player, weapon_controller, _run_state, hazards_container, ultimate_cutin_overlay)
 	if not wave_director.run_timer_completed.is_connected(_on_run_timer_completed):
 		wave_director.run_timer_completed.connect(_on_run_timer_completed)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
@@ -126,7 +132,7 @@ func _ready() -> void:
 
 	floor_grid.queue_redraw()
 	test_turret.queue_redraw()
-	Log.info(_LOG_MODULE, "赛博验证场已就绪（HDR Glow + 自动波次导演 + 经验吸附 + 4选1票据升级 + 紧凑HUD）。按 V 开关自动波次，G 刷 15 只测试怪，F3 开关调试浮层。")
+	Log.info(_LOG_MODULE, "赛博验证场已就绪（HDR Glow + 自动波次导演 + 经验吸附 + 4选1票据升级 + 超进化/羁绊/奥义Cut-in）。按 U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
 	if EventBus.graze_success.is_connected(_on_graze_success):
@@ -178,6 +184,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_V:
 				wave_director.enabled = not wave_director.enabled
 				Log.info(_LOG_MODULE, "自动波次导演: %s" % ("开启" if wave_director.enabled else "暂停"))
+			KEY_U:
+				ultimate_controller.add_energy(100.0)
+				Log.info(_LOG_MODULE, "调试充能：觉醒奥义已满 100%，按 R 释放全屏 Cut-in！")
 			KEY_G:
 				var spawned: int = spawn_test_wave(TEST_WAVE_SIZE)
 				Log.info(_LOG_MODULE, "已围绕主角刷出 %d 只测试怪潮（当前存活 %d）。" % [spawned, _count_live_enemies()])
@@ -357,6 +366,8 @@ func _reset_arena() -> void:
 	level_up_screen.hide_draft()
 	level_up_manager.reset()
 	wave_director.reset()
+	synergy_manager.reset()
+	ultimate_controller.reset()
 	TimeManager.reset()
 	DamagePipeline.reset()
 	VFXManager.reset()
@@ -369,6 +380,7 @@ func _reset_arena() -> void:
 	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
 	weapon_controller.reset_progression()
+	synergy_manager.recompute()
 	camera_controller.clear_trauma()
 	camera_controller.set_follow_target(player, true)
 	combat_hud.refresh_build_icons()
@@ -471,7 +483,7 @@ func _refresh_debug_overlay() -> void:
 		"主动技: [Q]S01咖啡(%s) | [E]S02静音结界(%s) | 瞄准: %s" % [s01_text, s02_text, aim_text],
 		"HP: %.0f / %.0f | 暴击率: %.0f%% | 磁吸半径: %.0fpx | 经验倍率: %.2fx" % [player.current_hp, player.max_hp, player.get_base_crit_chance() * 100.0, player.get_pickup_radius_px(), level_up_manager.xp_gain_multiplier],
 		"等级: Lv.%d (%d / %d) | 累计经验: %d | 经验球: %d | 金币: %d" % [_run_state.level, _run_state.exp, req_xp, level_up_manager.total_xp_earned, level_up_manager.orbs_collected, _run_state.gold],
-		"冲刺: %d/%d (CD %.2fs / %.2fs, 缓冲 %.2fs) | 奥义: %.1f/100" % [player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), player.get_dash_buffer_remaining(), _run_state.ult_energy],
+		"冲刺: %d/%d (CD %.2fs / %.2fs) | 奥义: %.1f/100 (按 R 释放) | 羁绊: %s" % [player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), _run_state.ult_energy, synergy_manager.get_active_summary_text()],
 		"擦弹: %d / %d (%.1f%%) | 全局CD: %.2fs | 最近: %s | 原地衰减: %s (%.0fpx)" % [graze_count, dash_count, graze_rate, gs.global_cooldown_remaining, _last_graze_note, stationary_text, gs.get_window_net_displacement_px()],
 		"波次: %s (%s) | 怪物: 存活 %d / 击杀 %d (精英 %d) | 发弹塔: %s (%s)" % [wave_director.get_current_wave_title(), "ON" if wave_director.enabled else "OFF", _count_live_enemies(), _kill_count, _elite_kill_count, "BOSS(+12)" if _boss_hazard_mode else "普通(+8)", _get_pattern_label()],
 		"对象池活跃: 投射物 %d | 敌弹 %d | 经验球 %d | 跳字 %d | 残影 %d | 火花 %d" % [

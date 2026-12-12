@@ -20,6 +20,9 @@ const DEFAULT_WEAPON_PATHS: Array[String] = [
 const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r07_red_scarf.tres",
 	"res://data/relics/res_relic_r01_gpu_cooler.tres",
+	"res://data/relics/res_relic_r02_arc_coil.tres",
+	"res://data/relics/res_relic_r03_cyber_beads.tres",
+	"res://data/relics/res_relic_r04_isekai_form.tres",
 	"res://data/relics/res_relic_r08_magnet_snack.tres",
 	"res://data/relics/res_relic_r14_night_pill.tres",
 	"res://data/relics/res_relic_r15_iron_shoulder.tres",
@@ -41,6 +44,7 @@ enum CardKind {
 	WEAPON = 0,
 	RELIC = 1,
 	BOOST = 2,
+	EVOLUTION = 3,
 }
 
 ## 传递给 LevelUpScreen 与外部测试的强类型候选卡快照。
@@ -141,7 +145,7 @@ func setup(
 	_emit_xp_changed()
 	build_changed.emit()
 
-## 从 res://data/ 加载默认测试期武器池与 4 件遗物池。
+## 从 res://data/ 加载默认测试期武器池与遗物池。
 func load_default_pools() -> void:
 	_weapon_pool.clear()
 	_relic_pool.clear()
@@ -193,6 +197,19 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 	var weights: Array[float] = []
 	var seen_ids: Dictionary = {}
 
+	var forced_evolutions: Array[DraftCard] = []
+	for wpn: WeaponData in _weapon_pool:
+		if wpn == null or wpn.id == &"" or wpn.evolution_key_relic_id == &"" or wpn.evolved_weapon_data == null:
+			continue
+		if _weapon_controller == null:
+			continue
+		var cur_lv_evo: int = _weapon_controller.get_weapon_level(wpn.id)
+		var max_lv_evo: int = maxi(wpn.max_level, 1)
+		if cur_lv_evo >= max_lv_evo and not _weapon_controller.is_weapon_evolved(wpn.id) and get_relic_stacks(wpn.evolution_key_relic_id) > 0:
+			var evo_card: DraftCard = _build_evolution_card(wpn)
+			forced_evolutions.append(evo_card)
+			seen_ids[evo_card.id] = true
+
 	for wpn: WeaponData in _weapon_pool:
 		if wpn == null or wpn.id == &"" or seen_ids.has(wpn.id):
 			continue
@@ -234,6 +251,9 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 
 	var picked: Array[DraftCard] = []
 	var target_count: int = maxi(count, 0)
+	for evo_c: DraftCard in forced_evolutions:
+		if picked.size() < target_count:
+			picked.append(evo_c)
 	while picked.size() < target_count and not candidates.is_empty():
 		var chosen_idx: int = _pick_weighted_index(weights)
 		picked.append(candidates[chosen_idx])
@@ -398,6 +418,9 @@ func _apply_card_effect(card: DraftCard) -> void:
 			var next_stacks: int = get_boost_stacks(card.id) + 1
 			_boost_stacks[card.id] = next_stacks
 			_apply_boost_stat_effect(card.id)
+		CardKind.EVOLUTION:
+			if _weapon_controller != null and card.weapon_data != null and card.weapon_data.evolved_weapon_data != null:
+				_weapon_controller.evolve_weapon(card.weapon_data.id, card.weapon_data.evolved_weapon_data)
 
 func _add_relic_to_run_state(relic: RelicData) -> int:
 	if _run_state == null:
@@ -425,6 +448,19 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_weapon_controller.add_cooldown_reduction_ratio(0.10)
 			if _player != null:
 				_player.add_dash_cooldown_reduction_ratio(0.08)
+		&"R02":
+			if _weapon_controller != null:
+				_weapon_controller.add_cooldown_reduction_ratio(0.12)
+		&"R03":
+			if _player != null:
+				_player.add_crit_chance_bonus(0.15)
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
+		&"R04":
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.14)
+			if _player != null:
+				_player.add_move_speed_delta(16.0)
 		&"R08":
 			if _player != null:
 				_player.add_pickup_radius_bonus(45.0)
@@ -492,6 +528,25 @@ func _apply_boost_stat_effect(boost_id: StringName) -> void:
 		&"fb_vitality":
 			if _player != null:
 				_player.add_max_hp(15.0, 15.0)
+
+func _build_evolution_card(base_wpn: WeaponData) -> DraftCard:
+	var evo: WeaponData = base_wpn.evolved_weapon_data
+	var card: DraftCard = DraftCard.new()
+	card.id = evo.id
+	card.kind = CardKind.EVOLUTION
+	card.rarity = 3
+	card.display_name = evo.display_name if not evo.display_name.is_empty() else String(evo.id)
+	card.badge_text = "★ 超进化"
+	card.category_label = "超进化"
+	card.description_bbcode = evo.description_bbcode
+	card.evolution_preview = evo.evolution_preview
+	card.current_level_or_stacks = base_wpn.max_level
+	card.next_level_or_stacks = evo.max_level
+	card.is_upgrade = true
+	card.weapon_data = base_wpn
+	card.icon = PlaceholderArt.resolve_item_icon(evo.id, 3, evo.icon)
+	card.card_art = PlaceholderArt.resolve_card_art(evo.id, 3, evo.card_art, evo.icon)
+	return card
 
 func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
 	var card: DraftCard = DraftCard.new()
