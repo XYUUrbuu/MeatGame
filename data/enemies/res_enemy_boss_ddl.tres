@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/enemy_boss_ddl.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"boss_ddl"
+is_elite = true
+max_hp = 3200.0
+move_speed = 92.0
+contact_damage = 24.0
+exp_value = 180
+spawn_cost = 99.0
+scene = ExtResource("2_scene")

@@ -1,10 +1,11 @@
 class_name PlaceholderArtEnemiesExt
 extends RefCounted
-## 高清赛璐璐敌人贴图扩展（弹幕喷子炮台 128×128、404 自爆弹窗 128×128、精英怪 KPI 监工 160×160）。
+## 高清赛璐璐敌人贴图扩展（弹幕喷子炮台 128×128、404 自爆弹窗 128×128、精英怪 KPI 监工 160×160、终局 Boss 220×220）。
 
 static var _turret_enemy_tex: ImageTexture = null
 static var _popup_bomber_tex: ImageTexture = null
 static var _elite_kpi_tex: ImageTexture = null
+static var _boss_ddl_tex: ImageTexture = null
 
 ## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
 static func get_turret_enemy_texture() -> ImageTexture:
@@ -113,3 +114,72 @@ static func get_elite_kpi_texture() -> ImageTexture:
 
 	_elite_kpi_tex = ImageTexture.create_from_image(img)
 	return _elite_kpi_tex
+
+## 获取终局 Boss《终极甲方 · DDL 裁决机》高清贴图（220×220 赛博巨型主机 + 皇冠天线 + 愤怒液晶屏 + 双侧肩炮）。
+static func get_boss_ddl_texture() -> ImageTexture:
+	if _boss_ddl_tex != null:
+		return _boss_ddl_tex
+	var img: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.06, 0.05, 0.11, 1.0)
+	var chassis: Color = Color(0.18, 0.13, 0.30, 1.0)
+	var chassis_hi: Color = Color(0.32, 0.22, 0.50, 1.0)
+	var crimson: Color = Color(0.96, 0.16, 0.38, 1.0)
+	var magenta: Color = Color(1.0, 0.22, 0.72, 1.0)
+	var gold: Color = Color(1.0, 0.80, 0.24, 1.0)
+	var screen_bg: Color = Color(0.08, 0.05, 0.14, 1.0)
+
+	# 顶部黄金皇冠 + 双侧高压天线
+	PlaceholderArt._draw_segment(img, Vector2(74.0, 54.0), Vector2(46.0, 22.0), 8.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(74.0, 54.0), Vector2(46.0, 22.0), 4.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 46.0, 22.0, 9.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 46.0, 22.0, 6.0, magenta)
+
+	PlaceholderArt._draw_segment(img, Vector2(146.0, 54.0), Vector2(174.0, 22.0), 8.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(146.0, 54.0), Vector2(174.0, 22.0), 4.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 174.0, 22.0, 9.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 174.0, 22.0, 6.0, magenta)
+
+	PlaceholderArt._fill_aa_round_rect(img, 80.0, 24.0, 60.0, 28.0, 6.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 85.0, 29.0, 50.0, 20.0, 4.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 38.0, 6.0, crimson)
+
+	# 左右悬浮重装肩炮
+	PlaceholderArt._fill_aa_round_rect(img, 14.0, 74.0, 42.0, 68.0, 12.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 19.0, 79.0, 32.0, 58.0, 8.0, crimson)
+	PlaceholderArt._fill_aa_round_rect(img, 24.0, 86.0, 22.0, 12.0, 4.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 35.0, 118.0, 9.0, Color(1.0, 0.90, 0.94, 1.0))
+
+	PlaceholderArt._fill_aa_round_rect(img, 164.0, 74.0, 42.0, 68.0, 12.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 169.0, 79.0, 32.0, 58.0, 8.0, crimson)
+	PlaceholderArt._fill_aa_round_rect(img, 174.0, 86.0, 22.0, 12.0, 4.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 185.0, 118.0, 9.0, Color(1.0, 0.90, 0.94, 1.0))
+
+	# 巨型主机机身
+	PlaceholderArt._fill_aa_round_rect(img, 44.0, 48.0, 132.0, 126.0, 22.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 50.0, 54.0, 120.0, 114.0, 18.0, chassis)
+	PlaceholderArt._fill_aa_round_rect(img, 56.0, 60.0, 108.0, 40.0, 12.0, chassis_hi)
+
+	# 中央超大愤怒显示屏 (>皿<)
+	PlaceholderArt._fill_aa_round_rect(img, 62.0, 68.0, 96.0, 66.0, 10.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 66.0, 72.0, 88.0, 58.0, 8.0, screen_bg)
+	# 左怒眼 >
+	PlaceholderArt._draw_segment(img, Vector2(78.0, 88.0), Vector2(96.0, 96.0), 5.5, crimson)
+	PlaceholderArt._draw_segment(img, Vector2(96.0, 96.0), Vector2(78.0, 104.0), 5.5, crimson)
+	# 右怒眼 <
+	PlaceholderArt._draw_segment(img, Vector2(142.0, 88.0), Vector2(124.0, 96.0), 5.5, crimson)
+	PlaceholderArt._draw_segment(img, Vector2(124.0, 96.0), Vector2(142.0, 104.0), 5.5, crimson)
+	# 愤怒咬牙锯齿嘴
+	PlaceholderArt._fill_aa_round_rect(img, 92.0, 110.0, 36.0, 12.0, 4.0, magenta)
+	PlaceholderArt._fill_aa_round_rect(img, 97.0, 113.0, 26.0, 6.0, 2.0, Color(1.0, 0.95, 0.98, 1.0))
+
+	# 底部金色领带与推进底座
+	PlaceholderArt._fill_aa_round_rect(img, 88.0, 144.0, 44.0, 18.0, 6.0, gold)
+	PlaceholderArt._fill_aa_round_rect(img, 98.0, 148.0, 24.0, 44.0, 6.0, crimson)
+	PlaceholderArt._fill_aa_round_rect(img, 62.0, 174.0, 30.0, 24.0, 8.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 66.0, 178.0, 22.0, 16.0, 5.0, chassis_hi)
+	PlaceholderArt._fill_aa_round_rect(img, 128.0, 174.0, 30.0, 24.0, 8.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 132.0, 178.0, 22.0, 16.0, 5.0, chassis_hi)
+
+	_boss_ddl_tex = ImageTexture.create_from_image(img)
+	return _boss_ddl_tex
