@@ -160,7 +160,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -640.0
+offset_left = -740.0
 offset_top = -34.0
 offset_right = -16.0
 offset_bottom = -10.0
@@ -171,7 +171,7 @@ theme_override_colors/font_color = Color(0.84, 0.88, 0.96, 0.72)
 theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 13
-text = "R 觉醒奥义 | U 满奥义 | V 波次 | G 刷怪 | 1–4 武器 | Q/E 主动技 | Esc 暂停 | T 重置 | F3 调试"
+text = "K 召唤Boss | R 觉醒奥义 | U 满奥义 | V 波次 | G 刷怪 | 1–4 武器 | Q/E 主动技 | Esc 暂停 | T 重置 | F3 调试"
 horizontal_alignment = 2
 vertical_alignment = 1
 

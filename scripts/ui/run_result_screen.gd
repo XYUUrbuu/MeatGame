@@ -1,6 +1,6 @@
 class_name RunResultScreen
 extends CanvasLayer
-## 单局阵亡 / 阶段胜利结算弹窗（经 TimeManager.push_pause 冻结战场，展示本局构筑与遥测统计并支持一键重开）。
+## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，展示本局构筑、关卡进度与遥测统计）。
 
 const PAUSE_REASON: StringName = &"run_result"
 
@@ -51,7 +51,9 @@ func show_result(
 	run_state: RunState,
 	kill_count: int,
 	elite_kills: int,
-	wave_title: String
+	wave_title: String,
+	boss_defeated: bool = false,
+	stage_progress_pct: float = 0.0
 ) -> void:
 	if _is_open:
 		return
@@ -60,9 +62,14 @@ func show_result(
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
 
-	title_label.text = "今日需求已交付 · 试玩通关！" if is_victory else "加班过劳 · 强制下线"
+	title_label.text = "终极甲方已击破 · 准点下班！" if (is_victory and boss_defeated) else ("今日需求已交付 · 试玩通关！" if is_victory else "加班过劳 · 强制下线")
 	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
-	subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title if is_victory else "倒在【%s】— 按 Enter 或点击按钮立刻再来一局" % wave_title
+	if is_victory and boss_defeated:
+		subtitle_label.text = "成功斩杀【%s】— 按 Enter 或点击按钮再来一局" % EnemyBossDDL.BOSS_DISPLAY_NAME
+	elif is_victory:
+		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
+	else:
+		subtitle_label.text = "止步【%s】（关卡进度 %.0f%%）— 按 Enter 立刻重开" % [wave_title, clampf(stage_progress_pct, 0.0, 100.0)]
 
 	var elapsed_i: int = int(floorf(run_state.elapsed_sec)) if run_state != null else 0
 	var mins: int = elapsed_i / 60
@@ -90,16 +97,18 @@ func show_result(
 
 	var wpn_line: String = "、".join(wpn_parts) if not wpn_parts.is_empty() else "无"
 	var relic_line: String = "、".join(relic_parts) if not relic_parts.is_empty() else "无"
+	var boss_line: String = "[color=#ffd859]已击破！[/color]" if boss_defeated else ("[color=#ff6482]进度 %.0f%%[/color]" % clampf(stage_progress_pct, 0.0, 100.0))
 
 	stats_label.text = (
 		"[color=#9ab0d4]存活时间：[/color][color=#ffffff]%02d:%02d[/color]    "
-		+ "[color=#9ab0d4]达到等级：[/color][color=#ffd859]Lv.%d[/color]\n"
+		+ "[color=#9ab0d4]达到等级：[/color][color=#ffd859]Lv.%d[/color]    "
+		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
 		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
 		+ "[color=#9ab0d4]获取金币：[/color][color=#52d4ff]%d[/color]\n"
 		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（成功率 %.1f%%）\n\n"
 		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
 		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, kill_count, elite_kills, gold, graze_cnt, graze_pct, wpn_line, relic_line]
+	) % [mins, secs, lv, boss_line, kill_count, elite_kills, gold, graze_cnt, graze_pct, wpn_line, relic_line]
 
 	root_control.visible = true
 	restart_button.grab_focus()

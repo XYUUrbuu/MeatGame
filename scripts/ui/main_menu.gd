@@ -1,12 +1,13 @@
 class_name MainMenu
 extends Control
-## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + Q 版主角展示 + 开始上班/音频切换/退出游戏）。
+## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + Q 版主角展示 + 关卡模式切换/开始上班/音频切换/退出游戏）。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
 
 @onready var bg_canvas: Control = $BgCanvas
 @onready var mascot_rect: TextureRect = $CenterWrap/Card/VBox/HeroRow/MascotFrame/MascotRect
 @onready var start_button: Button = $CenterWrap/Card/VBox/Buttons/StartButton
+@onready var mode_button: Button = $CenterWrap/Card/VBox/Buttons/ModeButton
 @onready var mute_button: Button = $CenterWrap/Card/VBox/Buttons/MuteButton
 @onready var quit_button: Button = $CenterWrap/Card/VBox/Buttons/QuitButton
 
@@ -17,8 +18,11 @@ func _ready() -> void:
 	mascot_rect.texture = PlaceholderArt.get_player_portrait()
 	bg_canvas.draw.connect(_on_bg_draw)
 	start_button.pressed.connect(_on_start_pressed)
+	if mode_button != null:
+		mode_button.pressed.connect(_on_mode_pressed)
 	mute_button.pressed.connect(_on_mute_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	_refresh_mode_label()
 	_refresh_mute_label()
 	start_button.grab_focus()
 
@@ -38,6 +42,11 @@ func _on_start_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	get_tree().change_scene_to_file(ARENA_SCENE_PATH)
 
+func _on_mode_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	RunConfig.toggle_mode()
+	_refresh_mode_label()
+
 func _on_mute_pressed() -> void:
 	AudioManager.set_muted(not AudioManager.muted)
 	if not AudioManager.muted:
@@ -47,6 +56,10 @@ func _on_mute_pressed() -> void:
 func _on_quit_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	get_tree().quit()
+
+func _refresh_mode_label() -> void:
+	if mode_button != null:
+		mode_button.text = "关卡模式：" + RunConfig.get_mode_label()
 
 func _refresh_mute_label() -> void:
 	if mute_button != null:

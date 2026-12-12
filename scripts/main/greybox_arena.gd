@@ -1,9 +1,10 @@
 extends Node2D
-## 阶段一灰盒手感与构筑闭环试玩验证场（暗紫斜向菱形赛博网格 + 2D HDR Glow + 自动波次导演 + 经验球吸附 + 4 选 1 票据升级 + 结算重开）。
+## 阶段一灰盒手感与构筑闭环试玩验证场（暗紫斜向菱形赛博网格 + 2D HDR Glow + 关卡进度与终局 Boss + 经验球吸附 + 4 选 1 票据升级 + 结算重开）。
 ##
 ## 测试热键（仅用于本验证场，不改动 project.godot 正式输入映射）：
 ## - 1–4：开关/解锁 W01–W04（升级选卡弹出时由 LevelUpScreen 优先拦截）
 ## - R：能量满 100 时释放觉醒奥义全屏 Cut-in；U：调试一键满奥义能量
+## - K：立即召唤阶段一终局 Boss《终极甲方 · DDL 裁决机》
 ## - V：开关自动波次刷怪导演 WaveDirector（默认开启，2s 宽限期后开始出怪）
 ## - G：围绕主角一键刷出 15 只测试怪潮（10 摸鱼史莱姆 + 5 暴走键盘侠）
 ## - B：切换测试发弹塔弹幕类型（普通红弹 +8 能量 / Boss 品红弹 +12 能量）
@@ -120,6 +121,12 @@ func _ready() -> void:
 		wave_director.wave_changed.connect(_on_wave_changed)
 	if not wave_director.elite_spawned.is_connected(_on_elite_spawned):
 		wave_director.elite_spawned.connect(_on_elite_spawned)
+	if not wave_director.boss_warning_started.is_connected(_on_boss_warning_started):
+		wave_director.boss_warning_started.connect(_on_boss_warning_started)
+	if not wave_director.boss_spawned.is_connected(_on_boss_spawned):
+		wave_director.boss_spawned.connect(_on_boss_spawned)
+	if not wave_director.boss_defeated.is_connected(_on_boss_defeated):
+		wave_director.boss_defeated.connect(_on_boss_defeated)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
 		run_result_screen.restart_requested.connect(_reset_arena)
 	if not run_result_screen.main_menu_requested.is_connected(_go_to_main_menu):
@@ -134,6 +141,7 @@ func _ready() -> void:
 
 	combat_hud.bind(player, _run_state, level_up_manager, skill_controller)
 	combat_hud.bind_synergy_manager(synergy_manager)
+	combat_hud.bind_wave_director(wave_director)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -152,7 +160,7 @@ func _ready() -> void:
 
 	floor_grid.queue_redraw()
 	test_turret.queue_redraw()
-	Log.info(_LOG_MODULE, "赛博验证场已就绪（HDR Glow + 自动波次导演 + 经验吸附 + 4选1票据升级 + 超进化/羁绊/奥义Cut-in）。按 U 满奥义，R 释放奥义，F3 开关调试浮层。")
+	Log.info(_LOG_MODULE, "赛博验证场已就绪（关卡进度 + 终局 Boss + HDR Glow）。按 K 立即召唤 Boss，U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
 	if EventBus.graze_success.is_connected(_on_graze_success):
@@ -201,6 +209,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4:
 				var on_w04: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_TRUCK)
 				Log.info(_LOG_MODULE, "W04【次元裂隙大运卡车】: %s" % ("开启" if on_w04 else "关闭"))
+			KEY_K:
+				var boss: EnemyBossDDL = wave_director.force_spawn_boss()
+				if boss != null:
+					Log.info(_LOG_MODULE, "调试召唤：终局 Boss【%s】已登场！" % EnemyBossDDL.BOSS_DISPLAY_NAME)
 			KEY_V:
 				wave_director.enabled = not wave_director.enabled
 				Log.info(_LOG_MODULE, "自动波次导演: %s" % ("开启" if wave_director.enabled else "暂停"))
@@ -442,6 +454,7 @@ func _reset_arena() -> void:
 	synergy_manager.recompute()
 	camera_controller.clear_trauma()
 	camera_controller.set_follow_target(player, true)
+	combat_hud.set_active_boss(null)
 	combat_hud.refresh_build_icons()
 	combat_hud.refresh_status()
 	_fire_cooldown = 0.75
@@ -458,6 +471,8 @@ func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _wor
 
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
 	_kill_count += 1
+	if enemy is EnemyBossDDL:
+		return
 	var is_elite_kill: bool = enemy is EnemyEliteKPI
 	if not is_elite_kill and enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
@@ -475,12 +490,28 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringName) -> void:
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
 		level_up_screen.hide_draft()
-		run_result_screen.show_result(false, _run_state, _kill_count, _elite_kill_count, wave_director.get_current_wave_title())
+		run_result_screen.show_result(
+			false,
+			_run_state,
+			_kill_count,
+			_elite_kill_count,
+			wave_director.get_current_wave_title(),
+			false,
+			wave_director.get_stage_progress() * 100.0
+		)
 
 func _on_run_timer_completed() -> void:
 	if not run_result_screen.is_open():
 		level_up_screen.hide_draft()
-		run_result_screen.show_result(true, _run_state, _kill_count, _elite_kill_count, wave_director.get_current_wave_title())
+		run_result_screen.show_result(
+			true,
+			_run_state,
+			_kill_count,
+			_elite_kill_count,
+			wave_director.get_current_wave_title(),
+			wave_director.is_boss_defeated(),
+			wave_director.get_stage_progress() * 100.0
+		)
 
 func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
 	var u: int = int(floorf((pos.x + pos.y) / DIAMOND_STEP_PX))
@@ -535,6 +566,8 @@ func _refresh_debug_overlay() -> void:
 	var s01_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S01") if skill_controller.is_skill_active(&"S01") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S01") if skill_controller.get_cooldown_remaining(&"S01") > 0.0 else "就绪")
 	var s02_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S02") if skill_controller.is_skill_active(&"S02") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S02") if skill_controller.get_cooldown_remaining(&"S02") > 0.0 else "就绪")
 	var req_xp: int = LevelUpManager.get_required_xp(_run_state.level)
+	var boss_ref: EnemyBossDDL = wave_director.get_active_boss()
+	var boss_text: String = "存活 P%d (%.0f/%.0f)" % [boss_ref.get_phase(), boss_ref.current_hp, boss_ref.max_hp] if boss_ref != null else ("已击破" if wave_director.is_boss_defeated() else "进度 %.0f%%" % (wave_director.get_stage_progress() * 100.0))
 
 	debug_label.text = "\n".join([
 		"[F3 详细调试浮层 | 2D HDR Glow]",
@@ -545,7 +578,7 @@ func _refresh_debug_overlay() -> void:
 		"等级: Lv.%d (%d / %d) | 累计经验: %d | 经验球: %d | 金币: %d" % [_run_state.level, _run_state.exp, req_xp, level_up_manager.total_xp_earned, level_up_manager.orbs_collected, _run_state.gold],
 		"冲刺: %d/%d (CD %.2fs / %.2fs) | 奥义: %.1f/100 (按 R 释放) | 羁绊: %s" % [player.current_dash_charges, player.max_dash_charges, player.dash_cooldown_remaining, player.get_effective_dash_cooldown(), _run_state.ult_energy, synergy_manager.get_active_summary_text()],
 		"擦弹: %d / %d (%.1f%%) | 全局CD: %.2fs | 最近: %s | 原地衰减: %s (%.0fpx)" % [graze_count, dash_count, graze_rate, gs.global_cooldown_remaining, _last_graze_note, stationary_text, gs.get_window_net_displacement_px()],
-		"波次: %s (%s) | 怪物: 存活 %d / 击杀 %d (精英 %d) | 发弹塔: %s (%s)" % [wave_director.get_current_wave_title(), "ON" if wave_director.enabled else "OFF", _count_live_enemies(), _kill_count, _elite_kill_count, "BOSS(+12)" if _boss_hazard_mode else "普通(+8)", _get_pattern_label()],
+		"波次: %s (%s) | Boss: %s | 存活 %d / 击杀 %d (精英 %d)" % [wave_director.get_current_wave_title(), "ON" if wave_director.enabled else "OFF", boss_text, _count_live_enemies(), _kill_count, _elite_kill_count],
 		"对象池活跃: 投射物 %d | 敌弹 %d | 经验球 %d | 跳字 %d | 残影 %d | 火花 %d" % [
 			PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE),
 			PoolManager.get_active_count(PoolManager.KEY_ENEMY_HAZARD),
@@ -639,6 +672,44 @@ func _on_wave_changed(_wave_index: int, wave_title: String) -> void:
 func _on_elite_spawned(_enemy: EnemyBase, _elapsed_sec: float) -> void:
 	if combat_hud != null:
 		combat_hud.show_banner("⚠ 精英登场：KPI 监工正在巡场！", Color(1.0, 0.30, 0.44, 1.0))
+
+func _on_boss_warning_started(boss_name: String) -> void:
+	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
+	VFXManager.add_camera_trauma(0.35)
+	if combat_hud != null:
+		combat_hud.show_banner("🚨 终局警报：【%s】即将降临！" % boss_name, Color(1.0, 0.22, 0.48, 1.0))
+
+func _on_boss_spawned(boss: EnemyBossDDL) -> void:
+	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
+	VFXManager.add_camera_trauma(0.45)
+	if combat_hud != null:
+		combat_hud.set_active_boss(boss)
+		combat_hud.show_banner("👑 终局 Boss 降临：%s！" % EnemyBossDDL.BOSS_DISPLAY_NAME, Color(1.0, 0.24, 0.62, 1.0))
+	if boss != null and is_instance_valid(boss):
+		if not boss.phase_changed.is_connected(_on_boss_phase_changed):
+			boss.phase_changed.connect(_on_boss_phase_changed)
+		if not boss.boss_telegraph.is_connected(_on_boss_telegraph):
+			boss.boss_telegraph.connect(_on_boss_telegraph)
+
+func _on_boss_phase_changed(new_phase: int) -> void:
+	if new_phase >= 2:
+		AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
+		VFXManager.add_camera_trauma(0.55)
+		if combat_hud != null:
+			combat_hud.show_banner("🔥 Boss 进入 P2 狂暴加班态！全技能强化并召唤小怪！", Color(1.0, 0.20, 0.88, 1.0))
+
+func _on_boss_telegraph(label: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("⚠ " + label, Color(1.0, 0.42, 0.36, 1.0))
+
+func _on_boss_defeated(_boss: EnemyBossDDL) -> void:
+	_run_state.gold += 50
+	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
+	VFXManager.add_camera_trauma(0.60)
+	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
+	if combat_hud != null:
+		combat_hud.set_active_boss(null)
+		combat_hud.show_banner("🏆 终极甲方已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
 
 func _update_vending_spawner(dt: float) -> void:
 	if props_container == null or player == null or player.is_dead:

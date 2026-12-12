@@ -3,6 +3,7 @@ extends CanvasLayer
 ## 紧凑街机风正式战斗 HUD（对齐预览图 战斗.png 布局，默认显示；F3 调试浮层由验证场独立开关）。
 ##
 ## - 左上角：武器（罗马数字 I–V）与遗物/强化（×N）小图标横排 + 方形头像框 + 绿血/黄分段能量/紫经验三连条 + 方形 SPACE 冲刺槽；
+## - 顶部居中：关卡进度轨道（精英菱形节点 + 终局 Boss 标记），Boss 登场时切换为专属 Boss 血条（白条残影 + P1/P2 狂暴态）；
 ## - 右上角：粗体白描边局内计时器 MM:SS + 圆形暂停按钮 II；
 ## - 左下角：紧凑纵向资源栏（经验存量、翠绿经验球拾取数、金币数）。
 
@@ -53,6 +54,9 @@ var _run_state: RunState = null
 var _level_up_manager: LevelUpManager = null
 var _skill_controller: SkillController = null
 var _synergy_manager: SynergyManager = null
+var _wave_director: WaveDirector = null
+var _active_boss: EnemyBossDDL = null
+
 var _tooltip_panel: PanelContainer = null
 var _tooltip_label: Label = null
 var _ult_ready_badge: Label = null
@@ -62,6 +66,21 @@ var _banner_label: Label = null
 var _banner_timer: float = 0.0
 var _hud_pulse: float = 0.0
 var _skill_slot_views: Array[_SkillSlotView] = []
+
+# 顶部关卡进度轨道控件
+var _stage_panel: PanelContainer = null
+var _stage_title_label: Label = null
+var _stage_pct_label: Label = null
+var _stage_canvas: Control = null
+
+# 顶部 Boss 血条控件
+var _boss_panel: PanelContainer = null
+var _boss_name_label: Label = null
+var _boss_phase_label: Label = null
+var _boss_hp_canvas: Control = null
+var _boss_hp_text_label: Label = null
+var _boss_hp_ratio: float = 1.0
+var _boss_hp_trail: float = 1.0
 
 var _hp_ratio: float = 1.0
 var _dash_ratio: float = 1.0
@@ -99,6 +118,10 @@ func _process(delta: float) -> void:
 		_banner_panel.modulate.a = alpha
 		if _banner_timer <= 0.001:
 			_banner_panel.visible = false
+	if _boss_hp_trail > _boss_hp_ratio:
+		_boss_hp_trail = maxf(_boss_hp_trail - dt * 0.45, _boss_hp_ratio)
+	else:
+		_boss_hp_trail = _boss_hp_ratio
 	refresh_status()
 
 ## 绑定主角、单局运行态、LevelUpManager 与可选的 SkillController，并立即同步状态条、构筑图标与主动技能槽。
@@ -129,6 +152,22 @@ func bind_skill_controller(p_skill_controller: SkillController) -> void:
 		if not _skill_controller.skills_changed.is_connected(refresh_skill_slots):
 			_skill_controller.skills_changed.connect(refresh_skill_slots)
 	refresh_skill_slots()
+
+## 绑定波次导演，用于渲染顶部关卡进度条、阶段名称与精英节点标记。
+func bind_wave_director(p_wave_director: WaveDirector) -> void:
+	_wave_director = p_wave_director
+	_refresh_stage_and_boss_bars()
+
+## 设置当前存活的终局 Boss（传 null 隐藏 Boss 血条并恢复关卡进度条）。
+func set_active_boss(boss: EnemyBossDDL) -> void:
+	_active_boss = boss
+	if _active_boss != null and is_instance_valid(_active_boss):
+		_boss_hp_ratio = _active_boss.get_hp_ratio()
+		_boss_hp_trail = _boss_hp_ratio
+	else:
+		_boss_hp_ratio = 0.0
+		_boss_hp_trail = 0.0
+	_refresh_stage_and_boss_bars()
 
 ## 重建左上角冲刺框右侧的主动战术技能槽（Q / E，自动复用 res://assets/art/cards/ 梗图）。
 func refresh_skill_slots() -> void:
@@ -190,7 +229,7 @@ func refresh_build_icons() -> void:
 			item_strip.add_child(_create_icon_tile(icon_tex, "×%d" % stacks, rarity, 34, tip))
 			_passive_slot_count += 1
 
-## 刷新血条、黄分段冲刺/奥义条、经验条、冲刺槽遮罩、右上计时器与左下资源数字。
+## 刷新血条、黄分段冲刺/奥义条、经验条、冲刺槽遮罩、右上计时器、左下资源数字与顶部进度/Boss 血条。
 func refresh_status() -> void:
 	if bars_canvas == null:
 		return
@@ -238,6 +277,7 @@ func refresh_status() -> void:
 
 	_refresh_skill_slot_states()
 	_refresh_ult_and_synergies()
+	_refresh_stage_and_boss_bars()
 	pause_button.text = "▶" if TimeManager.is_paused() else "II"
 	bars_canvas.queue_redraw()
 
@@ -561,7 +601,7 @@ func bind_synergy_manager(p_synergy_manager: SynergyManager) -> void:
 	_synergy_manager = p_synergy_manager
 	_refresh_ult_and_synergies()
 
-## 顶部弹出 2.4 秒非模态赛博事件播报横幅（波次切换/精英登场/贩卖机/全图磁铁）。
+## 顶部弹出 2.4 秒非模态赛博事件播报横幅（波次切换/精英登场/Boss 预警/贩卖机/全图磁铁）。
 func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0)) -> void:
 	if _banner_panel == null or _banner_label == null:
 		return
@@ -570,6 +610,9 @@ func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0)) -> v
 	if style != null:
 		style.border_color = accent
 	_banner_label.add_theme_color_override(&"font_color", accent.lightened(0.35))
+	var top_y: float = 96.0 if (_boss_panel != null and _boss_panel.visible) else (78.0 if (_stage_panel != null and _stage_panel.visible) else 18.0)
+	_banner_panel.offset_top = top_y
+	_banner_panel.offset_bottom = top_y + 42.0
 	_banner_panel.visible = true
 	_banner_panel.modulate.a = 1.0
 	_banner_timer = 2.4
@@ -624,16 +667,127 @@ func _build_overlay_widgets() -> void:
 	_synergy_label.add_theme_constant_override(&"outline_size", 3)
 	root_node.add_child(_synergy_label)
 
-	# 4. 顶部居中非模态播报横幅
+	# 4. 顶部居中：关卡进度轨道（精英节点 + Boss 终点）
+	_stage_panel = PanelContainer.new()
+	_stage_panel.name = "StageProgressPanel"
+	_stage_panel.visible = false
+	_stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_stage_panel.offset_left = -220.0
+	_stage_panel.offset_right = 220.0
+	_stage_panel.offset_top = 12.0
+	_stage_panel.offset_bottom = 68.0
+	var st_style: StyleBoxFlat = StyleBoxFlat.new()
+	st_style.bg_color = Color(0.06, 0.07, 0.13, 0.84)
+	st_style.border_color = Color(0.32, 0.78, 0.96, 0.76)
+	st_style.set_border_width_all(2)
+	st_style.set_corner_radius_all(8)
+	st_style.content_margin_left = 12.0
+	st_style.content_margin_right = 12.0
+	st_style.content_margin_top = 5.0
+	st_style.content_margin_bottom = 6.0
+	_stage_panel.add_theme_stylebox_override(&"panel", st_style)
+	var st_vbox: VBoxContainer = VBoxContainer.new()
+	st_vbox.add_theme_constant_override(&"separation", 4)
+	st_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_panel.add_child(st_vbox)
+
+	var st_header: HBoxContainer = HBoxContainer.new()
+	st_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st_vbox.add_child(st_header)
+	_stage_title_label = Label.new()
+	_stage_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_title_label.add_theme_font_size_override(&"font_size", 13)
+	_stage_title_label.add_theme_color_override(&"font_color", Color(0.92, 0.97, 1.0, 0.98))
+	_stage_title_label.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.06, 1.0))
+	_stage_title_label.add_theme_constant_override(&"outline_size", 3)
+	st_header.add_child(_stage_title_label)
+	_stage_pct_label = Label.new()
+	_stage_pct_label.add_theme_font_size_override(&"font_size", 13)
+	_stage_pct_label.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.36, 1.0))
+	_stage_pct_label.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.06, 1.0))
+	_stage_pct_label.add_theme_constant_override(&"outline_size", 3)
+	st_header.add_child(_stage_pct_label)
+
+	_stage_canvas = Control.new()
+	_stage_canvas.custom_minimum_size = Vector2(400.0, 18.0)
+	_stage_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_canvas.draw.connect(_on_stage_canvas_draw)
+	st_vbox.add_child(_stage_canvas)
+	root_node.add_child(_stage_panel)
+
+	# 5. 顶部居中：终局 Boss 专属血条
+	_boss_panel = PanelContainer.new()
+	_boss_panel.name = "BossBarPanel"
+	_boss_panel.visible = false
+	_boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_boss_panel.offset_left = -280.0
+	_boss_panel.offset_right = 280.0
+	_boss_panel.offset_top = 10.0
+	_boss_panel.offset_bottom = 86.0
+	var boss_style: StyleBoxFlat = StyleBoxFlat.new()
+	boss_style.bg_color = Color(0.11, 0.04, 0.10, 0.92)
+	boss_style.border_color = Color(1.0, 0.24, 0.56, 0.96)
+	boss_style.set_border_width_all(2)
+	boss_style.set_corner_radius_all(8)
+	boss_style.content_margin_left = 14.0
+	boss_style.content_margin_right = 14.0
+	boss_style.content_margin_top = 6.0
+	boss_style.content_margin_bottom = 8.0
+	_boss_panel.add_theme_stylebox_override(&"panel", boss_style)
+	var b_vbox: VBoxContainer = VBoxContainer.new()
+	b_vbox.add_theme_constant_override(&"separation", 4)
+	b_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_panel.add_child(b_vbox)
+
+	var b_header: HBoxContainer = HBoxContainer.new()
+	b_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_vbox.add_child(b_header)
+	_boss_name_label = Label.new()
+	_boss_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boss_name_label.text = "👑 " + EnemyBossDDL.BOSS_DISPLAY_NAME
+	_boss_name_label.add_theme_font_size_override(&"font_size", 16)
+	_boss_name_label.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.36, 1.0))
+	_boss_name_label.add_theme_color_override(&"font_outline_color", Color(0.06, 0.02, 0.05, 1.0))
+	_boss_name_label.add_theme_constant_override(&"outline_size", 4)
+	b_header.add_child(_boss_name_label)
+	_boss_phase_label = Label.new()
+	_boss_phase_label.text = "P1 审核中"
+	_boss_phase_label.add_theme_font_size_override(&"font_size", 14)
+	_boss_phase_label.add_theme_color_override(&"font_color", Color(1.0, 0.45, 0.66, 1.0))
+	_boss_phase_label.add_theme_color_override(&"font_outline_color", Color(0.06, 0.02, 0.05, 1.0))
+	_boss_phase_label.add_theme_constant_override(&"outline_size", 4)
+	b_header.add_child(_boss_phase_label)
+
+	_boss_hp_canvas = Control.new()
+	_boss_hp_canvas.custom_minimum_size = Vector2(520.0, 24.0)
+	_boss_hp_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_hp_canvas.draw.connect(_on_boss_hp_canvas_draw)
+	b_vbox.add_child(_boss_hp_canvas)
+
+	_boss_hp_text_label = Label.new()
+	_boss_hp_text_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_hp_text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_hp_text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss_hp_text_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_hp_text_label.add_theme_font_size_override(&"font_size", 13)
+	_boss_hp_text_label.add_theme_color_override(&"font_color", Color.WHITE)
+	_boss_hp_text_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.02, 0.05, 1.0))
+	_boss_hp_text_label.add_theme_constant_override(&"outline_size", 4)
+	_boss_hp_canvas.add_child(_boss_hp_text_label)
+	root_node.add_child(_boss_panel)
+
+	# 6. 顶部居中非模态播报横幅
 	_banner_panel = PanelContainer.new()
 	_banner_panel.name = "EventBanner"
 	_banner_panel.visible = false
 	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner_panel.offset_left = -240.0
-	_banner_panel.offset_right = 240.0
-	_banner_panel.offset_top = 18.0
-	_banner_panel.offset_bottom = 60.0
+	_banner_panel.offset_left = -250.0
+	_banner_panel.offset_right = 250.0
+	_banner_panel.offset_top = 78.0
+	_banner_panel.offset_bottom = 120.0
 	var b_style: StyleBoxFlat = StyleBoxFlat.new()
 	b_style.bg_color = Color(0.06, 0.07, 0.13, 0.90)
 	b_style.border_color = Color(0.32, 0.96, 1.0, 0.95)
@@ -652,6 +806,103 @@ func _build_overlay_widgets() -> void:
 	_banner_label.add_theme_constant_override(&"outline_size", 4)
 	_banner_panel.add_child(_banner_label)
 	root_node.add_child(_banner_panel)
+
+func _refresh_stage_and_boss_bars() -> void:
+	var boss_alive: bool = _active_boss != null and is_instance_valid(_active_boss) and _active_boss.is_alive()
+	if _boss_panel != null:
+		_boss_panel.visible = boss_alive
+	if _stage_panel != null:
+		_stage_panel.visible = (not boss_alive) and (_wave_director != null and is_instance_valid(_wave_director))
+
+	if boss_alive:
+		_boss_hp_ratio = _active_boss.get_hp_ratio()
+		var p: int = _active_boss.get_phase()
+		if _boss_phase_label != null:
+			_boss_phase_label.text = "🔥 P2 狂暴加班！" if p >= 2 else "P1 审核中"
+			_boss_phase_label.add_theme_color_override(
+				&"font_color",
+				Color(1.0, 0.30, 0.92, 1.0) if p >= 2 else Color(1.0, 0.56, 0.72, 1.0)
+			)
+		if _boss_hp_text_label != null:
+			_boss_hp_text_label.text = "%d / %d" % [int(ceilf(_active_boss.current_hp)), int(roundf(_active_boss.max_hp))]
+		if _boss_hp_canvas != null:
+			_boss_hp_canvas.queue_redraw()
+	elif _stage_panel != null and _stage_panel.visible and _wave_director != null:
+		var prog: float = _wave_director.get_stage_progress()
+		if _stage_title_label != null:
+			var mode_short: String = "3分极速" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10分标准"
+			_stage_title_label.text = "%s  [%s]" % [_wave_director.get_current_wave_title(), mode_short]
+		if _stage_pct_label != null:
+			_stage_pct_label.text = "BOSS %.0f%%" % (prog * 100.0)
+		if _stage_canvas != null:
+			_stage_canvas.queue_redraw()
+
+func _on_stage_canvas_draw() -> void:
+	if _stage_canvas == null or _wave_director == null or not is_instance_valid(_wave_director):
+		return
+	var w: float = _stage_canvas.size.x
+	var h: float = _stage_canvas.size.y
+	var bar_y: float = (h - 10.0) * 0.5
+	var track_rect: Rect2 = Rect2(4.0, bar_y, w - 20.0, 10.0)
+	_stage_canvas.draw_rect(track_rect, Color(0.11, 0.14, 0.22, 0.96), true)
+
+	var prog: float = _wave_director.get_stage_progress()
+	var fill_w: float = (track_rect.size.x - 2.0) * prog
+	if fill_w > 0.5:
+		var fill_col: Color = Color(1.0, 0.28, 0.56, 1.0) if prog >= 0.98 else Color(0.28, 0.88, 1.0, 1.0)
+		_stage_canvas.draw_rect(Rect2(track_rect.position.x + 1.0, track_rect.position.y + 1.0, fill_w, track_rect.size.y - 2.0), fill_col, true)
+	_stage_canvas.draw_rect(track_rect, Color(0.03, 0.04, 0.07, 1.0), false, 2.0)
+
+	# 精英节点菱形标记
+	var markers: Array[float] = _wave_director.get_elite_progress_markers()
+	var cy: float = track_rect.position.y + track_rect.size.y * 0.5
+	for m: float in markers:
+		var mx: float = track_rect.position.x + track_rect.size.x * m
+		var passed: bool = prog >= m
+		var col: Color = Color(1.0, 0.84, 0.30, 1.0) if passed else Color(1.0, 0.32, 0.48, 0.95)
+		var pts: PackedVector2Array = PackedVector2Array([
+			Vector2(mx, cy - 6.0),
+			Vector2(mx + 5.5, cy),
+			Vector2(mx, cy + 6.0),
+			Vector2(mx - 5.5, cy),
+		])
+		_stage_canvas.draw_colored_polygon(pts, col)
+		_stage_canvas.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.05, 0.03, 0.06, 1.0), 1.4, true)
+
+	# 终点 Boss 徽标
+	var bx: float = track_rect.end.x + 6.0
+	_stage_canvas.draw_circle(Vector2(bx, cy), 7.5, Color(0.18, 0.04, 0.14, 1.0))
+	_stage_canvas.draw_circle(Vector2(bx, cy), 5.5, Color(1.0, 0.22, 0.56, 1.0))
+	_stage_canvas.draw_arc(Vector2(bx, cy), 7.5, 0.0, TAU, 20, Color(1.0, 0.86, 0.32, 1.0), 1.6, true)
+
+func _on_boss_hp_canvas_draw() -> void:
+	if _boss_hp_canvas == null:
+		return
+	var w: float = _boss_hp_canvas.size.x
+	var h: float = _boss_hp_canvas.size.y
+	var rect: Rect2 = Rect2(0.0, 2.0, w, h - 4.0)
+	_boss_hp_canvas.draw_rect(rect, Color(0.14, 0.06, 0.12, 0.96), true)
+
+	# 白色延迟扣血残影条
+	var inner_w: float = maxf(rect.size.x - 4.0, 0.0)
+	var trail_w: float = inner_w * clampf(_boss_hp_trail, 0.0, 1.0)
+	if trail_w > 0.5:
+		_boss_hp_canvas.draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 2.0, trail_w, rect.size.y - 4.0), Color(1.0, 0.92, 0.88, 0.86), true)
+
+	# 实际血量填充（P2 狂暴变品红霓虹）
+	var is_p2: bool = _active_boss != null and is_instance_valid(_active_boss) and _active_boss.get_phase() >= 2
+	var fill_col: Color = Color(0.95, 0.16, 0.68, 1.0) if is_p2 else Color(0.94, 0.18, 0.34, 1.0)
+	var hi_col: Color = Color(1.0, 0.54, 0.86, 0.68) if is_p2 else Color(1.0, 0.56, 0.62, 0.62)
+	var fill_w: float = inner_w * clampf(_boss_hp_ratio, 0.0, 1.0)
+	if fill_w > 0.5:
+		var frect: Rect2 = Rect2(rect.position.x + 2.0, rect.position.y + 2.0, fill_w, rect.size.y - 4.0)
+		_boss_hp_canvas.draw_rect(frect, fill_col, true)
+		_boss_hp_canvas.draw_rect(Rect2(frect.position.x, frect.position.y, frect.size.x, frect.size.y * 0.38), hi_col, true)
+
+	# 50% P2 狂暴阈值刻度线
+	var mid_x: float = rect.position.x + rect.size.x * 0.5
+	_boss_hp_canvas.draw_line(Vector2(mid_x, rect.position.y + 1.0), Vector2(mid_x, rect.end.y - 1.0), Color(1.0, 0.88, 0.34, 0.90), 2.2)
+	_boss_hp_canvas.draw_rect(rect, Color(0.05, 0.02, 0.06, 1.0), false, 2.5)
 
 func _show_tooltip(text: String, pos: Vector2) -> void:
 	if _tooltip_panel == null or _tooltip_label == null:
