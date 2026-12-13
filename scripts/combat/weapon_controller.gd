@@ -62,6 +62,10 @@ const _KEYCAP_COLORS: Array[Color] = [
 const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
 ## 武器 Lv.1–Lv.5 冷却倍率表（Lv.1 保持 1.00 以兼容既有基线）。
 const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
+## 《一切献给虎破王》Lv.1–Lv.5 抛投冷却（秒）、基础范围伤害与爆炸半径（px）。
+const _HUPOWANG_COOLDOWNS: Array[float] = [2.80, 2.45, 2.10, 1.75, 1.40]
+const _HUPOWANG_DAMAGES: Array[float] = [58.0, 82.0, 110.0, 142.0, 180.0]
+const _HUPOWANG_RADII: Array[float] = [155.0, 175.0, 195.0, 215.0, 235.0]
 
 class _WeaponSlot extends RefCounted:
 	var base_data: WeaponData = null
@@ -79,6 +83,8 @@ signal truck_spawned(projectile: PlayerProjectile, ctx: AttackContext)
 signal muyu_pulsed(origin: Vector2, radius_px: float, hit_count: int)
 ## 武器新增或升阶时发出的本地信号。
 signal weapon_level_changed(weapon_id: StringName, new_level: int)
+## 《一切献给虎破王》抛投出抠图人物投射物时发出的信号。
+signal hupowang_thrown(projectile: MemeThrowProjectile)
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -99,6 +105,8 @@ var _slots: Array[_WeaponSlot] = []
 var _katana_swing_sign: float = 1.0
 var _katana_evo_swing_count: int = 0
 var _keycap_color_index: int = 0
+var _hupowang_level: int = 0
+var _hupowang_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -294,6 +302,8 @@ func reset_progression() -> void:
 	bonus_projectile_size_multiplier = 1.0
 	bonus_range_multiplier = 1.0
 	_katana_evo_swing_count = 0
+	_hupowang_level = 0
+	_hupowang_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -342,6 +352,60 @@ func reset_cooldowns() -> void:
 	for slot: _WeaponSlot in _slots:
 		slot.cooldown_remaining = 0.0
 
+## 设置《一切献给虎破王》技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_hupowang_level(lv: int) -> void:
+	var prev: int = _hupowang_level
+	_hupowang_level = clampi(lv, 0, _HUPOWANG_COOLDOWNS.size())
+	if _hupowang_level > 0 and prev <= 0:
+		_hupowang_cooldown = 0.15
+	elif _hupowang_level > 0:
+		_hupowang_cooldown = minf(_hupowang_cooldown, get_hupowang_cooldown())
+
+func get_hupowang_level() -> int:
+	return _hupowang_level
+
+func get_hupowang_cooldown() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_COOLDOWNS.size() - 1)
+	return maxf(_HUPOWANG_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier, 0.55)
+
+func get_hupowang_damage() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_DAMAGES.size() - 1)
+	return _HUPOWANG_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_hupowang_radius() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_RADII.size() - 1)
+	return _HUPOWANG_RADII[idx] * maxf(bonus_range_multiplier, 0.5)
+
+## 立即抛投一次抠图《一切献给虎破王》投射物（供自动周期触发与自动化测试调用）。
+func trigger_hupowang_throw(target_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> MemeThrowProjectile:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _hupowang_level <= 0:
+		return null
+	var target_pos: Vector2 = target_override
+	if not target_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		target_pos = _pick_hupowang_target(enemies)
+	var proj: MemeThrowProjectile = MemeThrowProjectile.new()
+	var crit_chance: float = _player.get_base_crit_chance()
+	proj.configure(
+		_player.global_position,
+		target_pos,
+		get_hupowang_damage(),
+		get_hupowang_radius(),
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(proj)
+	_hupowang_cooldown = get_hupowang_cooldown()
+	hupowang_thrown.emit(proj)
+	return proj
+
 ## 按战斗逻辑时间步长推进武器冷却并自动循环触发射程内攻击（手动瞄准时支持空挥/连射）。
 func step_weapons(
 	combat_delta: float,
@@ -366,7 +430,35 @@ func step_weapons(
 			continue
 		if _execute_slot(slot, enemies, -1.0, -1.0):
 			fired_count += 1
+
+	if _hupowang_level > 0:
+		if _hupowang_cooldown > 0.0:
+			_hupowang_cooldown = maxf(_hupowang_cooldown - dt, 0.0)
+		if _hupowang_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_hupowang_throw(Vector2.INF, enemies, true) != null:
+				fired_count += 1
 	return fired_count
+
+func _pick_hupowang_target(enemies: Array[Node2D]) -> Vector2:
+	var best_pos: Vector2 = _player.global_position + _player.aim_direction * 220.0
+	var best_score: float = -1.0
+	var search_r_sq: float = 640.0 * 640.0
+	var cluster_r_sq: float = 160.0 * 160.0
+	for e: Node2D in enemies:
+		if e == null or not is_instance_valid(e):
+			continue
+		var d2: float = _player.global_position.distance_squared_to(e.global_position)
+		if d2 > search_r_sq:
+			continue
+		var neighbors: int = 0
+		for o: Node2D in enemies:
+			if o != null and is_instance_valid(o) and e.global_position.distance_squared_to(o.global_position) <= cluster_r_sq:
+				neighbors += 1
+		var score: float = float(neighbors) * 100.0 - sqrt(d2) * 0.12
+		if score > best_score:
+			best_score = score
+			best_pos = e.global_position
+	return best_pos
 
 ## 立即按指定武器 ID 强制释放一次（支持传入确定性暴击掷骰供单元测试验收）。
 func fire_weapon_now(

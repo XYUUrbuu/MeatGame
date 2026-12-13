@@ -16,6 +16,7 @@ signal main_menu_requested()
 signal endless_requested()
 
 @onready var root_control: Control = $Root
+@onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var title_label: Label = $Root/Center/Panel/VBox/TitleLabel
 @onready var subtitle_label: Label = $Root/Center/Panel/VBox/SubtitleLabel
 @onready var stats_label: RichTextLabel = $Root/Center/Panel/VBox/StatsLabel
@@ -34,6 +35,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 95
 	root_control.visible = false
+	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_primary_button(endless_button, Color(0.68, 0.16, 0.86, 1.0), CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_primary_button(restart_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_secondary_button(main_menu_button, CyberUITheme.CYAN_NEON)
@@ -255,6 +257,8 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "黄金新干线"
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·绝命截稿"
+		&"S04_HUPOWANG":
+			return "一切献给虎破王"
 		&"stage2_thermal_vent":
 			return "服务器过热喷口"
 		&"overflow_merged":

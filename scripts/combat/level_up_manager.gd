@@ -35,6 +35,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r20_nailong_stare.tres",
 	"res://data/relics/res_relic_r21_shadow_clone.tres",
 	"res://data/relics/res_relic_r22_big_light.tres",
+	"res://data/relics/res_relic_s03_death_defy.tres",
+	"res://data/relics/res_relic_s04_hupowang.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -345,6 +347,16 @@ func get_relic_stacks(relic_id: StringName) -> int:
 			return int(entry.get("stacks", 0))
 	return 0
 
+## 按遗物/秘技 ID 直接赋予一层并触发实时效果（供升级直选或测试调用，返回新层数）。
+func grant_relic_by_id(relic_id: StringName) -> int:
+	for relic: RelicData in _relic_pool:
+		if relic != null and relic.id == relic_id:
+			var stacks: int = _add_relic_to_run_state(relic)
+			_apply_relic_stat_effect(relic.id)
+			build_changed.emit()
+			return stacks
+	return 0
+
 ## 查询指定基础强化卡当前叠加层数。
 func get_boost_stacks(boost_id: StringName) -> int:
 	return int(_boost_stacks.get(boost_id, 0))
@@ -434,13 +446,18 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 	spawn_xp_orb(world_pos, drop_xp, Vector2.from_angle(scatter_angle) * scatter_speed)
 
 func _resolve_enemy_xp(enemy: Node2D) -> int:
+	var base_xp: int = _DEFAULT_SLIME_XP
+	var mult: float = 1.0
 	if enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
+		mult = maxf(eb.exp_reward_multiplier, 0.1)
 		if eb.enemy_data != null and eb.enemy_data.exp_value >= _DEFAULT_SLIME_XP:
-			return eb.enemy_data.exp_value
-	if enemy is EnemyKeyboardWarrior:
-		return _DEFAULT_WARRIOR_XP
-	return _DEFAULT_SLIME_XP
+			base_xp = eb.enemy_data.exp_value
+		elif enemy is EnemyKeyboardWarrior:
+			base_xp = _DEFAULT_WARRIOR_XP
+	elif enemy is EnemyKeyboardWarrior:
+		base_xp = _DEFAULT_WARRIOR_XP
+	return maxi(int(roundf(float(base_xp) * mult)), 1)
 
 func _apply_card_effect(card: DraftCard) -> void:
 	match card.kind:
@@ -549,6 +566,12 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"R22":
 			if _weapon_controller != null:
 				_weapon_controller.add_projectile_size_bonus(0.35)
+		&"S03_DEATH_DEFY":
+			if _player != null:
+				_player.set_death_defy_level(get_relic_stacks(&"S03_DEATH_DEFY"))
+		&"S04_HUPOWANG":
+			if _weapon_controller != null:
+				_weapon_controller.set_hupowang_level(get_relic_stacks(&"S04_HUPOWANG"))
 
 func _apply_boost_stat_effect(boost_id: StringName) -> void:
 	match boost_id:
@@ -638,8 +661,15 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	card.is_upgrade = current_stacks > 0
 	card.current_level_or_stacks = current_stacks
 	card.next_level_or_stacks = current_stacks + 1
-	card.badge_text = "×%d" % current_stacks
-	card.category_label = "遗物"
+	if relic.id == &"S03_DEATH_DEFY":
+		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
+		card.category_label = "保命秘技"
+	elif relic.id == &"S04_HUPOWANG":
+		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
+		card.category_label = "梗图绝技"
+	else:
+		card.badge_text = "×%d" % current_stacks
+		card.category_label = "遗物"
 	card.description_bbcode = relic.description_bbcode if not relic.description_bbcode.is_empty() else "获得一件可叠加遗物效果。"
 	card.evolution_preview = relic.evolution_preview if not relic.evolution_preview.is_empty() else "最多可叠加至 ×%d 层。" % relic.max_stacks
 	card.icon = PlaceholderArt.resolve_item_icon(relic.id, card.rarity, relic.icon)

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S04_HUPOWANG"
+rarity = 2
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"aoe", &"meme"])
+display_name = "一切献给虎破王"
+description_bbcode = "自动向敌群抛投高速旋转的[color=#ffd859]抠图虎破王[/color]，落地引爆彩色霓虹冲击波造成高额范围伤害与强击退：\n• 冷却：2.8s → 最短 [color=#4dff88]1.4s[/color]  |  半径：[color=#4dff88]155px+[/color]  |  伤害随等级大幅攀升"
+evolution_preview = "升至 Lv.5 仅 1.4s 冷却、235px 超大范围高频狂砸，输出独立计入战报！"

@@ -75,6 +75,10 @@ const DEFAULT_PICKUP_RADIUS_PX: float = 140.0
 const MIN_MAX_HP_FLOOR: float = 50.0
 ## 负面代价词条扣减移速时的安全下限（px/s）。
 const MIN_MOVE_SPEED_FLOOR: float = 140.0
+## 绝境锁血《他出了一个名刀司命》无敌持续时长（秒）与 Lv.1–Lv.3 冷却表。
+const DEATH_DEFY_INVULN_DURATION_SEC: float = 1.0
+const DEATH_DEFY_COOLDOWNS: Array[float] = [40.0, 30.0, 22.0]
+const DEATH_DEFY_OVERLAY_TARGET_PX: float = 112.0
 
 ## 零代码美术替换约定的默认贴图路径（将正式 2.5 头身 PNG 放入 res://assets/art/ 即可生效）。
 const ART_PATH_DOWN: String = "res://assets/art/spr_char_player_down.png"
@@ -117,6 +121,8 @@ signal dash_started(direction: Vector2)
 signal facing_changed(facing: FacingDirection, flipped_h: bool)
 ## 主动作状态变更时发出的本地信号。
 signal action_state_changed(new_state: ActionState)
+## 触发《他出了一个名刀司命》绝境锁血时发出的信号（供 HUD 播报与测试断言）。
+signal death_defy_triggered(cooldown_sec: float)
 
 ## 可选角色静态配置（留空时采用下方导出默认值与第十八章 SSOT 常量）。
 @export var character_data: CharacterData = null
@@ -159,6 +165,13 @@ var base_crit_chance: float = 0.10
 var pickup_radius_px: float = DEFAULT_PICKUP_RADIUS_PX
 ## 是否在脚下绘制淡青蓝拾取范围细线提示圈。
 var show_pickup_radius_ring: bool = true
+## 《他出了一个名刀司命》技能等级（0=未拥有，1..3=Lv.1..Lv.3）。
+var death_defy_level: int = 0
+var _death_defy_invuln_timer: float = 0.0
+var _death_defy_cooldown_timer: float = 0.0
+var _death_defy_overlay_sprite: Sprite2D = null
+var _death_defy_overlay_timer: float = 0.0
+var _death_defy_overlay_base_scale: float = 0.22
 ## 是否绘制调试用受击椭圆线框（正常游戏默认关闭，按 F3 调试时开启）。
 @export var show_debug_hurtbox: bool = false
 ## 最大冲刺充能次数。
@@ -328,9 +341,40 @@ func reset_stat_modifiers() -> void:
 	vent_speed_multiplier = 1.0
 	_vent_speed_timer = 0.0
 	coffee_aura_active = false
+	death_defy_level = 0
+	_death_defy_invuln_timer = 0.0
+	_death_defy_cooldown_timer = 0.0
+	_clear_death_defy_overlay()
 	pickup_radius_px = base_pickup_radius_px
 	_apply_character_data()
 	queue_redraw()
+
+## 设置《他出了一个名刀司命》保命技能等级（0..3；Lv.1=40s / Lv.2=30s / Lv.3=22s 冷却）。
+func set_death_defy_level(lv: int) -> void:
+	death_defy_level = clampi(lv, 0, DEATH_DEFY_COOLDOWNS.size())
+	if death_defy_level > 0:
+		_death_defy_cooldown_timer = minf(_death_defy_cooldown_timer, get_death_defy_cooldown_duration())
+
+## 返回当前等级对应的名刀司命冷却时长（秒）。
+func get_death_defy_cooldown_duration() -> float:
+	if death_defy_level <= 0:
+		return 0.0
+	var idx: int = clampi(death_defy_level - 1, 0, DEATH_DEFY_COOLDOWNS.size() - 1)
+	return DEATH_DEFY_COOLDOWNS[idx]
+
+## 返回名刀司命剩余冷却时间（秒）。
+func get_death_defy_cooldown_remaining() -> float:
+	return _death_defy_cooldown_timer
+
+## 当前是否处于名刀司命 1.0 秒绝对无敌锁血状态。
+func is_death_defy_invulnerable() -> bool:
+	return _death_defy_invuln_timer > _EPSILON
+
+## 返回角色身上正在播放的名刀司命素材1淡出 Sprite2D（无播放时返回 null）。
+func get_death_defy_overlay_sprite() -> Sprite2D:
+	if _death_defy_overlay_sprite != null and is_instance_valid(_death_defy_overlay_sprite):
+		return _death_defy_overlay_sprite
+	return null
 
 ## 替换手持武器显示贴图（用于 W01/W02 切换反馈）。
 func set_weapon_visual(tex: Texture2D) -> void:
@@ -572,10 +616,34 @@ func update_aim(combat_delta: float, manual_active: bool, manual_dir: Vector2) -
 			aim_direction = Vector2.from_angle(aim_angle)
 	_sync_weapon_visuals()
 
-## 对玩家施加伤害；若处于无敌帧、Cut-in 或已死亡则忽略并返回 false。
+## 对玩家施加伤害；若处于无敌帧、Cut-in、名刀锁血无敌或已死亡则忽略并返回 false。
 func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
+	if is_death_defy_invulnerable():
+		current_hp = maxf(current_hp, 1.0)
+		return false
 	if is_dead or amount <= 0.0 or is_invulnerable():
 		return false
+	if (current_hp - amount) <= _EPSILON and death_defy_level > 0 and _death_defy_cooldown_timer <= _EPSILON:
+		current_hp = maxf(1.0, minf(current_hp, 1.0))
+		is_dead = false
+		_death_defy_invuln_timer = DEATH_DEFY_INVULN_DURATION_SEC
+		_death_defy_cooldown_timer = get_death_defy_cooldown_duration()
+		_hurt_iframes_timer = maxf(_hurt_iframes_timer, DEATH_DEFY_INVULN_DURATION_SEC)
+		_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
+		_squash_scale = Vector2(1.30, 0.76)
+		_spawn_death_defy_overlay()
+		if is_inside_tree():
+			VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
+			VFXManager.spawn_aura_pulse(global_position, 132.0, Color(1.0, 0.86, 0.22, 0.96), Color(1.0, 0.98, 0.70, 0.96), 0.48)
+			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -64.0), "名刀司命!", Color(1.0, 0.90, 0.24, 1.0), 34)
+			VFXManager.add_camera_trauma(0.32)
+			AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
+			EventBus.player_damaged.emit(amount, current_hp, source_id)
+		death_defy_triggered.emit(_death_defy_cooldown_timer)
+		_sync_action_state(_last_input_dir)
+		_sync_state_visuals()
+		queue_redraw()
+		return true
 	current_hp = maxf(current_hp - amount, 0.0)
 	_hurt_iframes_timer = HURT_IFRAMES_SEC
 	_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
@@ -612,9 +680,9 @@ func is_in_dash_iframes() -> bool:
 func is_in_hurt_iframes() -> bool:
 	return _hurt_iframes_timer > _EPSILON
 
-## 当前是否对伤害免疫（冲刺无敌、受击无敌或奥义 Cut-in）。
+## 当前是否对伤害免疫（冲刺无敌、受击无敌、名刀锁血无敌或奥义 Cut-in）。
 func is_invulnerable() -> bool:
-	return is_in_dash_iframes() or is_in_hurt_iframes() or _is_ult_cutin_active
+	return is_in_dash_iframes() or is_in_hurt_iframes() or is_death_defy_invulnerable() or _is_ult_cutin_active
 
 ## 查询剩余冲刺输入缓冲时间（秒）。
 func get_dash_buffer_remaining() -> float:
@@ -656,6 +724,9 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	_ghost_spawn_timer = 0.0
 	_hurt_iframes_timer = 0.0
 	_hurt_flash_timer = 0.0
+	_death_defy_invuln_timer = 0.0
+	_death_defy_cooldown_timer = 0.0
+	_clear_death_defy_overlay()
 	_graze_spark_timer = 0.0
 	_graze_success_timer = 0.0
 	_manual_aim_release_timer = 0.0
@@ -758,6 +829,12 @@ func _tick_timers(dt: float) -> void:
 		_dash_iframes_timer = _decrement_timer(_dash_iframes_timer, dt)
 	if _hurt_iframes_timer > 0.0:
 		_hurt_iframes_timer = _decrement_timer(_hurt_iframes_timer, dt)
+	if _death_defy_invuln_timer > 0.0:
+		_death_defy_invuln_timer = _decrement_timer(_death_defy_invuln_timer, dt)
+		current_hp = maxf(current_hp, 1.0)
+	if _death_defy_cooldown_timer > 0.0:
+		_death_defy_cooldown_timer = _decrement_timer(_death_defy_cooldown_timer, dt)
+	_tick_death_defy_overlay(dt)
 	if _hurt_flash_timer > 0.0:
 		_hurt_flash_timer = _decrement_timer(_hurt_flash_timer, dt)
 	if _graze_spark_timer > 0.0:
@@ -813,6 +890,45 @@ func _emit_ghost_trail() -> void:
 func _decrement_timer(current: float, dt: float) -> float:
 	var remaining: float = current - dt
 	return 0.0 if remaining <= _EPSILON else remaining
+
+func _spawn_death_defy_overlay() -> void:
+	_clear_death_defy_overlay()
+	var tex: Texture2D = PlaceholderArt.resolve_card_art(&"S03_DEATH_DEFY", 3)
+	if tex == null:
+		return
+	var spr: Sprite2D = Sprite2D.new()
+	spr.name = "DeathDefyOverlaySprite"
+	spr.texture = tex
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	spr.position = Vector2(0.0, -24.0)
+	spr.z_index = 26
+	var max_dim: float = float(maxi(maxi(tex.get_width(), tex.get_height()), 1))
+	_death_defy_overlay_base_scale = DEATH_DEFY_OVERLAY_TARGET_PX / max_dim
+	spr.scale = Vector2(_death_defy_overlay_base_scale * 1.18, _death_defy_overlay_base_scale * 1.18)
+	spr.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	add_child(spr)
+	_death_defy_overlay_sprite = spr
+	_death_defy_overlay_timer = DEATH_DEFY_INVULN_DURATION_SEC
+
+func _tick_death_defy_overlay(dt: float) -> void:
+	if _death_defy_overlay_sprite == null or not is_instance_valid(_death_defy_overlay_sprite):
+		_death_defy_overlay_sprite = null
+		_death_defy_overlay_timer = 0.0
+		return
+	_death_defy_overlay_timer = maxf(_death_defy_overlay_timer - dt, 0.0)
+	var ratio: float = clampf(_death_defy_overlay_timer / DEATH_DEFY_INVULN_DURATION_SEC, 0.0, 1.0)
+	var elapsed_u: float = 1.0 - ratio
+	var pop_mult: float = lerpf(1.18, 1.0, clampf(elapsed_u * 3.5, 0.0, 1.0))
+	_death_defy_overlay_sprite.scale = Vector2(_death_defy_overlay_base_scale * pop_mult, _death_defy_overlay_base_scale * pop_mult)
+	_death_defy_overlay_sprite.modulate = Color(1.0, 1.0, 1.0, ratio)
+	if _death_defy_overlay_timer <= _EPSILON:
+		_clear_death_defy_overlay()
+
+func _clear_death_defy_overlay() -> void:
+	_death_defy_overlay_timer = 0.0
+	if _death_defy_overlay_sprite != null and is_instance_valid(_death_defy_overlay_sprite):
+		_death_defy_overlay_sprite.queue_free()
+	_death_defy_overlay_sprite = null
 
 func _check_graze_overlaps() -> void:
 	if not is_in_dash_iframes() or graze_system.has_grazed_this_dash:

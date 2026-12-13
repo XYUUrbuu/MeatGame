@@ -182,6 +182,8 @@ func _ready() -> void:
 		EventBus.enemy_killed.connect(_on_enemy_killed)
 	if not EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.connect(_on_player_damaged)
+	if not player.death_defy_triggered.is_connected(_on_player_death_defy_triggered):
+		player.death_defy_triggered.connect(_on_player_death_defy_triggered)
 
 	floor_grid.queue_redraw()
 	test_turret.queue_redraw()
@@ -479,6 +481,9 @@ func _reset_arena() -> void:
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	for child: Node in enemies_container.get_children():
 		child.queue_free()
+	for child: Node in get_children():
+		if child is MemeThrowProjectile:
+			child.queue_free()
 	skill_controller.reset()
 	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
@@ -580,6 +585,10 @@ func _on_endless_tier_changed(minute_index: int, scale_mult: float) -> void:
 			],
 			Color(0.84, 0.42, 1.0, 1.0)
 		)
+
+func _on_player_death_defy_triggered(_cooldown_sec: float) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("🛡 触发【他出了一个名刀司命】！1 秒无敌！", Color(1.0, 0.88, 0.24, 1.0))
 
 func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
 	var u: int = int(floorf((pos.x + pos.y) / DIAMOND_STEP_PX))
