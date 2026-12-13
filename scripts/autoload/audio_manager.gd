@@ -13,6 +13,12 @@ const BGM_CANDIDATES: Array[String] = [
 	"bgm_battle_cyberpunk.ogg",
 	"bgm_battle_synth.wav",
 ]
+const BOSS_BGM_CANDIDATES: Array[String] = [
+	"bgm_boss_cyberpunk.ogg",
+	"bgm_boss_battle.wav",
+]
+const BOSS_BGM_PITCH_SCALE: float = 1.12
+const BOSS_BGM_VOLUME_BOOST_DB: float = 1.5
 
 var sfx_volume_db: float = -4.0
 var bgm_volume_db: float = -10.0
@@ -24,6 +30,8 @@ var _sfx_players: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
 var _stream_cache: Dictionary = {}
 var _last_play_msec: Dictionary = {}
+var _boss_bgm_active: bool = false
+var _using_dedicated_boss_track: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -93,15 +101,56 @@ func stop_bgm() -> void:
 
 func set_muted(is_muted: bool) -> void:
 	muted = is_muted
-	if _bgm_player != null:
-		_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+	_apply_current_bgm_params()
 
 ## 按 0.0~1.0 线性比例设置 BGM 音量并实时生效。
 func set_bgm_volume(linear_0_to_1: float) -> void:
 	bgm_volume_linear = clampf(linear_0_to_1, 0.0, 1.0)
 	bgm_volume_db = -80.0 if bgm_volume_linear <= 0.001 else (linear_to_db(bgm_volume_linear) - 6.0)
+	_apply_current_bgm_params()
+
+## 切换 Boss 战动态 BGM 模式（存在独立 Boss 曲目时切换，否则加速当前战斗 BGM 至 1.12x 并微增能量感）。
+func set_boss_bgm_mode(active: bool) -> void:
+	_boss_bgm_active = active
+	if _bgm_player == null:
+		return
+	if active:
+		var boss_stream: AudioStream = null
+		for filename: String in BOSS_BGM_CANDIDATES:
+			boss_stream = _load_audio_file(BGM_DIR + filename)
+			if boss_stream != null:
+				break
+		if boss_stream != null and DisplayServer.get_name() != "headless":
+			_using_dedicated_boss_track = true
+			_bgm_player.stream = boss_stream
+			_bgm_player.play()
+		else:
+			_using_dedicated_boss_track = false
+		_bgm_player.pitch_scale = BOSS_BGM_PITCH_SCALE
+	else:
+		_bgm_player.pitch_scale = 1.0
+		if _using_dedicated_boss_track:
+			_using_dedicated_boss_track = false
+			if DisplayServer.get_name() != "headless":
+				play_default_bgm()
+	_apply_current_bgm_params()
+
+func is_boss_bgm_active() -> bool:
+	return _boss_bgm_active
+
+func get_bgm_pitch_scale() -> float:
 	if _bgm_player != null:
-		_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+		return _bgm_player.pitch_scale
+	return BOSS_BGM_PITCH_SCALE if _boss_bgm_active else 1.0
+
+func _apply_current_bgm_params() -> void:
+	if _bgm_player == null:
+		return
+	if muted:
+		_bgm_player.volume_db = -80.0
+	else:
+		var boost: float = BOSS_BGM_VOLUME_BOOST_DB if _boss_bgm_active else 0.0
+		_bgm_player.volume_db = bgm_volume_db + boost
 
 ## 按 0.0~1.0 线性比例设置 SFX 音量并实时作用于活跃通道。
 func set_sfx_volume(linear_0_to_1: float) -> void:

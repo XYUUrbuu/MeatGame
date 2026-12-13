@@ -74,13 +74,20 @@ class _ThermalVent extends RefCounted:
 @onready var wave_director: WaveDirector = $WaveDirector
 @onready var synergy_manager: SynergyManager = $SynergyManager
 @onready var ultimate_controller: UltimateController = $UltimateController
+@onready var arena_event_director: ArenaEventDirector = $ArenaEventDirector
 @onready var ultimate_cutin_overlay: UltimateCutinOverlay = $UltimateCutinOverlay
 @onready var camera_controller: CameraController = $CameraController
 @onready var combat_hud: CombatHUD = $CombatHUD
 @onready var level_up_screen: LevelUpScreen = $LevelUpScreen
 @onready var run_result_screen: RunResultScreen = $RunResultScreen
 @onready var pause_menu: PauseMenu = $PauseMenu
+@onready var chest_open_screen: ChestOpenScreen = $ChestOpenScreen
+@onready var black_market_screen: BlackMarketScreen = $BlackMarketScreen
+@onready var boss_warning_overlay: BossWarningOverlay = $BossWarningOverlay
 @onready var debug_margin: MarginContainer = $DebugHUD/Margin
+
+## 非无头实机游玩时 Boss 击杀后的慢动作爆裂特写延时（秒；--headless 无头测试环境或 <= 0 时立即同步弹出结算）。
+@export var boss_victory_delay_sec: float = 0.75
 @onready var debug_label: Label = $DebugHUD/Margin/Panel/DebugLabel
 @onready var paused_label: Label = $DebugHUD/PausedLabel
 
@@ -101,6 +108,10 @@ var _vending_spawn_timer: float = 18.0
 var _thermal_vents: Array[_ThermalVent] = []
 var _gold_credited_this_run: int = 0
 var _base_gold_multiplier: float = 1.0
+var _boss_victory_pending: bool = false
+var _boss_victory_timer: float = 0.0
+var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
+var _boss_kill_burst_stage: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -135,6 +146,20 @@ func _ready() -> void:
 	wave_director.setup(player, _run_state, enemies_container, hazards_container)
 	synergy_manager.setup(player, weapon_controller, level_up_manager, _run_state)
 	ultimate_controller.setup(player, weapon_controller, _run_state, hazards_container, ultimate_cutin_overlay)
+	chest_open_screen.bind_systems(weapon_controller, level_up_manager, _run_state)
+	black_market_screen.bind_systems(player, level_up_manager, _run_state)
+	arena_event_director.arena_half_px = ARENA_HALF_PX
+	arena_event_director.setup(player, _run_state, level_up_manager, wave_director, props_container)
+	if not arena_event_director.event_started.is_connected(_on_arena_event_started):
+		arena_event_director.event_started.connect(_on_arena_event_started)
+	if not arena_event_director.event_completed.is_connected(_on_arena_event_completed):
+		arena_event_director.event_completed.connect(_on_arena_event_completed)
+	if not arena_event_director.black_market_interact_requested.is_connected(_on_black_market_interact):
+		arena_event_director.black_market_interact_requested.connect(_on_black_market_interact)
+	if not black_market_screen.purchase_completed.is_connected(_on_black_market_purchased):
+		black_market_screen.purchase_completed.connect(_on_black_market_purchased)
+	if not chest_open_screen.rewards_claimed.is_connected(_on_chest_rewards_claimed):
+		chest_open_screen.rewards_claimed.connect(_on_chest_rewards_claimed)
 	if not wave_director.run_timer_completed.is_connected(_on_run_timer_completed):
 		wave_director.run_timer_completed.connect(_on_run_timer_completed)
 	if not wave_director.wave_changed.is_connected(_on_wave_changed):
@@ -167,6 +192,7 @@ func _ready() -> void:
 	_sync_hud_character_identity()
 	combat_hud.bind_synergy_manager(synergy_manager)
 	combat_hud.bind_wave_director(wave_director)
+	combat_hud.bind_event_director(arena_event_director)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -197,6 +223,7 @@ func _exit_tree() -> void:
 	if EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	DamagePipeline.bind_run_state(null)
+	AudioManager.set_boss_bgm_mode(false)
 	VFXManager.register_camera(null)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
@@ -213,7 +240,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-	if level_up_screen.is_open() or run_result_screen.is_open():
+	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open():
 		return
 
 	if event.is_action_pressed(&"pause"):
@@ -267,6 +294,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
 	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+	if _boss_victory_pending:
+		_tick_boss_victory_finale(real_delta)
 	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
 	if combat_delta > 0.0:
 		_run_state.elapsed_sec += combat_delta
@@ -440,7 +469,7 @@ func _count_live_enemies() -> int:
 	return count
 
 func _toggle_pause() -> void:
-	if level_up_screen.is_open() or run_result_screen.is_open():
+	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open():
 		return
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
@@ -460,6 +489,15 @@ func _reset_arena() -> void:
 		pause_menu.hide_menu()
 	run_result_screen.hide_result()
 	level_up_screen.hide_draft()
+	if chest_open_screen != null and chest_open_screen.is_open():
+		chest_open_screen.claim_and_close()
+	if black_market_screen != null and black_market_screen.is_open():
+		black_market_screen.close_market()
+	if boss_warning_overlay != null:
+		boss_warning_overlay.cancel()
+	_boss_victory_pending = false
+	_boss_victory_timer = 0.0
+	AudioManager.set_boss_bgm_mode(false)
 	if battlefield_decals != null:
 		battlefield_decals.clear_all()
 	if props_container != null:
@@ -469,6 +507,7 @@ func _reset_arena() -> void:
 	_vending_spawn_timer = 18.0
 	level_up_manager.reset()
 	wave_director.reset()
+	arena_event_director.reset()
 	synergy_manager.reset()
 	ultimate_controller.reset()
 	TimeManager.reset()
@@ -532,6 +571,7 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 			var speed: float = _rng.randf_range(100.0, 175.0)
 			level_up_manager.spawn_xp_orb(world_pos, 10, Vector2.from_angle(angle) * speed)
 		spawn_field_pickup(FieldPickup.PickupKind.MAGNET, world_pos)
+		spawn_cyber_chest(world_pos + Vector2(36.0, 0.0))
 
 func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringName) -> void:
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
@@ -552,6 +592,23 @@ func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringN
 		_gold_credited_this_run = _run_state.gold
 
 func _on_run_timer_completed() -> void:
+	if run_result_screen.is_open() or _boss_victory_pending:
+		return
+	var use_slowmo_delay: bool = (
+		wave_director.is_boss_defeated()
+		and boss_victory_delay_sec > 0.0
+		and DisplayServer.get_name() != "headless"
+	)
+	if use_slowmo_delay:
+		_boss_victory_pending = true
+		_boss_victory_timer = boss_victory_delay_sec
+		_boss_kill_burst_stage = 0
+		TimeManager.request_slow_mo(0.22, boss_victory_delay_sec, 9, &"boss_kill_finale")
+		return
+	_show_victory_result_now()
+
+func _show_victory_result_now() -> void:
+	_boss_victory_pending = false
 	if not run_result_screen.is_open():
 		level_up_screen.hide_draft()
 		run_result_screen.show_result(
@@ -565,6 +622,19 @@ func _on_run_timer_completed() -> void:
 			wave_director.is_endless_mode()
 		)
 		_gold_credited_this_run = _run_state.gold
+
+func _tick_boss_victory_finale(real_delta: float) -> void:
+	_boss_victory_timer -= maxf(real_delta, 0.0)
+	if _boss_kill_burst_stage == 0 and _boss_victory_timer <= boss_victory_delay_sec * 0.66:
+		_boss_kill_burst_stage = 1
+		VFXManager.spawn_hit_spark(_boss_kill_burst_pos + Vector2(-42.0, -24.0), Color(0.32, 1.85, 2.2, 1.0), 1.5)
+		VFXManager.spawn_aura_pulse(_boss_kill_burst_pos, 180.0, Color(0.28, 0.96, 1.0, 0.94), Color(1.0, 0.86, 0.24, 0.94), 0.36)
+	elif _boss_kill_burst_stage == 1 and _boss_victory_timer <= boss_victory_delay_sec * 0.33:
+		_boss_kill_burst_stage = 2
+		VFXManager.spawn_hit_spark(_boss_kill_burst_pos + Vector2(46.0, 18.0), Color(2.1, 0.45, 1.25, 1.0), 1.6)
+		VFXManager.spawn_aura_pulse(_boss_kill_burst_pos, 240.0, Color(1.0, 0.24, 0.64, 0.96), Color(1.0, 0.92, 0.32, 0.96), 0.42)
+	if _boss_victory_timer <= 0.0:
+		_show_victory_result_now()
 
 func _enter_endless_mode() -> void:
 	wave_director.start_endless_mode()
@@ -949,6 +1019,7 @@ func _go_to_main_menu() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
+	AudioManager.set_boss_bgm_mode(false)
 	TimeManager.reset()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
@@ -962,14 +1033,19 @@ func _on_elite_spawned(_enemy: EnemyBase, _elapsed_sec: float) -> void:
 
 func _on_boss_warning_started(boss_name: String) -> void:
 	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
+	AudioManager.set_boss_bgm_mode(true)
 	VFXManager.add_camera_trauma(0.35)
+	_play_boss_warning_banner(boss_name)
 	if combat_hud != null:
 		combat_hud.show_banner("🚨 终局警报：【%s】即将降临！" % boss_name, Color(1.0, 0.22, 0.48, 1.0))
 
 func _on_boss_spawned(boss: EnemyBase) -> void:
 	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
+	AudioManager.set_boss_bgm_mode(true)
 	VFXManager.add_camera_trauma(0.45)
 	var bname: String = String(boss.call(&"get_boss_display_name")) if (boss != null and boss.has_method(&"get_boss_display_name")) else EnemyBossDDL.BOSS_DISPLAY_NAME
+	if boss_warning_overlay != null and not boss_warning_overlay.is_playing():
+		_play_boss_warning_banner(bname)
 	if combat_hud != null:
 		combat_hud.set_active_boss(boss)
 		combat_hud.show_banner("👑 终局 Boss 降临：%s！" % bname, Color(1.0, 0.24, 0.62, 1.0))
@@ -978,6 +1054,16 @@ func _on_boss_spawned(boss: EnemyBase) -> void:
 			boss.connect(&"phase_changed", _on_boss_phase_changed)
 		if boss.has_signal(&"boss_telegraph") and not boss.is_connected(&"boss_telegraph", _on_boss_telegraph):
 			boss.connect(&"boss_telegraph", _on_boss_telegraph)
+
+func _play_boss_warning_banner(boss_name: String) -> void:
+	if boss_warning_overlay == null:
+		return
+	var boss_tex: Texture2D = (
+		PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+		if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+		else PlaceholderArtEnemiesExt.get_boss_ddl_texture()
+	)
+	boss_warning_overlay.play_warning(boss_name, boss_tex, BossWarningOverlay.DEFAULT_WARNING_DURATION_SEC)
 
 func _on_boss_phase_changed(new_phase: int) -> void:
 	if new_phase >= 2:
@@ -990,15 +1076,62 @@ func _on_boss_telegraph(label: String) -> void:
 	if combat_hud != null:
 		combat_hud.show_banner("⚠ " + label, Color(1.0, 0.42, 0.36, 1.0))
 
-func _on_boss_defeated(_boss: EnemyBase) -> void:
+func _on_boss_defeated(boss: EnemyBase) -> void:
 	var boss_gold: int = maxi(int(roundf(50.0 * maxf(level_up_manager.gold_gain_multiplier, 0.1))), 50)
 	_run_state.gold += boss_gold
+	AudioManager.set_boss_bgm_mode(false)
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
-	VFXManager.add_camera_trauma(0.60)
+	VFXManager.add_camera_trauma(0.72)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
+	_boss_kill_burst_pos = boss.global_position if (boss != null and is_instance_valid(boss)) else player.global_position
+	VFXManager.spawn_hit_spark(_boss_kill_burst_pos, Color(2.2, 1.5, 0.35, 1.0), 1.8)
+	VFXManager.spawn_aura_pulse(_boss_kill_burst_pos, 220.0, Color(1.0, 0.86, 0.24, 0.98), Color(1.0, 0.22, 0.62, 0.96), 0.46)
+	if boss_warning_overlay != null:
+		boss_warning_overlay.play_kill_flash(BossWarningOverlay.KILL_FLASH_DURATION_SEC)
 	if combat_hud != null:
 		combat_hud.set_active_boss(null)
 		combat_hud.show_banner("🏆 终局 Boss 已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
+
+## 在指定世界坐标生成一只精英赛博宝箱（靠近自动打开霓虹老虎机开箱界面）。
+func spawn_cyber_chest(world_pos: Vector2) -> CyberChest:
+	if props_container == null:
+		return null
+	var chest: CyberChest = CyberChest.new()
+	chest.position = world_pos
+	chest.setup(player)
+	chest.opened.connect(_on_cyber_chest_opened)
+	props_container.add_child(chest)
+	if combat_hud != null:
+		combat_hud.show_banner("🎁 精英掉落赛博宝箱！靠近开启霓虹老虎机抽奖！", Color(1.0, 0.86, 0.24, 1.0))
+	return chest
+
+func _on_cyber_chest_opened(_chest: CyberChest, _world_pos: Vector2) -> void:
+	if chest_open_screen != null and not chest_open_screen.is_open():
+		chest_open_screen.open_chest()
+
+func _on_chest_rewards_claimed(_rewards: Array[Dictionary]) -> void:
+	if combat_hud != null:
+		combat_hud.refresh_build_icons()
+		combat_hud.refresh_status()
+
+func _on_arena_event_started(_kind: ArenaEventDirector.EventKind, title: String, _duration_sec: float) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner(title, Color(1.0, 0.84, 0.24, 1.0))
+
+func _on_arena_event_completed(_kind: ArenaEventDirector.EventKind, summary: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner(summary, Color(0.32, 0.98, 0.68, 1.0))
+		combat_hud.refresh_status()
+
+func _on_black_market_interact() -> void:
+	if black_market_screen != null and not black_market_screen.is_open():
+		black_market_screen.open_market()
+
+func _on_black_market_purchased(summary: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner(summary, Color(0.86, 0.56, 1.0, 1.0))
+		combat_hud.refresh_build_icons()
+		combat_hud.refresh_status()
 
 func _update_vending_spawner(dt: float) -> void:
 	if props_container == null or player == null or player.is_dead:

@@ -15,6 +15,10 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/ultimate_cutin_overlay.tscn" id="13_ult_cutin"]
 [ext_resource type="Script" path="res://scripts/arena/battlefield_decals.gd" id="14_decals"]
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="15_pause_menu"]
+[ext_resource type="Script" path="res://scripts/combat/arena_event_director.gd" id="16_event_dir"]
+[ext_resource type="PackedScene" path="res://scenes/ui/chest_open_screen.tscn" id="17_chest_ui"]
+[ext_resource type="PackedScene" path="res://scenes/ui/black_market_screen.tscn" id="18_market_ui"]
+[ext_resource type="Script" path="res://scripts/ui/boss_warning_overlay.gd" id="19_boss_warn"]
 
 [sub_resource type="Environment" id="Environment_hdr_2d"]
 background_mode = 3
@@ -115,6 +119,9 @@ script = ExtResource("11_synergy")
 [node name="UltimateController" type="Node" parent="."]
 script = ExtResource("12_ult_ctrl")
 
+[node name="ArenaEventDirector" type="Node" parent="."]
+script = ExtResource("16_event_dir")
+
 [node name="CameraController" type="Camera2D" parent="."]
 ignore_rotation = false
 script = ExtResource("3_camera")
@@ -129,6 +136,13 @@ target_path = NodePath("../Player")
 [node name="RunResultScreen" parent="." instance=ExtResource("10_result_screen")]
 
 [node name="PauseMenu" parent="." instance=ExtResource("15_pause_menu")]
+
+[node name="ChestOpenScreen" parent="." instance=ExtResource("17_chest_ui")]
+
+[node name="BlackMarketScreen" parent="." instance=ExtResource("18_market_ui")]
+
+[node name="BossWarningOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("19_boss_warn")
 
 [node name="DebugHUD" type="CanvasLayer" parent="."]
 process_mode = 3
