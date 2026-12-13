@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## 正式战斗暂停菜单（Esc / 右上角暂停按钮呼出，经 TimeManager 暂停态隔离）。
+## 正式战斗暂停菜单（Esc / 右上角暂停按钮呼出，经 TimeManager 暂停态隔离，内嵌通用系统设置弹窗）。
 
 signal resume_requested()
 signal restart_requested()
@@ -9,8 +9,9 @@ signal main_menu_requested()
 @onready var root_control: Control = $Root
 @onready var resume_button: Button = $Root/Center/Panel/VBox/ResumeButton
 @onready var restart_button: Button = $Root/Center/Panel/VBox/RestartButton
-@onready var mute_button: Button = $Root/Center/Panel/VBox/MuteButton
+@onready var settings_button: Button = $Root/Center/Panel/VBox/SettingsButton
 @onready var main_menu_button: Button = $Root/Center/Panel/VBox/MainMenuButton
+@onready var settings_panel: SettingsPanel = $SettingsPanel
 
 var _is_open: bool = false
 
@@ -20,21 +21,26 @@ func _ready() -> void:
 	root_control.visible = false
 	resume_button.pressed.connect(_on_resume_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
-	mute_button.pressed.connect(_on_mute_pressed)
+	settings_button.pressed.connect(_on_settings_pressed)
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
-	_refresh_mute_label()
+	if settings_panel != null and not settings_panel.closed.is_connected(_on_settings_closed):
+		settings_panel.closed.connect(_on_settings_closed)
 
 func is_open() -> bool:
 	return _is_open
 
+func is_settings_open() -> bool:
+	return settings_panel != null and settings_panel.is_open()
+
 func show_menu() -> void:
 	_is_open = true
-	_refresh_mute_label()
 	root_control.visible = true
 	resume_button.grab_focus()
 
 func hide_menu() -> void:
 	_is_open = false
+	if settings_panel != null and settings_panel.is_open():
+		settings_panel.hide_settings()
 	root_control.visible = false
 
 func _on_resume_pressed() -> void:
@@ -45,16 +51,15 @@ func _on_restart_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	restart_requested.emit()
 
-func _on_mute_pressed() -> void:
-	AudioManager.set_muted(not AudioManager.muted)
-	if not AudioManager.muted:
-		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-	_refresh_mute_label()
+func _on_settings_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if settings_panel != null:
+		settings_panel.show_settings()
+
+func _on_settings_closed() -> void:
+	if _is_open and resume_button != null:
+		resume_button.grab_focus()
 
 func _on_main_menu_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	main_menu_requested.emit()
-
-func _refresh_mute_label() -> void:
-	if mute_button != null:
-		mute_button.text = "音频：已静音 (点击恢复)" if AudioManager.muted else "音频：已开启 (点击静音)"

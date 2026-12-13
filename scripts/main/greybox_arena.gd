@@ -110,6 +110,7 @@ func _ready() -> void:
 	skill_controller.setup(player, weapon_controller, hazards_container, true)
 
 	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
+	_apply_meta_bonuses()
 	level_up_screen.bind_manager(level_up_manager)
 	wave_director.arena_half_px = ARENA_HALF_PX
 	wave_director.setup(player, _run_state, enemies_container, hazards_container)
@@ -189,6 +190,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed(&"pause"):
+		if pause_menu != null and pause_menu.is_settings_open():
+			return
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
 		return
@@ -451,6 +454,7 @@ func _reset_arena() -> void:
 	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
 	weapon_controller.reset_progression()
+	_apply_meta_bonuses()
 	synergy_manager.recompute()
 	camera_controller.clear_trauma()
 	camera_controller.set_follow_target(player, true)
@@ -480,7 +484,8 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 			is_elite_kill = true
 	if is_elite_kill:
 		_elite_kill_count += 1
-		_run_state.gold += 14
+		var elite_gold: int = maxi(int(roundf(14.0 * maxf(level_up_manager.gold_gain_multiplier, 0.1))), 14)
+		_run_state.gold += elite_gold
 		for i: int in range(4):
 			var angle: float = (TAU * float(i) / 4.0) + _rng.randf_range(-0.25, 0.25)
 			var speed: float = _rng.randf_range(100.0, 175.0)
@@ -658,6 +663,31 @@ func _on_test_turret_draw() -> void:
 	test_turret.draw_circle(Vector2.ZERO, 10.0, core_color)
 	test_turret.draw_arc(Vector2.ZERO, 33.0, 0.0, TAU, 32, Color(core_color.r, core_color.g, core_color.b, 0.55), 2.2, true)
 
+## 进局或重开时自动将 SaveManager 局外职场天赋加成应用至主角、武器与经验/金币倍率。
+func _apply_meta_bonuses() -> void:
+	var bonuses: Dictionary = SaveManager.get_player_stat_bonuses()
+	var hp_flat: float = float(bonuses.get("max_hp_flat", 0.0))
+	if hp_flat > 0.0:
+		player.add_max_hp(hp_flat, hp_flat)
+	var speed_ratio: float = float(bonuses.get("move_speed_ratio", 0.0))
+	if speed_ratio > 0.0:
+		player.add_move_speed_delta(player.move_speed * speed_ratio)
+	var dmg_ratio: float = float(bonuses.get("damage_ratio", 0.0))
+	if dmg_ratio > 0.0:
+		weapon_controller.add_damage_multiplier_bonus(dmg_ratio)
+	var crit_flat: float = float(bonuses.get("crit_chance_flat", 0.0))
+	if crit_flat > 0.0:
+		player.add_crit_chance_bonus(crit_flat)
+	var pickup_ratio: float = float(bonuses.get("pickup_radius_ratio", 0.0))
+	if pickup_ratio > 0.0:
+		player.add_pickup_radius_bonus(player.pickup_radius_px * pickup_ratio)
+	var xp_ratio: float = float(bonuses.get("xp_gain_ratio", 0.0))
+	if xp_ratio > 0.0:
+		level_up_manager.xp_gain_multiplier += xp_ratio
+	var gold_ratio: float = float(bonuses.get("gold_gain_ratio", 0.0))
+	if gold_ratio > 0.0:
+		level_up_manager.gold_gain_multiplier += gold_ratio
+
 func _go_to_main_menu() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
@@ -703,7 +733,8 @@ func _on_boss_telegraph(label: String) -> void:
 		combat_hud.show_banner("⚠ " + label, Color(1.0, 0.42, 0.36, 1.0))
 
 func _on_boss_defeated(_boss: EnemyBossDDL) -> void:
-	_run_state.gold += 50
+	var boss_gold: int = maxi(int(roundf(50.0 * maxf(level_up_manager.gold_gain_multiplier, 0.1))), 50)
+	_run_state.gold += boss_gold
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
 	VFXManager.add_camera_trauma(0.60)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)

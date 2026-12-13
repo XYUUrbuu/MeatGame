@@ -1,0 +1,374 @@
+class_name SaveManagerNode
+extends Node
+## 局外持久化存档与设置管理器（Autoload `SaveManager`）。
+##
+## 使用 JSON（默认 `user://save_data.json`）持久化：
+## - 局外总金币（total_gold）与 6 项职场天赋等级（upgrades, Lv.0–5）；
+## - 生涯统计（runs_played / boss_kills / best_elapsed_sec / total_kills）；
+## - 系统设置（bgm_volume / sfx_volume / muted / fullscreen）。
+## 支持在单元测试中通过 `set_save_path()` 切换至临时文件，避免污染玩家真实存档。
+
+const DEFAULT_SAVE_PATH: String = "user://save_data.json"
+const SAVE_SCHEMA_VERSION: int = 1
+const MAX_UPGRADE_LEVEL: int = 5
+const _LOG_MODULE: String = "SaveManager"
+
+## 6 项局外职场天赋静态配置表（Lv.0–5，递增金币费用）。
+const UPGRADE_CATALOG: Array[Dictionary] = [
+	{
+		"id": "hp",
+		"name": "养生枸杞",
+		"subtitle": "保温杯续命",
+		"stat_label": "最大生命",
+		"per_level": 15.0,
+		"unit": "HP",
+		"is_percent": false,
+		"accent": Color(0.32, 0.96, 0.58, 1.0),
+		"costs": [30, 55, 85, 125, 175],
+	},
+	{
+		"id": "speed",
+		"name": "摸鱼跑鞋",
+		"subtitle": "闪身溜号",
+		"stat_label": "基础移速",
+		"per_level": 0.05,
+		"unit": "%",
+		"is_percent": true,
+		"accent": Color(0.28, 0.88, 1.0, 1.0),
+		"costs": [30, 55, 85, 125, 175],
+	},
+	{
+		"id": "damage",
+		"name": "键盘重击",
+		"subtitle": "输出拉满",
+		"stat_label": "基础伤害",
+		"per_level": 0.08,
+		"unit": "%",
+		"is_percent": true,
+		"accent": Color(1.0, 0.36, 0.48, 1.0),
+		"costs": [35, 65, 100, 145, 200],
+	},
+	{
+		"id": "crit",
+		"name": "暴击玄学",
+		"subtitle": "一发入魂",
+		"stat_label": "暴击率",
+		"per_level": 0.03,
+		"unit": "%",
+		"is_percent": true,
+		"accent": Color(1.0, 0.78, 0.24, 1.0),
+		"costs": [35, 65, 100, 145, 200],
+	},
+	{
+		"id": "pickup",
+		"name": "薪资磁铁",
+		"subtitle": "全图搜刮",
+		"stat_label": "拾取半径",
+		"per_level": 0.18,
+		"unit": "%",
+		"is_percent": true,
+		"accent": Color(0.68, 0.44, 1.0, 1.0),
+		"costs": [25, 45, 70, 105, 150],
+	},
+	{
+		"id": "greed",
+		"name": "绩效奖金",
+		"subtitle": "年终翻倍",
+		"stat_label": "金币与经验",
+		"per_level": 0.08,
+		"unit": "%",
+		"is_percent": true,
+		"accent": Color(1.0, 0.88, 0.32, 1.0),
+		"costs": [40, 75, 115, 165, 225],
+	},
+]
+
+signal data_changed()
+signal settings_changed()
+
+var total_gold: int = 0
+var upgrades: Dictionary = {}
+var runs_played: int = 0
+var boss_kills: int = 0
+var best_elapsed_sec: float = 0.0
+var total_kills: int = 0
+
+var bgm_volume: float = 0.70
+var sfx_volume: float = 0.80
+var muted: bool = false
+var fullscreen: bool = false
+
+var _save_path: String = DEFAULT_SAVE_PATH
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_init_default_upgrades()
+	load_save()
+	apply_runtime_settings()
+
+## 切换存档路径（主要用于单元测试隔离，避免污染真实玩家存档）。
+func set_save_path(path: String, auto_load: bool = true) -> void:
+	_save_path = path if not path.is_empty() else DEFAULT_SAVE_PATH
+	if auto_load:
+		load_save()
+
+func get_save_path() -> String:
+	return _save_path
+
+## 返回全部 6 项天赋的只读配置副本（供商店 UI 遍历渲染）。
+func get_upgrade_definitions() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry: Dictionary in UPGRADE_CATALOG:
+		result.append(entry.duplicate(true))
+	return result
+
+## 查询指定天赋当前等级（0..5）。
+func get_upgrade_level(id: String) -> int:
+	return clampi(int(upgrades.get(id, 0)), 0, MAX_UPGRADE_LEVEL)
+
+## 查询指定天赋最大等级。
+func get_upgrade_max_level(_id: String) -> int:
+	return MAX_UPGRADE_LEVEL
+
+## 查询指定天赋升至下一级所需金币；已满级或无效 ID 返回 -1。
+func get_upgrade_cost(id: String) -> int:
+	var def: Dictionary = _find_upgrade_def(id)
+	if def.is_empty():
+		return -1
+	var lv: int = get_upgrade_level(id)
+	var costs: Array = def.get("costs", []) as Array
+	if lv < 0 or lv >= costs.size() or lv >= MAX_UPGRADE_LEVEL:
+		return -1
+	return int(costs[lv])
+
+## 计算所有已购买天赋累计投入的金币总额（用于洗点预览与全额退款）。
+func get_total_invested_gold() -> int:
+	var sum: int = 0
+	for def: Dictionary in UPGRADE_CATALOG:
+		var id: String = String(def.get("id", ""))
+		var lv: int = get_upgrade_level(id)
+		var costs: Array = def.get("costs", []) as Array
+		for i: int in range(mini(lv, costs.size())):
+			sum += int(costs[i])
+	return sum
+
+## 增加或扣减总金币（保护下限 0），自动落盘并发出变更信号。
+func add_gold(amount: int) -> int:
+	if amount == 0:
+		return total_gold
+	total_gold = maxi(total_gold + amount, 0)
+	save_now()
+	data_changed.emit()
+	return total_gold
+
+## 尝试购买指定局外天赋 1 级；金币不足、无效 ID 或已满级返回 false。
+func try_buy_upgrade(id: String) -> bool:
+	var cost: int = get_upgrade_cost(id)
+	if cost < 0 or total_gold < cost:
+		return false
+	var next_lv: int = get_upgrade_level(id) + 1
+	total_gold -= cost
+	upgrades[id] = next_lv
+	save_now()
+	data_changed.emit()
+	return true
+
+## 一键洗点：将所有已购天赋归零并全额退还已投入金币，返回退还金币数。
+func refund_all_upgrades() -> int:
+	var refunded: int = get_total_invested_gold()
+	if refunded <= 0:
+		return 0
+	for def: Dictionary in UPGRADE_CATALOG:
+		var id: String = String(def.get("id", ""))
+		upgrades[id] = 0
+	total_gold += refunded
+	save_now()
+	data_changed.emit()
+	return refunded
+
+## 结算单局战绩并将本局金币入账至总余额，更新生涯统计并持久化。
+func record_run_result(
+	gold_earned: int,
+	kills: int,
+	elapsed_sec: float,
+	boss_defeated: bool
+) -> Dictionary:
+	var gained: int = maxi(gold_earned, 0)
+	total_gold += gained
+	runs_played += 1
+	total_kills += maxi(kills, 0)
+	best_elapsed_sec = maxf(best_elapsed_sec, maxf(elapsed_sec, 0.0))
+	if boss_defeated:
+		boss_kills += 1
+	save_now()
+	data_changed.emit()
+	return {
+		"gold_added": gained,
+		"total_gold": total_gold,
+		"runs_played": runs_played,
+		"boss_kills": boss_kills,
+		"best_elapsed_sec": best_elapsed_sec,
+		"total_kills": total_kills,
+	}
+
+## 汇总当前局外天赋赋予进局主角与构筑系统的属性加成快照。
+func get_player_stat_bonuses() -> Dictionary:
+	var hp_lv: int = get_upgrade_level("hp")
+	var speed_lv: int = get_upgrade_level("speed")
+	var dmg_lv: int = get_upgrade_level("damage")
+	var crit_lv: int = get_upgrade_level("crit")
+	var pickup_lv: int = get_upgrade_level("pickup")
+	var greed_lv: int = get_upgrade_level("greed")
+	return {
+		"max_hp_flat": float(hp_lv) * 15.0,
+		"move_speed_ratio": float(speed_lv) * 0.05,
+		"damage_ratio": float(dmg_lv) * 0.08,
+		"crit_chance_flat": float(crit_lv) * 0.03,
+		"pickup_radius_ratio": float(pickup_lv) * 0.18,
+		"xp_gain_ratio": float(greed_lv) * 0.08,
+		"gold_gain_ratio": float(greed_lv) * 0.08,
+	}
+
+func set_bgm_volume(vol: float, persist: bool = true) -> void:
+	bgm_volume = clampf(vol, 0.0, 1.0)
+	AudioManager.set_bgm_volume(bgm_volume)
+	if persist:
+		save_now()
+	settings_changed.emit()
+
+func set_sfx_volume(vol: float, persist: bool = true) -> void:
+	sfx_volume = clampf(vol, 0.0, 1.0)
+	AudioManager.set_sfx_volume(sfx_volume)
+	if persist:
+		save_now()
+	settings_changed.emit()
+
+func set_muted(is_muted: bool, persist: bool = true) -> void:
+	muted = is_muted
+	AudioManager.set_muted(muted)
+	if persist:
+		save_now()
+	settings_changed.emit()
+
+func set_fullscreen(enabled: bool, persist: bool = true) -> void:
+	fullscreen = enabled
+	_apply_window_mode()
+	if persist:
+		save_now()
+	settings_changed.emit()
+
+## 将当前设置同步至 AudioManager 与 DisplayServer。
+func apply_runtime_settings() -> void:
+	AudioManager.apply_settings(bgm_volume, sfx_volume, muted)
+	_apply_window_mode()
+
+## 重置全部存档与设置至初始默认值（可选是否立即落盘）。
+func reset_save(persist: bool = true) -> void:
+	total_gold = 0
+	_init_default_upgrades()
+	runs_played = 0
+	boss_kills = 0
+	best_elapsed_sec = 0.0
+	total_kills = 0
+	bgm_volume = 0.70
+	sfx_volume = 0.80
+	muted = false
+	fullscreen = false
+	apply_runtime_settings()
+	if persist:
+		save_now()
+	data_changed.emit()
+	settings_changed.emit()
+
+## 从当前 _save_path 读取 JSON 存档；文件不存在或损坏时回退至默认值并返回 false。
+func load_save() -> bool:
+	_reset_memory_only()
+	if not FileAccess.file_exists(_save_path):
+		return false
+	var raw: String = FileAccess.get_file_as_string(_save_path)
+	if raw.strip_edges().is_empty():
+		return false
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Dictionary):
+		Log.warn(_LOG_MODULE, "存档 JSON 格式无效，已回退至初始值: %s" % _save_path)
+		return false
+	var data: Dictionary = parsed as Dictionary
+	total_gold = maxi(int(data.get("total_gold", 0)), 0)
+	runs_played = maxi(int(data.get("runs_played", 0)), 0)
+	boss_kills = maxi(int(data.get("boss_kills", 0)), 0)
+	best_elapsed_sec = maxf(float(data.get("best_elapsed_sec", 0.0)), 0.0)
+	total_kills = maxi(int(data.get("total_kills", 0)), 0)
+
+	var saved_upgrades: Variant = data.get("upgrades", {})
+	if saved_upgrades is Dictionary:
+		var upg_dict: Dictionary = saved_upgrades as Dictionary
+		for def: Dictionary in UPGRADE_CATALOG:
+			var id: String = String(def.get("id", ""))
+			upgrades[id] = clampi(int(upg_dict.get(id, 0)), 0, MAX_UPGRADE_LEVEL)
+
+	var settings_var: Variant = data.get("settings", data)
+	var settings_dict: Dictionary = settings_var as Dictionary if settings_var is Dictionary else data
+	bgm_volume = clampf(float(settings_dict.get("bgm_volume", data.get("bgm_volume", 0.70))), 0.0, 1.0)
+	sfx_volume = clampf(float(settings_dict.get("sfx_volume", data.get("sfx_volume", 0.80))), 0.0, 1.0)
+	muted = bool(settings_dict.get("muted", data.get("muted", false)))
+	fullscreen = bool(settings_dict.get("fullscreen", data.get("fullscreen", false)))
+	apply_runtime_settings()
+	data_changed.emit()
+	settings_changed.emit()
+	return true
+
+## 将当前存档状态以可读 JSON 持久化到 _save_path。
+func save_now() -> bool:
+	var payload: Dictionary = {
+		"version": SAVE_SCHEMA_VERSION,
+		"total_gold": total_gold,
+		"upgrades": upgrades.duplicate(),
+		"runs_played": runs_played,
+		"boss_kills": boss_kills,
+		"best_elapsed_sec": best_elapsed_sec,
+		"total_kills": total_kills,
+		"bgm_volume": bgm_volume,
+		"sfx_volume": sfx_volume,
+		"muted": muted,
+		"fullscreen": fullscreen,
+	}
+	var json_text: String = JSON.stringify(payload, "\t")
+	var f: FileAccess = FileAccess.open(_save_path, FileAccess.WRITE)
+	if f == null:
+		Log.error(_LOG_MODULE, "无法写入存档文件: %s" % _save_path)
+		return false
+	f.store_string(json_text)
+	f.close()
+	return true
+
+func _init_default_upgrades() -> void:
+	upgrades.clear()
+	for def: Dictionary in UPGRADE_CATALOG:
+		upgrades[String(def.get("id", ""))] = 0
+
+func _reset_memory_only() -> void:
+	total_gold = 0
+	_init_default_upgrades()
+	runs_played = 0
+	boss_kills = 0
+	best_elapsed_sec = 0.0
+	total_kills = 0
+	bgm_volume = 0.70
+	sfx_volume = 0.80
+	muted = false
+	fullscreen = false
+
+func _find_upgrade_def(id: String) -> Dictionary:
+	for def: Dictionary in UPGRADE_CATALOG:
+		if String(def.get("id", "")) == id:
+			return def
+	return {}
+
+func _apply_window_mode() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var target_mode: DisplayServer.WindowMode = (
+		DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	)
+	if DisplayServer.window_get_mode() != target_mode:
+		DisplayServer.window_set_mode(target_mode)

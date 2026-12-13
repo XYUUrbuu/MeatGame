@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_meta_save_and_shop.gd" id="1_test_meta"]
+
+[node name="TestMetaSaveAndShop" type="Node"]
+script = ExtResource("1_test_meta")

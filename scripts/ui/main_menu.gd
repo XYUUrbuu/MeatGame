@@ -1,15 +1,19 @@
 class_name MainMenu
 extends Control
-## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + Q 版主角展示 + 关卡模式切换/开始上班/音频切换/退出游戏）。
+## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + 生涯摘要 + Q 版主角展示 + 职场天赋商店 / 关卡模式切换 / 系统设置 / 开始上班）。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
 
 @onready var bg_canvas: Control = $BgCanvas
+@onready var career_summary_label: Label = $CareerBar/CareerSummaryLabel
 @onready var mascot_rect: TextureRect = $CenterWrap/Card/VBox/HeroRow/MascotFrame/MascotRect
 @onready var start_button: Button = $CenterWrap/Card/VBox/Buttons/StartButton
+@onready var shop_button: Button = $CenterWrap/Card/VBox/Buttons/ShopButton
 @onready var mode_button: Button = $CenterWrap/Card/VBox/Buttons/ModeButton
-@onready var mute_button: Button = $CenterWrap/Card/VBox/Buttons/MuteButton
+@onready var settings_button: Button = $CenterWrap/Card/VBox/Buttons/SettingsButton
 @onready var quit_button: Button = $CenterWrap/Card/VBox/Buttons/QuitButton
+@onready var meta_shop_screen: MetaShopScreen = $MetaShopScreen
+@onready var settings_panel: SettingsPanel = $SettingsPanel
 
 var _bg_phase: float = 0.0
 
@@ -18,13 +22,26 @@ func _ready() -> void:
 	mascot_rect.texture = PlaceholderArt.get_player_portrait()
 	bg_canvas.draw.connect(_on_bg_draw)
 	start_button.pressed.connect(_on_start_pressed)
+	if shop_button != null:
+		shop_button.pressed.connect(_on_shop_pressed)
 	if mode_button != null:
 		mode_button.pressed.connect(_on_mode_pressed)
-	mute_button.pressed.connect(_on_mute_pressed)
+	if settings_button != null:
+		settings_button.pressed.connect(_on_settings_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	if meta_shop_screen != null and not meta_shop_screen.closed.is_connected(_on_overlay_closed):
+		meta_shop_screen.closed.connect(_on_overlay_closed)
+	if settings_panel != null and not settings_panel.closed.is_connected(_on_overlay_closed):
+		settings_panel.closed.connect(_on_overlay_closed)
+	if not SaveManager.data_changed.is_connected(_refresh_career_summary):
+		SaveManager.data_changed.connect(_refresh_career_summary)
 	_refresh_mode_label()
-	_refresh_mute_label()
+	_refresh_career_summary()
 	start_button.grab_focus()
+
+func _exit_tree() -> void:
+	if SaveManager.data_changed.is_connected(_refresh_career_summary):
+		SaveManager.data_changed.disconnect(_refresh_career_summary)
 
 func _process(delta: float) -> void:
 	_bg_phase += delta * 24.0
@@ -32,6 +49,8 @@ func _process(delta: float) -> void:
 		bg_canvas.queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if (meta_shop_screen != null and meta_shop_screen.is_open()) or (settings_panel != null and settings_panel.is_open()):
+		return
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo and (k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER):
@@ -42,28 +61,43 @@ func _on_start_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	get_tree().change_scene_to_file(ARENA_SCENE_PATH)
 
+func _on_shop_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if meta_shop_screen != null:
+		meta_shop_screen.show_shop()
+
 func _on_mode_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	RunConfig.toggle_mode()
 	_refresh_mode_label()
 
-func _on_mute_pressed() -> void:
-	AudioManager.set_muted(not AudioManager.muted)
-	if not AudioManager.muted:
-		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-	_refresh_mute_label()
+func _on_settings_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if settings_panel != null:
+		settings_panel.show_settings()
 
 func _on_quit_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	get_tree().quit()
 
+func _on_overlay_closed() -> void:
+	_refresh_career_summary()
+	if start_button != null:
+		start_button.grab_focus()
+
 func _refresh_mode_label() -> void:
 	if mode_button != null:
 		mode_button.text = "关卡模式：" + RunConfig.get_mode_label()
 
-func _refresh_mute_label() -> void:
-	if mute_button != null:
-		mute_button.text = "音频：已静音 (点击恢复)" if AudioManager.muted else "音频：已开启 (点击静音)"
+func _refresh_career_summary() -> void:
+	if career_summary_label != null:
+		career_summary_label.text = "累计金币：%d  |  Boss 击破：%d  |  已出勤：%d 局" % [
+			SaveManager.total_gold,
+			SaveManager.boss_kills,
+			SaveManager.runs_played,
+		]
+	if shop_button != null:
+		shop_button.text = "职场天赋 · 摸鱼商店（余额 %d）" % SaveManager.total_gold
 
 func _on_bg_draw() -> void:
 	var sz: Vector2 = bg_canvas.size

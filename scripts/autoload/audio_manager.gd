@@ -16,6 +16,8 @@ const BGM_CANDIDATES: Array[String] = [
 
 var sfx_volume_db: float = -4.0
 var bgm_volume_db: float = -10.0
+var bgm_volume_linear: float = 0.70
+var sfx_volume_linear: float = 0.80
 var muted: bool = false
 
 var _sfx_players: Array[AudioStreamPlayer] = []
@@ -93,6 +95,27 @@ func set_muted(is_muted: bool) -> void:
 	muted = is_muted
 	if _bgm_player != null:
 		_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+
+## 按 0.0~1.0 线性比例设置 BGM 音量并实时生效。
+func set_bgm_volume(linear_0_to_1: float) -> void:
+	bgm_volume_linear = clampf(linear_0_to_1, 0.0, 1.0)
+	bgm_volume_db = -80.0 if bgm_volume_linear <= 0.001 else (linear_to_db(bgm_volume_linear) - 6.0)
+	if _bgm_player != null:
+		_bgm_player.volume_db = -80.0 if muted else bgm_volume_db
+
+## 按 0.0~1.0 线性比例设置 SFX 音量并实时作用于活跃通道。
+func set_sfx_volume(linear_0_to_1: float) -> void:
+	sfx_volume_linear = clampf(linear_0_to_1, 0.0, 1.0)
+	sfx_volume_db = -80.0 if sfx_volume_linear <= 0.001 else (linear_to_db(sfx_volume_linear) - 2.0)
+	for p: AudioStreamPlayer in _sfx_players:
+		if p != null and p.playing:
+			p.volume_db = -80.0 if muted else sfx_volume_db
+
+## 批量应用来自 SaveManager 的音频设置。
+func apply_settings(bgm_vol: float, sfx_vol: float, is_muted: bool) -> void:
+	set_bgm_volume(bgm_vol)
+	set_sfx_volume(sfx_vol)
+	set_muted(is_muted)
 
 func _on_bgm_finished() -> void:
 	if _bgm_player != null and _bgm_player.stream != null and not muted:

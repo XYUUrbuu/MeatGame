@@ -17,6 +17,7 @@ signal main_menu_requested()
 var _is_open: bool = false
 var _pause_handle: int = -1
 var _last_is_victory: bool = false
+var _last_recorded_summary: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -44,6 +45,9 @@ func is_open() -> bool:
 
 func was_victory() -> bool:
 	return _last_is_victory
+
+func get_last_recorded_summary() -> Dictionary:
+	return _last_recorded_summary.duplicate()
 
 ## 弹出结算界面并压入 TimeManager 暂停态。
 func show_result(
@@ -79,6 +83,9 @@ func show_result(
 	var graze_pct: float = (float(graze_cnt) / float(maxi(dash_cnt, 1))) * 100.0 if dash_cnt > 0 else 0.0
 	var lv: int = run_state.level if run_state != null else 1
 	var gold: int = run_state.gold if run_state != null else 0
+	var elapsed_sec: float = run_state.elapsed_sec if run_state != null else 0.0
+	_last_recorded_summary = SaveManager.record_run_result(gold, kill_count, elapsed_sec, boss_defeated)
+	var total_balance: int = int(_last_recorded_summary.get("total_gold", SaveManager.total_gold))
 
 	var wpn_parts: Array[String] = []
 	if run_state != null:
@@ -104,11 +111,11 @@ func show_result(
 		+ "[color=#9ab0d4]达到等级：[/color][color=#ffd859]Lv.%d[/color]    "
 		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
 		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
-		+ "[color=#9ab0d4]获取金币：[/color][color=#52d4ff]%d[/color]\n"
-		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（成功率 %.1f%%）\n\n"
+		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（%.1f%%）\n"
+		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]\n\n"
 		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
 		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, boss_line, kill_count, elite_kills, gold, graze_cnt, graze_pct, wpn_line, relic_line]
+	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, gold, total_balance, wpn_line, relic_line]
 
 	root_control.visible = true
 	restart_button.grab_focus()

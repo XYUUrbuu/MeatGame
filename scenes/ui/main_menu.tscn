@@ -1,12 +1,14 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_main_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/meta_shop_screen.tscn" id="2_meta_shop"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="3_settings"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
 content_margin_left = 44.0
-content_margin_top = 34.0
+content_margin_top = 30.0
 content_margin_right = 44.0
-content_margin_bottom = 34.0
+content_margin_bottom = 30.0
 bg_color = Color(0.08, 0.09, 0.15, 0.92)
 border_width_left = 3
 border_width_top = 3
@@ -50,6 +52,22 @@ corner_radius_top_right = 10
 corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_career"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+bg_color = Color(0.06, 0.08, 0.13, 0.90)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1.0, 0.80, 0.28, 0.85)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
 [node name="MainMenu" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -67,6 +85,25 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
+[node name="CareerBar" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -460.0
+offset_top = 24.0
+offset_right = -28.0
+offset_bottom = 68.0
+grow_horizontal = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_career")
+
+[node name="CareerSummaryLabel" type="Label" parent="CareerBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.90, 0.44, 1)
+theme_override_font_sizes/font_size = 17
+text = "累计金币：0  |  Boss 击破：0  |  已出勤：0 局"
+horizontal_alignment = 1
+
 [node name="CenterWrap" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -76,13 +113,13 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Card" type="PanelContainer" parent="CenterWrap"]
-custom_minimum_size = Vector2(760, 560)
+custom_minimum_size = Vector2(780, 620)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="VBox" type="VBoxContainer" parent="CenterWrap/Card"]
 layout_mode = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 18
 
 [node name="HeroRow" type="HBoxContainer" parent="CenterWrap/Card/VBox"]
 layout_mode = 2
@@ -131,33 +168,44 @@ horizontal_alignment = 1
 
 [node name="Buttons" type="VBoxContainer" parent="CenterWrap/Card/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 11
 alignment = 1
 
 [node name="StartButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
-custom_minimum_size = Vector2(380, 58)
+custom_minimum_size = Vector2(390, 56)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 24
 text = "开始上班 · 进入战场 (Enter)"
 
+[node name="ShopButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
+custom_minimum_size = Vector2(390, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 19
+text = "职场天赋 · 摸鱼商店"
+
 [node name="ModeButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
-custom_minimum_size = Vector2(380, 48)
+custom_minimum_size = Vector2(390, 46)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 18
 text = "关卡模式：极速试玩 (03:00 降临Boss)"
 
-[node name="MuteButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
-custom_minimum_size = Vector2(380, 46)
+[node name="SettingsButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
+custom_minimum_size = Vector2(390, 46)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 18
-text = "音频：已开启 (点击静音)"
+text = "系统设置 · 音量与显示"
 
 [node name="QuitButton" type="Button" parent="CenterWrap/Card/VBox/Buttons"]
-custom_minimum_size = Vector2(380, 46)
+custom_minimum_size = Vector2(390, 44)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 18
 text = "准点下班 · 退出游戏"
+
+[node name="MetaShopScreen" parent="." instance=ExtResource("2_meta_shop")]
+
+[node name="SettingsPanel" parent="." instance=ExtResource("3_settings")]
