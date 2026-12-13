@@ -616,7 +616,7 @@ func _spawn_boss_now() -> EnemyBase:
 	return spawned
 
 func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
-	if _enemies_container == null or _player == null:
+	if _enemies_container == null or not is_instance_valid(_enemies_container) or _player == null or not is_instance_valid(_player):
 		return
 	var live: int = get_live_enemy_count()
 	var cap: int = get_effective_max_live_enemies()

@@ -122,7 +122,7 @@ func _on_canvas_draw() -> void:
 	var text_center_x: float = sz.x * 0.5 - 380.0 + slide_x + shake.x
 
 	# Boss 头像特写框（左侧）
-	if _boss_tex != null:
+	if _boss_tex != null and _boss_tex.get_width() > 0 and _boss_tex.get_height() > 0:
 		var port_pos: Vector2 = Vector2(text_center_x - 124.0, cy - 56.0 + shake.y)
 		var port_rect: Rect2 = Rect2(port_pos, Vector2(112.0, 112.0))
 		_canvas.draw_rect(Rect2(port_pos + Vector2(5.0, 5.0), port_rect.size), Color(0.02, 0.01, 0.04, 0.90 * alpha), true)

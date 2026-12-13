@@ -607,7 +607,7 @@ func _on_run_timer_completed() -> void:
 		_boss_victory_pending = true
 		_boss_victory_timer = boss_victory_delay_sec
 		_boss_kill_burst_stage = 0
-		TimeManager.request_slow_mo(0.22, boss_victory_delay_sec, 9, &"boss_kill_finale")
+		TimeManager.request_slowmo(boss_victory_delay_sec, 0.22, 9, &"boss_kill_finale")
 		return
 	_show_victory_result_now()
 

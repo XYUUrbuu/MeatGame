@@ -1192,6 +1192,10 @@ func _query_boss_phase(boss: EnemyBase) -> int:
 func _query_boss_display_name(boss: EnemyBase) -> String:
 	if boss.has_method(&"get_boss_display_name"):
 		return String(boss.call(&"get_boss_display_name"))
+	if boss is EnemyBossNailong:
+		return EnemyBossNailong.BOSS_DISPLAY_NAME
+	if boss is EnemyBossAICore:
+		return EnemyBossAICore.BOSS_DISPLAY_NAME
 	if boss is EnemyBossDDL:
 		return EnemyBossDDL.BOSS_DISPLAY_NAME
 	return "终局 Boss"

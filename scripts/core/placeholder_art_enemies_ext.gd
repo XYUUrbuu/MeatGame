@@ -431,11 +431,13 @@ static func _load_cutout_or_fallback(res_path: String, attack_pose: bool) -> Tex
 	if ResourceLoader.exists(res_path):
 		var res: Resource = ResourceLoader.load(res_path)
 		if res is Texture2D:
-			return res as Texture2D
+			var loaded_tex: Texture2D = res as Texture2D
+			if loaded_tex.get_width() > 0 and loaded_tex.get_height() > 0:
+				return loaded_tex
 	var abs_path: String = ProjectSettings.globalize_path(res_path)
 	if FileAccess.file_exists(abs_path):
 		var img: Image = Image.load_from_file(abs_path)
-		if img != null and not img.is_empty():
+		if img != null and not img.is_empty() and img.get_width() > 0 and img.get_height() > 0:
 			return ImageTexture.create_from_image(img)
 	# 兜底程序贴图（仅在磁盘抠图缺失时触发）
 	var fallback: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)

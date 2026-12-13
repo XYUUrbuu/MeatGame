@@ -112,7 +112,7 @@ func set_bgm_volume(linear_0_to_1: float) -> void:
 ## 切换 Boss 战动态 BGM 模式（存在独立 Boss 曲目时切换，否则加速当前战斗 BGM 至 1.12x 并微增能量感）。
 func set_boss_bgm_mode(active: bool) -> void:
 	_boss_bgm_active = active
-	if _bgm_player == null:
+	if _bgm_player == null or not is_instance_valid(_bgm_player):
 		return
 	if active:
 		var boss_stream: AudioStream = null
@@ -121,9 +121,10 @@ func set_boss_bgm_mode(active: bool) -> void:
 			if boss_stream != null:
 				break
 		if boss_stream != null and DisplayServer.get_name() != "headless":
-			_using_dedicated_boss_track = true
-			_bgm_player.stream = boss_stream
-			_bgm_player.play()
+			if not _using_dedicated_boss_track or _bgm_player.stream != boss_stream or not _bgm_player.playing:
+				_using_dedicated_boss_track = true
+				_bgm_player.stream = boss_stream
+				_bgm_player.play()
 		else:
 			_using_dedicated_boss_track = false
 		_bgm_player.pitch_scale = BOSS_BGM_PITCH_SCALE
