@@ -37,6 +37,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r22_big_light.tres",
 	"res://data/relics/res_relic_s03_death_defy.tres",
 	"res://data/relics/res_relic_s04_hupowang.tres",
+	"res://data/relics/res_relic_s05_super_pie.tres",
+	"res://data/relics/res_relic_s06_meeting_pull.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -100,6 +102,8 @@ var gold_gain_multiplier: float = 1.0
 ## 突发事件（如「全员红温潮」）附加的临时经验与金币倍率（常规为 1.0）。
 var event_xp_multiplier: float = 1.0
 var event_gold_multiplier: float = 1.0
+## 狂热时间（Fever Time）提供的临时金币倍率（常规 1.0，Fever 期间 2.0）。
+var fever_gold_multiplier: float = 1.0
 ## 累计获得的总经验值（用于左下角“经验存量”显示）。
 var total_xp_earned: int = 0
 ## 本局累计拾取的翠绿经验球颗数。
@@ -411,6 +415,7 @@ func reset() -> void:
 	gold_gain_multiplier = 1.0
 	event_xp_multiplier = 1.0
 	event_gold_multiplier = 1.0
+	fever_gold_multiplier = 1.0
 	total_xp_earned = 0
 	orbs_collected = 0
 	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
@@ -451,7 +456,7 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 		return
 	var drop_xp: int = _resolve_enemy_xp(enemy)
 	var base_gold: int = 2 if enemy is EnemyKeyboardWarrior else 1
-	var drop_gold: int = maxi(int(roundf(float(base_gold) * maxf(gold_gain_multiplier * event_gold_multiplier, 0.1))), 1)
+	var drop_gold: int = maxi(int(roundf(float(base_gold) * maxf(gold_gain_multiplier * event_gold_multiplier * fever_gold_multiplier, 0.1))), 1)
 	if _run_state != null:
 		_run_state.gold += drop_gold
 	var scatter_angle: float = _rng.randf_range(0.0, TAU)
@@ -539,6 +544,7 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_player.add_max_hp(25.0, 25.0)
 				_player.add_move_speed_delta(-8.0)
 			kill_heal_per_enemy += 2.0
+			_sync_hidden_relic_fusions()
 		&"R15":
 			if _player != null:
 				_player.add_dash_cooldown_reduction_ratio(0.15)
@@ -582,9 +588,27 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S03_DEATH_DEFY":
 			if _player != null:
 				_player.set_death_defy_level(get_relic_stacks(&"S03_DEATH_DEFY"))
+			_sync_hidden_relic_fusions()
 		&"S04_HUPOWANG":
 			if _weapon_controller != null:
 				_weapon_controller.set_hupowang_level(get_relic_stacks(&"S04_HUPOWANG"))
+		&"S05_SUPER_PIE":
+			if _weapon_controller != null:
+				_weapon_controller.set_super_pie_level(get_relic_stacks(&"S05_SUPER_PIE"))
+		&"S06_MEETING_PULL":
+			if _weapon_controller != null:
+				_weapon_controller.set_meeting_pull_level(get_relic_stacks(&"S06_MEETING_PULL"))
+
+## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
+func _sync_hidden_relic_fusions() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var unlocked: bool = get_relic_stacks(&"S03_DEATH_DEFY") > 0 and get_relic_stacks(&"R14") > 0
+	var newly_unlocked: bool = unlocked and not _player.has_revive_armor_fusion
+	_player.has_revive_armor_fusion = unlocked
+	if newly_unlocked and is_inside_tree():
+		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -64.0), "隐藏融合: 复活甲·彻底疯狂!", Color(1.0, 0.88, 0.24, 1.0), 30)
+		AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 
 func _apply_boost_stat_effect(boost_id: StringName) -> void:
 	match boost_id:
@@ -677,7 +701,7 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	if relic.id == &"S03_DEATH_DEFY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "保命秘技"
-	elif relic.id == &"S04_HUPOWANG":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	else:

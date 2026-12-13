@@ -1146,6 +1146,31 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 			_draw_segment(img, Vector2(142.0, 56.0), Vector2(160.0, 80.0), 6.0, Color(0.86, 0.48, 1.0))
 			_draw_segment(img, Vector2(160.0, 56.0), Vector2(142.0, 80.0), 6.0, Color(0.86, 0.48, 1.0))
 			_draw_segment(img, Vector2(78.0, 108.0), Vector2(162.0, 28.0), 6.0, Color(0.96, 0.99, 1.0))
+		&"S05_SUPER_PIE":
+			# 画个超级大饼：发光黄金四色饼图 + 嘲讽爆发光环
+			_fill_ellipse(img, 120.0, 68.0, 64.0, 58.0, Color(1.0, 0.82, 0.22, 0.34))
+			_fill_ellipse(img, 120.0, 68.0, 46.0, 46.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 68.0, 40.0, 40.0, Color(1.0, 0.84, 0.22))
+			_fill_rect(img, 120, 28, 40, 40, Color(1.0, 0.32, 0.58))
+			_fill_rect(img, 80, 68, 40, 40, Color(0.28, 0.94, 1.0))
+			_fill_ellipse(img, 120.0, 68.0, 40.0, 40.0, Color(1.0, 0.84, 0.22, 0.18))
+			_draw_segment(img, Vector2(120.0, 26.0), Vector2(120.0, 110.0), 5.0, OUTLINE_COLOR)
+			_draw_segment(img, Vector2(78.0, 68.0), Vector2(162.0, 68.0), 5.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 68.0, 11.0, 11.0, Color(1.0, 0.98, 0.88))
+		&"S06_MEETING_PULL":
+			# 拉群开会·全员对齐：猩红牵引射线向中央会议核心汇聚
+			_fill_ellipse(img, 120.0, 68.0, 62.0, 54.0, Color(1.0, 0.24, 0.48, 0.28))
+			for sp: Vector2 in [
+				Vector2(42.0, 28.0), Vector2(198.0, 28.0),
+				Vector2(36.0, 96.0), Vector2(204.0, 96.0),
+				Vector2(120.0, 16.0), Vector2(120.0, 120.0),
+			]:
+				_draw_segment(img, sp, Vector2(120.0, 68.0), 6.0, OUTLINE_COLOR)
+				_draw_segment(img, sp, Vector2(120.0, 68.0), 3.4, Color(1.0, 0.28, 0.52))
+				_fill_ellipse(img, sp.x, sp.y, 9.0, 9.0, Color(0.30, 0.96, 1.0))
+			_fill_ellipse(img, 120.0, 68.0, 24.0, 24.0, OUTLINE_COLOR)
+			_fill_ellipse(img, 120.0, 68.0, 18.0, 18.0, Color(1.0, 0.86, 0.24))
+			_fill_ellipse(img, 120.0, 68.0, 8.0, 8.0, Color(1.0, 0.24, 0.48))
 		&"R07":
 			# 热血飘扬红围巾
 			_draw_segment(img, Vector2(34.0, 96.0), Vector2(114.0, 60.0), 26.0, OUTLINE_COLOR)

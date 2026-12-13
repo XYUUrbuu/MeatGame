@@ -161,6 +161,10 @@ var skill_speed_multiplier: float = 1.0
 var vent_speed_multiplier: float = 1.0
 ## 敌方减速效果（如 PPT 画饼师回旋大饼命中）施加的临时移速倍率（默认 1.0）。
 var slow_speed_multiplier: float = 1.0
+## 狂热时间（Fever Time）提供的临时移速倍率（常规 1.0，Fever 期间 1.15）。
+var fever_speed_multiplier: float = 1.0
+## 隐藏双遗物融合《复活甲 · 彻底疯狂》（同时持有 S03 名刀司命 + R14 熬夜护心丸激活）。
+var has_revive_armor_fusion: bool = false
 ## 是否显示 S01 紧急加班咖啡暖金提神光晕 VFX。
 var coffee_aura_active: bool = false
 ## 基础暴击率（默认 0.10 = 10%）。
@@ -285,9 +289,9 @@ func get_base_crit_chance() -> float:
 func get_pickup_radius_px() -> float:
 	return pickup_radius_px
 
-## 返回叠加主动技能、喷口加速与敌方短暂减速后的当前有效移动速度上限（px/s）。
+## 返回叠加主动技能、喷口加速、狂热时间与敌方短暂减速后的当前有效移动速度上限（px/s）。
 func get_effective_move_speed() -> float:
-	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1) * clampf(slow_speed_multiplier, 0.45, 1.0)
+	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1) * maxf(fever_speed_multiplier, 0.1) * clampf(slow_speed_multiplier, 0.45, 1.0)
 
 ## 施加短暂轻度减速（例如 PPT 画饼师回旋镖命中，默认 0.78x 持续 1.2s）。
 func apply_brief_slow(mult: float = 0.78, duration_sec: float = 1.2) -> void:
@@ -384,6 +388,8 @@ func reset_stat_modifiers() -> void:
 	_vent_speed_timer = 0.0
 	slow_speed_multiplier = 1.0
 	_slow_timer = 0.0
+	fever_speed_multiplier = 1.0
+	has_revive_armor_fusion = false
 	_external_pull_velocity = Vector2.ZERO
 	coffee_aura_active = false
 	death_defy_level = 0
@@ -687,7 +693,10 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 	if is_dead or amount <= 0.0 or is_invulnerable():
 		return false
 	if (current_hp - amount) <= _EPSILON and death_defy_level > 0 and _death_defy_cooldown_timer <= _EPSILON:
-		current_hp = maxf(1.0, minf(current_hp, 1.0))
+		if has_revive_armor_fusion:
+			current_hp = maxf(1.0, max_hp * 0.30)
+		else:
+			current_hp = maxf(1.0, minf(current_hp, 1.0))
 		is_dead = false
 		_death_defy_invuln_timer = DEATH_DEFY_INVULN_DURATION_SEC
 		_death_defy_cooldown_timer = get_death_defy_cooldown_duration()
@@ -697,9 +706,15 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 		_spawn_death_defy_overlay()
 		if is_inside_tree():
 			VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
-			VFXManager.spawn_aura_pulse(global_position, 132.0, Color(1.0, 0.86, 0.22, 0.96), Color(1.0, 0.98, 0.70, 0.96), 0.48)
-			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -64.0), "名刀司命!", Color(1.0, 0.90, 0.24, 1.0), 34)
-			VFXManager.add_camera_trauma(0.32)
+			if has_revive_armor_fusion:
+				_trigger_revive_armor_blast()
+				VFXManager.spawn_aura_pulse(global_position, 260.0, Color(1.0, 0.28, 0.56, 0.96), Color(1.0, 0.92, 0.28, 0.98), 0.56)
+				VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -68.0), "复活甲·彻底疯狂!", Color(1.0, 0.92, 0.28, 1.0), 36)
+				VFXManager.add_camera_trauma(0.45)
+			else:
+				VFXManager.spawn_aura_pulse(global_position, 132.0, Color(1.0, 0.86, 0.22, 0.96), Color(1.0, 0.98, 0.70, 0.96), 0.48)
+				VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -64.0), "名刀司命!", Color(1.0, 0.90, 0.24, 1.0), 34)
+				VFXManager.add_camera_trauma(0.32)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 			EventBus.player_damaged.emit(amount, current_hp, source_id)
 		death_defy_triggered.emit(_death_defy_cooldown_timer)
@@ -727,6 +742,31 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 	if is_inside_tree():
 		EventBus.player_damaged.emit(amount, current_hp, source_id)
 	return true
+
+## 隐藏融合《复活甲 · 彻底疯狂》触发时的 260px 震退反击冲击波。
+func _trigger_revive_armor_blast() -> void:
+	if not is_inside_tree():
+		return
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		&"S03_REVIVE_FUSION",
+		85.0,
+		base_crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		false
+	)
+	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
+		if node is EnemyBase and is_instance_valid(node):
+			var e: EnemyBase = node as EnemyBase
+			if not e.is_alive():
+				continue
+			var delta_v: Vector2 = e.global_position - global_position
+			var dist: float = delta_v.length()
+			if dist <= 260.0 + e.get_hit_radius_px():
+				DamagePipeline.process_damage(ctx, e)
+				var dir: Vector2 = (delta_v / dist) if dist > 1.0 else Vector2.RIGHT
+				e.apply_knockback(dir * 380.0)
+				if e.stagger_enabled:
+					e.add_stagger_damage(65.0)
 
 ## 计算叠加所有减冷却修正后的有效冲刺冷却时长（严格钳制 >= 0.8s）。
 func get_effective_dash_cooldown() -> float:

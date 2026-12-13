@@ -66,6 +66,47 @@ const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
 const _HUPOWANG_COOLDOWNS: Array[float] = [3.60, 3.20, 2.85, 2.50, 2.15]
 const _HUPOWANG_DAMAGES: Array[float] = [40.0, 56.0, 74.0, 96.0, 120.0]
 const _HUPOWANG_RADII: Array[float] = [130.0, 144.0, 158.0, 172.0, 186.0]
+## 《画个超级大饼》（S05）Lv.1–Lv.5 冷却与爆破伤害表。
+const _SUPER_PIE_COOLDOWNS: Array[float] = [8.5, 7.6, 6.8, 6.0, 5.2]
+const _SUPER_PIE_DAMAGES: Array[float] = [65.0, 90.0, 118.0, 146.0, 175.0]
+## 《拉群开会 · 全员对齐》（S06）Lv.1–Lv.5 冷却与对齐伤害表。
+const _MEETING_PULL_COOLDOWNS: Array[float] = [9.5, 8.5, 7.5, 6.5, 5.5]
+const _MEETING_PULL_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 105.0]
+const _MEETING_PULL_RADIUS_PX: float = 240.0
+
+class _MeetingPullVFX extends Node2D:
+	var focal_pos: Vector2 = Vector2.ZERO
+	var start_points: Array[Vector2] = []
+	var radius: float = 240.0
+	var _timer: float = 0.44
+	const _DURATION: float = 0.44
+
+	func _ready() -> void:
+		z_index = 62
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var engine_scale: float = Engine.time_scale
+		var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+		var dt: float = TimeManager.get_combat_delta(real_delta)
+		if dt <= 0.0:
+			return
+		_timer -= dt
+		if _timer <= 0.0:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u: float = clampf(_timer / _DURATION, 0.0, 1.0)
+		var alpha_scale: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
+		var local_center: Vector2 = focal_pos - global_position
+		draw_arc(local_center, radius * (0.28 + 0.72 * u), 0.0, TAU, 48, Color(1.0, 0.24, 0.48, 0.78 * u * alpha_scale), 3.0, true)
+		draw_circle(local_center, 18.0 * u, Color(1.0, 0.86, 0.28, 0.55 * u * alpha_scale))
+		for pt: Vector2 in start_points:
+			var lp: Vector2 = pt - global_position
+			draw_line(lp, local_center, Color(1.0, 0.28, 0.52, 0.88 * u * alpha_scale), 2.8, true)
+			draw_circle(lp.lerp(local_center, 1.0 - u), 5.0 * u, Color(0.32, 0.96, 1.0, 0.92 * u * alpha_scale))
 
 class _WeaponSlot extends RefCounted:
 	var base_data: WeaponData = null
@@ -85,6 +126,10 @@ signal muyu_pulsed(origin: Vector2, radius_px: float, hit_count: int)
 signal weapon_level_changed(weapon_id: StringName, new_level: int)
 ## 《一切献给虎破王》抛投出抠图人物投射物时发出的信号。
 signal hupowang_thrown(projectile: MemeThrowProjectile)
+## 《画个超级大饼》投放嘲讽诱饵时发出的信号。
+signal super_pie_dropped(decoy: MemePieDecoy)
+## 《拉群开会 · 全员对齐》触发聚怪易伤时发出的信号。
+signal meeting_pull_cast(center: Vector2, pulled_count: int)
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -92,6 +137,8 @@ var bonus_damage_multiplier: float = 1.0
 var bonus_cooldown_multiplier: float = 1.0
 ## 主动战术技能（如 S01 紧急加班咖啡）提供的临时冷却倍率修正（结束精准归回 1.0）。
 var skill_cooldown_multiplier: float = 1.0
+## 狂热时间（Fever Time）提供的临时冷却倍率（常规 1.0，Fever 期间 0.75）。
+var fever_cooldown_multiplier: float = 1.0
 ## 遗物提供的额外并行投射物数量加成（如 R21 影分身连射每层 +1）。
 var bonus_projectile_count: int = 0
 ## 遗物提供的投射物体积与判定半径倍率（如 R22 哆啦放大灯每层 +35%）。
@@ -107,6 +154,10 @@ var _katana_evo_swing_count: int = 0
 var _keycap_color_index: int = 0
 var _hupowang_level: int = 0
 var _hupowang_cooldown: float = 0.0
+var _super_pie_level: int = 0
+var _super_pie_cooldown: float = 0.0
+var _meeting_pull_level: int = 0
+var _meeting_pull_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -298,12 +349,17 @@ func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
 	bonus_cooldown_multiplier = 1.0
 	skill_cooldown_multiplier = 1.0
+	fever_cooldown_multiplier = 1.0
 	bonus_projectile_count = 0
 	bonus_projectile_size_multiplier = 1.0
 	bonus_range_multiplier = 1.0
 	_katana_evo_swing_count = 0
 	_hupowang_level = 0
 	_hupowang_cooldown = 0.0
+	_super_pie_level = 0
+	_super_pie_cooldown = 0.0
+	_meeting_pull_level = 0
+	_meeting_pull_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -368,7 +424,7 @@ func get_hupowang_cooldown() -> float:
 	if _hupowang_level <= 0:
 		return 0.0
 	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_COOLDOWNS.size() - 1)
-	return maxf(_HUPOWANG_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier, 0.55)
+	return maxf(_HUPOWANG_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 0.55)
 
 func get_hupowang_damage() -> float:
 	if _hupowang_level <= 0:
@@ -406,6 +462,134 @@ func trigger_hupowang_throw(target_override: Vector2 = Vector2.INF, candidate_en
 	hupowang_thrown.emit(proj)
 	return proj
 
+## 设置《画个超级大饼》（S05）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_super_pie_level(lv: int) -> void:
+	var prev: int = _super_pie_level
+	_super_pie_level = clampi(lv, 0, _SUPER_PIE_COOLDOWNS.size())
+	if _super_pie_level > 0 and prev <= 0:
+		_super_pie_cooldown = 0.25
+	elif _super_pie_level > 0:
+		_super_pie_cooldown = minf(_super_pie_cooldown, get_super_pie_cooldown())
+
+func get_super_pie_level() -> int:
+	return _super_pie_level
+
+func get_super_pie_cooldown() -> float:
+	if _super_pie_level <= 0:
+		return 0.0
+	var idx: int = clampi(_super_pie_level - 1, 0, _SUPER_PIE_COOLDOWNS.size() - 1)
+	return maxf(_SUPER_PIE_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 1.8)
+
+func get_super_pie_damage() -> float:
+	if _super_pie_level <= 0:
+		return 0.0
+	var idx: int = clampi(_super_pie_level - 1, 0, _SUPER_PIE_DAMAGES.size() - 1)
+	return _SUPER_PIE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+## 立即投放一枚《画个超级大饼》嘲讽爆炸诱饵（供自动循环与测试调用）。
+func trigger_super_pie_drop(target_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> MemePieDecoy:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _super_pie_level <= 0:
+		return null
+	var drop_pos: Vector2 = target_override
+	if not drop_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		drop_pos = _pick_hupowang_target(enemies)
+	var decoy: MemePieDecoy = MemePieDecoy.new()
+	decoy.configure(
+		drop_pos,
+		get_super_pie_damage(),
+		MemePieDecoy.TAUNT_RADIUS_PX * maxf(bonus_range_multiplier, 0.6),
+		MemePieDecoy.EXPLOSION_RADIUS_PX * maxf(bonus_range_multiplier, 0.6),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(decoy)
+	_super_pie_cooldown = get_super_pie_cooldown()
+	if is_inside_tree():
+		VFXManager.spawn_comic_pop(drop_pos + Vector2(0.0, -44.0), "画个大饼!", Color(1.0, 0.88, 0.24, 1.0), 24)
+		AudioManager.play_sfx(&"sfx_ui_click", 0.06, 0.0, 0.04)
+	super_pie_dropped.emit(decoy)
+	return decoy
+
+## 设置《拉群开会 · 全员对齐》（S06）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_meeting_pull_level(lv: int) -> void:
+	var prev: int = _meeting_pull_level
+	_meeting_pull_level = clampi(lv, 0, _MEETING_PULL_COOLDOWNS.size())
+	if _meeting_pull_level > 0 and prev <= 0:
+		_meeting_pull_cooldown = 0.30
+	elif _meeting_pull_level > 0:
+		_meeting_pull_cooldown = minf(_meeting_pull_cooldown, get_meeting_pull_cooldown())
+
+func get_meeting_pull_level() -> int:
+	return _meeting_pull_level
+
+func get_meeting_pull_cooldown() -> float:
+	if _meeting_pull_level <= 0:
+		return 0.0
+	var idx: int = clampi(_meeting_pull_level - 1, 0, _MEETING_PULL_COOLDOWNS.size() - 1)
+	return maxf(_MEETING_PULL_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.0)
+
+func get_meeting_pull_damage() -> float:
+	if _meeting_pull_level <= 0:
+		return 0.0
+	var idx: int = clampi(_meeting_pull_level - 1, 0, _MEETING_PULL_DAMAGES.size() - 1)
+	return _MEETING_PULL_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+## 立即触发一次《拉群开会 · 全员对齐》聚怪 + 范围伤害 + 2.5s 1.5× 易伤，返回命中敌人数。
+func trigger_meeting_pull(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> int:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _meeting_pull_level <= 0:
+		return 0
+	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+	var focal: Vector2 = center_override
+	if not focal.is_finite():
+		focal = _pick_hupowang_target(enemies)
+	var radius: float = _MEETING_PULL_RADIUS_PX * maxf(bonus_range_multiplier, 0.6)
+	var dmg: float = get_meeting_pull_damage()
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		&"S06_MEETING_PULL",
+		dmg,
+		_player.get_base_crit_chance(),
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var pulled_points: Array[Vector2] = []
+	var pulled_count: int = 0
+	for node: Node2D in enemies:
+		if node == null or not is_instance_valid(node):
+			continue
+		if node is EnemyBase and not (node as EnemyBase).is_alive():
+			continue
+		var dist: float = focal.distance_to(node.global_position)
+		if dist > radius:
+			continue
+		pulled_points.append(node.global_position)
+		if node is EnemyBase:
+			var eb: EnemyBase = node as EnemyBase
+			eb.apply_vulnerability(1.5, 2.5)
+			if not eb.is_boss_enemy:
+				# 强力拉向对齐点（留 24px 微散避免完全重合）
+				var offset_vec: Vector2 = eb.global_position - focal
+				var target_p: Vector2 = focal + (offset_vec.normalized() * minf(offset_vec.length() * 0.22, 28.0) if offset_vec.length_squared() > 1.0 else Vector2.ZERO)
+				eb.global_position = eb.global_position.lerp(target_p, 0.85)
+			if eb.stagger_enabled:
+				eb.add_stagger_damage(30.0)
+		DamagePipeline.process_damage(ctx, node)
+		pulled_count += 1
+
+	_meeting_pull_cooldown = get_meeting_pull_cooldown()
+	if is_inside_tree():
+		var vfx: _MeetingPullVFX = _MeetingPullVFX.new()
+		vfx.global_position = focal
+		vfx.focal_pos = focal
+		vfx.radius = radius
+		vfx.start_points = pulled_points
+		var host: Node = _player.get_parent() if _player.get_parent() != null else self
+		host.add_child(vfx)
+		VFXManager.spawn_comic_pop(focal + Vector2(0.0, -46.0), "全员对齐!", Color(1.0, 0.34, 0.56, 1.0), 26)
+		AudioManager.play_sfx(&"sfx_muyu_hit", 0.08, 0.0, 0.04)
+	meeting_pull_cast.emit(focal, pulled_count)
+	return pulled_count
+
 ## 按战斗逻辑时间步长推进武器冷却并自动循环触发射程内攻击（手动瞄准时支持空挥/连射）。
 func step_weapons(
 	combat_delta: float,
@@ -436,6 +620,20 @@ func step_weapons(
 			_hupowang_cooldown = maxf(_hupowang_cooldown - dt, 0.0)
 		if _hupowang_cooldown <= 0.00001 and not enemies.is_empty():
 			if trigger_hupowang_throw(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _super_pie_level > 0:
+		if _super_pie_cooldown > 0.0:
+			_super_pie_cooldown = maxf(_super_pie_cooldown - dt, 0.0)
+		if _super_pie_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_super_pie_drop(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _meeting_pull_level > 0:
+		if _meeting_pull_cooldown > 0.0:
+			_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
+		if _meeting_pull_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_meeting_pull(Vector2.INF, enemies, true) > 0:
 				fired_count += 1
 	return fired_count
 
@@ -1122,7 +1320,7 @@ func _find_slot(weapon_id: StringName) -> _WeaponSlot:
 	return null
 
 func _compute_raw_cooldown(slot: _WeaponSlot) -> float:
-	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1) * maxf(skill_cooldown_multiplier, 0.1)
+	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1) * maxf(skill_cooldown_multiplier, 0.1) * maxf(fever_cooldown_multiplier, 0.1)
 	return maxf(slot.data.base_cooldown * cd_mult, 0.01)
 
 func _sync_run_state_weapons() -> void:

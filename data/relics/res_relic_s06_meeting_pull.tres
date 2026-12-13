@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S06_MEETING_PULL"
+rarity = 2
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"aoe", &"meme", &"control"])
+display_name = "拉群开会 · 全员对齐"
+description_bbcode = "拉起红色需求连线将 [color=#4dff88]240px[/color] 内普通敌军强行聚拢到一点对齐颗粒度，造成范围伤害并附加 [color=#4dff88]2.5s 1.5× 易伤[/color]：\n• 冷却：9.5s → 最短 [color=#4dff88]5.5s[/color]  |  对齐伤害：[color=#4dff88]36→105[/color]"
+evolution_preview = "强聚怪 + 易伤起手技，升至 Lv.5 每 5.5 秒一键聚怪秒杀！"

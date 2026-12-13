@@ -10,6 +10,7 @@ enum EventKind {
 	CAPTURE_ZONE = 1,
 	OVERTIME_RUSH = 2,
 	BLACK_MARKET = 3,
+	GAMBLE_ALTAR = 4,
 }
 
 const MIN_INTERVAL_SEC: float = 50.0
@@ -30,6 +31,8 @@ const RUSH_REWARD_MULT: float = 1.80
 
 const MARKET_LIFETIME_SEC: float = 25.0
 const MARKET_INTERACT_RADIUS_PX: float = 76.0
+const ALTAR_LIFETIME_SEC: float = 26.0
+const ALTAR_INTERACT_RADIUS_PX: float = 78.0
 
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
@@ -38,6 +41,7 @@ signal event_started(kind: EventKind, title: String, duration_sec: float)
 signal event_completed(kind: EventKind, summary: String)
 signal event_expired(kind: EventKind)
 signal black_market_interact_requested()
+signal gamble_altar_interact_requested()
 
 @export var enabled: bool = true
 @export var arena_half_px: float = 1400.0
@@ -118,6 +122,8 @@ func step_events(combat_delta: float) -> void:
 			_step_overtime_rush()
 		EventKind.BLACK_MARKET:
 			_step_black_market()
+		EventKind.GAMBLE_ALTAR:
+			_step_gamble_altar()
 
 ## 立即手动触发指定突发事件（供随机调度与自动化测试调用）。
 func trigger_event(kind: EventKind) -> bool:
@@ -145,6 +151,11 @@ func trigger_event(kind: EventKind) -> bool:
 			_spawn_black_market_prop()
 			event_started.emit(kind, "🕶 突发事件：移动黑市贩卖机空投！靠近消耗金币兑换神装！", MARKET_LIFETIME_SEC)
 			return true
+		EventKind.GAMBLE_ALTAR:
+			_event_time_left = ALTAR_LIFETIME_SEC
+			_spawn_gamble_altar_prop()
+			event_started.emit(kind, "⚖ 突发事件：资本家赌命祭坛降临！靠近签署高风险高回报契约！", ALTAR_LIFETIME_SEC)
+			return true
 	return false
 
 func get_active_event_kind() -> EventKind:
@@ -163,6 +174,11 @@ func get_capture_zone_position() -> Vector2:
 
 func get_black_market_position() -> Vector2:
 	if _active_kind == EventKind.BLACK_MARKET and _prop_node != null and is_instance_valid(_prop_node):
+		return _prop_node.global_position
+	return Vector2.ZERO
+
+func get_gamble_altar_position() -> Vector2:
+	if _active_kind == EventKind.GAMBLE_ALTAR and _prop_node != null and is_instance_valid(_prop_node):
 		return _prop_node.global_position
 	return Vector2.ZERO
 
@@ -186,6 +202,8 @@ func get_active_event_hud_text() -> String:
 			return "🔥 全员红温潮 · 收益 ×1.8  |  剩余 %d 怪 / %.1fs" % [alive_cnt, _event_time_left]
 		EventKind.BLACK_MARKET:
 			return "🕶 移动黑市贩卖机 · 靠近开启二选一交易  |  剩余 %.0fs" % ceilf(_event_time_left)
+		EventKind.GAMBLE_ALTAR:
+			return "⚖ 资本家赌命祭坛 · 靠近签署高风险契约  |  剩余 %.0fs" % ceilf(_event_time_left)
 	return ""
 
 ## 触发移动黑市交互（玩家靠近自动触发或测试直调）。
@@ -197,8 +215,17 @@ func interact_black_market() -> bool:
 	black_market_interact_requested.emit()
 	return true
 
+## 触发资本家赌命祭坛交互（玩家靠近自动触发或测试直调）。
+func interact_gamble_altar() -> bool:
+	if _active_kind != EventKind.GAMBLE_ALTAR:
+		return false
+	_cleanup_active_event()
+	_schedule_next_event()
+	gamble_altar_interact_requested.emit()
+	return true
+
 func _trigger_random_non_repeating() -> void:
-	var pool: Array[EventKind] = [EventKind.CAPTURE_ZONE, EventKind.OVERTIME_RUSH, EventKind.BLACK_MARKET]
+	var pool: Array[EventKind] = [EventKind.CAPTURE_ZONE, EventKind.OVERTIME_RUSH, EventKind.BLACK_MARKET, EventKind.GAMBLE_ALTAR]
 	if _last_kind != EventKind.NONE:
 		pool.erase(_last_kind)
 	var picked: EventKind = pool[_rng.randi_range(0, pool.size() - 1)]
@@ -320,6 +347,34 @@ func _step_black_market() -> void:
 		_schedule_next_event()
 		event_expired.emit(EventKind.BLACK_MARKET)
 
+func _spawn_gamble_altar_prop() -> void:
+	var pos: Vector2 = _pick_nearby_pos(220.0, 340.0)
+	var node: Node2D = Node2D.new()
+	node.name = "GambleAltarEventProp"
+	node.position = pos
+	node.z_index = 44
+	node.draw.connect(_on_gamble_altar_draw.bind(node))
+	if _props_container != null:
+		_props_container.add_child(node)
+	else:
+		add_child(node)
+	_prop_node = node
+	node.queue_redraw()
+
+func _step_gamble_altar() -> void:
+	if _prop_node == null or not is_instance_valid(_prop_node):
+		_cleanup_active_event()
+		_schedule_next_event()
+		return
+	_prop_node.queue_redraw()
+	if _player.global_position.distance_squared_to(_prop_node.global_position) <= ALTAR_INTERACT_RADIUS_PX * ALTAR_INTERACT_RADIUS_PX:
+		interact_gamble_altar()
+		return
+	if _event_time_left <= 0.0:
+		_cleanup_active_event()
+		_schedule_next_event()
+		event_expired.emit(EventKind.GAMBLE_ALTAR)
+
 func _cleanup_active_event() -> void:
 	if _level_up_manager != null:
 		_level_up_manager.event_xp_multiplier = 1.0
@@ -395,3 +450,28 @@ func _on_black_market_draw(node: Node2D) -> void:
 	var font: Font = ThemeDB.fallback_font
 	node.draw_string(font, Vector2(-10.0, -4.0 + bob), "$", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 26, CyberUITheme.GOLD_NEON)
 	node.draw_string(font, Vector2(-40.0, -52.0 + bob), "🕶 黑市", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 14, Color(0.92, 0.64, 1.0, 1.0))
+
+func _on_gamble_altar_draw(node: Node2D) -> void:
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.3)
+	var bob: float = sin(_prop_phase * 0.9) * 3.5
+
+	# 猩红/金色赌命祭坛光柱
+	var beam: PackedVector2Array = PackedVector2Array([
+		Vector2(-24.0, 0.0),
+		Vector2(24.0, 0.0),
+		Vector2(40.0, -165.0),
+		Vector2(-40.0, -165.0),
+	])
+	node.draw_colored_polygon(beam, Color(1.0, 0.16, 0.36, 0.18 + 0.10 * pulse))
+	# 接地猩红契约法阵
+	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
+	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.68, 0.0, TAU, 36, Color(1.0, 0.24, 0.42, 0.90), 3.0, true)
+	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.44, 0.0, TAU, 24, Color(1.0, 0.86, 0.24, 0.80), 2.0, true)
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 祭坛石柱与悬浮黄金天平
+	node.draw_rect(Rect2(-24.0, -34.0, 48.0, 50.0), Color(0.06, 0.02, 0.05, 1.0), true)
+	node.draw_rect(Rect2(-20.0, -30.0, 40.0, 42.0), Color(0.30, 0.06, 0.14, 1.0), true)
+	node.draw_rect(Rect2(-22.0, -34.0, 44.0, 8.0), Color(1.0, 0.82, 0.22, 0.96), true)
+	var font: Font = ThemeDB.fallback_font
+	node.draw_string(font, Vector2(-14.0, -40.0 + bob), "⚖", HORIZONTAL_ALIGNMENT_CENTER, 28.0, 26, CyberUITheme.GOLD_NEON)
+	node.draw_string(font, Vector2(-50.0, -68.0 + bob), "赌命祭坛", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 14, Color(1.0, 0.42, 0.56, 1.0))
