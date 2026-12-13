@@ -55,6 +55,7 @@ var _level_up_manager: LevelUpManager = null
 var _skill_controller: SkillController = null
 var _synergy_manager: SynergyManager = null
 var _wave_director: WaveDirector = null
+var _event_director: ArenaEventDirector = null
 var _active_boss: EnemyBase = null
 
 var _tooltip_panel: PanelContainer = null
@@ -64,6 +65,8 @@ var _synergy_label: Label = null
 var _banner_panel: PanelContainer = null
 var _banner_label: Label = null
 var _banner_timer: float = 0.0
+var _event_panel: PanelContainer = null
+var _event_label: Label = null
 var _hud_pulse: float = 0.0
 var _skill_slot_views: Array[_SkillSlotView] = []
 
@@ -158,6 +161,11 @@ func bind_skill_controller(p_skill_controller: SkillController) -> void:
 ## 绑定波次导演，用于渲染顶部关卡进度条、阶段名称与精英节点标记。
 func bind_wave_director(p_wave_director: WaveDirector) -> void:
 	_wave_director = p_wave_director
+	_refresh_stage_and_boss_bars()
+
+## 绑定局内突发事件导演，实时在顶部展示当前随机事件进度与倒计时。
+func bind_event_director(p_event_director: ArenaEventDirector) -> void:
+	_event_director = p_event_director
 	_refresh_stage_and_boss_bars()
 
 ## 更新左上角当前出战角色的头像与名称（兼容多角色切换）。
@@ -827,12 +835,47 @@ func _build_overlay_widgets() -> void:
 	_banner_panel.add_child(_banner_label)
 	root_node.add_child(_banner_panel)
 
+	# 7. 顶部突发随机事件状态与倒计时浮条
+	_event_panel = PanelContainer.new()
+	_event_panel.name = "ArenaEventPanel"
+	_event_panel.visible = false
+	_event_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_event_panel.offset_left = -260.0
+	_event_panel.offset_right = 260.0
+	_event_panel.offset_top = 124.0
+	_event_panel.offset_bottom = 158.0
+	var ev_style: StyleBoxFlat = StyleBoxFlat.new()
+	ev_style.bg_color = Color(0.09, 0.05, 0.16, 0.90)
+	ev_style.border_color = Color(1.0, 0.84, 0.24, 0.94)
+	ev_style.set_border_width_all(2)
+	ev_style.set_corner_radius_all(8)
+	ev_style.content_margin_left = 14.0
+	ev_style.content_margin_right = 14.0
+	ev_style.content_margin_top = 4.0
+	ev_style.content_margin_bottom = 4.0
+	_event_panel.add_theme_stylebox_override(&"panel", ev_style)
+	_event_label = Label.new()
+	_event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_event_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_event_label.add_theme_font_size_override(&"font_size", 14)
+	_event_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.42, 1.0))
+	_event_label.add_theme_color_override(&"font_outline_color", Color(0.03, 0.02, 0.06, 1.0))
+	_event_label.add_theme_constant_override(&"outline_size", 3)
+	_event_panel.add_child(_event_label)
+	root_node.add_child(_event_panel)
+
 func _refresh_stage_and_boss_bars() -> void:
 	var boss_alive: bool = _active_boss != null and is_instance_valid(_active_boss) and _active_boss.is_alive()
 	if _boss_panel != null:
 		_boss_panel.visible = boss_alive
 	if _stage_panel != null:
 		_stage_panel.visible = (not boss_alive) and (_wave_director != null and is_instance_valid(_wave_director))
+	if _event_panel != null and _event_label != null:
+		var ev_txt: String = _event_director.get_active_event_hud_text() if (_event_director != null and is_instance_valid(_event_director)) else ""
+		_event_panel.visible = not ev_txt.is_empty()
+		if _event_panel.visible:
+			_event_label.text = ev_txt
 
 	if boss_alive:
 		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)

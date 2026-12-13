@@ -282,6 +282,11 @@ func apply_vent_speed_boost(mult: float = 1.25, duration_sec: float = 2.5) -> vo
 	vent_speed_multiplier = maxf(vent_speed_multiplier, clampf(mult, 1.0, 2.5))
 	_vent_speed_timer = maxf(_vent_speed_timer, maxf(duration_sec, 0.1))
 
+## 赋予临时霓虹无敌护盾（如黑市购买满血+护盾，刷新取最大剩余无敌时长）。
+func grant_shield_invuln(duration_sec: float = 3.0) -> void:
+	_hurt_iframes_timer = maxf(_hurt_iframes_timer, maxf(duration_sec, 0.1))
+	queue_redraw()
+
 ## 替换当前角色的三向身体贴图并立即刷新显示（用于多角色切换）。
 func set_character_sprites(tex_down: Texture2D, tex_up: Texture2D, tex_side: Texture2D) -> void:
 	if tex_down != null:

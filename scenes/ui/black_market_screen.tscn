@@ -1,0 +1,138 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/black_market_screen.gd" id="1_bm"]
+
+[node name="BlackMarketScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 94
+script = ExtResource("1_bm")
+
+[node name="Root" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.015, 0.07, 0.80)
+
+[node name="Center" type="CenterContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Center"]
+custom_minimum_size = Vector2(780, 400)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.62, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 30
+text = "🕶 移动赛博黑市 · 限时特供"
+
+[node name="GoldLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(1, 0.88, 0.30, 1)
+theme_override_font_sizes/font_size = 20
+text = "💰 局内金币：0"
+
+[node name="SubtitleLabel" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.80, 0.88, 0.98, 0.92)
+theme_override_font_sizes/font_size = 15
+text = "消耗本局金币兑换紧急补给或高稀有度构筑（按 Esc 可随时离开）"
+
+[node name="OffersRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="OfferHealPanel" type="PanelContainer" parent="Root/Center/Panel/VBox/OffersRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HealVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/OffersRow/OfferHealPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HealTitle" type="Label" parent="Root/Center/Panel/VBox/OffersRow/OfferHealPanel/HealVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.98, 0.64, 1)
+theme_override_font_sizes/font_size = 20
+text = "💚 紧急续命纳米护盾"
+
+[node name="HealDesc" type="Label" parent="Root/Center/Panel/VBox/OffersRow/OfferHealPanel/HealVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.86, 0.94, 1, 0.94)
+theme_override_font_sizes/font_size = 14
+text = "立即恢复 100% 最大生命值，并获得 3.0 秒绝对无敌护盾！"
+autowrap_mode = 3
+
+[node name="BuyHealButton" type="Button" parent="Root/Center/Panel/VBox/OffersRow/OfferHealPanel/HealVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "购买 · 25 金币"
+
+[node name="OfferRelicPanel" type="PanelContainer" parent="Root/Center/Panel/VBox/OffersRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RelicVBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/OffersRow/OfferRelicPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RelicTitle" type="Label" parent="Root/Center/Panel/VBox/OffersRow/OfferRelicPanel/RelicVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.56, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "🎁 黑市走私高阶遗物"
+
+[node name="RelicDesc" type="Label" parent="Root/Center/Panel/VBox/OffersRow/OfferRelicPanel/RelicVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.86, 0.94, 1, 0.94)
+theme_override_font_sizes/font_size = 14
+text = "立即抽取 1 件高稀有度遗物/秘技（含影分身、放大灯、名刀司命、虎破王）！"
+autowrap_mode = 3
+
+[node name="BuyRelicButton" type="Button" parent="Root/Center/Panel/VBox/OffersRow/OfferRelicPanel/RelicVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "购买 · 40 金币"
+
+[node name="FooterRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="CloseButton" type="Button" parent="Root/Center/Panel/VBox/FooterRow"]
+custom_minimum_size = Vector2(220, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "离开黑市 [ESC]"
