@@ -85,7 +85,28 @@ func try_cast_ultimate() -> bool:
 	VFXManager.flash_speedlines(CUTIN_DURATION_SEC, 0.85)
 
 	if _cutin_overlay != null:
-		_cutin_overlay.play_cutin("林加班 · 社畜剑圣", "下班时间到——全部需求，一刀两断！", CUTIN_DURATION_SEC)
+		var cid: RunConfig.CharacterId = RunConfig.selected_character
+		if cid == RunConfig.CharacterId.JU_FUFU:
+			_cutin_overlay.play_cutin(
+				"橘福福 · 萌虎神拳",
+				"虎破神拳——把所有需求全都拍飞喵！！",
+				CUTIN_DURATION_SEC,
+				PlaceholderArt.get_ju_fufu_ult_texture()
+			)
+		elif cid == RunConfig.CharacterId.JUAN_AQIANG:
+			_cutin_overlay.play_cutin(
+				"卷王阿强 · 弹幕狂魔",
+				"通宵连发——极限过载清屏！！",
+				CUTIN_DURATION_SEC
+			)
+		elif cid == RunConfig.CharacterId.CYBER_MONK:
+			_cutin_overlay.play_cutin(
+				"赛博禅师 · 功德无量",
+				"电子佛光——物理超度一切需求！",
+				CUTIN_DURATION_SEC
+			)
+		else:
+			_cutin_overlay.play_cutin("林加班 · 社畜剑圣", "下班时间到——全部需求，一刀两断！", CUTIN_DURATION_SEC)
 	else:
 		_on_cutin_finished()
 	return true

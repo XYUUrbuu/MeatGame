@@ -250,24 +250,31 @@ func _test_slowmo_boss_kill_finale() -> String:
 	return ""
 
 func _test_jufufu_hd_sprite_and_stage3() -> String:
-	var spr: Texture2D = PlaceholderArt.get_character_sprite(int(RunConfig.CharacterId.JU_FUFU), 0)
-	if spr == null or spr.get_width() != 512 or spr.get_height() != 512:
-		return "橘福福高清立绘未加载为 512×512 (got=%s)" % [str(spr.get_size()) if spr != null else "null"]
-
-	var img: Image = spr.get_image()
-	if img == null or img.is_empty():
-		return "橘福福立绘无法读取 Image 数据"
-	var work: Image = img.duplicate() as Image
-	if work.is_compressed():
-		work.decompress()
-	if work.get_pixel(0, 0).a > 0.05 or work.get_pixel(511, 0).a > 0.05 or work.get_pixel(0, 511).a > 0.05 or work.get_pixel(511, 511).a > 0.05:
-		return "橘福福高清立绘四角必须完全透明（无白边）"
+	var spr_idle: Texture2D = PlaceholderArt.get_character_sprite(int(RunConfig.CharacterId.JU_FUFU), 0)
+	var spr_run: Texture2D = PlaceholderArt.get_character_sprite(int(RunConfig.CharacterId.JU_FUFU), 2)
+	var spr_dash: Texture2D = PlaceholderArt.get_ju_fufu_dash_texture()
+	var spr_ult: Texture2D = PlaceholderArt.get_ju_fufu_ult_texture()
+	var all_poses: Array[Texture2D] = [spr_idle, spr_run, spr_dash, spr_ult]
+	for idx: int in range(all_poses.size()):
+		var t: Texture2D = all_poses[idx]
+		if t == null or t.get_width() != 512 or t.get_height() != 512:
+			return "橘福福第 %d 态高清立绘未加载为 512×512 (got=%s)" % [idx, str(t.get_size()) if t != null else "null"]
+		var raw_img: Image = t.get_image()
+		if raw_img == null or raw_img.is_empty():
+			return "橘福福第 %d 态立绘无法读取 Image 数据" % idx
+		var work: Image = raw_img.duplicate() as Image
+		if work.is_compressed():
+			work.decompress()
+		if work.get_pixel(0, 0).a > 0.05 or work.get_pixel(511, 0).a > 0.05 or work.get_pixel(0, 511).a > 0.05 or work.get_pixel(511, 511).a > 0.05:
+			return "橘福福第 %d 态高清立绘四角必须完全透明（无白边）" % idx
+	if spr_idle == spr_run or spr_idle == spr_dash or spr_idle == spr_ult or spr_run == spr_dash:
+		return "橘福福 4 态立绘（待机/奔跑/冲刺/奥义）必须为 4 张独立资源"
 
 	var port: Texture2D = PlaceholderArt.get_character_portrait(int(RunConfig.CharacterId.JU_FUFU))
 	if port == null or port.get_width() != 128 or port.get_height() != 128:
 		return "橘福福头像贴图尺寸应为 128×128"
 
-	# 校验主菜单与选人界面正常加载橘福福与第三关无报错
+	# 校验主菜单与选人界面（含 4 态姿态预览切换）正常加载橘福福与第三关无报错
 	SaveManager.add_gold(500)
 	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUFUFU, 100)
 	SaveManager.unlock_stage(RunConfig.STAGE_KEY_NAILONG, false)
@@ -277,43 +284,86 @@ func _test_jufufu_hd_sprite_and_stage3() -> String:
 	var menu: MainMenu = _MAIN_MENU_SCENE.instantiate() as MainMenu
 	add_child(menu)
 	await get_tree().process_frame
-	var menu_tex_ok: bool = menu.mascot_rect != null and menu.mascot_rect.texture == spr
+	var menu_tex_ok: bool = menu.mascot_rect != null and menu.mascot_rect.texture == spr_idle
 	menu.free()
 
 	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
 	add_child(loadout)
 	loadout.show_loadout()
 	await get_tree().process_frame
-	var loadout_tex_ok: bool = loadout.focus_sprite_rect != null and loadout.focus_sprite_rect.texture == spr
+	var pose_btn_count: int = loadout.get_pose_preview_button_count()
+	var loadout_idle_ok: bool = loadout.focus_sprite_rect != null and loadout.focus_sprite_rect.texture == spr_idle
+	loadout.set_ju_fufu_preview_pose(1)
+	var loadout_run_ok: bool = loadout.focus_sprite_rect.texture == spr_run
+	loadout.set_ju_fufu_preview_pose(2)
+	var loadout_dash_ok: bool = loadout.focus_sprite_rect.texture == spr_dash
+	loadout.set_ju_fufu_preview_pose(3)
+	var loadout_ult_ok: bool = loadout.focus_sprite_rect.texture == spr_ult
 	loadout.free()
 
-	# 校验局内缩放尺寸、左右镜像翻转、HUD 头像与对决奶龙 Boss
+	# 校验局内 4 态切换（静止待机 / 水平奔跑镜像 / 冲刺+0.15s收招虎爪态 / 奥义立绘）与缩放一致性
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	arena.set(&"boss_victory_delay_sec", 0.0)
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	var ult_ctrl: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var ult_overlay: UltimateCutinOverlay = arena.get_node("UltimateCutinOverlay") as UltimateCutinOverlay
 
-	var display_h: float = float(player.body_sprite.texture.get_height()) * absf(player.body_sprite.scale.y)
+	var idle_tex_ok: bool = player.body_sprite.texture == spr_idle
+	var display_h_idle: float = float(player.body_sprite.texture.get_height()) * absf(player.body_sprite.scale.y)
+
 	player.step_simulation(0.05, Vector2.LEFT)
-	var flip_left: bool = player.body_sprite.flip_h
+	var run_left_ok: bool = (player.body_sprite.texture == spr_run) and player.body_sprite.flip_h
+	var display_h_run: float = float(player.body_sprite.texture.get_height()) * absf(player.body_sprite.scale.y)
+
 	player.step_simulation(0.05, Vector2.RIGHT)
-	var flip_right: bool = player.body_sprite.flip_h
+	var run_right_ok: bool = (player.body_sprite.texture == spr_run) and (not player.body_sprite.flip_h)
+
+	# 停止移动后应自动切回待机立绘
+	for _stop_i: int in range(5):
+		player.step_simulation(0.05, Vector2.ZERO)
+	var return_idle_ok: bool = (player.body_sprite.texture == spr_idle) and (not player.body_sprite.flip_h)
+
+	# 冲刺期间及冲刺结束后 0.15s 收招窗口应维持虎爪攻击立绘，之后自动恢复
+	var dash_started_ok: bool = player.try_start_dash(Vector2.RIGHT)
+	var dash_during_ok: bool = (player.body_sprite.texture == spr_dash) and player.is_dash_pose_active()
+	var display_h_dash: float = float(player.body_sprite.texture.get_height()) * absf(player.body_sprite.scale.y)
+	# 推进 0.22s（超过 0.18s 冲刺，但处于 0.15s 收招窗口内）
+	player.step_simulation(0.18, Vector2.ZERO)
+	player.step_simulation(0.06, Vector2.ZERO)
+	var dash_recovery_ok: bool = (not player.is_dashing()) and player.is_dash_pose_active() and (player.body_sprite.texture == spr_dash)
+	# 再推进 0.16s 结束收招窗口，应切回待机立绘
+	player.step_simulation(0.16, Vector2.ZERO)
+	var dash_after_recovery_ok: bool = (not player.is_dash_pose_active()) and (player.body_sprite.texture == spr_idle)
+
+	# 释放奥义时 UltimateCutinOverlay 应展示橘福福奥义爆发立绘
+	ult_ctrl.add_energy(100.0)
+	var ult_cast_ok: bool = ult_ctrl.try_cast_ultimate()
+	var ult_tex_ok: bool = ult_overlay.portrait_rect != null and ult_overlay.portrait_rect.texture == spr_ult
+	ult_ctrl.finish_cutin_now()
 
 	var boss: EnemyBase = wd.force_spawn_boss()
+	var boss_hp_buffed_ok: bool = (boss is EnemyBossNailong) and boss.max_hp >= 6200.0
 	for _f: int in range(20):
 		await get_tree().process_frame
 	var hud_ok: bool = hud.portrait_texture != null and hud.portrait_texture.texture == port and hud.portrait_name_label.text == "橘福福"
 	var boss_ok: bool = boss is EnemyBossNailong and boss.is_alive()
 	arena.free()
 
-	if not menu_tex_ok or not loadout_tex_ok:
-		return "主菜单或选人界面未正确显示橘福福高清立绘 (menu=%s, loadout=%s)" % [str(menu_tex_ok), str(loadout_tex_ok)]
-	if display_h < 60.0 or display_h > 82.0:
-		return "橘福福局内显示高度 %.1f px 不在正常角色区间 [60, 82]" % display_h
-	if not flip_left or flip_right:
-		return "橘福福左右移动 flip_h 镜像异常 (left=%s, right=%s)" % [str(flip_left), str(flip_right)]
-	if not hud_ok or not boss_ok:
-		return "橘福福在第三关 HUD 头像或召唤奶龙异常 (hud=%s, boss=%s)" % [str(hud_ok), str(boss_ok)]
+	if not menu_tex_ok or pose_btn_count != 4 or not (loadout_idle_ok and loadout_run_ok and loadout_dash_ok and loadout_ult_ok):
+		return "主菜单或选人界面姿态预览异常 (menu=%s, btns=%d, poses=%s/%s/%s/%s)" % [
+			str(menu_tex_ok), pose_btn_count, str(loadout_idle_ok), str(loadout_run_ok), str(loadout_dash_ok), str(loadout_ult_ok)
+		]
+	if display_h_idle < 60.0 or display_h_idle > 82.0 or absf(display_h_idle - display_h_run) > 8.0 or absf(display_h_idle - display_h_dash) > 22.0:
+		return "橘福福各态局内显示高度异常 (idle=%.1f, run=%.1f, dash=%.1f)" % [display_h_idle, display_h_run, display_h_dash]
+	if not (idle_tex_ok and run_left_ok and run_right_ok and return_idle_ok):
+		return "橘福福待机/奔跑/静止回切异常 (idle=%s, L=%s, R=%s, back=%s)" % [str(idle_tex_ok), str(run_left_ok), str(run_right_ok), str(return_idle_ok)]
+	if not (dash_started_ok and dash_during_ok and dash_recovery_ok and dash_after_recovery_ok):
+		return "橘福福冲刺与 0.15s 收招姿态异常 (start=%s, during=%s, rec=%s, after=%s)" % [str(dash_started_ok), str(dash_during_ok), str(dash_recovery_ok), str(dash_after_recovery_ok)]
+	if not ult_cast_ok or not ult_tex_ok:
+		return "橘福福奥义 Cut-in 未正确使用 spr_char_ju_fufu_ult.png (cast=%s, tex=%s)" % [str(ult_cast_ok), str(ult_tex_ok)]
+	if not hud_ok or not boss_ok or not boss_hp_buffed_ok:
+		return "橘福福第三关 HUD/加强版奶龙校验异常 (hud=%s, boss=%s, hp_ok=%s)" % [str(hud_ok), str(boss_ok), str(boss_hp_buffed_ok)]
 	return ""

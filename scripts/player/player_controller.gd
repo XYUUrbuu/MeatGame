@@ -77,8 +77,10 @@ const MIN_MAX_HP_FLOOR: float = 50.0
 const MIN_MOVE_SPEED_FLOOR: float = 140.0
 ## 绝境锁血《他出了一个名刀司命》无敌持续时长（秒）与 Lv.1–Lv.3 冷却表。
 const DEATH_DEFY_INVULN_DURATION_SEC: float = 1.0
-const DEATH_DEFY_COOLDOWNS: Array[float] = [40.0, 30.0, 22.0]
+const DEATH_DEFY_COOLDOWNS: Array[float] = [55.0, 44.0, 34.0]
 const DEATH_DEFY_OVERLAY_TARGET_PX: float = 112.0
+## 橘福福等多态角色冲刺结束后维持攻击立绘的收招窗口时长（秒）。
+const DASH_POSE_RECOVERY_SEC: float = 0.15
 
 ## 零代码美术替换约定的默认贴图路径（将正式 2.5 头身 PNG 放入 res://assets/art/ 即可生效）。
 const ART_PATH_DOWN: String = "res://assets/art/spr_char_player_down.png"
@@ -242,6 +244,10 @@ var _body_material: ShaderMaterial = null
 var _tex_down: Texture2D = null
 var _tex_up: Texture2D = null
 var _tex_side: Texture2D = null
+var _tex_dash: Texture2D = null
+var _use_idle_when_stopped: bool = false
+var _dash_pose_timer: float = 0.0
+var _dash_pose_flip_h: bool = false
 var _tex_weapon: Texture2D = null
 
 func _ready() -> void:
@@ -315,6 +321,18 @@ func set_character_sprites(tex_down: Texture2D, tex_up: Texture2D, tex_side: Tex
 	_recompute_body_scale()
 	_sync_facing_visuals()
 	_sync_state_visuals()
+
+## 配置角色专属冲刺攻击姿态贴图与静止自动切回待机立绘策略（用于橘福福 4 态立绘联动）。
+func set_character_action_sprites(tex_dash: Texture2D, use_idle_when_stopped: bool = false) -> void:
+	_tex_dash = tex_dash
+	_use_idle_when_stopped = use_idle_when_stopped
+	_dash_pose_timer = 0.0
+	_sync_facing_visuals()
+	_sync_state_visuals()
+
+## 查询当前是否处于专属冲刺/收招攻击姿态（供动画校验与自动化测试使用）。
+func is_dash_pose_active() -> bool:
+	return _tex_dash != null and (is_dashing() or _dash_pose_timer > _EPSILON)
 
 ## 开关 S01 紧急加班咖啡暖金提神光晕可视化效果。
 func set_coffee_aura_active(active: bool) -> void:
@@ -529,15 +547,20 @@ func step_simulation(
 	_try_consume_buffered_dash(dt, move_dir, cd_before_tick, charges_before_tick, dash_before_tick)
 
 	var currently_dashing: bool = is_dashing()
-	if _was_dashing and not currently_dashing:
+	var dash_just_ended: bool = _was_dashing and not currently_dashing
+	if dash_just_ended:
 		_squash_scale = Vector2(1.16, 0.86)
+		_dash_pose_timer = DASH_POSE_RECOVERY_SEC
 	_was_dashing = currently_dashing
 
 	if currently_dashing:
+		_dash_pose_timer = DASH_POSE_RECOVERY_SEC
 		_ghost_spawn_timer -= dt
 		while _ghost_spawn_timer <= _EPSILON:
 			_ghost_spawn_timer += GHOST_TRAIL_INTERVAL_SEC
 			_emit_ghost_trail()
+	elif not dash_just_ended and _dash_pose_timer > 0.0:
+		_dash_pose_timer = maxf(_dash_pose_timer - dt, 0.0)
 
 	graze_system.step(dt, global_position)
 
@@ -560,6 +583,7 @@ func step_simulation(
 	_weapon_swing_rad = lerpf(_weapon_swing_rad, 0.0, swing_weight)
 
 	_sync_action_state(move_dir)
+	_sync_facing_visuals()
 	_sync_weapon_visuals()
 	_sync_state_visuals()
 	queue_redraw()
@@ -575,6 +599,13 @@ func try_start_dash(raw_dir: Vector2 = Vector2.ZERO) -> bool:
 	_dash_timer = DASH_DURATION_SEC
 	_dash_iframes_timer = DASH_IFRAMES_SEC
 	_dash_buffer_timer = 0.0
+	_dash_pose_timer = DASH_POSE_RECOVERY_SEC
+	if dash_direction.x < -0.05:
+		_dash_pose_flip_h = true
+	elif dash_direction.x > 0.05:
+		_dash_pose_flip_h = false
+	else:
+		_dash_pose_flip_h = body_flip_h
 	_ghost_spawn_timer = GHOST_TRAIL_INTERVAL_SEC
 	_was_dashing = true
 	move_velocity = dash_direction * sample_dash_speed(0.0)
@@ -585,6 +616,7 @@ func try_start_dash(raw_dir: Vector2 = Vector2.ZERO) -> bool:
 	update_facing_from_direction(dash_direction)
 	graze_system.on_dash_started()
 	_sync_action_state(dash_direction)
+	_sync_facing_visuals()
 	_emit_ghost_trail()
 	if is_inside_tree():
 		VFXManager.flash_speedlines(DASH_SPEEDLINES_DURATION_SEC, DASH_SPEEDLINES_INTENSITY)
@@ -753,6 +785,8 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	_dash_timer = 0.0
 	_dash_iframes_timer = 0.0
 	_dash_buffer_timer = 0.0
+	_dash_pose_timer = 0.0
+	_dash_pose_flip_h = false
 	_buffered_dash_dir = Vector2.ZERO
 	_ghost_spawn_timer = 0.0
 	_hurt_iframes_timer = 0.0
@@ -1018,6 +1052,14 @@ func _sync_action_state(move_dir: Vector2) -> void:
 
 func _sync_facing_visuals() -> void:
 	if body_sprite == null:
+		return
+	if _tex_dash != null and (is_dashing() or _dash_pose_timer > _EPSILON):
+		body_sprite.texture = _tex_dash
+		body_sprite.flip_h = _dash_pose_flip_h
+		return
+	if _use_idle_when_stopped and action_state == ActionState.IDLE:
+		body_sprite.texture = _tex_down
+		body_sprite.flip_h = false
 		return
 	match facing:
 		FacingDirection.DOWN:

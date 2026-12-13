@@ -11,8 +11,11 @@ const HIT_FLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_hit_flash
 const OUTLINE_WIDTH_PX: float = 2.5
 ## 角色与怪物统一深炭色外描边。
 const OUTLINE_COLOR: Color = Color(0.08, 0.09, 0.13, 1.0)
-## 橘福福高清无白边立绘槽位（512×512 透明底 PNG）。
+## 橘福福高清无白边多态立绘槽位（512×512 透明底 PNG：待机 / 奔跑 / 虎爪冲刺 / 奥义爆发）。
 const CHAR_JU_FUFU_ART_PATH: String = "res://assets/art/spr_char_ju_fufu.png"
+const CHAR_JU_FUFU_RUN_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_run.png"
+const CHAR_JU_FUFU_DASH_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_dash.png"
+const CHAR_JU_FUFU_ULT_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_ult.png"
 ## 唯一统一的武器/技能/遗物/强化卡梗图投放目录。
 const CARDS_DROP_IN_DIR: String = "res://assets/art/cards/"
 ## 独立小图标优先查找目录（未投放时自动复用 CARDS_DROP_IN_DIR 中的梗图）。
@@ -25,6 +28,8 @@ const REUSED_ICON_SIZE_PX: int = 64
 static var _player_cache: Dictionary = {}
 static var _char_sprite_cache: Dictionary = {}
 static var _char_portrait_cache: Dictionary = {}
+static var _ju_fufu_dash_tex: Texture2D = null
+static var _ju_fufu_ult_tex: Texture2D = null
 static var _weapon_cache: Dictionary = {}
 static var _slime_tex: ImageTexture = null
 static var _keyboard_tex: ImageTexture = null
@@ -80,13 +85,36 @@ static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
 		tex = _build_cyber_monk_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
-		tex = _load_texture_any(CHAR_JU_FUFU_ART_PATH)
+		if facing_index == 2:
+			tex = _load_texture_any(CHAR_JU_FUFU_RUN_ART_PATH)
+		if tex == null:
+			tex = _load_texture_any(CHAR_JU_FUFU_ART_PATH)
 		if tex == null:
 			tex = _build_ju_fufu_texture(facing_index)
 	else:
 		tex = get_player_texture(facing_index)
 	_char_sprite_cache[key] = tex
 	return tex
+
+## 获取橘福福冲刺 / 机械虎爪攻击态高清立绘（512×512，缺失时安全回退待机立绘）。
+static func get_ju_fufu_dash_texture() -> Texture2D:
+	if _ju_fufu_dash_tex != null:
+		return _ju_fufu_dash_tex
+	var tex: Texture2D = _load_texture_any(CHAR_JU_FUFU_DASH_ART_PATH)
+	if tex == null:
+		tex = get_character_sprite(RunConfig.CharacterId.JU_FUFU, 0)
+	_ju_fufu_dash_tex = tex
+	return _ju_fufu_dash_tex
+
+## 获取橘福福奥义爆发 / 胜利态高清立绘（512×512，缺失时安全回退待机立绘）。
+static func get_ju_fufu_ult_texture() -> Texture2D:
+	if _ju_fufu_ult_tex != null:
+		return _ju_fufu_ult_tex
+	var tex: Texture2D = _load_texture_any(CHAR_JU_FUFU_ULT_ART_PATH)
+	if tex == null:
+		tex = get_character_sprite(RunConfig.CharacterId.JU_FUFU, 0)
+	_ju_fufu_ult_tex = tex
+	return _ju_fufu_ult_tex
 
 ## 按角色 ID 获取左上角 HUD / 选人卡专用高清正方形头像贴图（128×128，兼容 CompressedTexture2D 解压与居中不裁头缩放）。
 static func get_character_portrait(char_id: int) -> Texture2D:

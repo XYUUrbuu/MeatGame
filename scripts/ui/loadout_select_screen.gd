@@ -38,6 +38,7 @@ class _StagePosterView extends RefCounted:
 @onready var gold_label: Label = $Root/MainMargin/MainVBox/TopBar/GoldPill/GoldLabel
 
 @onready var left_stage_panel: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage
+@onready var left_vbox: VBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox
 @onready var focus_halo_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage/FocusHaloCanvas
 @onready var focus_sprite_rect: TextureRect = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage/FocusSpriteRect
 @onready var role_pill: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol/RolePill
@@ -75,6 +76,9 @@ var _heat_buttons: Dictionary = {}
 var _stat_rows: Array[Dictionary] = []
 var _display_stat_ratios: Array[float] = [0.65, 0.80, 0.72, 0.68]
 var _bg_shader_mat: ShaderMaterial = null
+var _pose_preview_row: HBoxContainer = null
+var _pose_preview_buttons: Array[Button] = []
+var _ju_fufu_preview_pose: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -99,6 +103,7 @@ func _ready() -> void:
 	if not SaveManager.data_changed.is_connected(refresh_view):
 		SaveManager.data_changed.connect(refresh_view)
 
+	_build_pose_preview_bar()
 	_build_character_slots()
 	_build_stage_posters()
 	_build_heat_chips()
@@ -193,12 +198,29 @@ func get_preview_character() -> RunConfig.CharacterId:
 
 ## 供外部与单元测试快速切换预览/选中角色（已解锁角色同步生效并触发弹性缩放）。
 func focus_character(cid: RunConfig.CharacterId) -> void:
+	if _preview_character != cid:
+		_ju_fufu_preview_pose = 0
 	_preview_character = cid
 	var ckey: String = RunConfig.get_character_key(cid)
 	if SaveManager.is_character_unlocked(ckey):
 		RunConfig.selected_character = cid
 	refresh_view()
 	_pop_focus_sprite()
+
+## 切换橘福福展台姿态预览（0=待机 / 1=奔跑 / 2=虎爪冲刺 / 3=奥义爆发）。
+func set_ju_fufu_preview_pose(pose_index: int) -> void:
+	_ju_fufu_preview_pose = clampi(pose_index, 0, 3)
+	if _preview_character == RunConfig.CharacterId.JU_FUFU:
+		_refresh_focus_stage()
+		_pop_focus_sprite()
+
+## 返回当前橘福福展台预览姿态索引（0–3）。
+func get_ju_fufu_preview_pose() -> int:
+	return _ju_fufu_preview_pose
+
+## 返回橘福福姿态预览按钮数量（4 个）。
+func get_pose_preview_button_count() -> int:
+	return _pose_preview_buttons.size()
 
 func refresh_view() -> void:
 	if gold_label == null:
@@ -280,8 +302,9 @@ func _refresh_focus_stage() -> void:
 	var is_selected: bool = unlocked and (RunConfig.selected_character == _preview_character)
 	_focus_accent = accent
 
-	focus_sprite_rect.texture = PlaceholderArt.get_character_sprite(int(_preview_character), 0)
+	focus_sprite_rect.texture = _resolve_focus_sprite_texture(_preview_character)
 	focus_sprite_rect.modulate = Color.WHITE if unlocked else Color(0.54, 0.58, 0.70, 0.92)
+	_refresh_pose_preview_bar()
 	focus_name_label.text = String(cfg.get("name", "林加班"))
 	role_label.text = "【%s】" % String(cfg.get("title", "社畜剑客"))
 	role_label.add_theme_color_override(&"font_color", accent)
@@ -388,6 +411,63 @@ func _build_stat_rows(cid: RunConfig.CharacterId, cfg: Dictionary) -> Array[Dict
 			"color": CyberUITheme.GOLD_NEON,
 		},
 	]
+
+func _build_pose_preview_bar() -> void:
+	if left_vbox == null:
+		return
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "JuFufuPosePreviewRow"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 8)
+	row.visible = false
+
+	var tag: Label = Label.new()
+	tag.text = "🐾 姿态预览"
+	tag.add_theme_font_size_override(&"font_size", 13)
+	tag.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON)
+	row.add_child(tag)
+
+	var labels: Array[String] = ["待机", "奔跑", "虎爪冲刺", "奥义爆发"]
+	_pose_preview_buttons.clear()
+	for idx: int in range(labels.size()):
+		var btn: Button = Button.new()
+		btn.text = labels[idx]
+		btn.custom_minimum_size = Vector2(82.0, 30.0)
+		btn.add_theme_font_size_override(&"font_size", 13)
+		btn.pressed.connect(_on_pose_preview_pressed.bind(idx))
+		row.add_child(btn)
+		_pose_preview_buttons.append(btn)
+
+	left_vbox.add_child(row)
+	left_vbox.move_child(row, 1)
+	_pose_preview_row = row
+
+func _refresh_pose_preview_bar() -> void:
+	if _pose_preview_row == null:
+		return
+	var show_poses: bool = (_preview_character == RunConfig.CharacterId.JU_FUFU)
+	_pose_preview_row.visible = show_poses
+	if not show_poses:
+		return
+	for idx: int in range(_pose_preview_buttons.size()):
+		CyberUITheme.apply_segment_button(_pose_preview_buttons[idx], idx == _ju_fufu_preview_pose, CyberUITheme.GOLD_NEON)
+
+func _on_pose_preview_pressed(pose_index: int) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.05, -2.0, 0.03)
+	set_ju_fufu_preview_pose(pose_index)
+
+func _resolve_focus_sprite_texture(cid: RunConfig.CharacterId) -> Texture2D:
+	if cid == RunConfig.CharacterId.JU_FUFU:
+		match _ju_fufu_preview_pose:
+			1:
+				return PlaceholderArt.get_character_sprite(int(cid), 2)
+			2:
+				return PlaceholderArt.get_ju_fufu_dash_texture()
+			3:
+				return PlaceholderArt.get_ju_fufu_ult_texture()
+			_:
+				return PlaceholderArt.get_character_sprite(int(cid), 0)
+	return PlaceholderArt.get_character_sprite(int(cid), 0)
 
 func _build_character_slots() -> void:
 	for child: Node in characters_row.get_children():

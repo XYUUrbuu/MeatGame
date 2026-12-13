@@ -40,12 +40,27 @@ func _process(delta: float) -> void:
 func is_playing() -> bool:
 	return _active
 
-func play_cutin(character_title: String = "林加班 · 社畜剑圣", quote: String = "下班时间到——全部需求，一刀两断！", duration_sec: float = DEFAULT_DURATION_SEC) -> void:
+func play_cutin(
+	character_title: String = "林加班 · 社畜剑圣",
+	quote: String = "下班时间到——全部需求，一刀两断！",
+	duration_sec: float = DEFAULT_DURATION_SEC,
+	portrait_override: Texture2D = null
+) -> void:
 	_active = true
 	_elapsed = 0.0
 	_duration = maxf(duration_sec, 0.15)
 	name_label.text = character_title
 	quote_label.text = quote
+	if portrait_override != null:
+		portrait_rect.texture = portrait_override
+	elif RunConfig.selected_character == RunConfig.CharacterId.JU_FUFU:
+		portrait_rect.texture = PlaceholderArt.get_ju_fufu_ult_texture()
+	else:
+		portrait_rect.texture = PlaceholderArt.load_slot_or_fallback(
+			null,
+			ART_PATH_ULT_CUTIN,
+			PlaceholderArt.get_character_portrait(int(RunConfig.selected_character))
+		)
 	root_control.visible = true
 	banner_canvas.queue_redraw()
 
