@@ -149,6 +149,8 @@ var current_hp: float = 110.0
 var move_speed: float = DEFAULT_MOVE_SPEED
 ## 主动战术技能（如 S01 紧急加班咖啡）提供的临时移速倍率（结束精准归回 1.0）。
 var skill_speed_multiplier: float = 1.0
+## 场地机关（如二关服务器过热喷口冲刺穿过）提供的临时移速倍率。
+var vent_speed_multiplier: float = 1.0
 ## 是否显示 S01 紧急加班咖啡暖金提神光晕 VFX。
 var coffee_aura_active: bool = false
 ## 基础暴击率（默认 0.10 = 10%）。
@@ -201,6 +203,7 @@ var _dash_buffer_timer: float = 0.0
 var _buffered_dash_dir: Vector2 = Vector2.ZERO
 var _ghost_spawn_timer: float = 0.0
 var _hurt_iframes_timer: float = 0.0
+var _vent_speed_timer: float = 0.0
 var _hurt_flash_timer: float = 0.0
 var _graze_spark_timer: float = 0.0
 var _graze_success_timer: float = 0.0
@@ -257,9 +260,24 @@ func get_base_crit_chance() -> float:
 func get_pickup_radius_px() -> float:
 	return pickup_radius_px
 
-## 返回叠加主动技能临时倍率后的当前有效移动速度上限（px/s）。
+## 返回叠加主动技能与喷口加速倍率后的当前有效移动速度上限（px/s）。
 func get_effective_move_speed() -> float:
-	return move_speed * maxf(skill_speed_multiplier, 0.1)
+	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1)
+
+## 触发二关服务器过热喷口冲刺加速 Buff（持续 duration_sec 秒，刷新取最大值）。
+func apply_vent_speed_boost(mult: float = 1.25, duration_sec: float = 2.5) -> void:
+	vent_speed_multiplier = maxf(vent_speed_multiplier, clampf(mult, 1.0, 2.5))
+	_vent_speed_timer = maxf(_vent_speed_timer, maxf(duration_sec, 0.1))
+
+## 替换当前角色的三向身体贴图并立即刷新显示（用于多角色切换）。
+func set_character_sprites(tex_down: Texture2D, tex_up: Texture2D, tex_side: Texture2D) -> void:
+	if tex_down != null:
+		_tex_down = tex_down
+	if tex_up != null:
+		_tex_up = tex_up
+	if tex_side != null:
+		_tex_side = tex_side
+	_sync_facing_visuals()
 
 ## 开关 S01 紧急加班咖啡暖金提神光晕可视化效果。
 func set_coffee_aura_active(active: bool) -> void:
@@ -307,6 +325,8 @@ func reset_stat_modifiers() -> void:
 	dash_cooldown_multiplier = 1.0
 	dash_cooldown_flat_reduction = 0.0
 	skill_speed_multiplier = 1.0
+	vent_speed_multiplier = 1.0
+	_vent_speed_timer = 0.0
 	coffee_aura_active = false
 	pickup_radius_px = base_pickup_radius_px
 	_apply_character_data()
@@ -395,6 +415,11 @@ func step_simulation(
 		_sync_state_visuals()
 		queue_redraw()
 		return
+
+	if _vent_speed_timer > 0.0:
+		_vent_speed_timer = maxf(_vent_speed_timer - dt, 0.0)
+		if _vent_speed_timer <= 0.00001:
+			vent_speed_multiplier = 1.0
 
 	if is_dead:
 		move_velocity = Vector2.ZERO

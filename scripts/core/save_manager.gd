@@ -93,6 +93,12 @@ var boss_kills: int = 0
 var best_elapsed_sec: float = 0.0
 var total_kills: int = 0
 
+var unlocked_characters: Array[String] = []
+var unlocked_stages: Array[String] = []
+var discovered_weapons: Array[String] = []
+var discovered_relics: Array[String] = []
+var enemy_kills_by_id: Dictionary = {}
+
 var bgm_volume: float = 0.70
 var sfx_volume: float = 0.80
 var muted: bool = false
@@ -102,7 +108,7 @@ var _save_path: String = DEFAULT_SAVE_PATH
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_init_default_upgrades()
+	_reset_memory_only()
 	load_save()
 	apply_runtime_settings()
 
@@ -186,20 +192,26 @@ func refund_all_upgrades() -> int:
 	data_changed.emit()
 	return refunded
 
-## 结算单局战绩并将本局金币入账至总余额，更新生涯统计并持久化。
+## 结算单局战绩并将本局金币入账至总余额，更新生涯统计并持久化；通关第一关自动解锁第二关。
 func record_run_result(
 	gold_earned: int,
 	kills: int,
 	elapsed_sec: float,
-	boss_defeated: bool
+	boss_defeated: bool,
+	stage_key: String = ""
 ) -> Dictionary:
 	var gained: int = maxi(gold_earned, 0)
 	total_gold += gained
 	runs_played += 1
 	total_kills += maxi(kills, 0)
 	best_elapsed_sec = maxf(best_elapsed_sec, maxf(elapsed_sec, 0.0))
+	var unlocked_stage2_now: bool = false
 	if boss_defeated:
 		boss_kills += 1
+		if stage_key.is_empty() or stage_key == RunConfig.STAGE_KEY_OFFICE:
+			if not is_stage_unlocked(RunConfig.STAGE_KEY_SERVER):
+				unlocked_stages.append(RunConfig.STAGE_KEY_SERVER)
+				unlocked_stage2_now = true
 	save_now()
 	data_changed.emit()
 	return {
@@ -209,7 +221,96 @@ func record_run_result(
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
+		"unlocked_stage2": unlocked_stage2_now,
 	}
+
+## 检查指定角色 key 是否已解锁（默认角色林加班始终解锁）。
+func is_character_unlocked(char_key: String) -> bool:
+	if char_key == RunConfig.CHAR_KEY_LIN:
+		return true
+	return unlocked_characters.has(char_key)
+
+## 尝试花费金币解锁指定角色；已解锁或金币不足返回 false。
+func try_unlock_character(char_key: String, cost: int) -> bool:
+	if char_key.is_empty() or is_character_unlocked(char_key):
+		return false
+	var req: int = maxi(cost, 0)
+	if total_gold < req:
+		return false
+	total_gold -= req
+	unlocked_characters.append(char_key)
+	save_now()
+	data_changed.emit()
+	return true
+
+## 检查指定关卡 key 是否已解锁（第一关始终解锁）。
+func is_stage_unlocked(stage_key: String) -> bool:
+	if stage_key == RunConfig.STAGE_KEY_OFFICE:
+		return true
+	return unlocked_stages.has(stage_key)
+
+## 免费解锁指定关卡（如通关一关自动解锁二关）。
+func unlock_stage(stage_key: String, persist: bool = true) -> bool:
+	if stage_key.is_empty() or is_stage_unlocked(stage_key):
+		return false
+	unlocked_stages.append(stage_key)
+	if persist:
+		save_now()
+	data_changed.emit()
+	return true
+
+## 尝试花费金币提前解锁指定关卡。
+func try_unlock_stage(stage_key: String, cost: int) -> bool:
+	if stage_key.is_empty() or is_stage_unlocked(stage_key):
+		return false
+	var req: int = maxi(cost, 0)
+	if total_gold < req:
+		return false
+	total_gold -= req
+	unlocked_stages.append(stage_key)
+	save_now()
+	data_changed.emit()
+	return true
+
+## 图鉴登记已获取或超进化的武器 ID。
+func record_discovered_weapon(weapon_id: StringName, persist: bool = true) -> void:
+	var key: String = String(weapon_id)
+	if key.is_empty() or discovered_weapons.has(key):
+		return
+	discovered_weapons.append(key)
+	if persist:
+		save_now()
+	data_changed.emit()
+
+## 图鉴登记已拾取的遗物 ID。
+func record_discovered_relic(relic_id: StringName, persist: bool = true) -> void:
+	var key: String = String(relic_id)
+	if key.is_empty() or discovered_relics.has(key):
+		return
+	discovered_relics.append(key)
+	if persist:
+		save_now()
+	data_changed.emit()
+
+## 图鉴累加指定怪物/Boss ID 的历史击杀数（高频小怪击杀默认仅内存累计并在结算/Boss 击破时统一落盘）。
+func record_enemy_kill(enemy_id: StringName, count: int = 1, persist: bool = false) -> void:
+	var key: String = String(enemy_id)
+	if key.is_empty() or count <= 0:
+		return
+	var prev: int = int(enemy_kills_by_id.get(key, 0))
+	enemy_kills_by_id[key] = prev + count
+	if persist:
+		save_now()
+		data_changed.emit()
+
+func is_weapon_discovered(weapon_id: StringName) -> bool:
+	return discovered_weapons.has(String(weapon_id))
+
+func is_relic_discovered(relic_id: StringName) -> bool:
+	return discovered_relics.has(String(relic_id))
+
+func get_enemy_kill_count(enemy_id: StringName) -> int:
+	return maxi(int(enemy_kills_by_id.get(String(enemy_id), 0)), 0)
 
 ## 汇总当前局外天赋赋予进局主角与构筑系统的属性加成快照。
 func get_player_stat_bonuses() -> Dictionary:
@@ -264,16 +365,7 @@ func apply_runtime_settings() -> void:
 
 ## 重置全部存档与设置至初始默认值（可选是否立即落盘）。
 func reset_save(persist: bool = true) -> void:
-	total_gold = 0
-	_init_default_upgrades()
-	runs_played = 0
-	boss_kills = 0
-	best_elapsed_sec = 0.0
-	total_kills = 0
-	bgm_volume = 0.70
-	sfx_volume = 0.80
-	muted = false
-	fullscreen = false
+	_reset_memory_only()
 	apply_runtime_settings()
 	if persist:
 		save_now()
@@ -306,6 +398,19 @@ func load_save() -> bool:
 			var id: String = String(def.get("id", ""))
 			upgrades[id] = clampi(int(upg_dict.get(id, 0)), 0, MAX_UPGRADE_LEVEL)
 
+	_load_string_array(data.get("unlocked_characters", []), unlocked_characters, [RunConfig.CHAR_KEY_LIN])
+	_load_string_array(data.get("unlocked_stages", []), unlocked_stages, [RunConfig.STAGE_KEY_OFFICE])
+	_load_string_array(data.get("discovered_weapons", []), discovered_weapons, [])
+	_load_string_array(data.get("discovered_relics", []), discovered_relics, [])
+	enemy_kills_by_id.clear()
+	var saved_kills: Variant = data.get("enemy_kills_by_id", {})
+	if saved_kills is Dictionary:
+		var kills_dict: Dictionary = saved_kills as Dictionary
+		for k: Variant in kills_dict.keys():
+			var ek: String = String(k)
+			if not ek.is_empty():
+				enemy_kills_by_id[ek] = maxi(int(kills_dict[k]), 0)
+
 	var settings_var: Variant = data.get("settings", data)
 	var settings_dict: Dictionary = settings_var as Dictionary if settings_var is Dictionary else data
 	bgm_volume = clampf(float(settings_dict.get("bgm_volume", data.get("bgm_volume", 0.70))), 0.0, 1.0)
@@ -327,6 +432,11 @@ func save_now() -> bool:
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
+		"unlocked_characters": unlocked_characters.duplicate(),
+		"unlocked_stages": unlocked_stages.duplicate(),
+		"discovered_weapons": discovered_weapons.duplicate(),
+		"discovered_relics": discovered_relics.duplicate(),
+		"enemy_kills_by_id": enemy_kills_by_id.duplicate(),
 		"bgm_volume": bgm_volume,
 		"sfx_volume": sfx_volume,
 		"muted": muted,
@@ -353,10 +463,27 @@ func _reset_memory_only() -> void:
 	boss_kills = 0
 	best_elapsed_sec = 0.0
 	total_kills = 0
+	unlocked_characters = [RunConfig.CHAR_KEY_LIN]
+	unlocked_stages = [RunConfig.STAGE_KEY_OFFICE]
+	discovered_weapons = []
+	discovered_relics = []
+	enemy_kills_by_id = {}
 	bgm_volume = 0.70
 	sfx_volume = 0.80
 	muted = false
 	fullscreen = false
+
+func _load_string_array(raw_val: Variant, target: Array[String], required_defaults: Array[String]) -> void:
+	target.clear()
+	for req: String in required_defaults:
+		if not target.has(req):
+			target.append(req)
+	if raw_val is Array:
+		var arr: Array = raw_val as Array
+		for item: Variant in arr:
+			var s: String = String(item).strip_edges()
+			if not s.is_empty() and not target.has(s):
+				target.append(s)
 
 func _find_upgrade_def(id: String) -> Dictionary:
 	for def: Dictionary in UPGRADE_CATALOG:

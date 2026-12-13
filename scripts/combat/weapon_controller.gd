@@ -90,6 +90,8 @@ var skill_cooldown_multiplier: float = 1.0
 var bonus_projectile_count: int = 0
 ## 遗物提供的投射物体积与判定半径倍率（如 R22 哆啦放大灯每层 +35%）。
 var bonus_projectile_size_multiplier: float = 1.0
+## 角色被动/遗物提供的全局攻击范围倍率（作用于 W03 木鱼光环与索敌范围）。
+var bonus_range_multiplier: float = 1.0
 
 var _player: PlayerController = null
 var _run_state: RunState = null
@@ -151,9 +153,15 @@ func add_weapon(data: WeaponData, enabled: bool = true) -> bool:
 	slot.cooldown_remaining = 0.0
 	_slots.append(slot)
 	_sync_run_state_weapons()
+	SaveManager.record_discovered_weapon(data.id, true)
 	if enabled and _player != null:
 		_sync_player_held_sprite(data.id)
 	return true
+
+## 清空全部武器槽位（用于多角色开局或重开时按角色配置重新装配初始武器）。
+func clear_weapons() -> void:
+	_slots.clear()
+	_sync_run_state_weapons()
 
 ## 新增武器或将已装备武器升阶 1 级（上限 data.max_level），并同步写入 RunState.weapons。
 ## 返回变更后的武器等级；若参数无效或栏位已满且未持有则返回 0。
@@ -197,6 +205,7 @@ func evolve_weapon(base_weapon_id: StringName, evolved_data: WeaponData) -> bool
 	slot.enabled = true
 	slot.cooldown_remaining = 0.0
 	_sync_run_state_weapons()
+	SaveManager.record_discovered_weapon(evolved_data.id, true)
 	EventBus.weapon_evolved.emit(base_weapon_id, evolved_data.id)
 	weapon_level_changed.emit(evolved_data.id, slot.level)
 	return true
@@ -255,14 +264,18 @@ func add_bonus_projectile_count(delta: int) -> void:
 func add_projectile_size_bonus(delta_ratio: float) -> void:
 	bonus_projectile_size_multiplier = clampf(bonus_projectile_size_multiplier + delta_ratio, 0.5, 3.0)
 
+## 增加所有武器的全局作用范围倍率（如赛博禅师被动 +0.20 表示 +20%）。
+func add_range_multiplier_bonus(delta_ratio: float) -> void:
+	bonus_range_multiplier = clampf(bonus_range_multiplier + delta_ratio, 0.5, 3.0)
+
 ## 查询指定武器叠加等级成长后的有效作用范围/索敌射程（px）。
 func get_effective_weapon_range(weapon_id: StringName) -> float:
 	var slot: _WeaponSlot = _find_slot(weapon_id)
 	if slot == null or slot.data == null:
 		return 0.0
 	if slot.data.archetype == 2 or slot.data.id == WEAPON_ID_MUYU:
-		return slot.data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV)
-	return slot.data.range_px
+		return slot.data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV) * maxf(bonus_range_multiplier, 0.5)
+	return slot.data.range_px * maxf(bonus_range_multiplier, 0.5)
 
 ## 查询 W04 大运卡车在指定等级下的碰撞半宽（px，Lv.1 半宽 45 / 全宽 90）。
 static func get_truck_half_width(level: int) -> float:
@@ -279,6 +292,7 @@ func reset_progression() -> void:
 	skill_cooldown_multiplier = 1.0
 	bonus_projectile_count = 0
 	bonus_projectile_size_multiplier = 1.0
+	bonus_range_multiplier = 1.0
 	_katana_evo_swing_count = 0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
@@ -585,7 +599,7 @@ func _cast_muyu(
 	forced_super_crit_roll: float
 ) -> bool:
 	var data: WeaponData = slot.data
-	var radius: float = data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV)
+	var radius: float = data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV) * maxf(bonus_range_multiplier, 0.5)
 	var ctx: AttackContext = DamagePipeline.create_primary_context(
 		data.id,
 		damage,

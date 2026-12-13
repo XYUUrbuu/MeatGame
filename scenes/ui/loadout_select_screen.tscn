@@ -1,0 +1,148 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/loadout_select_screen.gd" id="1_loadout"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_loadout_panel"]
+content_margin_left = 30.0
+content_margin_top = 22.0
+content_margin_right = 30.0
+content_margin_bottom = 22.0
+bg_color = Color(0.06, 0.08, 0.14, 0.97)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.28, 0.90, 1.0, 0.94)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gold_badge"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 6.0
+bg_color = Color(0.14, 0.11, 0.05, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1.0, 0.82, 0.30, 0.94)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="LoadoutSelectScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 96
+script = ExtResource("1_loadout")
+
+[node name="Root" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.06, 0.82)
+
+[node name="Center" type="CenterContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Center"]
+custom_minimum_size = Vector2(1140, 740)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_loadout_panel")
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HeaderRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.08, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "出击准备 · 角色与关卡配置"
+
+[node name="GoldPill" type="PanelContainer" parent="Root/Center/Panel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxFlat_gold_badge")
+
+[node name="GoldLabel" type="Label" parent="Root/Center/Panel/VBox/HeaderRow/GoldPill"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.36, 1)
+theme_override_font_sizes/font_size = 19
+text = "金币余额：0"
+
+[node name="CharSectionLabel" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.46, 0.90, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "一、选择出战角色（可使用局外金币永久解锁）"
+
+[node name="CharactersRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="StageSectionLabel" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.64, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "二、选择目标关卡与节奏模式"
+
+[node name="StagesRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ModeRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ModeToggleButton" type="Button" parent="Root/Center/Panel/VBox/ModeRow"]
+custom_minimum_size = Vector2(400, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "节奏模式：极速试玩 (03:00 降临Boss)"
+
+[node name="FooterRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="LaunchButton" type="Button" parent="Root/Center/Panel/VBox/FooterRow"]
+custom_minimum_size = Vector2(320, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "立即出击 · 进入战场 (Enter)"
+
+[node name="CloseButton" type="Button" parent="Root/Center/Panel/VBox/FooterRow"]
+custom_minimum_size = Vector2(200, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "返回主菜单 (Esc)"
