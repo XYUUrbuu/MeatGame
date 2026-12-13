@@ -206,6 +206,8 @@ var bgm_volume: float = 0.70
 var sfx_volume: float = 0.80
 var muted: bool = false
 var fullscreen: bool = false
+## 我方特效透明度缩放（0.30–1.00；绝不影响敌方弹幕与红线预警可读性）。
+var vfx_opacity: float = 1.0
 
 var _save_path: String = DEFAULT_SAVE_PATH
 
@@ -518,9 +520,18 @@ func set_fullscreen(enabled: bool, persist: bool = true) -> void:
 		save_now()
 	settings_changed.emit()
 
-## 将当前设置同步至 AudioManager 与 DisplayServer。
+## 设置我方特效透明度（0.30–1.00），同步驱动 VFXManager 并可选落盘。
+func set_vfx_opacity(val: float, persist: bool = true) -> void:
+	vfx_opacity = clampf(val, 0.30, 1.0)
+	VFXManager.set_player_vfx_opacity(vfx_opacity)
+	if persist:
+		save_now()
+	settings_changed.emit()
+
+## 将当前设置同步至 AudioManager、VFXManager 与 DisplayServer。
 func apply_runtime_settings() -> void:
 	AudioManager.apply_settings(bgm_volume, sfx_volume, muted)
+	VFXManager.set_player_vfx_opacity(vfx_opacity)
 	_apply_window_mode()
 
 ## 重置全部存档与设置至初始默认值（可选是否立即落盘）。
@@ -579,6 +590,7 @@ func load_save() -> bool:
 	sfx_volume = clampf(float(settings_dict.get("sfx_volume", data.get("sfx_volume", 0.80))), 0.0, 1.0)
 	muted = bool(settings_dict.get("muted", data.get("muted", false)))
 	fullscreen = bool(settings_dict.get("fullscreen", data.get("fullscreen", false)))
+	vfx_opacity = clampf(float(settings_dict.get("vfx_opacity", data.get("vfx_opacity", 1.0))), 0.30, 1.0)
 	apply_runtime_settings()
 	data_changed.emit()
 	settings_changed.emit()
@@ -605,6 +617,7 @@ func save_now() -> bool:
 		"sfx_volume": sfx_volume,
 		"muted": muted,
 		"fullscreen": fullscreen,
+		"vfx_opacity": vfx_opacity,
 	}
 	var json_text: String = JSON.stringify(payload, "\t")
 	var f: FileAccess = FileAccess.open(_save_path, FileAccess.WRITE)
@@ -638,6 +651,7 @@ func _reset_memory_only() -> void:
 	sfx_volume = 0.80
 	muted = false
 	fullscreen = false
+	vfx_opacity = 1.0
 
 func _load_string_array(raw_val: Variant, target: Array[String], required_defaults: Array[String]) -> void:
 	target.clear()

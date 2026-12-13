@@ -21,6 +21,9 @@ var relics: Array[Dictionary] = []
 var active_synergies: Dictionary = {}
 ## 本局各输出源累计实际造成伤害字典：{source_id(StringName): float}。
 var damage_by_source: Dictionary = {}
+## 最近受到的伤害流水记录（最多保留 5 条，用于阵亡界面致死复盘）：[{elapsed_sec, source_id, amount, remaining_hp}]。
+var recent_damage_log: Array[Dictionary] = []
+const MAX_RECENT_DAMAGE_LOG: int = 5
 ## 本局核心遥测统计字典。
 var telemetry: Dictionary = {
 	"graze_count": 0,
@@ -35,9 +38,29 @@ func record_damage(source_id: StringName, amount: float) -> void:
 	var key: StringName = normalize_damage_source(source_id)
 	damage_by_source[key] = float(damage_by_source.get(key, 0.0)) + amount
 
-## 清空本局输出伤害统计（重开对局时调用）。
+## 清空本局输出伤害统计与受击复盘记录（重开对局时调用）。
 func reset_damage_stats() -> void:
 	damage_by_source.clear()
+	recent_damage_log.clear()
+
+## 记录玩家受到的一次伤害，供阵亡结算展示“致死元凶”与最近几击复盘。
+func record_player_hit(source_id: StringName, amount: float, remaining_hp: float) -> void:
+	if amount <= 0.0:
+		return
+	recent_damage_log.append({
+		"elapsed_sec": elapsed_sec,
+		"source_id": source_id if source_id != &"" else &"unknown",
+		"amount": amount,
+		"remaining_hp": maxf(remaining_hp, 0.0),
+	})
+	while recent_damage_log.size() > MAX_RECENT_DAMAGE_LOG:
+		recent_damage_log.pop_front()
+
+## 返回最后一次致命/最近一次受击记录（无记录时返回空字典）。
+func get_fatal_hit() -> Dictionary:
+	if recent_damage_log.is_empty():
+		return {}
+	return recent_damage_log[recent_damage_log.size() - 1]
 
 ## 返回本局全源累计实际造成伤害总和。
 func get_total_damage() -> float:

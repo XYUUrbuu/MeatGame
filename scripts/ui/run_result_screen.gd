@@ -159,6 +159,7 @@ func show_result(
 	var wpn_line: String = "、".join(wpn_parts) if not wpn_parts.is_empty() else "无"
 	var relic_line: String = "、".join(relic_parts) if not relic_parts.is_empty() else "无"
 	var boss_line: String = "[color=#ffd859]已击破！[/color]" if boss_defeated else ("[color=#d28cff]无尽加班中[/color]" if already_in_endless else ("[color=#ff6482]进度 %.0f%%[/color]" % clampf(stage_progress_pct, 0.0, 100.0)))
+	var death_recap_line: String = _build_death_recap_bbcode(is_victory, run_state)
 
 	stats_label.text = (
 		"[color=#9ab0d4]存活时间：[/color][color=#ffffff]%02d:%02d[/color]    "
@@ -166,10 +167,10 @@ func show_result(
 		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
 		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
 		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（%.1f%%）\n"
-		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s\n"
+		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s%s\n"
 		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
 		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, credit_gold, total_balance, unlock_note, wpn_line, relic_line]
+	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, credit_gold, total_balance, unlock_note, death_recap_line, wpn_line, relic_line]
 
 	_render_dps_report(run_state)
 
@@ -252,6 +253,32 @@ func _render_dps_report(run_state: RunState) -> void:
 		dps_rows_box.add_child(row)
 		_displayed_dps_rows += 1
 
+func _build_death_recap_bbcode(is_victory: bool, run_state: RunState) -> String:
+	if is_victory or run_state == null or run_state.recent_damage_log.is_empty():
+		return ""
+	var fatal: Dictionary = run_state.get_fatal_hit()
+	if fatal.is_empty():
+		return ""
+	var fatal_sid: StringName = fatal.get("source_id", &"unknown") as StringName
+	var fatal_amt: int = int(roundf(float(fatal.get("amount", 0.0))))
+	var recent_parts: Array[String] = []
+	var total_entries: int = run_state.recent_damage_log.size()
+	var start_idx: int = maxi(total_entries - 3, 0)
+	for i: int in range(start_idx, total_entries):
+		var hit: Dictionary = run_state.recent_damage_log[i]
+		var h_sid: StringName = hit.get("source_id", &"unknown") as StringName
+		var h_amt: int = int(roundf(float(hit.get("amount", 0.0))))
+		recent_parts.append("%s(-%d)" % [_resolve_source_display_name(h_sid), h_amt])
+	return "\n[color=#ff5c7c]💀 致死元凶：【%s】-%d HP  |  近3击：%s[/color]" % [
+		_resolve_source_display_name(fatal_sid),
+		fatal_amt,
+		" → ".join(recent_parts),
+	]
+
+## 返回结算面板当前统计富文本（供致死复盘等自动化测试断言）。
+func get_stats_text() -> String:
+	return stats_label.text if stats_label != null else ""
+
 func _resolve_source_display_name(sid: StringName) -> String:
 	match sid:
 		&"W01":
@@ -272,10 +299,50 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "觉醒奥义·绝命截稿"
 		&"S04_HUPOWANG":
 			return "一切献给虎破王"
+		&"S05_SUPER_PIE":
+			return "画个超级大饼"
+		&"S06_MEETING_PULL":
+			return "拉群开会·全员对齐"
+		&"S03_REVIVE_FUSION":
+			return "复活甲·彻底疯狂"
+		&"proc_chain_lightning":
+			return "暴击感电连锁"
+		&"proc_corpse_pop":
+			return "连环尸爆"
+		&"proc_execute":
+			return "超暴击优化处决"
+		&"graze_reflect":
+			return "擦弹反击·已读不回"
+		&"prop_coffee_bomb":
+			return "过载咖啡机爆破"
+		&"prop_bounce_pad":
+			return "奶龙弹跳震荡波"
 		&"stage2_thermal_vent":
 			return "服务器过热喷口"
 		&"overflow_merged":
 			return "高频派生合并伤害"
+		&"enemy_slime", &"slime":
+			return "摸鱼史莱姆冲撞"
+		&"enemy_keyboard_warrior", &"keyboard_warrior":
+			return "暴走键盘侠突袭"
+		&"enemy_danmaku", &"enemy_turret_bullet", &"danmaku_turret":
+			return "弹幕喷子炮台射击"
+		&"enemy_popup_explode", &"popup_bomber":
+			return "404 弹窗自爆"
+		&"enemy_ppt_boomerang", &"ppt_spinner":
+			return "PPT 画饼师回旋大饼"
+		&"enemy_laser_beam", &"laser_drone":
+			return "需求激光扫描仪光束"
+		&"enemy_vortex_pulse", &"vortex_leech":
+			return "内卷漩涡怪脉冲爆裂"
+		&"enemy_elite_kpi", &"elite_kpi":
+			return "精英 KPI 监工"
+		&"boss_ddl", &"boss_ddl_bullet", &"boss_ddl_mine":
+			return "DDL 裁决机"
+		&"boss_ai_core", &"boss_ai_laser", &"boss_ai_bullet":
+			return "AI 降本增效核心"
+		&"boss_nailong", &"boss_nailong_laugh", &"boss_nailong_belly", &"boss_nailong_stomp":
+			return "暴走奶龙·摸鱼大帝"
 		_:
 			return String(sid)
 

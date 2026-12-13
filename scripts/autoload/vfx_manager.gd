@@ -71,7 +71,9 @@ class _GhostTrailNode extends Sprite2D:
 		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
 		age += dt
 		var t: float = clampf(age / duration, 0.0, 1.0)
-		modulate = start_color.lerp(end_color, t * t)
+		var c: Color = start_color.lerp(end_color, t * t)
+		c.a *= VFXManager.player_vfx_opacity
+		modulate = c
 		if t >= 1.0:
 			PoolManager.release_node(self)
 
@@ -171,7 +173,7 @@ class _DamageNumberNode extends Node2D:
 				cos(age * 107.0 - rng_phase) * jitter_px * decay
 			)
 		global_position = base_pos + jitter
-		modulate.a = 1.0 - clampf((t - 0.58) / 0.42, 0.0, 1.0)
+		modulate.a = (1.0 - clampf((t - 0.58) / 0.42, 0.0, 1.0)) * VFXManager.player_vfx_opacity
 		if t >= 1.0:
 			PoolManager.release_node(self)
 
@@ -192,7 +194,9 @@ class _HitSparkNode extends GPUParticles2D:
 
 	func activate(world_pos: Vector2, tint: Color, burst_ratio: float) -> void:
 		global_position = world_pos
-		modulate = tint
+		var scaled: Color = tint
+		scaled.a *= VFXManager.player_vfx_opacity
+		modulate = scaled
 		amount_ratio = clampf(burst_ratio, 0.25, 1.0)
 		age = 0.0
 		max_age = lifetime + 0.08
@@ -250,6 +254,7 @@ class _SlashArcNode extends Sprite2D:
 		release_callback = p_on_release
 		shader_mat.set_shader_parameter(&"flip_dir", flip_dir)
 		shader_mat.set_shader_parameter(&"progress", 0.0)
+		modulate = Color(1.0, 1.0, 1.0, VFXManager.player_vfx_opacity)
 
 	func on_pool_released() -> void:
 		TimeManager.clear_hitstop(self)
@@ -302,7 +307,7 @@ class _GrazeRingNode extends Node2D:
 		var t: float = clampf(age / duration, 0.0, 1.0)
 		var eased: float = 1.0 - pow(1.0 - t, 3.0)
 		var r: float = lerpf(start_radius, end_radius, eased)
-		var alpha: float = 1.0 - t * t
+		var alpha: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
 		var col: Color = Color(ring_color.r, ring_color.g, ring_color.b, alpha)
 		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, col, lerpf(6.5, 1.2, eased), true)
 		var inner_col: Color = Color(1.9, 2.4, 2.6, alpha * 0.55)
@@ -358,7 +363,7 @@ class _ComicPopNode extends Node2D:
 			var p: float = (t - 0.20) / 0.22
 			s = lerpf(1.48, 1.08, p)
 		scale = Vector2.ONE * s
-		modulate.a = 1.0 - clampf((t - 0.60) / 0.40, 0.0, 1.0)
+		modulate.a = (1.0 - clampf((t - 0.60) / 0.40, 0.0, 1.0)) * VFXManager.player_vfx_opacity
 		if t >= 1.0:
 			PoolManager.release_node(self)
 
@@ -404,7 +409,7 @@ class _AuraPulseNode extends Node2D:
 		var t: float = clampf(age / duration, 0.0, 1.0)
 		var eased: float = 1.0 - pow(1.0 - t, 3.0)
 		var r: float = lerpf(max_radius * 0.16, max_radius, eased)
-		var alpha: float = 1.0 - t * t
+		var alpha: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
 		draw_circle(Vector2.ZERO, r, Color(secondary_color.r * 0.45, secondary_color.g * 0.45, secondary_color.b * 0.45, alpha * 0.22))
 		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.94), lerpf(8.5, 1.8, eased), true)
 		draw_arc(Vector2.ZERO, r * 0.84, 0.0, TAU, 48, Color(secondary_color.r, secondary_color.g, secondary_color.b, alpha * 0.72), lerpf(4.0, 0.9, eased), true)
@@ -419,6 +424,9 @@ class _FlashEntry extends RefCounted:
 	var material: ShaderMaterial = null
 	var remaining: float = 0.0
 	var duration: float = HIT_FLASH_DURATION_SEC
+
+## 我方技能/刀光/跳字/残影特效透明度缩放（0.30–1.00，绝不影响敌方弹幕与预警线）。
+var player_vfx_opacity: float = 1.0
 
 var _camera: CameraController = null
 var _spark_process_material: ParticleProcessMaterial = null
@@ -517,6 +525,10 @@ func trigger_hit_flash(target: Object, duration: float = HIT_FLASH_DURATION_SEC)
 	mat.set_shader_parameter(&"flash_mix", 1.0)
 	return true
 
+## 设置我方特效透明度缩放（0.30–1.00），不降低敌方弹幕或预警线可读性。
+func set_player_vfx_opacity(opacity: float) -> void:
+	player_vfx_opacity = clampf(opacity, 0.30, 1.0)
+
 ## 查询全屏极坐标速度线当前生效强度（0.0–1.0）。
 func get_speedlines_intensity() -> float:
 	if _speedlines_material == null:
@@ -533,7 +545,7 @@ func flash_speedlines(
 		return
 	_speedlines_duration = maxf(duration, _speedlines_remaining)
 	_speedlines_remaining = maxf(_speedlines_remaining, duration)
-	_speedlines_peak = maxf(_speedlines_peak, clampf(peak_intensity, 0.0, 1.0))
+	_speedlines_peak = maxf(_speedlines_peak, clampf(peak_intensity * player_vfx_opacity, 0.0, 1.0))
 	_speedlines_material.set_shader_parameter(&"line_color", color)
 	_speedlines_material.set_shader_parameter(&"intensity", _speedlines_peak)
 

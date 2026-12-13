@@ -113,6 +113,10 @@ var _boss_victory_timer: float = 0.0
 var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
 var _chests_opened_this_run: int = 0
+var stage_env_layer: StageEnvironmentLayer = null
+var fever_system: FeverSystem = null
+var proc_chain_engine: ProcChainEngine = null
+var gamble_altar_screen: GambleAltarScreen = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -123,6 +127,10 @@ func _ready() -> void:
 
 	floor_grid.z_index = -80
 	floor_grid.draw.connect(_on_floor_grid_draw)
+	stage_env_layer = StageEnvironmentLayer.new()
+	stage_env_layer.name = "StageEnvironmentLayer"
+	stage_env_layer.arena_half_px = ARENA_HALF_PX
+	add_child(stage_env_layer)
 	test_turret.z_index = 45
 	test_turret.add_to_group(PlayerController.AIM_TARGET_GROUP)
 	test_turret.draw.connect(_on_test_turret_draw)
@@ -151,12 +159,30 @@ func _ready() -> void:
 	black_market_screen.bind_systems(player, level_up_manager, _run_state)
 	arena_event_director.arena_half_px = ARENA_HALF_PX
 	arena_event_director.setup(player, _run_state, level_up_manager, wave_director, props_container)
+	fever_system = FeverSystem.new()
+	fever_system.name = "FeverSystem"
+	add_child(fever_system)
+	fever_system.setup(player, weapon_controller, level_up_manager)
+	if not fever_system.fever_started.is_connected(_on_fever_started):
+		fever_system.fever_started.connect(_on_fever_started)
+	proc_chain_engine = ProcChainEngine.new()
+	proc_chain_engine.name = "ProcChainEngine"
+	add_child(proc_chain_engine)
+	proc_chain_engine.setup(player, level_up_manager, hazards_container, props_container)
+	gamble_altar_screen = GambleAltarScreen.new()
+	gamble_altar_screen.name = "GambleAltarScreen"
+	add_child(gamble_altar_screen)
+	gamble_altar_screen.setup(player, weapon_controller, level_up_manager, wave_director, _run_state, spawn_cyber_chest)
+	if not gamble_altar_screen.pact_chosen.is_connected(_on_gamble_pact_chosen):
+		gamble_altar_screen.pact_chosen.connect(_on_gamble_pact_chosen)
 	if not arena_event_director.event_started.is_connected(_on_arena_event_started):
 		arena_event_director.event_started.connect(_on_arena_event_started)
 	if not arena_event_director.event_completed.is_connected(_on_arena_event_completed):
 		arena_event_director.event_completed.connect(_on_arena_event_completed)
 	if not arena_event_director.black_market_interact_requested.is_connected(_on_black_market_interact):
 		arena_event_director.black_market_interact_requested.connect(_on_black_market_interact)
+	if not arena_event_director.gamble_altar_interact_requested.is_connected(_on_gamble_altar_interact):
+		arena_event_director.gamble_altar_interact_requested.connect(_on_gamble_altar_interact)
 	if not black_market_screen.purchase_completed.is_connected(_on_black_market_purchased):
 		black_market_screen.purchase_completed.connect(_on_black_market_purchased)
 	if not chest_open_screen.rewards_claimed.is_connected(_on_chest_rewards_claimed):
@@ -194,6 +220,7 @@ func _ready() -> void:
 	combat_hud.bind_synergy_manager(synergy_manager)
 	combat_hud.bind_wave_director(wave_director)
 	combat_hud.bind_event_director(arena_event_director)
+	combat_hud.bind_fever_system(fever_system)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -241,7 +268,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open():
+	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open() or (gamble_altar_screen != null and gamble_altar_screen.is_open()):
 		return
 
 	if event.is_action_pressed(&"pause"):
@@ -475,7 +502,7 @@ func _count_live_enemies() -> int:
 	return count
 
 func _toggle_pause() -> void:
-	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open():
+	if level_up_screen.is_open() or run_result_screen.is_open() or chest_open_screen.is_open() or black_market_screen.is_open() or (gamble_altar_screen != null and gamble_altar_screen.is_open()):
 		return
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
@@ -499,6 +526,8 @@ func _reset_arena() -> void:
 		chest_open_screen.claim_and_close()
 	if black_market_screen != null and black_market_screen.is_open():
 		black_market_screen.close_market()
+	if gamble_altar_screen != null and gamble_altar_screen.is_open():
+		gamble_altar_screen.close_altar()
 	if boss_warning_overlay != null:
 		boss_warning_overlay.cancel()
 	_boss_victory_pending = false
@@ -514,6 +543,10 @@ func _reset_arena() -> void:
 	level_up_manager.reset()
 	wave_director.reset()
 	arena_event_director.reset()
+	if fever_system != null:
+		fever_system.reset()
+	if proc_chain_engine != null:
+		proc_chain_engine.reset_counters()
 	synergy_manager.reset()
 	ultimate_controller.reset()
 	TimeManager.reset()
@@ -527,7 +560,7 @@ func _reset_arena() -> void:
 	for child: Node in enemies_container.get_children():
 		child.queue_free()
 	for child: Node in get_children():
-		if child is MemeThrowProjectile:
+		if child is MemeThrowProjectile or child is MemePieDecoy:
 			child.queue_free()
 	skill_controller.reset()
 	player.reset_stat_modifiers()
@@ -582,7 +615,9 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 		spawn_field_pickup(FieldPickup.PickupKind.MAGNET, world_pos)
 		spawn_cyber_chest(world_pos + Vector2(36.0, 0.0))
 
-func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringName) -> void:
+func _on_player_damaged(amount: float, remaining_hp: float, source_id: StringName) -> void:
+	if _run_state != null:
+		_run_state.record_player_hit(source_id, amount, remaining_hp)
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
 		level_up_screen.hide_draft()
 		var in_endless: bool = wave_director.is_endless_mode()
@@ -944,22 +979,96 @@ func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
 
 func _init_stage_hazards() -> void:
 	_thermal_vents.clear()
-	if RunConfig.selected_stage != RunConfig.StageId.STAGE2_SERVER_ROOM:
-		return
-	var positions: Array[Vector2] = [
-		Vector2(-420.0, -260.0),
-		Vector2(420.0, -260.0),
-		Vector2(0.0, 0.0),
-		Vector2(-420.0, 320.0),
-		Vector2(420.0, 320.0),
-	]
-	for i: int in range(positions.size()):
-		var v: _ThermalVent = _ThermalVent.new()
-		v.position = positions[i]
-		v.radius = 88.0
-		v.phase = _VentPhase.IDLE
-		v.timer = 2.0 + float(i) * 1.15
-		_thermal_vents.append(v)
+	if stage_env_layer != null and is_instance_valid(stage_env_layer):
+		stage_env_layer.reset_visuals()
+	if props_container != null:
+		for child: Node in props_container.get_children():
+			if child is StageInteractiveProp:
+				child.queue_free()
+
+	match RunConfig.selected_stage:
+		RunConfig.StageId.STAGE1_CYBER_OFFICE:
+			# 一关专属互动机关：4 台过载咖啡机（靠近引爆滚烫火圈重创敌群）
+			for pos: Vector2 in [
+				Vector2(-460.0, -340.0),
+				Vector2(460.0, -340.0),
+				Vector2(-460.0, 340.0),
+				Vector2(460.0, 340.0),
+			]:
+				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.COFFEE_BOMB, pos, Color(1.0, 0.62, 0.20, 1.0))
+		RunConfig.StageId.STAGE2_SERVER_ROOM:
+			# 二关专属：服务器过热喷口 + 2 组成对光纤传送门
+			var positions: Array[Vector2] = [
+				Vector2(-420.0, -260.0),
+				Vector2(420.0, -260.0),
+				Vector2(0.0, 0.0),
+				Vector2(-420.0, 320.0),
+				Vector2(420.0, 320.0),
+			]
+			for i: int in range(positions.size()):
+				var v: _ThermalVent = _ThermalVent.new()
+				v.position = positions[i]
+				v.radius = 88.0
+				v.phase = _VentPhase.IDLE
+				v.timer = 2.0 + float(i) * 1.15
+				_thermal_vents.append(v)
+			var p1a: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(-620.0, -320.0), Color(0.24, 0.96, 1.0, 1.0))
+			var p1b: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(620.0, 320.0), Color(0.24, 0.96, 1.0, 1.0))
+			if p1a != null and p1b != null:
+				p1a.paired_portal = p1b
+				p1b.paired_portal = p1a
+			var p2a: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(-620.0, 320.0), Color(0.84, 0.36, 1.0, 1.0))
+			var p2b: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(620.0, -320.0), Color(0.84, 0.36, 1.0, 1.0))
+			if p2a != null and p2b != null:
+				p2a.paired_portal = p2b
+				p2b.paired_portal = p2a
+		RunConfig.StageId.STAGE3_NAILONG_ARENA:
+			# 三关专属互动机关：4 座电音弹跳蹦床（踩上凌空无敌 + 落地重砸 Boss 失衡条）
+			for pos: Vector2 in [
+				Vector2(-440.0, 0.0),
+				Vector2(440.0, 0.0),
+				Vector2(0.0, -400.0),
+				Vector2(0.0, 400.0),
+			]:
+				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.BOUNCE_PAD, pos, Color(1.0, 0.84, 0.24, 1.0))
+
+func _spawn_stage_interactive_prop(kind: StageInteractiveProp.PropKind, world_pos: Vector2, accent: Color) -> StageInteractiveProp:
+	if props_container == null:
+		return null
+	var prop: StageInteractiveProp = StageInteractiveProp.new()
+	prop.position = world_pos
+	prop.setup(kind, player, enemies_container, accent)
+	prop.prop_triggered.connect(_on_stage_prop_triggered)
+	props_container.add_child(prop)
+	return prop
+
+## 返回当前场地中所有专属战术互动机关（供自动化测试断言）。
+func get_stage_interactive_props() -> Array[StageInteractiveProp]:
+	var list: Array[StageInteractiveProp] = []
+	if props_container == null:
+		return list
+	for child: Node in props_container.get_children():
+		if child is StageInteractiveProp and not child.is_queued_for_deletion():
+			list.append(child as StageInteractiveProp)
+	return list
+
+func _on_stage_prop_triggered(_prop: StageInteractiveProp, summary: String) -> void:
+	if combat_hud != null and not summary.is_empty():
+		combat_hud.show_banner(summary, Color(1.0, 0.86, 0.28, 1.0), 2.0)
+
+func _on_fever_started(duration_sec: float) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner("🔥 FEVER TIME! %.0f秒 武器CD-25%% · 移速+15%% · 金币×2！" % duration_sec, Color(1.0, 0.88, 0.24, 1.0), 2.6)
+
+func _on_gamble_altar_interact() -> void:
+	if gamble_altar_screen != null and not gamble_altar_screen.is_open():
+		gamble_altar_screen.open_altar()
+
+func _on_gamble_pact_chosen(_pact_id: StringName, summary: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner(summary, Color(1.0, 0.34, 0.52, 1.0), 2.8)
+		combat_hud.refresh_build_icons()
+		combat_hud.refresh_status()
 
 func _update_thermal_vents(dt: float) -> void:
 	if _thermal_vents.is_empty():

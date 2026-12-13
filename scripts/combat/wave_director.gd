@@ -304,6 +304,25 @@ func force_spawn_boss() -> EnemyBase:
 	_boss_defeated_flag = false
 	return _spawn_boss_now()
 
+## 立即在玩家外环召唤 1 只精英 KPI 监工（供赌命祭坛等突发契约事件调用）。
+func spawn_elite_now() -> EnemyBase:
+	var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+	if elite != null:
+		var elapsed_now: float = _run_state.elapsed_sec if _run_state != null else 0.0
+		elite_spawned.emit(elite, elapsed_now)
+	return elite
+
+## 返回指定波次配置包含的所有敌人 ID 列表（供关卡生态差异化测试断言）。
+func get_wave_enemy_ids(wave_index: int) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	if wave_index < 0 or wave_index >= _waves.size():
+		return ids
+	var w: WaveData = _waves[wave_index]
+	for k: Variant in w.enemy_weights.keys():
+		if k is EnemyData:
+			ids.append((k as EnemyData).id)
+	return ids
+
 ## 将距离主角超过 1080px 的普通存活怪平滑重定位到主角移动方向外环 560–680px，防止掉队浪费同屏名额。
 func relocate_distant_enemies() -> int:
 	if _enemies_container == null or _player == null or not is_instance_valid(_player):
@@ -504,6 +523,20 @@ func _spawn_opening_burst(cap: int) -> int:
 		var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MIN_RADIUS_PX + 110.0)
 		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
 		var data: EnemyData = _DATA_WARRIOR if (i % 4 == 3) else _DATA_SLIME
+		if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+			if i % 3 == 0:
+				data = _DATA_POPUP
+			elif i % 3 == 1:
+				data = _DATA_TURRET
+			else:
+				data = _DATA_LASER
+		elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
+			if i % 3 == 0:
+				data = _DATA_PPT
+			elif i % 3 == 1:
+				data = _DATA_WARRIOR
+			else:
+				data = _DATA_SLIME
 		if spawn_enemy_data(data, pos) != null:
 			spawned += 1
 	return spawned
@@ -654,52 +687,146 @@ func _build_scaled_waves(total_sec: float) -> void:
 	var t3: float = total_sec * 0.72
 	var pace_boost: float = 1.25 if total_sec <= 240.0 else 1.0
 
-	var w0: WaveData = WaveData.new()
-	w0.start_sec = 0.0
-	w0.end_sec = t1
-	w0.budget_per_sec = 4.2 * pace_boost
-	w0.enemy_weights = {_DATA_SLIME: 72.0, _DATA_WARRIOR: 28.0}
-	_waves.append(w0)
-	_wave_titles.append("Wave 1 · 摸鱼热身")
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+		# 第二关《霓虹服务器机房》专属科技生态：前期即投入 404 弹窗、激光无人机与弹幕炮台
+		var s2_w0: WaveData = WaveData.new()
+		s2_w0.start_sec = 0.0
+		s2_w0.end_sec = t1
+		s2_w0.budget_per_sec = 4.6 * pace_boost
+		s2_w0.enemy_weights = {_DATA_POPUP: 42.0, _DATA_TURRET: 34.0, _DATA_LASER: 24.0}
+		_waves.append(s2_w0)
+		_wave_titles.append("Wave 1 · 机房入侵警报")
 
-	var w1: WaveData = WaveData.new()
-	w1.start_sec = t1
-	w1.end_sec = t2
-	w1.budget_per_sec = 6.5 * pace_boost
-	w1.enemy_weights = {_DATA_SLIME: 32.0, _DATA_WARRIOR: 24.0, _DATA_TURRET: 24.0, _DATA_PPT: 20.0}
-	_waves.append(w1)
-	_wave_titles.append("Wave 2 · 弹幕喷涌")
+		var s2_w1: WaveData = WaveData.new()
+		s2_w1.start_sec = t1
+		s2_w1.end_sec = t2
+		s2_w1.budget_per_sec = 7.0 * pace_boost
+		s2_w1.enemy_weights = {_DATA_LASER: 32.0, _DATA_POPUP: 28.0, _DATA_TURRET: 24.0, _DATA_VORTEX: 16.0}
+		_waves.append(s2_w1)
+		_wave_titles.append("Wave 2 · 防火墙激光网")
 
-	var w2: WaveData = WaveData.new()
-	w2.start_sec = t2
-	w2.end_sec = t3
-	w2.budget_per_sec = 9.0 * pace_boost
-	w2.enemy_weights = {
-		_DATA_SLIME: 18.0,
-		_DATA_WARRIOR: 18.0,
-		_DATA_TURRET: 18.0,
-		_DATA_POPUP: 18.0,
-		_DATA_PPT: 14.0,
-		_DATA_LASER: 14.0,
-	}
-	_waves.append(w2)
-	_wave_titles.append("Wave 3 · 404 弹窗潮")
+		var s2_w2: WaveData = WaveData.new()
+		s2_w2.start_sec = t2
+		s2_w2.end_sec = t3
+		s2_w2.budget_per_sec = 9.6 * pace_boost
+		s2_w2.enemy_weights = {
+			_DATA_LASER: 24.0,
+			_DATA_VORTEX: 24.0,
+			_DATA_POPUP: 22.0,
+			_DATA_TURRET: 18.0,
+			_DATA_WARRIOR: 12.0,
+		}
+		_waves.append(s2_w2)
+		_wave_titles.append("Wave 3 · 算力过载漩涡")
 
-	var w3: WaveData = WaveData.new()
-	w3.start_sec = t3
-	w3.end_sec = total_sec
-	w3.budget_per_sec = 12.5 * pace_boost
-	w3.enemy_weights = {
-		_DATA_SLIME: 14.0,
-		_DATA_WARRIOR: 15.0,
-		_DATA_TURRET: 14.0,
-		_DATA_POPUP: 15.0,
-		_DATA_PPT: 14.0,
-		_DATA_LASER: 14.0,
-		_DATA_VORTEX: 14.0,
-	}
-	_waves.append(w3)
-	_wave_titles.append("Wave 4 · 需求暴走冲刺")
+		var s2_w3: WaveData = WaveData.new()
+		s2_w3.start_sec = t3
+		s2_w3.end_sec = total_sec
+		s2_w3.budget_per_sec = 13.0 * pace_boost
+		s2_w3.enemy_weights = {
+			_DATA_LASER: 20.0,
+			_DATA_VORTEX: 20.0,
+			_DATA_POPUP: 20.0,
+			_DATA_TURRET: 16.0,
+			_DATA_PPT: 12.0,
+			_DATA_WARRIOR: 12.0,
+		}
+		_waves.append(s2_w3)
+		_wave_titles.append("Wave 4 · AI 核心觉醒前夜")
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
+		# 第三关《黄金奶龙游乐场》专属高能梗怪生态：PPT 画饼师、键盘侠冲锋与内卷漩涡全员上阵
+		var s3_w0: WaveData = WaveData.new()
+		s3_w0.start_sec = 0.0
+		s3_w0.end_sec = t1
+		s3_w0.budget_per_sec = 4.8 * pace_boost
+		s3_w0.enemy_weights = {_DATA_PPT: 40.0, _DATA_WARRIOR: 36.0, _DATA_SLIME: 24.0}
+		_waves.append(s3_w0)
+		_wave_titles.append("Wave 1 · 游乐场画饼迎宾")
+
+		var s3_w1: WaveData = WaveData.new()
+		s3_w1.start_sec = t1
+		s3_w1.end_sec = t2
+		s3_w1.budget_per_sec = 7.4 * pace_boost
+		s3_w1.enemy_weights = {_DATA_PPT: 30.0, _DATA_WARRIOR: 28.0, _DATA_VORTEX: 24.0, _DATA_POPUP: 18.0}
+		_waves.append(s3_w1)
+		_wave_titles.append("Wave 2 · 键盘侠狂欢巡游")
+
+		var s3_w2: WaveData = WaveData.new()
+		s3_w2.start_sec = t2
+		s3_w2.end_sec = t3
+		s3_w2.budget_per_sec = 10.2 * pace_boost
+		s3_w2.enemy_weights = {
+			_DATA_VORTEX: 24.0,
+			_DATA_PPT: 22.0,
+			_DATA_WARRIOR: 20.0,
+			_DATA_LASER: 18.0,
+			_DATA_POPUP: 16.0,
+		}
+		_waves.append(s3_w2)
+		_wave_titles.append("Wave 3 · 引力碰碰车风暴")
+
+		var s3_w3: WaveData = WaveData.new()
+		s3_w3.start_sec = t3
+		s3_w3.end_sec = total_sec
+		s3_w3.budget_per_sec = 13.5 * pace_boost
+		s3_w3.enemy_weights = {
+			_DATA_PPT: 18.0,
+			_DATA_VORTEX: 18.0,
+			_DATA_WARRIOR: 18.0,
+			_DATA_LASER: 16.0,
+			_DATA_POPUP: 16.0,
+			_DATA_TURRET: 14.0,
+		}
+		_waves.append(s3_w3)
+		_wave_titles.append("Wave 4 · 奶龙大帝驾临前奏")
+	else:
+		# 第一关《赛博写字楼》保持经典循序渐进生态
+		var w0: WaveData = WaveData.new()
+		w0.start_sec = 0.0
+		w0.end_sec = t1
+		w0.budget_per_sec = 4.2 * pace_boost
+		w0.enemy_weights = {_DATA_SLIME: 72.0, _DATA_WARRIOR: 28.0}
+		_waves.append(w0)
+		_wave_titles.append("Wave 1 · 摸鱼热身")
+
+		var w1: WaveData = WaveData.new()
+		w1.start_sec = t1
+		w1.end_sec = t2
+		w1.budget_per_sec = 6.5 * pace_boost
+		w1.enemy_weights = {_DATA_SLIME: 32.0, _DATA_WARRIOR: 24.0, _DATA_TURRET: 24.0, _DATA_PPT: 20.0}
+		_waves.append(w1)
+		_wave_titles.append("Wave 2 · 弹幕喷涌")
+
+		var w2: WaveData = WaveData.new()
+		w2.start_sec = t2
+		w2.end_sec = t3
+		w2.budget_per_sec = 9.0 * pace_boost
+		w2.enemy_weights = {
+			_DATA_SLIME: 18.0,
+			_DATA_WARRIOR: 18.0,
+			_DATA_TURRET: 18.0,
+			_DATA_POPUP: 18.0,
+			_DATA_PPT: 14.0,
+			_DATA_LASER: 14.0,
+		}
+		_waves.append(w2)
+		_wave_titles.append("Wave 3 · 404 弹窗潮")
+
+		var w3: WaveData = WaveData.new()
+		w3.start_sec = t3
+		w3.end_sec = total_sec
+		w3.budget_per_sec = 12.5 * pace_boost
+		w3.enemy_weights = {
+			_DATA_SLIME: 14.0,
+			_DATA_WARRIOR: 15.0,
+			_DATA_TURRET: 14.0,
+			_DATA_POPUP: 15.0,
+			_DATA_PPT: 14.0,
+			_DATA_LASER: 14.0,
+			_DATA_VORTEX: 14.0,
+		}
+		_waves.append(w3)
+		_wave_titles.append("Wave 4 · 需求暴走冲刺")
 
 	if total_sec <= 240.0:
 		_elite_schedule_sec = [total_sec * 0.30, total_sec * 0.68]

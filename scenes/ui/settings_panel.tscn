@@ -50,7 +50,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
-custom_minimum_size = Vector2(540, 400)
+custom_minimum_size = Vector2(560, 460)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_settings_panel")
 
@@ -119,6 +119,34 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.36, 0.92, 1, 1)
 theme_override_font_sizes/font_size = 18
 text = "80%"
+horizontal_alignment = 2
+
+[node name="VfxOpacityRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="VfxName" type="Label" parent="Root/Center/Panel/VBox/VfxOpacityRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "我方特效"
+
+[node name="VfxSlider" type="HSlider" parent="Root/Center/Panel/VBox/VfxOpacityRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 30.0
+max_value = 100.0
+step = 5.0
+value = 100.0
+
+[node name="VfxValue" type="Label" parent="Root/Center/Panel/VBox/VfxOpacityRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "100%"
 horizontal_alignment = 2
 
 [node name="MuteRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
