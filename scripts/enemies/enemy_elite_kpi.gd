@@ -10,7 +10,7 @@ const DASH_DURATION_SEC: float = 0.45
 const DASH_SPEED_PX: float = 430.0
 const VOLLEY_BULLET_SPEED_PX: float = 285.0
 const VOLLEY_BULLET_RADIUS_PX: float = 12.0
-const VOLLEY_BULLET_DAMAGE: float = 16.0
+const VOLLEY_BULLET_DAMAGE: float = 20.0
 const VOLLEY_SPREAD_STEP_RAD: float = 0.22
 
 enum BehaviorState {
@@ -31,9 +31,9 @@ var _volley_count: int = 0
 var _pulse_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 520.0
-	move_speed = 108.0
-	contact_damage = 20.0
+	max_hp = 780.0
+	move_speed = 122.0
+	contact_damage = 28.0
 	hit_radius_px = 32.0
 	separation_radius_px = 72.0
 	separation_strength = 110.0

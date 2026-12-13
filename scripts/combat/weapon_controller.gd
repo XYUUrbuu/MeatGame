@@ -63,9 +63,9 @@ const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
 ## 武器 Lv.1–Lv.5 冷却倍率表（Lv.1 保持 1.00 以兼容既有基线）。
 const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
 ## 《一切献给虎破王》Lv.1–Lv.5 抛投冷却（秒）、基础范围伤害与爆炸半径（px）。
-const _HUPOWANG_COOLDOWNS: Array[float] = [2.80, 2.45, 2.10, 1.75, 1.40]
-const _HUPOWANG_DAMAGES: Array[float] = [58.0, 82.0, 110.0, 142.0, 180.0]
-const _HUPOWANG_RADII: Array[float] = [155.0, 175.0, 195.0, 215.0, 235.0]
+const _HUPOWANG_COOLDOWNS: Array[float] = [3.60, 3.20, 2.85, 2.50, 2.15]
+const _HUPOWANG_DAMAGES: Array[float] = [40.0, 56.0, 74.0, 96.0, 120.0]
+const _HUPOWANG_RADII: Array[float] = [130.0, 144.0, 158.0, 172.0, 186.0]
 
 class _WeaponSlot extends RefCounted:
 	var base_data: WeaponData = null

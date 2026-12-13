@@ -8,5 +8,5 @@ id = &"S02"
 cooldown = 24.0
 duration = 5.0
 display_name = "领域展开·静音结界"
-description_bbcode = "以主角为中心展开半径 [color=#4dff88]260px[/color] 青紫赛博结界，持续 [color=#4dff88]5.0s[/color]：领域内普通敌人移速降低 [color=#4dff88]50%[/color]，并持续消融进入结界的非 Boss 普通敌方弹幕。"
+description_bbcode = "以主角为中心展开半径 [color=#4dff88]220px[/color] 青紫赛博结界，持续 [color=#4dff88]5.0s[/color]：领域内普通敌人移速降低 [color=#4dff88]38%[/color]，并持续消融进入结界的非 Boss 普通敌方弹幕。"
 evolution_preview = "冷却 24.0s · 按 E 主动触发，密集弹幕与高速怪潮的强力保命领域。"

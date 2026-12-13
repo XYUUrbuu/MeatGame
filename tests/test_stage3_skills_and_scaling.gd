@@ -139,9 +139,9 @@ func _test_enemy_scaling_curve() -> String:
 		return "敌人随进度血量未严格递增 (0%%=%.1f, 50%%=%.1f, 100%%=%.1f)" % [hp0, hp50, hp100]
 	if not (dmg0 < dmg50 and dmg50 < dmg100):
 		return "敌人随进度接触伤害未严格递增 (0%%=%.1f, 50%%=%.1f, 100%%=%.1f)" % [dmg0, dmg50, dmg100]
-	if not (spd0 < spd100 and m0 < m50 and m50 < m100 and absf(m100 - 2.35) < 0.02):
+	if not (spd0 < spd100 and m0 < m50 and m50 < m100 and absf(m100 - 3.15) < 0.02):
 		return "敌人移速或威胁倍率曲线异常 (m=%.2f/%.2f/%.2f)" % [m0, m50, m100]
-	if not threat_txt_0.contains("威胁 Lv.") or not threat_txt_100.contains("x2.35"):
+	if not threat_txt_0.contains("威胁 Lv.") or not threat_txt_100.contains("x3.15"):
 		return "CombatHUD 顶部威胁等级标签渲染异常 (t0=%s, t100=%s)" % [threat_txt_0, threat_txt_100]
 	return ""
 
@@ -151,7 +151,7 @@ func _test_s03_death_defy() -> String:
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 
-	# 通过 LevelUpManager 赋予 Lv.1 -> Lv.3 校验冷却曲线 40s / 30s / 22s
+	# 通过 LevelUpManager 赋予 Lv.1 -> Lv.3 校验冷却曲线 55s / 44s / 34s
 	var lv1: int = lum.grant_relic_by_id(&"S03_DEATH_DEFY")
 	var cd1: float = player.get_death_defy_cooldown_duration()
 	var lv2: int = lum.grant_relic_by_id(&"S03_DEATH_DEFY")
@@ -185,7 +185,7 @@ func _test_s03_death_defy() -> String:
 	var overlay_cleared: bool = player.get_death_defy_overlay_sprite() == null
 	arena.free()
 
-	if lv1 != 1 or lv2 != 2 or lv3 != 3 or not is_equal_approx(cd1, 40.0) or not is_equal_approx(cd2, 30.0) or not is_equal_approx(cd3, 22.0):
+	if lv1 != 1 or lv2 != 2 or lv3 != 3 or not is_equal_approx(cd1, 55.0) or not is_equal_approx(cd2, 44.0) or not is_equal_approx(cd3, 34.0):
 		return "名刀司命升级与冷却表异常 (lv=%d/%d/%d, cd=%.1f/%.1f/%.1f)" % [lv1, lv2, lv3, cd1, cd2, cd3]
 	if not triggered_flag[0] or not alive_after_lethal or hp_after_lethal < 1.0 or not invuln_active:
 		return "致命伤未能触发绝境锁血 1 秒无敌 (triggered=%s, alive=%s, hp=%.1f, invuln=%s)" % [str(triggered_flag[0]), str(alive_after_lethal), hp_after_lethal, str(invuln_active)]
@@ -247,6 +247,7 @@ func _test_s04_throw_aoe_and_dps() -> String:
 	var cd5: float = wc.get_hupowang_cooldown()
 	var r5: float = wc.get_hupowang_radius()
 	var d5: float = wc.get_hupowang_damage()
+	var dmg_mult5: float = maxf(wc.bonus_damage_multiplier, 0.1)
 
 	# 在指定落点附近放置 3 只高血量敌人（范围内）与 1 只远端敌人（范围外）
 	var impact_pt: Vector2 = Vector2(220.0, 0.0)
@@ -289,7 +290,7 @@ func _test_s04_throw_aoe_and_dps() -> String:
 	result_screen.hide_result()
 	arena.free()
 
-	if lv1 != 1 or lv5 != 5 or not (cd5 < cd1 and r5 > r1 and d5 > d1):
+	if lv1 != 1 or lv5 != 5 or not is_equal_approx(cd1, 3.60) or not is_equal_approx(cd5, 2.15) or not is_equal_approx(d1, 40.0) or not is_equal_approx(d5, 120.0 * dmg_mult5) or not is_equal_approx(r1, 130.0) or not is_equal_approx(r5, 186.0):
 		return "虎破王 Lv.1->Lv.5 成长数值异常 (cd=%.2f->%.2f, r=%.0f->%.0f, d=%.0f->%.0f)" % [cd1, cd5, r1, r5, d1, d5]
 	if not detonated_ok or hit_counter[0] < 3 or not all_in_damaged or not far_untouched:
 		return "虎破王落地 AoE 判定异常 (det=%s, hits=%d, in_dmg=%s, far_ok=%s)" % [str(detonated_ok), hit_counter[0], str(all_in_damaged), str(far_untouched)]

@@ -14,13 +14,13 @@ const PATH_SKILL_S01: String = "res://data/skills/res_skill_s01_coffee.tres"
 const PATH_SKILL_S02: String = "res://data/skills/res_skill_s02_mute_domain.tres"
 
 ## S01【紧急加班咖啡】数值参数（CD 18s / 持续 6s 定义于 .tres）。
-const COFFEE_HEAL_RATIO: float = 0.15
+const COFFEE_HEAL_RATIO: float = 0.10
 const COFFEE_SPEED_MULTIPLIER: float = 1.25
-const COFFEE_COOLDOWN_MULTIPLIER: float = 0.70
+const COFFEE_COOLDOWN_MULTIPLIER: float = 0.80
 
 ## S02【领域展开·静音结界】数值参数（CD 24s / 持续 5s 定义于 .tres）。
-const DOMAIN_RADIUS_PX: float = 260.0
-const DOMAIN_ENEMY_SPEED_MULTIPLIER: float = 0.50
+const DOMAIN_RADIUS_PX: float = 220.0
+const DOMAIN_ENEMY_SPEED_MULTIPLIER: float = 0.62
 
 const _EPSILON: float = 1e-6
 

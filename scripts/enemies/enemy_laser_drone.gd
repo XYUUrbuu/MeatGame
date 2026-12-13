@@ -9,7 +9,7 @@ const BEAM_DURATION_SEC: float = 0.35
 const BEAM_COOLDOWN_SEC: float = 1.95
 const BEAM_LENGTH_PX: float = 560.0
 const BEAM_WIDTH_PX: float = 22.0
-const BEAM_DAMAGE: float = 15.0
+const BEAM_DAMAGE: float = 19.0
 
 enum BehaviorState {
 	APPROACH = 0,
@@ -27,9 +27,9 @@ var _fire_count: int = 0
 var _hover_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 68.0
-	move_speed = 96.0
-	contact_damage = 8.0
+	max_hp = 98.0
+	move_speed = 110.0
+	contact_damage = 12.0
 	hit_radius_px = 20.0
 	separation_radius_px = 54.0
 	separation_strength = 140.0

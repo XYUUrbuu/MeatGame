@@ -19,7 +19,7 @@ const SPIRAL_WAVE_INTERVAL_SEC: float = 0.34
 const SPIRAL_WAVE_COUNT: int = 3
 const SPIRAL_BULLET_SPEED_PX: float = 265.0
 const SPIRAL_BULLET_RADIUS_PX: float = 13.0
-const SPIRAL_BULLET_DAMAGE: float = 16.0
+const SPIRAL_BULLET_DAMAGE: float = 20.0
 
 const DASH_WINDUP_SEC: float = 0.75
 const DASH_DURATION_SEC: float = 0.48
@@ -27,7 +27,7 @@ const DASH_SPEED_PX: float = 520.0
 
 const MINE_WINDUP_SEC: float = 1.05
 const MINE_RADIUS_PX: float = 78.0
-const MINE_DAMAGE: float = 20.0
+const MINE_DAMAGE: float = 25.0
 
 enum BehaviorState {
 	CHASE = 0,
@@ -61,9 +61,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 3200.0
+	max_hp = 4600.0
 	move_speed = 92.0
-	contact_damage = 24.0
+	contact_damage = 32.0
 	hit_radius_px = 52.0
 	separation_radius_px = 110.0
 	separation_strength = 40.0

@@ -259,7 +259,7 @@ func _test_active_skills_s01_s02() -> void:
 	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
 	player.position = Vector2.ZERO
 	add_child(player)
-	player.current_hp = 70.0 # max_hp = 110.0, 15% = 16.5
+	player.current_hp = 70.0 # max_hp = 110.0, 10% = 11.0
 
 	var weapons: WeaponController = WeaponController.new()
 	add_child(weapons)
@@ -272,15 +272,15 @@ func _test_active_skills_s01_s02() -> void:
 	add_child(skills)
 	skills.setup(player, weapons, hazards_box, true)
 
-	# 1. S01 紧急加班咖啡：回血 15%、移速 +25%、武器冷却 -30% 及结束精准还原
+	# 1. S01 紧急加班咖啡：回血 10%、移速 +25%、武器冷却 -20% 及结束精准还原
 	var base_speed: float = player.get_effective_move_speed()
 	var base_cd: float = weapons.get_effective_weapon_cooldown(&"W01")
 	_expect(skills.activate_skill(0), "首次激活 S01 应成功")
 	_expect(not skills.activate_skill(0), "S01 冷却中不得重复激活")
-	_expect_approx(player.current_hp, 86.5, 0.01, "S01 应立即回复 15% 最大生命（70 + 16.5 = 86.5）")
+	_expect_approx(player.current_hp, 81.0, 0.01, "S01 应立即回复 10% 最大生命（70 + 11.0 = 81.0）")
 	_expect_approx(player.get_effective_move_speed(), base_speed * 1.25, 0.05, "S01 期间有效移速应提升 +25%")
 	_expect(player.coffee_aura_active, "S01 期间主角暖金提神光晕应激活")
-	_expect_approx(weapons.get_effective_weapon_cooldown(&"W01"), base_cd * 0.70, 0.002, "S01 期间武器冷却应缩减 30%")
+	_expect_approx(weapons.get_effective_weapon_cooldown(&"W01"), base_cd * 0.80, 0.002, "S01 期间武器冷却应缩减 20%")
 
 	skills.step_skills(6.0, [], true, [], true)
 	_expect(not skills.is_skill_active(&"S01"), "经过 6.0s 后 S01 应自动结束")
@@ -321,7 +321,7 @@ func _test_active_skills_s01_s02() -> void:
 	_expect(b_out_normal.visible, "圈外普通弹幕不应被清除")
 	_expect(b_in_boss.visible, "圈内 Boss 弹幕不得被普通静音结界清除")
 	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_ENEMY_HAZARD), 2, "对象池活跃敌弹应从 3 降至 2")
-	_expect_approx(enemy_in.external_speed_multiplier, 0.50, 0.001, "结界内普通敌人移速倍率必须为 0.50")
+	_expect_approx(enemy_in.external_speed_multiplier, 0.62, 0.001, "结界内普通敌人移速倍率必须为 0.62")
 	_expect_approx(enemy_out.external_speed_multiplier, 1.0, 0.001, "结界外普通敌人移速倍率应保持 1.0")
 
 	# 3. 冷却与持续时长受 TimeManager 暂停严格冻结

@@ -7,9 +7,9 @@ const ART_PATH_SLIME: String = "res://assets/art/spr_enemy_slime.png"
 var _hop_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 52.0
-	move_speed = 92.0
-	contact_damage = 8.0
+	max_hp = 74.0
+	move_speed = 104.0
+	contact_damage = 11.0
 	hit_radius_px = 19.0
 	separation_radius_px = 46.0
 	separation_strength = 150.0

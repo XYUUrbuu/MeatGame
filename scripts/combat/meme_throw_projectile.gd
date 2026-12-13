@@ -12,7 +12,7 @@ const IMPACT_FADE_SEC: float = 0.24
 const ARC_HEIGHT_PX: float = 152.0
 const ACTOR_DISPLAY_PX: float = 78.0
 const SPIN_RAD_PER_SEC: float = 11.5
-const KNOCKBACK_FORCE: float = 265.0
+const KNOCKBACK_FORCE: float = 205.0
 
 signal detonated(world_pos: Vector2, hit_count: int, total_damage: float)
 
@@ -20,8 +20,8 @@ static var _actor_tex_cache: Texture2D = null
 
 var start_pos: Vector2 = Vector2.ZERO
 var target_pos: Vector2 = Vector2.ZERO
-var explosion_radius: float = 155.0
-var base_damage: float = 58.0
+var explosion_radius: float = 130.0
+var base_damage: float = 40.0
 var crit_chance: float = 0.10
 var crit_multiplier: float = DamagePipeline.DEFAULT_CRIT_MULTIPLIER
 

@@ -31,9 +31,9 @@ var _state_timer: float = 0.0
 var _zigzag_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 68.0
-	move_speed = 138.0
-	contact_damage = 14.0
+	max_hp = 98.0
+	move_speed = 154.0
+	contact_damage = 19.0
 	hit_radius_px = 21.0
 	separation_radius_px = 48.0
 	separation_strength = 140.0

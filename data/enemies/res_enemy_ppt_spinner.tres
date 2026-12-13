@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"ppt_spinner"
 is_elite = false
-max_hp = 72.0
-move_speed = 102.0
-contact_damage = 9.0
+max_hp = 105.0
+move_speed = 116.0
+contact_damage = 13.0
 exp_value = 9
 spawn_cost = 1.8
 scene = ExtResource("2_scene")

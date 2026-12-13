@@ -18,7 +18,7 @@ const LASER_WINDUP_SEC: float = 0.85
 const LASER_DURATION_SEC: float = 1.60
 const LASER_LENGTH_PX: float = 780.0
 const LASER_HALF_WIDTH_PX: float = 16.0
-const LASER_DAMAGE: float = 18.0
+const LASER_DAMAGE: float = 22.5
 const LASER_ROT_SPEED_P1: float = 0.52
 const LASER_ROT_SPEED_P2: float = 0.76
 
@@ -28,7 +28,7 @@ const FAN_WAVE_COUNT_P1: int = 3
 const FAN_WAVE_COUNT_P2: int = 4
 const FAN_BULLET_SPEED_PX: float = 290.0
 const FAN_BULLET_RADIUS_PX: float = 13.0
-const FAN_BULLET_DAMAGE: float = 16.0
+const FAN_BULLET_DAMAGE: float = 20.0
 
 const SWARM_WINDUP_SEC: float = 0.60
 
@@ -62,9 +62,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 3800.0
+	max_hp = 5500.0
 	move_speed = 86.0
-	contact_damage = 26.0
+	contact_damage = 35.0
 	hit_radius_px = 54.0
 	separation_radius_px = 115.0
 	separation_strength = 40.0

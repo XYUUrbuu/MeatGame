@@ -9,7 +9,7 @@ const WINDUP_DURATION_SEC: float = 0.45
 const FIRE_COOLDOWN_SEC: float = 2.15
 const BOOMERANG_SPEED_PX: float = 340.0
 const BOOMERANG_OUTBOUND_PX: float = 380.0
-const BOOMERANG_DAMAGE: float = 11.0
+const BOOMERANG_DAMAGE: float = 14.0
 
 enum BehaviorState {
 	REPOSITION = 0,
@@ -26,9 +26,9 @@ var _boomerangs_thrown: int = 0
 var _hover_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 72.0
-	move_speed = 102.0
-	contact_damage = 9.0
+	max_hp = 105.0
+	move_speed = 116.0
+	contact_damage = 13.0
 	hit_radius_px = 21.0
 	separation_radius_px = 52.0
 	separation_strength = 135.0

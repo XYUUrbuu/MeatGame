@@ -10,5 +10,5 @@ max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"survival", &"meme"])
 display_name = "他出了一个名刀司命"
-description_bbcode = "绝境锁血保命秘技：受到致命伤害时自动拦截死亡判定，血量锁定为 [color=#4dff88]≥ 1 HP[/color] 并获得 [color=#4dff88]1.0 秒绝对无敌[/color]（角色身上弹出名刀司命渐隐特效）。\n• 冷却：Lv.1 [color=#ffd859]40s[/color] / Lv.2 [color=#ffd859]30s[/color] / Lv.3 [color=#ffd859]22s[/color]"
-evolution_preview = "升至 Lv.3 冷却缩减至 22 秒，丝血锁命反杀 Boss 的终极免死金牌！"
+description_bbcode = "绝境锁血保命秘技：受到致命伤害时自动拦截死亡判定，血量锁定为 [color=#4dff88]≥ 1 HP[/color] 并获得 [color=#4dff88]1.0 秒绝对无敌[/color]（角色身上弹出名刀司命渐隐特效）。\n• 冷却：Lv.1 [color=#ffd859]55s[/color] / Lv.2 [color=#ffd859]44s[/color] / Lv.3 [color=#ffd859]34s[/color]"
+evolution_preview = "升至 Lv.3 冷却缩减至 34 秒，丝血锁命反杀 Boss 的终极免死金牌！"

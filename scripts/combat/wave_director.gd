@@ -17,10 +17,10 @@ const SOFT_RELOCATE_MIN_PX: float = 560.0
 const SOFT_RELOCATE_MAX_PX: float = 680.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
-const ENDLESS_BASE_HP_MULT: float = 2.35
-const ENDLESS_HP_STEP_PER_MIN: float = 0.30
-const ENDLESS_DAMAGE_STEP_PER_MIN: float = 0.12
-const ENDLESS_SPEED_CAP_MULT: float = 1.35
+const ENDLESS_BASE_HP_MULT: float = 3.15
+const ENDLESS_HP_STEP_PER_MIN: float = 0.45
+const ENDLESS_DAMAGE_STEP_PER_MIN: float = 0.18
+const ENDLESS_SPEED_CAP_MULT: float = 1.45
 const ENDLESS_BASE_BUDGET_MULT: float = 1.15
 const ENDLESS_BUDGET_STEP_PER_MIN: float = 0.22
 const ENDLESS_BASE_GOLD_MULT: float = 1.15
@@ -215,12 +215,12 @@ func get_endless_gold_multiplier() -> float:
 		return 1.0
 	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
-## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.0 -> 2.35 平滑成长，无尽模式每分钟继续叠加 +30%）。
+## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.0 -> 3.15 平滑成长，无尽模式每分钟继续叠加 +45%）。
 func get_enemy_threat_multiplier() -> float:
 	if _endless_active:
 		return get_endless_hp_multiplier()
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
-	return 1.0 + 1.35 * pow(p, 1.3)
+	return 1.0 + 2.15 * pow(p, 1.25)
 
 ## 返回供顶部 HUD 展示的离散威胁等级（Lv.1 起步，每 +0.25x 提升一级）。
 func get_enemy_threat_level() -> int:
@@ -237,29 +237,29 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 		var extra_min: float = float(maxi(_endless_minute_tier - 1, 0))
 		if is_elite:
 			return {
-				"hp": (1.90 + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
-				"speed": minf(1.12 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
-				"damage": (1.40 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
+				"hp": (2.45 + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
+				"speed": minf(1.18 + 0.05 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
+				"damage": (1.70 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 				"xp": 1.40 + 0.15 * extra_min,
 			}
 		return {
 			"hp": (ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
-			"speed": minf(1.22 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
-			"damage": (1.55 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
+			"speed": minf(1.30 + 0.05 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
+			"damage": (1.90 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 			"xp": 1.40 + 0.15 * extra_min,
 		}
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
 	if is_elite:
 		return {
-			"hp": (1.0 + 0.90 * p) * heat_hp,
-			"speed": (1.0 + 0.12 * p) * heat_spd,
-			"damage": (1.0 + 0.40 * p) * heat_dmg,
+			"hp": (1.0 + 1.45 * p) * heat_hp,
+			"speed": (1.0 + 0.18 * p) * heat_spd,
+			"damage": (1.0 + 0.70 * p) * heat_dmg,
 			"xp": 1.0 + 0.40 * p,
 		}
 	return {
-		"hp": (1.0 + 1.35 * pow(p, 1.3)) * heat_hp,
-		"speed": (1.0 + 0.22 * p) * heat_spd,
-		"damage": (1.0 + 0.55 * p) * heat_dmg,
+		"hp": (1.0 + 2.15 * pow(p, 1.25)) * heat_hp,
+		"speed": (1.0 + 0.30 * p) * heat_spd,
+		"damage": (1.0 + 0.90 * p) * heat_dmg,
 		"xp": 1.0 + 0.40 * p,
 	}
 

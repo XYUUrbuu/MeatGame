@@ -21,7 +21,7 @@ const LAUGH_WAVE_COUNT_P1: int = 3
 const LAUGH_WAVE_COUNT_P2: int = 4
 const LAUGH_BULLET_SPEED_PX: float = 280.0
 const LAUGH_BULLET_RADIUS_PX: float = 13.0
-const LAUGH_BULLET_DAMAGE: float = 17.0
+const LAUGH_BULLET_DAMAGE: float = 22.0
 
 const BELLY_WINDUP_SEC: float = 0.72
 const BELLY_DURATION_SEC: float = 0.46
@@ -29,7 +29,7 @@ const BELLY_SPEED_PX: float = 540.0
 
 const STOMP_WINDUP_SEC: float = 1.00
 const STOMP_RADIUS_PX: float = 84.0
-const STOMP_DAMAGE: float = 22.0
+const STOMP_DAMAGE: float = 28.0
 
 enum BehaviorState {
 	CHASE = 0,
@@ -63,9 +63,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 4200.0
+	max_hp = 6200.0
 	move_speed = 94.0
-	contact_damage = 28.0
+	contact_damage = 38.0
 	hit_radius_px = 56.0
 	separation_radius_px = 115.0
 	separation_strength = 40.0
