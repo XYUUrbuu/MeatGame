@@ -1,14 +1,20 @@
 class_name WaveDirector
 extends Node
-## 关卡进度与波次刷怪导演（按 RunConfig 支持 3 分钟极速局 / 10 分钟标准局、定时精英、进度满 100% 召唤终局 Boss、击杀 Boss 通关）。
+## 关卡进度与高密波次刷怪导演（支持高密怪潮、开局迎面簇刷、周期怪潮包、远距重定位、Heat 词缀与三关终局 Boss）。
 
-const DEFAULT_MAX_LIVE_ENEMIES: int = 75
+const DEFAULT_MAX_LIVE_ENEMIES: int = 150
 const DEFAULT_RUN_VICTORY_SEC: float = 600.0
-const INITIAL_GRACE_SEC: float = 2.0
+const INITIAL_GRACE_SEC: float = 0.4
 const BOSS_WARNING_DURATION_SEC: float = 1.50
 const SPAWN_MIN_RADIUS_PX: float = 520.0
 const SPAWN_MAX_RADIUS_PX: float = 700.0
 const ARENA_MARGIN_PX: float = 80.0
+const SWARM_PACK_INTERVAL_STD_SEC: float = 22.0
+const SWARM_PACK_INTERVAL_QUICK_SEC: float = 16.0
+const SOFT_RELOCATE_INTERVAL_SEC: float = 0.60
+const SOFT_RELOCATE_DISTANCE_PX: float = 1080.0
+const SOFT_RELOCATE_MIN_PX: float = 560.0
+const SOFT_RELOCATE_MAX_PX: float = 680.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
 const ENDLESS_BASE_HP_MULT: float = 2.35
@@ -24,11 +30,16 @@ const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres"
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
 const _DATA_TURRET: EnemyData = preload("res://data/enemies/res_enemy_danmaku_turret.tres")
 const _DATA_POPUP: EnemyData = preload("res://data/enemies/res_enemy_popup_bomber.tres")
+const _DATA_PPT: EnemyData = preload("res://data/enemies/res_enemy_ppt_spinner.tres")
+const _DATA_LASER: EnemyData = preload("res://data/enemies/res_enemy_laser_drone.tres")
+const _DATA_VORTEX: EnemyData = preload("res://data/enemies/res_enemy_vortex_leech.tres")
 const _DATA_ELITE_KPI: EnemyData = preload("res://data/enemies/res_enemy_elite_kpi.tres")
 const _DATA_BOSS_DDL: EnemyData = preload("res://data/enemies/res_enemy_boss_ddl.tres")
 const _DATA_BOSS_AI_CORE: EnemyData = preload("res://data/enemies/res_enemy_boss_ai_core.tres")
+const _DATA_BOSS_NAILONG: EnemyData = preload("res://data/enemies/res_enemy_boss_nailong.tres")
 
 signal wave_changed(wave_index: int, wave_title: String)
+signal swarm_wave_triggered(title: String, count: int)
 signal elite_spawned(enemy: EnemyBase, elapsed_sec: float)
 signal boss_warning_started(boss_name: String)
 signal boss_spawned(boss: EnemyBase)
@@ -39,7 +50,7 @@ signal endless_tier_changed(minute_index: int, scale_mult: float)
 
 ## 是否启用自动波次刷怪（支持灰盒场按 V 随时开关）。
 @export var enabled: bool = true
-## 同屏存活敌人硬上限，防止高密刷怪拖垮帧率。
+## 同屏存活敌人基础硬上限（开启满员返工 Heat 词缀时额外 +35）。
 @export var max_live_enemies: int = DEFAULT_MAX_LIVE_ENEMIES
 ## 关卡 Boss 降临目标时长（秒；setup/reset 时自动同步 RunConfig）。
 @export var run_victory_sec: float = DEFAULT_RUN_VICTORY_SEC
@@ -56,6 +67,10 @@ var _elite_schedule_sec: Array[float] = []
 var _next_elite_idx: int = 0
 var _current_wave_index: int = -1
 var _budget_pool: float = 0.0
+var _opening_burst_done: bool = false
+var _swarm_pack_timer: float = SWARM_PACK_INTERVAL_QUICK_SEC
+var _swarm_pack_index: int = 0
+var _relocate_timer: float = SOFT_RELOCATE_INTERVAL_SEC
 var _victory_emitted: bool = false
 var _boss_warning_active: bool = false
 var _boss_warning_timer: float = 0.0
@@ -108,6 +123,7 @@ func setup(
 func configure_stage_duration(duration_sec: float) -> void:
 	run_victory_sec = maxf(duration_sec, 30.0)
 	_build_scaled_waves(run_victory_sec)
+	_swarm_pack_timer = _get_swarm_pack_interval()
 
 func set_rng_seed(seed_value: int) -> void:
 	_rng.seed = seed_value
@@ -117,6 +133,10 @@ func reset() -> void:
 	_next_elite_idx = 0
 	_current_wave_index = -1
 	_budget_pool = 0.0
+	_opening_burst_done = false
+	_swarm_pack_timer = _get_swarm_pack_interval()
+	_swarm_pack_index = 0
+	_relocate_timer = SOFT_RELOCATE_INTERVAL_SEC
 	_victory_emitted = false
 	_boss_warning_active = false
 	_boss_warning_timer = 0.0
@@ -128,6 +148,10 @@ func reset() -> void:
 	_endless_elapsed_sec = 0.0
 	_endless_minute_tier = 0
 	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
+
+func get_effective_max_live_enemies() -> int:
+	var heat: Dictionary = RunConfig.get_heat_modifiers()
+	return maxi(max_live_enemies + int(heat.get("max_live_bonus", 0)), 1)
 
 func get_current_wave_index() -> int:
 	return _current_wave_index
@@ -162,7 +186,8 @@ func start_endless_mode() -> void:
 	_endless_elapsed_sec = 0.0
 	_endless_minute_tier = 1
 	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
-	_budget_pool = 6.0
+	_swarm_pack_timer = _get_swarm_pack_interval()
+	_budget_pool = 10.0
 	endless_started.emit()
 	endless_tier_changed.emit(_endless_minute_tier, get_endless_hp_multiplier())
 
@@ -202,35 +227,39 @@ func get_enemy_threat_level() -> int:
 	var mult: float = get_enemy_threat_multiplier()
 	return 1 + int(floorf(maxf(mult - 1.0, 0.0) / 0.25))
 
-## 计算普通怪 / 精英怪在当前进度或无尽分钟下的四维动态难度成长倍率。
+## 计算普通怪 / 精英怪在当前进度或无尽分钟下的四维动态难度成长倍率（叠加 Heat 词缀倍率）。
 func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
+	var heat: Dictionary = RunConfig.get_heat_modifiers()
+	var heat_hp: float = float(heat.get("enemy_hp_mult", 1.0))
+	var heat_spd: float = float(heat.get("enemy_speed_mult", 1.0))
+	var heat_dmg: float = float(heat.get("enemy_damage_mult", 1.0))
 	if _endless_active:
 		var extra_min: float = float(maxi(_endless_minute_tier - 1, 0))
 		if is_elite:
 			return {
-				"hp": 1.90 + ENDLESS_HP_STEP_PER_MIN * extra_min,
-				"speed": minf(1.12 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT),
-				"damage": 1.40 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min,
+				"hp": (1.90 + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
+				"speed": minf(1.12 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
+				"damage": (1.40 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 				"xp": 1.40 + 0.15 * extra_min,
 			}
 		return {
-			"hp": ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min,
-			"speed": minf(1.22 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT),
-			"damage": 1.55 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min,
+			"hp": (ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
+			"speed": minf(1.22 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
+			"damage": (1.55 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 			"xp": 1.40 + 0.15 * extra_min,
 		}
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
 	if is_elite:
 		return {
-			"hp": 1.0 + 0.90 * p,
-			"speed": 1.0 + 0.12 * p,
-			"damage": 1.0 + 0.40 * p,
+			"hp": (1.0 + 0.90 * p) * heat_hp,
+			"speed": (1.0 + 0.12 * p) * heat_spd,
+			"damage": (1.0 + 0.40 * p) * heat_dmg,
 			"xp": 1.0 + 0.40 * p,
 		}
 	return {
-		"hp": 1.0 + 1.35 * pow(p, 1.3),
-		"speed": 1.0 + 0.22 * p,
-		"damage": 1.0 + 0.55 * p,
+		"hp": (1.0 + 1.35 * pow(p, 1.3)) * heat_hp,
+		"speed": (1.0 + 0.22 * p) * heat_spd,
+		"damage": (1.0 + 0.55 * p) * heat_dmg,
 		"xp": 1.0 + 0.40 * p,
 	}
 
@@ -265,7 +294,7 @@ func get_live_enemy_count() -> int:
 			count += 1
 	return count
 
-## 立即召唤当前关卡对应的终局 Boss（一关 DDL 裁决机 / 二关 AI 降本增效核心；供热键 K 或自动化测试使用）。
+## 立即召唤当前关卡对应的终局 Boss（一关 DDL / 二关 AI 核心 / 三关暴走奶龙；供热键 K 或自动化测试使用）。
 func force_spawn_boss() -> EnemyBase:
 	if is_boss_active():
 		return _active_boss
@@ -274,6 +303,34 @@ func force_spawn_boss() -> EnemyBase:
 	_boss_spawned_flag = true
 	_boss_defeated_flag = false
 	return _spawn_boss_now()
+
+## 将距离主角超过 1080px 的普通存活怪平滑重定位到主角移动方向外环 560–680px，防止掉队浪费同屏名额。
+func relocate_distant_enemies() -> int:
+	if _enemies_container == null or _player == null or not is_instance_valid(_player):
+		return 0
+	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
+	var player_pos: Vector2 = _player.global_position
+	var has_heading: bool = _player.move_velocity.length_squared() > 25.0
+	var base_angle: float = _player.move_velocity.angle() if has_heading else _rng.randf_range(0.0, TAU)
+	var relocated: int = 0
+	for child: Node in _enemies_container.get_children():
+		if not (child is EnemyBase):
+			continue
+		var enemy: EnemyBase = child as EnemyBase
+		if not enemy.is_alive() or enemy.is_boss_enemy:
+			continue
+		if enemy is EnemyEliteKPI or (enemy.enemy_data != null and enemy.enemy_data.is_elite):
+			continue
+		if enemy.global_position.distance_to(player_pos) <= SOFT_RELOCATE_DISTANCE_PX:
+			continue
+		var ang: float = base_angle + _rng.randf_range(-0.95, 0.95) if has_heading else _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(SOFT_RELOCATE_MIN_PX, SOFT_RELOCATE_MAX_PX)
+		var target_pos: Vector2 = player_pos + Vector2.from_angle(ang) * dist
+		target_pos.x = clampf(target_pos.x, -limit, limit)
+		target_pos.y = clampf(target_pos.y, -limit, limit)
+		enemy.global_position = target_pos
+		relocated += 1
+	return relocated
 
 ## 推进一次导演逻辑（实机与自动化测试共用）。
 func step_director(combat_delta: float) -> int:
@@ -311,28 +368,47 @@ func step_director(combat_delta: float) -> int:
 	if elapsed < INITIAL_GRACE_SEC:
 		return 0
 
+	_tick_soft_relocate(combat_delta)
+
 	var wave_idx: int = _resolve_wave_index(elapsed)
 	if wave_idx != _current_wave_index and wave_idx >= 0:
 		_current_wave_index = wave_idx
 		wave_changed.emit(wave_idx, get_current_wave_title())
 
 	var spawned_now: int = 0
+	var cap: int = get_effective_max_live_enemies()
+	var heat: Dictionary = RunConfig.get_heat_modifiers()
 
+	# 首次突破开局宽限期时，立即在视野外环分 2–3 个小簇刷出 8–10 只基础怪，确保开局 1 秒内即刻开打
+	if not _opening_burst_done:
+		_opening_burst_done = true
+		spawned_now += _spawn_opening_burst(cap)
+
+	var elite_copies: int = 2 if bool(heat.get("double_elites", false)) else 1
 	while _next_elite_idx < _elite_schedule_sec.size() and elapsed >= _elite_schedule_sec[_next_elite_idx]:
 		_next_elite_idx += 1
-		var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
-		if elite != null:
-			spawned_now += 1
-			elite_spawned.emit(elite, elapsed)
+		for _copy_i: int in range(elite_copies):
+			var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+			if elite != null:
+				spawned_now += 1
+				elite_spawned.emit(elite, elapsed)
 
 	if wave_idx < 0 or wave_idx >= _waves.size():
 		return spawned_now
 	var wave: WaveData = _waves[wave_idx]
-	_budget_pool = minf(_budget_pool + wave.budget_per_sec * combat_delta, wave.budget_per_sec * 4.0)
+
+	# 周期性怪潮包（扇形突袭《需求突击队》/ 四面合围《全员围剿阵》）
+	_swarm_pack_timer -= combat_delta
+	if _swarm_pack_timer <= 0.0:
+		_swarm_pack_timer = _get_swarm_pack_interval()
+		spawned_now += _trigger_swarm_pack(wave, cap)
+
+	var effective_rate: float = wave.budget_per_sec * float(heat.get("spawn_rate_mult", 1.0))
+	_budget_pool = minf(_budget_pool + effective_rate * combat_delta, effective_rate * 4.0)
 
 	var live_count: int = get_live_enemy_count()
 	var safety_loops: int = 0
-	while live_count < max_live_enemies and safety_loops < 6:
+	while live_count < cap and safety_loops < 14:
 		safety_loops += 1
 		var picked: EnemyData = _pick_weighted_enemy(wave.enemy_weights)
 		if picked == null:
@@ -347,8 +423,8 @@ func step_director(combat_delta: float) -> int:
 			spawned_now += 1
 	return spawned_now
 
-## 按指定 EnemyData 在主角外环安全位置生成敌人并绑定目标与弹幕容器。
-func spawn_enemy_data(data: EnemyData) -> EnemyBase:
+## 按指定 EnemyData 在主角外环安全位置生成敌人并绑定目标、弹幕容器与动态难度/Heat 倍率。
+func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)) -> EnemyBase:
 	if data == null or data.scene == null or _enemies_container == null or _player == null:
 		return null
 	var inst: Node = data.scene.instantiate()
@@ -358,24 +434,40 @@ func spawn_enemy_data(data: EnemyData) -> EnemyBase:
 	var enemy: EnemyBase = inst as EnemyBase
 	enemy.enemy_data = data
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
-	var angle: float = _rng.randf_range(0.0, TAU)
-	var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MAX_RADIUS_PX)
-	var pos: Vector2 = _player.global_position + Vector2.from_angle(angle) * dist
+	var pos: Vector2 = explicit_pos
+	if is_inf(pos.x) or is_inf(pos.y):
+		var angle: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MAX_RADIUS_PX)
+		pos = _player.global_position + Vector2.from_angle(angle) * dist
 	pos.x = clampf(pos.x, -limit, limit)
 	pos.y = clampf(pos.y, -limit, limit)
 	enemy.position = pos
 	enemy.set_target(_player)
 	if enemy is EnemyDanmakuTurret and _hazards_container != null:
 		(enemy as EnemyDanmakuTurret).set_hazards_container(_hazards_container)
+	elif enemy is EnemyPptSpinner and _hazards_container != null:
+		(enemy as EnemyPptSpinner).set_hazards_container(_hazards_container)
 	elif enemy is EnemyEliteKPI and _hazards_container != null:
 		(enemy as EnemyEliteKPI).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossDDL and _hazards_container != null:
 		(enemy as EnemyBossDDL).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossAICore and _hazards_container != null:
 		(enemy as EnemyBossAICore).set_hazards_container(_hazards_container)
+	elif enemy is EnemyBossNailong and _hazards_container != null:
+		(enemy as EnemyBossNailong).set_hazards_container(_hazards_container)
+
+	var heat: Dictionary = RunConfig.get_heat_modifiers()
+	enemy.projectile_speed_multiplier = float(heat.get("projectile_speed_mult", 1.0))
+
 	_enemies_container.add_child(enemy)
-	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore)
-	if not is_boss:
+	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
+	if is_boss:
+		var boss_hp_mult: float = float(heat.get("boss_hp_mult", 1.0))
+		if boss_hp_mult > 1.0001:
+			enemy.max_hp = maxf(enemy.max_hp * boss_hp_mult, 1.0)
+			enemy.current_hp = enemy.max_hp
+		enemy.ability_cooldown_multiplier = float(heat.get("boss_cooldown_mult", 1.0))
+	else:
 		var is_elite: bool = (data != null and data.is_elite) or (enemy is EnemyEliteKPI)
 		var sc: Dictionary = get_enemy_scaling_for(is_elite)
 		enemy.apply_difficulty_scaling(
@@ -387,31 +479,103 @@ func spawn_enemy_data(data: EnemyData) -> EnemyBase:
 	_total_spawned_count += 1
 	return enemy
 
+func _tick_soft_relocate(dt: float) -> void:
+	_relocate_timer -= dt
+	if _relocate_timer <= 0.0:
+		_relocate_timer = SOFT_RELOCATE_INTERVAL_SEC
+		relocate_distant_enemies()
+
+func _get_swarm_pack_interval() -> float:
+	return SWARM_PACK_INTERVAL_QUICK_SEC if run_victory_sec <= 240.0 else SWARM_PACK_INTERVAL_STD_SEC
+
+func _spawn_opening_burst(cap: int) -> int:
+	var live: int = get_live_enemy_count()
+	var available: int = maxi(cap - live, 0)
+	if available <= 0 or _player == null:
+		return 0
+	var count: int = mini(_rng.randi_range(8, 10), available)
+	var cluster_count: int = _rng.randi_range(2, 3)
+	var base_ang: float = _rng.randf_range(0.0, TAU)
+	var spawned: int = 0
+	for i: int in range(count):
+		var cluster_idx: int = i % cluster_count
+		var cluster_ang: float = base_ang + (TAU * float(cluster_idx) / float(cluster_count))
+		var ang: float = cluster_ang + _rng.randf_range(-0.18, 0.18)
+		var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MIN_RADIUS_PX + 110.0)
+		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
+		var data: EnemyData = _DATA_WARRIOR if (i % 4 == 3) else _DATA_SLIME
+		if spawn_enemy_data(data, pos) != null:
+			spawned += 1
+	return spawned
+
+func _trigger_swarm_pack(wave: WaveData, cap: int) -> int:
+	var live: int = get_live_enemy_count()
+	var available: int = maxi(cap - live, 0)
+	if available <= 0 or _player == null:
+		return 0
+	var use_fan: bool = (_swarm_pack_index % 2 == 0)
+	_swarm_pack_index += 1
+	var title: String = "需求突击队" if use_fan else "全员围剿阵"
+	var desired: int = _rng.randi_range(10, 15) if use_fan else _rng.randi_range(12, 18)
+	var count: int = mini(desired, available)
+	var main_ang: float = _rng.randf_range(0.0, TAU)
+	var fan_half: float = deg_to_rad(28.0)
+	var spawned: int = 0
+	for i: int in range(count):
+		var pos: Vector2 = Vector2.ZERO
+		if use_fan:
+			var ratio: float = (float(i) / float(maxi(count - 1, 1))) * 2.0 - 1.0
+			var ang: float = main_ang + ratio * fan_half + _rng.randf_range(-0.06, 0.06)
+			var dist: float = _rng.randf_range(510.0, 640.0)
+			pos = _player.global_position + Vector2.from_angle(ang) * dist
+		else:
+			var ang: float = (TAU * float(i) / float(maxi(count, 1))) + _rng.randf_range(-0.08, 0.08)
+			pos = _player.global_position + Vector2.from_angle(ang) * 540.0
+		var picked: EnemyData = _pick_weighted_enemy(wave.enemy_weights)
+		if picked == null:
+			picked = _DATA_SLIME
+		if spawn_enemy_data(picked, pos) != null:
+			spawned += 1
+	if spawned > 0:
+		swarm_wave_triggered.emit(title, spawned)
+	return spawned
+
 func _step_endless_director(combat_delta: float) -> int:
 	_endless_elapsed_sec += combat_delta
+	_tick_soft_relocate(combat_delta)
 	var new_tier: int = 1 + int(floorf(_endless_elapsed_sec / ENDLESS_TIER_INTERVAL_SEC))
 	if new_tier > _endless_minute_tier:
 		_endless_minute_tier = new_tier
 		endless_tier_changed.emit(_endless_minute_tier, get_endless_hp_multiplier())
 
 	var spawned_now: int = 0
+	var heat: Dictionary = RunConfig.get_heat_modifiers()
+	var cap: int = get_effective_max_live_enemies()
+	var elite_copies: int = 2 if bool(heat.get("double_elites", false)) else 1
 	_endless_elite_timer -= combat_delta
 	if _endless_elite_timer <= 0.0:
 		_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
-		var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
-		if elite != null:
-			spawned_now += 1
-			elite_spawned.emit(elite, _run_state.elapsed_sec)
+		for _copy_i: int in range(elite_copies):
+			var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+			if elite != null:
+				spawned_now += 1
+				elite_spawned.emit(elite, _run_state.elapsed_sec)
 
 	if _waves.is_empty():
 		return spawned_now
 	var top_wave: WaveData = _waves[_waves.size() - 1]
-	var scaled_rate: float = top_wave.budget_per_sec * get_endless_budget_multiplier()
+
+	_swarm_pack_timer -= combat_delta
+	if _swarm_pack_timer <= 0.0:
+		_swarm_pack_timer = _get_swarm_pack_interval()
+		spawned_now += _trigger_swarm_pack(top_wave, cap)
+
+	var scaled_rate: float = top_wave.budget_per_sec * get_endless_budget_multiplier() * float(heat.get("spawn_rate_mult", 1.0))
 	_budget_pool = minf(_budget_pool + scaled_rate * combat_delta, scaled_rate * 4.0)
 
 	var live_count: int = get_live_enemy_count()
 	var safety_loops: int = 0
-	while live_count < max_live_enemies and safety_loops < 6:
+	while live_count < cap and safety_loops < 14:
 		safety_loops += 1
 		var picked: EnemyData = _pick_weighted_enemy(top_wave.enemy_weights)
 		if picked == null:
@@ -427,7 +591,11 @@ func _step_endless_director(combat_delta: float) -> int:
 	return spawned_now
 
 func _spawn_boss_now() -> EnemyBase:
-	var target_boss_data: EnemyData = _DATA_BOSS_AI_CORE if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM else _DATA_BOSS_DDL
+	var target_boss_data: EnemyData = _DATA_BOSS_DDL
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+		target_boss_data = _DATA_BOSS_AI_CORE
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
+		target_boss_data = _DATA_BOSS_NAILONG
 	var spawned: EnemyBase = spawn_enemy_data(target_boss_data)
 	if spawned == null:
 		return null
@@ -440,6 +608,10 @@ func _spawn_boss_now() -> EnemyBase:
 		var b2: EnemyBossAICore = spawned as EnemyBossAICore
 		if not b2.summon_requested.is_connected(_on_boss_summon_requested):
 			b2.summon_requested.connect(_on_boss_summon_requested)
+	elif spawned is EnemyBossNailong:
+		var b3: EnemyBossNailong = spawned as EnemyBossNailong
+		if not b3.summon_requested.is_connected(_on_boss_summon_requested):
+			b3.summon_requested.connect(_on_boss_summon_requested)
 	boss_spawned.emit(spawned)
 	return spawned
 
@@ -447,19 +619,19 @@ func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 	if _enemies_container == null or _player == null:
 		return
 	var live: int = get_live_enemy_count()
+	var cap: int = get_effective_max_live_enemies()
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
 	var is_ai_core: bool = _active_boss is EnemyBossAICore
 	for i: int in range(count):
-		if live >= max_live_enemies:
+		if live >= cap:
 			break
 		var data: EnemyData = _DATA_POPUP if is_ai_core else (_DATA_WARRIOR if (i % 2 == 0) else _DATA_SLIME)
-		var minion: EnemyBase = spawn_enemy_data(data)
+		var ang: float = (TAU * float(i) / float(maxi(count, 1))) + _rng.randf_range(-0.2, 0.2)
+		var p: Vector2 = world_pos + Vector2.from_angle(ang) * 120.0
+		p.x = clampf(p.x, -limit, limit)
+		p.y = clampf(p.y, -limit, limit)
+		var minion: EnemyBase = spawn_enemy_data(data, p)
 		if minion != null:
-			var ang: float = (TAU * float(i) / float(maxi(count, 1))) + _rng.randf_range(-0.2, 0.2)
-			var p: Vector2 = world_pos + Vector2.from_angle(ang) * 120.0
-			p.x = clampf(p.x, -limit, limit)
-			p.y = clampf(p.y, -limit, limit)
-			minion.position = p
 			live += 1
 
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
@@ -485,32 +657,47 @@ func _build_scaled_waves(total_sec: float) -> void:
 	var w0: WaveData = WaveData.new()
 	w0.start_sec = 0.0
 	w0.end_sec = t1
-	w0.budget_per_sec = 1.5 * pace_boost
-	w0.enemy_weights = {_DATA_SLIME: 75.0, _DATA_WARRIOR: 25.0}
+	w0.budget_per_sec = 4.2 * pace_boost
+	w0.enemy_weights = {_DATA_SLIME: 72.0, _DATA_WARRIOR: 28.0}
 	_waves.append(w0)
 	_wave_titles.append("Wave 1 · 摸鱼热身")
 
 	var w1: WaveData = WaveData.new()
 	w1.start_sec = t1
 	w1.end_sec = t2
-	w1.budget_per_sec = 2.2 * pace_boost
-	w1.enemy_weights = {_DATA_SLIME: 40.0, _DATA_WARRIOR: 30.0, _DATA_TURRET: 30.0}
+	w1.budget_per_sec = 6.5 * pace_boost
+	w1.enemy_weights = {_DATA_SLIME: 32.0, _DATA_WARRIOR: 24.0, _DATA_TURRET: 24.0, _DATA_PPT: 20.0}
 	_waves.append(w1)
 	_wave_titles.append("Wave 2 · 弹幕喷涌")
 
 	var w2: WaveData = WaveData.new()
 	w2.start_sec = t2
 	w2.end_sec = t3
-	w2.budget_per_sec = 3.0 * pace_boost
-	w2.enemy_weights = {_DATA_SLIME: 25.0, _DATA_WARRIOR: 25.0, _DATA_TURRET: 25.0, _DATA_POPUP: 25.0}
+	w2.budget_per_sec = 9.0 * pace_boost
+	w2.enemy_weights = {
+		_DATA_SLIME: 18.0,
+		_DATA_WARRIOR: 18.0,
+		_DATA_TURRET: 18.0,
+		_DATA_POPUP: 18.0,
+		_DATA_PPT: 14.0,
+		_DATA_LASER: 14.0,
+	}
 	_waves.append(w2)
 	_wave_titles.append("Wave 3 · 404 弹窗潮")
 
 	var w3: WaveData = WaveData.new()
 	w3.start_sec = t3
 	w3.end_sec = total_sec
-	w3.budget_per_sec = 3.8 * pace_boost
-	w3.enemy_weights = {_DATA_SLIME: 22.0, _DATA_WARRIOR: 26.0, _DATA_TURRET: 26.0, _DATA_POPUP: 26.0}
+	w3.budget_per_sec = 12.5 * pace_boost
+	w3.enemy_weights = {
+		_DATA_SLIME: 14.0,
+		_DATA_WARRIOR: 15.0,
+		_DATA_TURRET: 14.0,
+		_DATA_POPUP: 15.0,
+		_DATA_PPT: 14.0,
+		_DATA_LASER: 14.0,
+		_DATA_VORTEX: 14.0,
+	}
 	_waves.append(w3)
 	_wave_titles.append("Wave 4 · 需求暴走冲刺")
 

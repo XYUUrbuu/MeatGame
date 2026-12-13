@@ -277,6 +277,36 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "🔥 标准完整 10:00"
 
+[node name="HeatContainer" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
+layout_mode = 2
+
+[node name="HeatVBox" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeatHeader" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeatTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1.0, 0.44, 0.62, 0.98)
+theme_override_font_sizes/font_size = 16
+text = "🔥 加班热度协议（点击芯片自由增减难度词缀）"
+
+[node name="HeatBadgeLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.34, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "HEAT Lv.0 · 金币 +0%"
+
+[node name="HeatChipsRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
 [node name="LaunchRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
 layout_mode = 2
 theme_override_constants/separation = 18

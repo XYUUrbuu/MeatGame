@@ -1,6 +1,6 @@
 class_name RunConfig
 extends RefCounted
-## 单局角色、关卡地图与节奏模式配置中心（支持 3 名可选角色、2 张主题地图与 3 分钟极速 / 10 分钟标准局）。
+## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、3 张主题地图、5 条 Heat 词缀与 3 分钟极速 / 10 分钟标准局）。
 
 enum StageMode {
 	QUICK_3M = 0,
@@ -11,19 +11,63 @@ enum CharacterId {
 	LIN_JIABAN = 0,
 	JUAN_AQIANG = 1,
 	CYBER_MONK = 2,
+	JU_FUFU = 3,
 }
 
 enum StageId {
 	STAGE1_CYBER_OFFICE = 0,
 	STAGE2_SERVER_ROOM = 1,
+	STAGE3_NAILONG_ARENA = 2,
 }
 
 const CHAR_KEY_LIN: String = "lin_jiaban"
 const CHAR_KEY_JUAN: String = "juan_aqiang"
 const CHAR_KEY_MONK: String = "cyber_monk"
+const CHAR_KEY_JUFUFU: String = "ju_fufu"
 
 const STAGE_KEY_OFFICE: String = "stage1_cyber_office"
 const STAGE_KEY_SERVER: String = "stage2_server_room"
+const STAGE_KEY_NAILONG: String = "stage3_nailong_arena"
+
+const HEAT_GOLD_BONUS_PER_LEVEL: float = 0.25
+
+const HEAT_AFFIX_CATALOG: Array[Dictionary] = [
+	{
+		"id": "swarm_overload",
+		"name": "满员返工",
+		"short_label": "满员返工",
+		"desc": "刷怪速率 +40%，同屏敌人上限 +35（结算金币 +25%）",
+		"accent": Color(1.0, 0.36, 0.56, 1.0),
+	},
+	{
+		"id": "overclock_speed",
+		"name": "连轴冲刺",
+		"short_label": "连轴冲刺",
+		"desc": "敌方移速 +20%，精英与普通弹速 +15%（结算金币 +25%）",
+		"accent": Color(0.24, 0.92, 1.0, 1.0),
+	},
+	{
+		"id": "double_supervisor",
+		"name": "双倍监工",
+		"short_label": "双倍监工",
+		"desc": "每次精英节点同时刷出 2 只 KPI 监工（结算金币 +25%）",
+		"accent": Color(1.0, 0.72, 0.22, 1.0),
+	},
+	{
+		"id": "high_kpi",
+		"name": "高压 KPI",
+		"short_label": "高压KPI",
+		"desc": "敌方生命 +35%，敌方伤害 +25%（结算金币 +25%）",
+		"accent": Color(0.86, 0.34, 1.0, 1.0),
+	},
+	{
+		"id": "boss_frenzy",
+		"name": "终局狂暴",
+		"short_label": "终局狂暴",
+		"desc": "Boss 生命 +45%，Boss 技能冷却 -20%（结算金币 +25%）",
+		"accent": Color(1.0, 0.22, 0.34, 1.0),
+	},
+]
 
 ## 当前选中的关卡节奏模式（默认 3 分钟极速试玩）。
 static var selected_mode: StageMode = StageMode.QUICK_3M
@@ -31,6 +75,8 @@ static var selected_mode: StageMode = StageMode.QUICK_3M
 static var selected_character: CharacterId = CharacterId.LIN_JIABAN
 ## 当前选中的出战关卡（默认第一关赛博加班写字楼，兼容全部阶段一既有测试）。
 static var selected_stage: StageId = StageId.STAGE1_CYBER_OFFICE
+## 当前勾选的加班热度词缀 ID 列表（默认空数组，确保既有测试热度为 0）。
+static var selected_heat_affixes: Array[String] = []
 
 ## 返回当前模式下 Boss 降临的目标时间（秒）。
 static func get_boss_spawn_sec() -> float:
@@ -53,6 +99,8 @@ static func get_character_key(char_id: CharacterId) -> String:
 			return CHAR_KEY_JUAN
 		CharacterId.CYBER_MONK:
 			return CHAR_KEY_MONK
+		CharacterId.JU_FUFU:
+			return CHAR_KEY_JUFUFU
 		_:
 			return CHAR_KEY_LIN
 
@@ -60,6 +108,8 @@ static func get_stage_key(stage_id: StageId) -> String:
 	match stage_id:
 		StageId.STAGE2_SERVER_ROOM:
 			return STAGE_KEY_SERVER
+		StageId.STAGE3_NAILONG_ARENA:
+			return STAGE_KEY_NAILONG
 		_:
 			return STAGE_KEY_OFFICE
 
@@ -108,6 +158,31 @@ static func get_character_config(char_id: CharacterId) -> Dictionary:
 					{"id": &"W03", "level": 2},
 				],
 			}
+		CharacterId.JU_FUFU:
+			return {
+				"id": CharacterId.JU_FUFU,
+				"key": CHAR_KEY_JUFUFU,
+				"name": "橘福福",
+				"title": "虎破拳师",
+				"summary": "萌虎高爆发流：初始 W01 折叠太刀 + W03 物理超度木鱼 + Lv.1《一切献给虎破王》，基础 HP 115、移速 +8%、暴击率 +8%。",
+				"unlock_cost": 100,
+				"accent": Color(1.0, 0.78, 0.18, 1.0),
+				"base_hp": 115.0,
+				"base_speed": 280.0,
+				"move_speed_ratio": 0.08,
+				"crit_chance_flat": 0.08,
+				"pickup_radius_ratio": 0.10,
+				"bonus_projectile_count": 0,
+				"projectile_size_ratio": 0.10,
+				"range_ratio": 0.0,
+				"starting_weapons": [
+					{"id": &"W01", "level": 1},
+					{"id": &"W03", "level": 1},
+				],
+				"starting_relics": [
+					&"S04_HUPOWANG",
+				],
+			}
 		_:
 			return {
 				"id": CharacterId.LIN_JIABAN,
@@ -136,6 +211,7 @@ static func get_all_character_configs() -> Array[Dictionary]:
 		get_character_config(CharacterId.LIN_JIABAN),
 		get_character_config(CharacterId.JUAN_AQIANG),
 		get_character_config(CharacterId.CYBER_MONK),
+		get_character_config(CharacterId.JU_FUFU),
 	]
 
 ## 返回指定关卡的完整配置快照（名称、主题描述、Boss 名称与解锁条件）。
@@ -152,6 +228,18 @@ static func get_stage_config(stage_id: StageId) -> Dictionary:
 				"unlock_cost": 150,
 				"unlock_hint": "通关第一关自动解锁，或花费 150 金币提前解锁",
 				"accent": Color(0.24, 0.92, 1.0, 1.0),
+			}
+		StageId.STAGE3_NAILONG_ARENA:
+			return {
+				"id": StageId.STAGE3_NAILONG_ARENA,
+				"key": STAGE_KEY_NAILONG,
+				"name": "第三关 · 黄金奶龙游乐场",
+				"theme": "炽金电音赛博舞台 · 全员高密怪潮 · 双形态暴走奶龙终局决战",
+				"boss_name": "暴走奶龙 · 摸鱼大帝",
+				"boss_id": &"boss_nailong",
+				"unlock_cost": 200,
+				"unlock_hint": "通关第二关自动解锁，或花费 200 金币提前解锁",
+				"accent": Color(1.0, 0.80, 0.22, 1.0),
 			}
 		_:
 			return {
@@ -170,4 +258,58 @@ static func get_all_stage_configs() -> Array[Dictionary]:
 	return [
 		get_stage_config(StageId.STAGE1_CYBER_OFFICE),
 		get_stage_config(StageId.STAGE2_SERVER_ROOM),
+		get_stage_config(StageId.STAGE3_NAILONG_ARENA),
 	]
+
+## 切换指定加班热度词缀开关，返回切换后的激活状态。
+static func toggle_heat_affix(id: String) -> bool:
+	var valid: bool = false
+	for item: Dictionary in HEAT_AFFIX_CATALOG:
+		if String(item.get("id", "")) == id:
+			valid = true
+			break
+	if not valid:
+		return false
+	var idx: int = selected_heat_affixes.find(id)
+	if idx >= 0:
+		selected_heat_affixes.remove_at(idx)
+		return false
+	selected_heat_affixes.append(id)
+	return true
+
+## 查询指定加班热度词缀当前是否处于激活状态。
+static func has_heat_affix(id: String) -> bool:
+	return selected_heat_affixes.has(id)
+
+## 清空全部已选加班热度词缀（测试清理与一键重置共用）。
+static func clear_heat_affixes() -> void:
+	selected_heat_affixes.clear()
+
+## 返回当前勾选的热度等级（0..5）。
+static func get_heat_level() -> int:
+	return selected_heat_affixes.size()
+
+## 返回当前加班热度赋予的结算金币倍率（每条 +25%）。
+static func get_heat_gold_multiplier() -> float:
+	return 1.0 + HEAT_GOLD_BONUS_PER_LEVEL * float(get_heat_level())
+
+## 汇总当前勾选热度词缀对应的全部数值修正系数。
+static func get_heat_modifiers() -> Dictionary:
+	var swarm_on: bool = has_heat_affix("swarm_overload")
+	var speed_on: bool = has_heat_affix("overclock_speed")
+	var double_sup: bool = has_heat_affix("double_supervisor")
+	var high_kpi: bool = has_heat_affix("high_kpi")
+	var boss_frenzy: bool = has_heat_affix("boss_frenzy")
+	return {
+		"heat_level": get_heat_level(),
+		"spawn_rate_mult": 1.40 if swarm_on else 1.0,
+		"max_live_bonus": 35 if swarm_on else 0,
+		"enemy_speed_mult": 1.20 if speed_on else 1.0,
+		"projectile_speed_mult": 1.15 if speed_on else 1.0,
+		"double_elites": double_sup,
+		"enemy_hp_mult": 1.35 if high_kpi else 1.0,
+		"enemy_damage_mult": 1.25 if high_kpi else 1.0,
+		"boss_hp_mult": 1.45 if boss_frenzy else 1.0,
+		"boss_cooldown_mult": 0.80 if boss_frenzy else 1.0,
+		"gold_mult": get_heat_gold_multiplier(),
+	}

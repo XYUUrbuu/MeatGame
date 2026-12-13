@@ -121,12 +121,25 @@ func show_result(
 	var graze_pct: float = (float(graze_cnt) / float(maxi(dash_cnt, 1))) * 100.0 if dash_cnt > 0 else 0.0
 	var lv: int = run_state.level if run_state != null else 1
 	var total_run_gold: int = run_state.gold if run_state != null else 0
-	var credit_gold: int = gold_to_credit if gold_to_credit >= 0 else total_run_gold
+	var base_credit_gold: int = gold_to_credit if gold_to_credit >= 0 else total_run_gold
+	var heat_level: int = RunConfig.get_heat_level()
+	var heat_gold_mult: float = RunConfig.get_heat_gold_multiplier()
+	var credit_gold: int = int(roundf(float(base_credit_gold) * heat_gold_mult))
 	var elapsed_sec: float = run_state.elapsed_sec if run_state != null else 0.0
 	var stage_key: String = RunConfig.get_stage_key(RunConfig.selected_stage)
 	_last_recorded_summary = SaveManager.record_run_result(credit_gold, kill_count, elapsed_sec, boss_defeated, stage_key)
 	var total_balance: int = int(_last_recorded_summary.get("total_gold", SaveManager.total_gold))
-	var unlock_note: String = "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]" if bool(_last_recorded_summary.get("unlocked_stage2", false)) else ""
+	var unlock_note: String = ""
+	if bool(_last_recorded_summary.get("unlocked_stage2", false)):
+		unlock_note += "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]"
+	if bool(_last_recorded_summary.get("unlocked_stage3", false)):
+		unlock_note += "\n[color=#ffd859]🎉 已自动解锁新关卡：第三关 · 黄金奶龙游乐场！[/color]"
+	if heat_level > 0:
+		unlock_note += "\n[color=#ff6482]🔥 加班热度 Lv.%d（结算金币 ×%.2f，额外 +%d）[/color]" % [
+			heat_level,
+			heat_gold_mult,
+			maxi(credit_gold - base_credit_gold, 0),
+		]
 
 	var wpn_parts: Array[String] = []
 	if run_state != null:

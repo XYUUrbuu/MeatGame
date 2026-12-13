@@ -58,6 +58,9 @@ class _StagePosterView extends RefCounted:
 @onready var mode_container: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer
 @onready var mode_quick_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox/ModeQuickButton
 @onready var mode_standard_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox/ModeStandardButton
+@onready var heat_container: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer
+@onready var heat_badge_label: Label = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatHeader/HeatBadgeLabel
+@onready var heat_chips_row: HBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatChipsRow
 @onready var brief_hint_label: Label = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/BriefHintLabel
 @onready var launch_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton
 @onready var launch_sheen_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton/LaunchSheenCanvas
@@ -68,6 +71,7 @@ var _preview_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
 var _focus_accent: Color = CyberUITheme.CYAN_NEON
 var _char_views: Array[_CharSlotView] = []
 var _stage_views: Array[_StagePosterView] = []
+var _heat_buttons: Dictionary = {}
 var _stat_rows: Array[Dictionary] = []
 var _display_stat_ratios: Array[float] = [0.65, 0.80, 0.72, 0.68]
 var _bg_shader_mat: ShaderMaterial = null
@@ -97,6 +101,7 @@ func _ready() -> void:
 
 	_build_character_slots()
 	_build_stage_posters()
+	_build_heat_chips()
 	_preview_character = RunConfig.selected_character
 	refresh_view()
 
@@ -177,6 +182,12 @@ func get_character_card_count() -> int:
 func get_stage_card_count() -> int:
 	return _stage_views.size()
 
+func get_heat_chip_count() -> int:
+	return _heat_buttons.size()
+
+func get_heat_badge_text() -> String:
+	return heat_badge_label.text if heat_badge_label != null else ""
+
 func get_preview_character() -> RunConfig.CharacterId:
 	return _preview_character
 
@@ -197,6 +208,7 @@ func refresh_view() -> void:
 	_refresh_character_slots()
 	_refresh_stage_posters()
 	_refresh_mode_segments()
+	_refresh_heat_chips()
 	_refresh_brief_summary()
 
 func _apply_static_theme() -> void:
@@ -244,6 +256,10 @@ func _apply_static_theme() -> void:
 	mode_sb.shadow_size = 0
 	mode_sb.shadow_offset = Vector2(5.0, 5.0)
 	mode_container.add_theme_stylebox_override(&"panel", mode_sb)
+	if heat_container != null:
+		var heat_sb: StyleBoxFlat = mode_sb.duplicate() as StyleBoxFlat
+		heat_sb.border_color = CyberUITheme.CORAL_NEON
+		heat_container.add_theme_stylebox_override(&"panel", heat_sb)
 
 func _pop_focus_sprite() -> void:
 	if focus_sprite_rect == null or not is_inside_tree():
@@ -309,6 +325,9 @@ func _refresh_focus_stage() -> void:
 		RunConfig.CharacterId.CYBER_MONK:
 			start_weapon_label.text = "初始武装：W03 物理超度木鱼 (Lv.2)"
 			passive_label.text = "核心被动：最大生命 +35 · 拾取半径 +35% · 投射物与范围 +20%"
+		RunConfig.CharacterId.JU_FUFU:
+			start_weapon_label.text = "初始武装：W01 太刀 + W03 木鱼 + Lv.1 虎破王"
+			passive_label.text = "核心被动：自带《一切献给虎破王》· 移速 +8% · 暴击率 +8% · 拾取 +10%"
 		_:
 			start_weapon_label.text = "初始武装：W01 折叠机械太刀 + W02 键帽冲锋枪"
 			passive_label.text = "核心被动：双持近远均衡开局，零门槛畅爽割草与擦弹反击"
@@ -337,6 +356,11 @@ func _build_stat_rows(cid: RunConfig.CharacterId, cfg: Dictionary) -> Array[Dict
 		firepower_text = "范围+20% 清屏"
 		special_ratio = 0.94
 		special_text = "拾取+35% 坦辅"
+	elif cid == RunConfig.CharacterId.JU_FUFU:
+		firepower_ratio = 0.92
+		firepower_text = "虎破王开局爆发"
+		special_ratio = 0.90
+		special_text = "暴击+8% 萌虎拳师"
 
 	return [
 		{
@@ -385,7 +409,7 @@ func _build_character_slots() -> void:
 		panel.add_child(vbox)
 
 		var portrait: TextureRect = TextureRect.new()
-		portrait.custom_minimum_size = Vector2(72.0, 72.0)
+		portrait.custom_minimum_size = Vector2(60.0, 60.0)
 		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -456,13 +480,14 @@ func _build_stage_posters() -> void:
 		var accent: Color = cfg.get("accent", CyberUITheme.VIOLET_NEON) as Color
 		var cost: int = int(cfg.get("unlock_cost", 0))
 		var is_s2: bool = (sid == RunConfig.StageId.STAGE2_SERVER_ROOM)
+		var is_s3: bool = (sid == RunConfig.StageId.STAGE3_NAILONG_ARENA)
 
 		var panel: PanelContainer = PanelContainer.new()
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var vbox: VBoxContainer = VBoxContainer.new()
-		vbox.add_theme_constant_override(&"separation", 10)
+		vbox.add_theme_constant_override(&"separation", 8)
 		panel.add_child(vbox)
 
 		# 1. 顶部主题色条横幅（含扇区英文标 + 难度星级）
@@ -473,10 +498,10 @@ func _build_stage_posters() -> void:
 		banner_sb.border_width_left = 6
 		banner_sb.border_width_bottom = 3
 		banner_sb.set_corner_radius_all(8)
-		banner_sb.content_margin_left = 14.0
-		banner_sb.content_margin_right = 14.0
-		banner_sb.content_margin_top = 8.0
-		banner_sb.content_margin_bottom = 8.0
+		banner_sb.content_margin_left = 10.0
+		banner_sb.content_margin_right = 10.0
+		banner_sb.content_margin_top = 6.0
+		banner_sb.content_margin_bottom = 6.0
 		banner.add_theme_stylebox_override(&"panel", banner_sb)
 		vbox.add_child(banner)
 
@@ -489,14 +514,19 @@ func _build_stage_posters() -> void:
 		banner_row.add_child(title_col)
 
 		var sector_tag: Label = Label.new()
-		sector_tag.text = "SECTOR 02 // NEON SERVER ROOM   难度 ★★★★★" if is_s2 else "SECTOR 01 // CYBER OFFICE   难度 ★★★☆☆"
-		sector_tag.add_theme_font_size_override(&"font_size", 11)
-		sector_tag.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON if is_s2 else accent.lightened(0.24))
+		if is_s3:
+			sector_tag.text = "SECTOR 03 // NAILONG ARENA  ★★★★★+"
+		elif is_s2:
+			sector_tag.text = "SECTOR 02 // SERVER ROOM  ★★★★★"
+		else:
+			sector_tag.text = "SECTOR 01 // CYBER OFFICE  ★★★☆☆"
+		sector_tag.add_theme_font_size_override(&"font_size", 10)
+		sector_tag.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON if (is_s2 or is_s3) else accent.lightened(0.24))
 		title_col.add_child(sector_tag)
 
 		var name_lbl: Label = Label.new()
 		name_lbl.text = String(cfg.get("name", ""))
-		name_lbl.add_theme_font_size_override(&"font_size", 21)
+		name_lbl.add_theme_font_size_override(&"font_size", 17)
 		name_lbl.add_theme_color_override(&"font_color", Color.WHITE)
 		name_lbl.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
 		name_lbl.add_theme_constant_override(&"outline_size", 4)
@@ -504,12 +534,12 @@ func _build_stage_posters() -> void:
 
 		var status_lbl: Label = Label.new()
 		status_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		status_lbl.add_theme_font_size_override(&"font_size", 14)
+		status_lbl.add_theme_font_size_override(&"font_size", 12)
 		banner_row.add_child(status_lbl)
 
 		# 2. 中间双窗：左侧程序化迷你地图风貌预览 + 右侧高清 Boss 预览
 		var visual_row: HBoxContainer = HBoxContainer.new()
-		visual_row.add_theme_constant_override(&"separation", 12)
+		visual_row.add_theme_constant_override(&"separation", 8)
 		vbox.add_child(visual_row)
 
 		var map_frame: PanelContainer = PanelContainer.new()
@@ -527,50 +557,52 @@ func _build_stage_posters() -> void:
 		visual_row.add_child(map_frame)
 
 		var minimap_canvas: Control = Control.new()
-		minimap_canvas.custom_minimum_size = Vector2(180.0, 122.0)
+		minimap_canvas.custom_minimum_size = Vector2(118.0, 102.0)
 		minimap_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		minimap_canvas.draw.connect(_draw_stage_minimap.bind(minimap_canvas, is_s2))
+		minimap_canvas.draw.connect(_draw_stage_minimap.bind(minimap_canvas, sid))
 		map_frame.add_child(minimap_canvas)
 
 		var boss_frame: PanelContainer = PanelContainer.new()
 		var boss_sb: StyleBoxFlat = StyleBoxFlat.new()
 		boss_sb.bg_color = Color(0.05, 0.04, 0.11, 0.96)
-		boss_sb.border_color = Color(1.0, 0.30, 0.56, 0.86)
+		boss_sb.border_color = accent if is_s3 else Color(1.0, 0.30, 0.56, 0.86)
 		boss_sb.set_border_width_all(2)
 		boss_sb.set_corner_radius_all(10)
-		boss_sb.content_margin_left = 6.0
-		boss_sb.content_margin_right = 6.0
-		boss_sb.content_margin_top = 6.0
-		boss_sb.content_margin_bottom = 6.0
+		boss_sb.content_margin_left = 4.0
+		boss_sb.content_margin_right = 4.0
+		boss_sb.content_margin_top = 4.0
+		boss_sb.content_margin_bottom = 4.0
 		boss_frame.add_theme_stylebox_override(&"panel", boss_sb)
 		visual_row.add_child(boss_frame)
 
 		var boss_portrait: TextureRect = TextureRect.new()
-		boss_portrait.custom_minimum_size = Vector2(118.0, 118.0)
+		boss_portrait.custom_minimum_size = Vector2(94.0, 94.0)
 		boss_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		boss_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		boss_portrait.texture = (
-			PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
-			if is_s2
-			else PlaceholderArtEnemiesExt.get_boss_ddl_texture()
-		)
+		if is_s3:
+			boss_portrait.texture = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
+		elif is_s2:
+			boss_portrait.texture = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+		else:
+			boss_portrait.texture = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
 		boss_frame.add_child(boss_portrait)
 
 		# 3. Boss 名称与场地机制要点
 		var boss_lbl: Label = Label.new()
-		boss_lbl.text = "👑 终局 BOSS：%s" % String(cfg.get("boss_name", ""))
-		boss_lbl.add_theme_font_size_override(&"font_size", 16)
-		boss_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.62, 0.80, 1.0))
+		boss_lbl.text = "👑 %s" % String(cfg.get("boss_name", ""))
+		boss_lbl.add_theme_font_size_override(&"font_size", 14)
+		boss_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.32, 1.0) if is_s3 else Color(1.0, 0.62, 0.80, 1.0))
 		vbox.add_child(boss_lbl)
 
 		var mech_lbl: Label = Label.new()
-		mech_lbl.text = (
-			"• 暗紫霓虹写字楼菱形光网 + 能量贩卖机随机补给\n• 敌军随时间持续强化，终局直面全屏红激光裁决"
-			if not is_s2
-			else "• 深靛蓝青色电路板矩阵 + 周期性服务器过热喷口\n• 喷口灼烧敌人 / 主角冲刺穿过加速 +25% · 旋转十字激光"
-		)
+		if is_s3:
+			mech_lbl.text = "• 炽金电音舞台 + 全员高密怪潮\n• 暴走奶龙双形态切换：狂笑音波与震地重锤"
+		elif is_s2:
+			mech_lbl.text = "• 深靛蓝电路矩阵 + 服务器过热喷口\n• 喷口灼烧敌人 / 冲刺加速 +25% · 旋转激光"
+		else:
+			mech_lbl.text = "• 暗紫霓虹写字楼 + 贩卖机随机补给\n• 敌军随时间强化，终局直面 DDL 裁决机"
 		mech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		mech_lbl.add_theme_font_size_override(&"font_size", 13)
+		mech_lbl.add_theme_font_size_override(&"font_size", 12)
 		mech_lbl.add_theme_color_override(&"font_color", Color(0.84, 0.91, 0.99, 0.94))
 		vbox.add_child(mech_lbl)
 
@@ -598,12 +630,12 @@ func _build_stage_posters() -> void:
 		view.action_button = btn
 		_stage_views.append(view)
 
-func _draw_stage_minimap(canvas: Control, is_stage2: bool) -> void:
+func _draw_stage_minimap(canvas: Control, sid: RunConfig.StageId) -> void:
 	var sz: Vector2 = canvas.size
 	if sz.x <= 10.0 or sz.y <= 10.0:
 		return
 	var rect: Rect2 = Rect2(Vector2.ZERO, sz)
-	if not is_stage2:
+	if sid == RunConfig.StageId.STAGE1_CYBER_OFFICE:
 		# 一关：暗紫赛博写字楼天际线剪影 + 发光菱形地板网 + 贩卖机绿标
 		canvas.draw_rect(rect, Color(0.08, 0.04, 0.16, 1.0), true)
 		var bldg_heights: Array[float] = [0.46, 0.62, 0.38, 0.72, 0.54, 0.66, 0.42]
@@ -631,7 +663,7 @@ func _draw_stage_minimap(canvas: Control, is_stage2: bool) -> void:
 			canvas.draw_line(Vector2(gx, hy), Vector2(gx + 38.0, sz.y), Color(0.68, 0.36, 1.0, 0.36), 1.4)
 		canvas.draw_circle(Vector2(sz.x * 0.28, sz.y * 0.78), 5.0, CyberUITheme.EMERALD_NEON)
 		canvas.draw_circle(Vector2(sz.x * 0.74, sz.y * 0.72), 5.0, CyberUITheme.MAGENTA_PRIMARY)
-	else:
+	elif sid == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		# 二关：深靛蓝服务器机柜阵列 + 青色电路总线 + 过热喷口激光警示圈
 		canvas.draw_rect(rect, Color(0.03, 0.07, 0.16, 1.0), true)
 		var rack_cnt: int = 5
@@ -656,6 +688,21 @@ func _draw_stage_minimap(canvas: Control, is_stage2: bool) -> void:
 		var lx: float = sz.x * 0.5
 		canvas.draw_line(Vector2(lx - 26.0, cy - 16.0), Vector2(lx + 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
 		canvas.draw_line(Vector2(lx + 26.0, cy - 16.0), Vector2(lx - 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
+	else:
+		# 三关：炽金奶龙游乐场电音光网 + 霓虹聚光灯 + 金红震荡波环
+		canvas.draw_rect(rect, Color(0.14, 0.09, 0.04, 1.0), true)
+		var hy3: float = sz.y * 0.48
+		canvas.draw_line(Vector2(0.0, hy3), Vector2(sz.x, hy3), Color(1.0, 0.82, 0.22, 0.90), 2.0)
+		for g: int in range(-3, 8):
+			var gx: float = float(g) * 22.0 + fmod(_phase * 20.0, 22.0)
+			canvas.draw_line(Vector2(gx, hy3), Vector2(gx - 30.0, sz.y), Color(1.0, 0.74, 0.18, 0.40), 1.4)
+			canvas.draw_line(Vector2(gx, hy3), Vector2(gx + 30.0, sz.y), Color(1.0, 0.74, 0.18, 0.40), 1.4)
+		var spot_x: float = sz.x * (0.5 + 0.26 * sin(_phase * 2.2))
+		canvas.draw_line(Vector2(sz.x * 0.2, 0.0), Vector2(spot_x, sz.y * 0.76), Color(1.0, 0.88, 0.34, 0.26), 14.0)
+		canvas.draw_line(Vector2(sz.x * 0.8, 0.0), Vector2(sz.x - spot_x, sz.y * 0.76), Color(1.0, 0.30, 0.58, 0.22), 14.0)
+		var ring_r: float = 12.0 + 7.0 * absf(sin(_phase * 3.5))
+		canvas.draw_arc(Vector2(sz.x * 0.5, sz.y * 0.72), ring_r, 0.0, TAU, 24, Color(1.0, 0.84, 0.24, 0.95), 2.4, true)
+		canvas.draw_circle(Vector2(sz.x * 0.5, sz.y * 0.72), 5.0, Color(1.0, 0.32, 0.56, 0.95))
 
 func _refresh_stage_posters() -> void:
 	for sv: _StagePosterView in _stage_views:
@@ -683,10 +730,11 @@ func _refresh_stage_posters() -> void:
 			sv.status_label.text = "🔒 未解锁"
 			sv.status_label.add_theme_color_override(&"font_color", Color(1.0, 0.56, 0.44, 0.96))
 			var affordable: bool = SaveManager.total_gold >= sv.unlock_cost
+			var prev_hint: String = "通关二关" if sv.stage_id == RunConfig.StageId.STAGE3_NAILONG_ARENA else "通关一关"
 			sv.action_button.text = (
-				"🔓 提前解锁 · %d 金币" % sv.unlock_cost
+				"🔓 解锁 · %dG" % sv.unlock_cost
 				if affordable
-				else "🔒 通关一关免费 或 %d 金币" % sv.unlock_cost
+				else "🔒 %s或%dG" % [prev_hint, sv.unlock_cost]
 			)
 			sv.action_button.disabled = not affordable
 			CyberUITheme.apply_secondary_button(sv.action_button, CyberUITheme.GOLD_NEON if affordable else Color(0.44, 0.48, 0.58, 1.0))
@@ -696,15 +744,63 @@ func _refresh_mode_segments() -> void:
 	CyberUITheme.apply_segment_button(mode_quick_button, is_quick, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_segment_button(mode_standard_button, not is_quick, CyberUITheme.CORAL_NEON)
 
+func _build_heat_chips() -> void:
+	if heat_chips_row == null:
+		return
+	for child: Node in heat_chips_row.get_children():
+		child.queue_free()
+	_heat_buttons.clear()
+	for def: Dictionary in RunConfig.HEAT_AFFIX_CATALOG:
+		var hid: String = String(def.get("id", ""))
+		var label_text: String = String(def.get("short_label", hid))
+		var desc_text: String = String(def.get("desc", ""))
+		var btn: Button = Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0.0, 42.0)
+		btn.text = label_text
+		btn.tooltip_text = desc_text
+		btn.add_theme_font_size_override(&"font_size", 14)
+		btn.pressed.connect(_on_heat_chip_toggled.bind(hid))
+		heat_chips_row.add_child(btn)
+		_heat_buttons[hid] = btn
+
+func _refresh_heat_chips() -> void:
+	for def: Dictionary in RunConfig.HEAT_AFFIX_CATALOG:
+		var hid: String = String(def.get("id", ""))
+		var accent: Color = def.get("accent", CyberUITheme.CORAL_NEON) as Color
+		if not _heat_buttons.has(hid):
+			continue
+		var btn: Button = _heat_buttons[hid] as Button
+		var active: bool = RunConfig.has_heat_affix(hid)
+		var label_text: String = String(def.get("short_label", hid))
+		btn.text = ("🔥 " + label_text) if active else label_text
+		CyberUITheme.apply_segment_button(btn, active, accent)
+	if heat_badge_label != null:
+		var lv: int = RunConfig.get_heat_level()
+		var bonus_pct: int = int(roundf((RunConfig.get_heat_gold_multiplier() - 1.0) * 100.0))
+		heat_badge_label.text = "HEAT Lv.%d · 金币 +%d%%" % [lv, bonus_pct]
+		heat_badge_label.add_theme_color_override(
+			&"font_color",
+			Color(1.0, 0.34, 0.56, 1.0) if lv >= 3 else (CyberUITheme.GOLD_NEON if lv > 0 else Color(0.68, 0.78, 0.92, 0.88))
+		)
+
+func _on_heat_chip_toggled(hid: String) -> void:
+	RunConfig.toggle_heat_affix(hid)
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	refresh_view()
+
 func _refresh_brief_summary() -> void:
 	var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 	var scfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
 	var mode_tag: String = "极速 03:00" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "标准 10:00"
-	brief_hint_label.text = "出击方案：%s【%s】 → %s（%s）" % [
+	var heat_lv: int = RunConfig.get_heat_level()
+	var heat_suffix: String = " · 🔥 HEAT Lv.%d (金币+%d%%)" % [heat_lv, heat_lv * 25] if heat_lv > 0 else ""
+	brief_hint_label.text = "出击方案：%s【%s】 → %s（%s）%s" % [
 		String(ccfg.get("name", "林加班")),
 		String(ccfg.get("title", "社畜剑客")),
 		String(scfg.get("name", "第一关")),
 		mode_tag,
+		heat_suffix,
 	]
 
 func _on_character_slot_pressed(cid: RunConfig.CharacterId, ckey: String, cost: int) -> void:
