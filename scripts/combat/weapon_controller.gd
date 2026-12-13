@@ -1117,6 +1117,8 @@ func _find_slot(weapon_id: StringName) -> _WeaponSlot:
 	for slot: _WeaponSlot in _slots:
 		if slot.data != null and slot.data.id == weapon_id:
 			return slot
+		if slot.base_data != null and slot.base_data.id == weapon_id:
+			return slot
 	return null
 
 func _compute_raw_cooldown(slot: _WeaponSlot) -> float:

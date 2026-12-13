@@ -97,6 +97,9 @@ signal build_changed()
 var xp_gain_multiplier: float = 1.0
 ## 当前局内金币获取倍率（由局外天赋“绩效奖金”等提升）。
 var gold_gain_multiplier: float = 1.0
+## 突发事件（如「全员红温潮」）附加的临时经验与金币倍率（常规为 1.0）。
+var event_xp_multiplier: float = 1.0
+var event_gold_multiplier: float = 1.0
 ## 累计获得的总经验值（用于左下角“经验存量”显示）。
 var total_xp_earned: int = 0
 ## 本局累计拾取的翠绿经验球颗数。
@@ -173,6 +176,14 @@ func set_card_pools(weapons: Array[WeaponData], relics: Array[RelicData]) -> voi
 	_weapon_pool = weapons.duplicate()
 	_relic_pool = relics.duplicate()
 
+## 返回当前武器候选池副本（供宝箱老虎机与图鉴查询）。
+func get_weapon_pool() -> Array[WeaponData]:
+	return _weapon_pool.duplicate()
+
+## 返回当前遗物与秘技候选池副本（供宝箱老虎机与黑市查询）。
+func get_relic_pool() -> Array[RelicData]:
+	return _relic_pool.duplicate()
+
 ## 设置内部随机数种子（便于确定性回归测试）。
 func set_rng_seed(seed_value: int) -> void:
 	_rng.seed = seed_value
@@ -185,7 +196,7 @@ func spawn_xp_orb(world_pos: Vector2, xp_value: int, scatter_velocity: Vector2 =
 func add_xp(raw_amount: int) -> int:
 	if _run_state == null or raw_amount <= 0:
 		return 0
-	var scaled_amount: int = maxi(int(roundf(float(raw_amount) * xp_gain_multiplier)), 1)
+	var scaled_amount: int = maxi(int(roundf(float(raw_amount) * xp_gain_multiplier * event_xp_multiplier)), 1)
 	_run_state.exp += scaled_amount
 	total_xp_earned += scaled_amount
 
@@ -398,6 +409,8 @@ func reset() -> void:
 	_boost_stacks.clear()
 	xp_gain_multiplier = 1.0
 	gold_gain_multiplier = 1.0
+	event_xp_multiplier = 1.0
+	event_gold_multiplier = 1.0
 	total_xp_earned = 0
 	orbs_collected = 0
 	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
@@ -438,7 +451,7 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 		return
 	var drop_xp: int = _resolve_enemy_xp(enemy)
 	var base_gold: int = 2 if enemy is EnemyKeyboardWarrior else 1
-	var drop_gold: int = maxi(int(roundf(float(base_gold) * maxf(gold_gain_multiplier, 0.1))), 1)
+	var drop_gold: int = maxi(int(roundf(float(base_gold) * maxf(gold_gain_multiplier * event_gold_multiplier, 0.1))), 1)
 	if _run_state != null:
 		_run_state.gold += drop_gold
 	var scatter_angle: float = _rng.randf_range(0.0, TAU)

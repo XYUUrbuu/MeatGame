@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/chest_open_screen.gd" id="1_chest_ui"]
+
+[node name="ChestOpenScreen" type="CanvasLayer"]
+process_mode = 3
+layer = 94
+script = ExtResource("1_chest_ui")
+
+[node name="Root" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.015, 0.06, 0.84)
+
+[node name="Center" type="CenterContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Center"]
+custom_minimum_size = Vector2(1060, 500)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TierBadge" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.22, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+text = "◆ CYBER JACKPOT // 精英赛博宝箱 ◆"
+horizontal_alignment = 1
+
+[node name="TitleLabel" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 38
+text = "精英赛博补给开箱！"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.90, 1, 0.92)
+theme_override_font_sizes/font_size = 15
+text = "按 Space / Enter 跳过滚动或直接收入囊中"
+horizontal_alignment = 1
+
+[node name="SlotsRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ActionRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="ActionButton" type="Button" parent="Root/Center/Panel/VBox/ActionRow"]
+custom_minimum_size = Vector2(360, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "跳过滚动 [SPACE]"
