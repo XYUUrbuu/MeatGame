@@ -118,7 +118,7 @@ func _fire_spread_volley() -> void:
 		hazard.visible = true
 		hazard.is_contact_hazard = false
 		hazard.global_position = global_position + shot_dir * (hit_radius_px + 8.0)
-		hazard.configure(false, BULLET_DAMAGE, &"enemy_danmaku_turret", shot_dir * BULLET_SPEED_PX, BULLET_RADIUS_PX, BULLET_LIFETIME_SEC)
+		hazard.configure(false, BULLET_DAMAGE, &"enemy_danmaku_turret", shot_dir * (BULLET_SPEED_PX * projectile_speed_multiplier), BULLET_RADIUS_PX, BULLET_LIFETIME_SEC)
 		_shots_fired_total += 1
 
 func _resolve_hazards_container() -> Node:

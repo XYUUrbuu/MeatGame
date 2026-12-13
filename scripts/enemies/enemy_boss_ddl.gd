@@ -140,7 +140,7 @@ func fire_spiral_wave() -> int:
 		true
 	)
 	var bullet_count: int = 14 if phase >= 2 else 10
-	var speed: float = SPIRAL_BULLET_SPEED_PX * (1.14 if phase >= 2 else 1.0)
+	var speed: float = SPIRAL_BULLET_SPEED_PX * (1.14 if phase >= 2 else 1.0) * projectile_speed_multiplier
 	var spawned: int = 0
 	for i: int in range(bullet_count):
 		var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
@@ -258,7 +258,8 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 
 func _finish_attack() -> void:
 	state = BehaviorState.CHASE
-	_ability_timer = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
+	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
+	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
 	_mine_targets.clear()
 	queue_redraw()
 

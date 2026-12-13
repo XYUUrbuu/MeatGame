@@ -77,6 +77,8 @@ static func get_character_sprite(char_id: int, facing_index: int = 0) -> ImageTe
 		tex = _build_juan_aqiang_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
 		tex = _build_cyber_monk_texture(facing_index)
+	elif char_id == RunConfig.CharacterId.JU_FUFU:
+		tex = _build_ju_fufu_texture(facing_index)
 	else:
 		tex = get_player_texture(facing_index)
 	_char_sprite_cache[key] = tex
@@ -91,9 +93,15 @@ static func get_character_portrait(char_id: int) -> ImageTexture:
 	var base: ImageTexture = get_character_sprite(char_id, 0)
 	var src: Image = base.get_image()
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bg_col: Color = Color(0.14, 0.08, 0.14, 1.0) if char_id == RunConfig.CharacterId.JUAN_AQIANG else Color(0.08, 0.16, 0.18, 1.0)
+	var bg_col: Color = Color(0.08, 0.16, 0.18, 1.0)
+	var ring_col: Color = Color(0.28, 0.96, 0.80, 0.30)
+	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
+		bg_col = Color(0.14, 0.08, 0.14, 1.0)
+		ring_col = Color(1.0, 0.28, 0.44, 0.30)
+	elif char_id == RunConfig.CharacterId.JU_FUFU:
+		bg_col = Color(0.20, 0.14, 0.06, 1.0)
+		ring_col = Color(1.0, 0.80, 0.22, 0.36)
 	img.fill(bg_col)
-	var ring_col: Color = Color(1.0, 0.28, 0.44, 0.30) if char_id == RunConfig.CharacterId.JUAN_AQIANG else Color(0.28, 0.96, 0.80, 0.30)
 	_fill_aa_circle(img, 64.0, 64.0, 56.0, ring_col)
 	img.blend_rect(src, Rect2i(0, 0, src.get_width(), src.get_height()), Vector2i(0, 4))
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
@@ -527,6 +535,153 @@ static func _build_cyber_monk_texture(facing_index: int) -> ImageTexture:
 		# 淡定微笑
 		_draw_segment(img, Vector2(cx - 6.0, 64.0), Vector2(cx, 66.5), 2.8, ink)
 		_draw_segment(img, Vector2(cx, 66.5), Vector2(cx + 6.0, 64.0), 2.8, ink)
+	return ImageTexture.create_from_image(img)
+
+## 橘福福（虎破拳师）：128×128 Q 版萌虎少女（黑白条纹虎耳 + 金黄虎纹刘海长发 + 藏蓝衬衫木牌 + 亮黄短褂红绳盘扣 + 黑短裤虎尾）。
+static func _build_ju_fufu_texture(facing_index: int) -> ImageTexture:
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.09, 0.07, 0.09, 1.0)
+	var hair_gold: Color = Color(0.98, 0.81, 0.22, 1.0)
+	var hair_hi: Color = Color(1.0, 0.92, 0.50, 1.0)
+	var hair_sh: Color = Color(0.86, 0.64, 0.14, 1.0)
+	var hair_inner: Color = Color(0.91, 0.92, 0.97, 1.0)
+	var stripe_dark: Color = Color(0.18, 0.14, 0.14, 1.0)
+	var skin: Color = Color(0.99, 0.90, 0.85, 1.0)
+	var blush: Color = Color(1.0, 0.62, 0.68, 0.60)
+	var navy_shirt: Color = Color(0.29, 0.31, 0.49, 1.0)
+	var jacket_gold: Color = Color(0.96, 0.74, 0.18, 1.0)
+	var jacket_dark: Color = Color(0.15, 0.16, 0.20, 1.0)
+	var red_knot: Color = Color(0.94, 0.22, 0.24, 1.0)
+	var wood_tag: Color = Color(0.76, 0.50, 0.22, 1.0)
+	var eye_gold: Color = Color(0.98, 0.82, 0.24, 1.0)
+	var eye_slate: Color = Color(0.24, 0.30, 0.42, 1.0)
+
+	# 背后蓬松金黄虎尾（带黑色虎纹）
+	var tail_start: Vector2 = Vector2(44.0, 96.0) if facing_index == 2 else Vector2(88.0, 96.0)
+	var tail_mid: Vector2 = Vector2(20.0, 92.0) if facing_index == 2 else Vector2(106.0, 90.0)
+	var tail_tip: Vector2 = Vector2(14.0, 76.0) if facing_index == 2 else Vector2(112.0, 74.0)
+	_draw_segment(img, tail_start, tail_mid, 13.0, ink)
+	_draw_segment(img, tail_mid, tail_tip, 12.0, ink)
+	_draw_segment(img, tail_start, tail_mid, 8.2, hair_gold)
+	_draw_segment(img, tail_mid, tail_tip, 7.6, hair_gold)
+	_fill_aa_circle(img, tail_tip.x, tail_tip.y, 4.4, hair_inner)
+	_draw_segment(img, tail_mid + Vector2(-2.0, -3.0), tail_mid + Vector2(3.0, 3.0), 3.0, stripe_dark)
+
+	# 后发底摆（白灰内衬 + 金黄外发尾）
+	_fill_aa_ellipse(img, 64.0, 66.0, 40.0, 34.0, ink)
+	_fill_aa_ellipse(img, 64.0, 66.0, 35.5, 30.0, hair_gold)
+	if facing_index != 1:
+		_fill_aa_ellipse(img, 64.0, 72.0, 29.0, 22.0, hair_inner)
+
+	# Q 版双腿与黑色短靴
+	if facing_index == 2:
+		_fill_aa_round_rect(img, 48.0, 98.0, 14.0, 19.0, 5.0, ink)
+		_fill_aa_round_rect(img, 51.0, 100.0, 8.0, 9.0, 3.0, skin)
+		_fill_aa_round_rect(img, 50.0, 107.0, 10.0, 8.0, 3.0, jacket_dark)
+		_fill_aa_round_rect(img, 67.0, 96.0, 15.0, 20.0, 5.0, ink)
+		_fill_aa_round_rect(img, 70.0, 98.0, 9.0, 9.0, 3.0, skin)
+		_fill_aa_round_rect(img, 69.0, 106.0, 11.0, 8.0, 3.0, jacket_dark)
+	else:
+		_fill_aa_round_rect(img, 46.0, 98.0, 14.0, 19.0, 5.0, ink)
+		_fill_aa_round_rect(img, 49.0, 100.0, 8.0, 8.0, 3.0, skin)
+		_fill_aa_round_rect(img, 48.0, 107.0, 10.0, 8.0, 3.0, jacket_dark)
+		_fill_aa_round_rect(img, 68.0, 98.0, 14.0, 19.0, 5.0, ink)
+		_fill_aa_round_rect(img, 71.0, 100.0, 8.0, 8.0, 3.0, skin)
+		_fill_aa_round_rect(img, 70.0, 107.0, 10.0, 8.0, 3.0, jacket_dark)
+
+	# 黑色武道短裤 + 银色虎头腰带扣 + 白色虎纹印花
+	_fill_aa_round_rect(img, 42.0, 89.0, 44.0, 16.0, 6.0, ink)
+	_fill_aa_round_rect(img, 45.0, 91.0, 38.0, 12.0, 4.0, jacket_dark)
+	_fill_aa_circle(img, 64.0, 93.0, 3.8, Color(0.84, 0.88, 0.94, 1.0))
+	_fill_aa_round_rect(img, 70.0, 96.0, 9.0, 4.0, 2.0, Color(0.95, 0.96, 1.0, 0.88))
+
+	# 上身：藏蓝衬衫 + 亮黄短武侠外套 + 黑色宽袖口与红头中国结盘扣
+	_fill_aa_round_rect(img, 36.0, 74.0, 56.0, 22.0, 9.0, ink)
+	_fill_aa_round_rect(img, 40.0, 77.0, 48.0, 16.0, 6.0, jacket_gold)
+	# 左右黑色露指袖套 + 红点盘扣
+	_fill_aa_round_rect(img, 33.0, 79.0, 12.0, 14.0, 4.0, ink)
+	_fill_aa_round_rect(img, 35.0, 81.0, 8.0, 10.0, 3.0, jacket_dark)
+	_fill_aa_circle(img, 41.0, 81.0, 2.4, red_knot)
+	_fill_aa_round_rect(img, 83.0, 79.0, 12.0, 14.0, 4.0, ink)
+	_fill_aa_round_rect(img, 85.0, 81.0, 8.0, 10.0, 3.0, jacket_dark)
+	_fill_aa_circle(img, 87.0, 81.0, 2.4, red_knot)
+	if facing_index != 1:
+		var chest_x: float = 64.0 if facing_index == 0 else 68.0
+		_fill_aa_round_rect(img, chest_x - 11.0, 76.0, 22.0, 17.0, 4.0, navy_shirt)
+		_fill_aa_circle(img, chest_x, 82.0, 1.6, ink)
+		_fill_aa_circle(img, chest_x, 87.0, 1.6, ink)
+		# 胸前标志性木制小腰牌（斜挂）
+		_draw_segment(img, Vector2(chest_x - 13.0, 81.0), Vector2(chest_x - 2.0, 83.5), 7.5, ink)
+		_draw_segment(img, Vector2(chest_x - 12.0, 81.2), Vector2(chest_x - 3.0, 83.3), 4.6, wood_tag)
+
+	# 顶部一对圆滚滚黑白虎耳（黑外缘 + 金耳基 + 蓬松白绒毛内耳）
+	var ear_l: Vector2 = Vector2(39.0, 23.0) if facing_index != 2 else Vector2(43.0, 23.0)
+	var ear_r: Vector2 = Vector2(89.0, 23.0) if facing_index != 2 else Vector2(86.0, 23.0)
+	for ear_pt: Vector2 in [ear_l, ear_r]:
+		_fill_aa_circle(img, ear_pt.x, ear_pt.y, 13.5, ink)
+		_fill_aa_circle(img, ear_pt.x, ear_pt.y, 10.6, stripe_dark)
+		_fill_aa_ellipse(img, ear_pt.x, ear_pt.y + 4.5, 9.2, 6.2, hair_gold)
+		if facing_index != 1:
+			_fill_aa_circle(img, ear_pt.x, ear_pt.y + 1.5, 6.6, Color(0.97, 0.96, 0.97, 1.0))
+			_fill_aa_circle(img, ear_pt.x, ear_pt.y + 3.0, 3.6, Color(1.0, 0.80, 0.80, 0.80))
+
+	# 圆润大头轮廓（金黄长发包裹）
+	_fill_aa_ellipse(img, 64.0, 49.0, 34.0, 31.0, ink)
+	_fill_aa_ellipse(img, 64.0, 49.0, 30.0, 27.0, hair_gold)
+	_fill_aa_ellipse(img, 60.0, 34.0, 22.0, 12.0, hair_hi)
+
+	if facing_index == 1:
+		# 背面：垂顺金黄长发 + 黑色虎纹横条 + 底部柔和暗影
+		_fill_aa_ellipse(img, 64.0, 62.0, 30.0, 24.0, hair_sh)
+		_fill_aa_ellipse(img, 64.0, 52.0, 28.0, 22.0, hair_gold)
+		_fill_aa_ellipse(img, 62.0, 37.0, 20.0, 10.0, hair_hi)
+		_draw_segment(img, Vector2(40.0, 56.0), Vector2(49.0, 54.0), 3.4, stripe_dark)
+		_draw_segment(img, Vector2(79.0, 54.0), Vector2(88.0, 56.0), 3.4, stripe_dark)
+		_draw_segment(img, Vector2(42.0, 64.0), Vector2(51.0, 62.0), 3.0, stripe_dark)
+		_draw_segment(img, Vector2(77.0, 62.0), Vector2(86.0, 64.0), 3.0, stripe_dark)
+	else:
+		# 正面 / 侧面萌脸
+		var fx: float = 64.0 if facing_index == 0 else 69.0
+		_fill_aa_ellipse(img, fx, 55.0, 23.0, 20.5, skin)
+		# 齐刘海（带发缝与高光）
+		_fill_aa_round_rect(img, fx - 23.0, 30.0, 46.0, 17.0, 7.0, hair_gold)
+		_fill_aa_round_rect(img, fx - 18.0, 32.0, 36.0, 6.0, 3.0, hair_hi)
+		_draw_segment(img, Vector2(fx - 9.0, 39.0), Vector2(fx - 8.0, 47.0), 2.2, hair_sh)
+		_draw_segment(img, Vector2(fx + 2.0, 39.0), Vector2(fx + 2.0, 47.0), 2.2, hair_sh)
+		_draw_segment(img, Vector2(fx + 11.0, 39.0), Vector2(fx + 10.0, 47.0), 2.2, hair_sh)
+
+		# 垂落双侧鬓发（金黄渐白尖 + 标志性小虎纹）
+		var side_l_x: float = fx - 25.0
+		var side_r_x: float = fx + 24.0
+		_draw_segment(img, Vector2(side_l_x, 42.0), Vector2(side_l_x - 3.0, 78.0), 11.0, ink)
+		_draw_segment(img, Vector2(side_l_x, 42.0), Vector2(side_l_x - 3.0, 77.0), 7.2, hair_gold)
+		_draw_segment(img, Vector2(side_l_x - 1.5, 65.0), Vector2(side_l_x - 3.0, 77.0), 5.6, hair_inner)
+		_draw_segment(img, Vector2(side_l_x - 4.0, 56.0), Vector2(side_l_x + 2.0, 55.0), 2.6, stripe_dark)
+
+		_draw_segment(img, Vector2(side_r_x, 42.0), Vector2(side_r_x + 3.0, 78.0), 11.0, ink)
+		_draw_segment(img, Vector2(side_r_x, 42.0), Vector2(side_r_x + 3.0, 77.0), 7.2, hair_gold)
+		_draw_segment(img, Vector2(side_r_x + 1.5, 65.0), Vector2(side_r_x + 3.0, 77.0), 5.6, hair_inner)
+		_draw_segment(img, Vector2(side_r_x - 2.0, 55.0), Vector2(side_r_x + 4.0, 56.0), 2.6, stripe_dark)
+
+		# 亮晶晶蓝金渐变动漫大眼
+		var eye_span: float = 11.5 if facing_index == 0 else 9.5
+		for side_sign: float in [-1.0, 1.0]:
+			var ex: float = fx + side_sign * eye_span
+			var ey: float = 54.0
+			_fill_aa_ellipse(img, ex, ey, 5.8, 6.2, ink)
+			_fill_aa_ellipse(img, ex, ey + 0.5, 4.6, 5.0, eye_slate)
+			_fill_aa_ellipse(img, ex, ey + 2.0, 3.8, 3.0, eye_gold)
+			_fill_aa_circle(img, ex - 1.5, ey - 1.5, 1.8, Color.WHITE)
+			_fill_aa_circle(img, ex + 1.6, ey + 1.4, 1.1, Color(1.0, 0.98, 0.82, 1.0))
+
+		# 柔粉腮红与带虎牙元气笑脸
+		_fill_aa_ellipse(img, fx - eye_span - 3.5, 61.5, 4.8, 2.8, blush)
+		_fill_aa_ellipse(img, fx + eye_span + 3.5, 61.5, 4.8, 2.8, blush)
+		_draw_segment(img, Vector2(fx - 4.5, 64.5), Vector2(fx, 66.5), 2.4, ink)
+		_draw_segment(img, Vector2(fx, 66.5), Vector2(fx + 4.8, 64.2), 2.4, ink)
+		_fill_aa_circle(img, fx + 3.2, 65.4, 1.4, Color.WHITE)
+
 	return ImageTexture.create_from_image(img)
 
 static func _build_katana_texture() -> ImageTexture:

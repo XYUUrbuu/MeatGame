@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/enemy_vortex_leech.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"vortex_leech"
+is_elite = false
+max_hp = 96.0
+move_speed = 112.0
+contact_damage = 11.0
+exp_value = 10
+spawn_cost = 2.0
+scene = ExtResource("2_scene")

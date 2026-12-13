@@ -43,6 +43,10 @@ var is_boss_enemy: bool = false
 var external_speed_multiplier: float = 1.0
 ## 动态难度曲线赋予的经验值奖励倍率（默认 1.0）。
 var exp_reward_multiplier: float = 1.0
+## 加班热度词缀赋予的弹幕速度倍率（默认 1.0，连轴冲刺时为 1.15）。
+var projectile_speed_multiplier: float = 1.0
+## 加班热度词缀赋予的 Boss/精英技能冷却倍率（默认 1.0，终局狂暴时为 0.80）。
+var ability_cooldown_multiplier: float = 1.0
 ## 当前主逻辑移动速度向量（不含击退速度）。
 var ai_velocity: Vector2 = Vector2.ZERO
 ## 当前残余击退速度向量。

@@ -133,7 +133,7 @@ func _fire_elite_volley() -> void:
 		hazard.visible = true
 		hazard.is_contact_hazard = false
 		hazard.global_position = global_position + shot_dir * (hit_radius_px + 10.0)
-		hazard.configure(true, VOLLEY_BULLET_DAMAGE, &"elite_kpi_volley", shot_dir * VOLLEY_BULLET_SPEED_PX, VOLLEY_BULLET_RADIUS_PX, 7.0)
+		hazard.configure(true, VOLLEY_BULLET_DAMAGE, &"elite_kpi_volley", shot_dir * (VOLLEY_BULLET_SPEED_PX * projectile_speed_multiplier), VOLLEY_BULLET_RADIUS_PX, 7.0)
 	_volley_count += 1
 
 func _resolve_hazards_container() -> Node:

@@ -148,7 +148,7 @@ func fire_algorithm_fan() -> int:
 		aim_angle = (_target.global_position - global_position).angle()
 	var count: int = 9 if phase >= 2 else 7
 	var spread_total: float = 1.45 if phase >= 2 else 1.18
-	var speed: float = FAN_BULLET_SPEED_PX * (1.15 if phase >= 2 else 1.0)
+	var speed: float = FAN_BULLET_SPEED_PX * (1.15 if phase >= 2 else 1.0) * projectile_speed_multiplier
 	var spawned: int = 0
 	for i: int in range(count):
 		var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
@@ -260,7 +260,8 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 
 func _finish_attack() -> void:
 	state = BehaviorState.CHASE
-	_ability_timer = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
+	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
+	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
 	queue_redraw()
 
 func _check_laser_hits() -> void:

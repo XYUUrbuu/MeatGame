@@ -157,6 +157,8 @@ var move_speed: float = DEFAULT_MOVE_SPEED
 var skill_speed_multiplier: float = 1.0
 ## 场地机关（如二关服务器过热喷口冲刺穿过）提供的临时移速倍率。
 var vent_speed_multiplier: float = 1.0
+## 敌方减速效果（如 PPT 画饼师回旋大饼命中）施加的临时移速倍率（默认 1.0）。
+var slow_speed_multiplier: float = 1.0
 ## 是否显示 S01 紧急加班咖啡暖金提神光晕 VFX。
 var coffee_aura_active: bool = false
 ## 基础暴击率（默认 0.10 = 10%）。
@@ -217,6 +219,8 @@ var _buffered_dash_dir: Vector2 = Vector2.ZERO
 var _ghost_spawn_timer: float = 0.0
 var _hurt_iframes_timer: float = 0.0
 var _vent_speed_timer: float = 0.0
+var _slow_timer: float = 0.0
+var _external_pull_velocity: Vector2 = Vector2.ZERO
 var _hurt_flash_timer: float = 0.0
 var _graze_spark_timer: float = 0.0
 var _graze_success_timer: float = 0.0
@@ -273,9 +277,20 @@ func get_base_crit_chance() -> float:
 func get_pickup_radius_px() -> float:
 	return pickup_radius_px
 
-## 返回叠加主动技能与喷口加速倍率后的当前有效移动速度上限（px/s）。
+## 返回叠加主动技能、喷口加速与敌方短暂减速后的当前有效移动速度上限（px/s）。
 func get_effective_move_speed() -> float:
-	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1)
+	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1) * clampf(slow_speed_multiplier, 0.45, 1.0)
+
+## 施加短暂轻度减速（例如 PPT 画饼师回旋镖命中，默认 0.78x 持续 1.2s）。
+func apply_brief_slow(mult: float = 0.78, duration_sec: float = 1.2) -> void:
+	slow_speed_multiplier = minf(slow_speed_multiplier, clampf(mult, 0.55, 1.0))
+	_slow_timer = maxf(_slow_timer, maxf(duration_sec, 0.1))
+
+## 施加外部温和牵引速度（如内卷漩涡怪引力环，冲刺时自动免疫且不锁死操作）。
+func apply_external_pull(pull_velocity: Vector2) -> void:
+	if is_dead or is_dashing() or _is_ult_cutin_active:
+		return
+	_external_pull_velocity += pull_velocity
 
 ## 触发二关服务器过热喷口冲刺加速 Buff（持续 duration_sec 秒，刷新取最大值）。
 func apply_vent_speed_boost(mult: float = 1.25, duration_sec: float = 2.5) -> void:
@@ -345,6 +360,9 @@ func reset_stat_modifiers() -> void:
 	skill_speed_multiplier = 1.0
 	vent_speed_multiplier = 1.0
 	_vent_speed_timer = 0.0
+	slow_speed_multiplier = 1.0
+	_slow_timer = 0.0
+	_external_pull_velocity = Vector2.ZERO
 	coffee_aura_active = false
 	death_defy_level = 0
 	_death_defy_invuln_timer = 0.0
@@ -469,6 +487,10 @@ func step_simulation(
 		_vent_speed_timer = maxf(_vent_speed_timer - dt, 0.0)
 		if _vent_speed_timer <= 0.00001:
 			vent_speed_multiplier = 1.0
+	if _slow_timer > 0.0:
+		_slow_timer = maxf(_slow_timer - dt, 0.0)
+		if _slow_timer <= 0.00001:
+			slow_speed_multiplier = 1.0
 
 	if is_dead:
 		move_velocity = Vector2.ZERO
@@ -650,6 +672,8 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 		queue_redraw()
 		return true
 	current_hp = maxf(current_hp - amount, 0.0)
+	if source_id == &"enemy_ppt_boomerang" and current_hp > _EPSILON:
+		apply_brief_slow(0.78, 1.15)
 	_hurt_iframes_timer = HURT_IFRAMES_SEC
 	_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
 	_squash_scale = Vector2(1.26, 0.78)
@@ -810,14 +834,17 @@ func _apply_character_data() -> void:
 	pickup_radius_px = base_pickup_radius_px
 
 func _integrate_motion(combat_delta: float, physics_base_delta: float) -> void:
-	var displacement: Vector2 = move_velocity * combat_delta
+	var pull_vel: Vector2 = Vector2.ZERO if is_dashing() else _external_pull_velocity
+	_external_pull_velocity = Vector2.ZERO
+	var total_vel: Vector2 = move_velocity + pull_vel
+	var displacement: Vector2 = total_vel * combat_delta
 	var base_dt: float = physics_base_delta if physics_base_delta > _EPSILON else get_physics_process_delta_time()
 	if Engine.is_in_physics_frame() and is_inside_tree() and base_dt > _EPSILON:
 		var scale_ratio: float = combat_delta / base_dt
-		velocity = move_velocity * scale_ratio
+		velocity = total_vel * scale_ratio
 		move_and_slide()
 		if scale_ratio > _EPSILON:
-			move_velocity = velocity / scale_ratio
+			move_velocity = (velocity / scale_ratio) - pull_vel
 	elif is_inside_tree():
 		if displacement != Vector2.ZERO:
 			var collision: KinematicCollision2D = move_and_collide(displacement)

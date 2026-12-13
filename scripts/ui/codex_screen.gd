@@ -257,11 +257,35 @@ func _populate_enemies() -> void:
 			"accent": Color(1.0, 0.28, 0.42, 1.0),
 		},
 		{
+			"id": &"ppt_spinner",
+			"name": "PPT 画饼师",
+			"role": "回旋远程怪",
+			"tex": PlaceholderArtEnemiesExt.get_ppt_spinner_texture(),
+			"bio": "中距游走蓄力后投掷 380px 折返霓虹饼图回旋镖，命中造成伤害与短暂减速，可极限擦弹。",
+			"accent": Color(0.24, 0.98, 0.56, 1.0),
+		},
+		{
+			"id": &"laser_drone",
+			"name": "需求激光扫描仪",
+			"role": "狙击激光怪",
+			"tex": PlaceholderArtEnemiesExt.get_laser_drone_texture(),
+			"bio": "悬停绘制 0.85s 锁定方向闪烁红线预警，随后瞬发 560px 品红穿透激光束。",
+			"accent": Color(1.0, 0.22, 0.68, 1.0),
+		},
+		{
+			"id": &"vortex_leech",
+			"name": "内卷漩涡怪",
+			"role": "引力控场怪",
+			"tex": PlaceholderArtEnemiesExt.get_vortex_leech_texture(),
+			"bio": "逼近展开 1.6s 紫色引力漩涡轻度牵引主角，蓄力结束引爆 155px 脉冲冲击波。",
+			"accent": Color(0.76, 0.34, 1.0, 1.0),
+		},
+		{
 			"id": &"elite_kpi",
 			"name": "精英 · KPI 监工",
 			"role": "精英 Boss",
 			"tex": PlaceholderArtEnemiesExt.get_elite_kpi_texture(),
-			"bio": "按波次节点巡场的重装西装机甲，发射品红 Boss 弹幕；击杀必掉全图经验磁铁与高额金币。",
+			"bio": "按波次节点巡场的重装西装机甲，发射品红 Boss 弹幕；击杀必掉全图经验磁铁、赛博宝箱与高额金币。",
 			"accent": Color(1.0, 0.74, 0.24, 1.0),
 		},
 		{
@@ -279,6 +303,14 @@ func _populate_enemies() -> void:
 			"tex": PlaceholderArtEnemiesExt.get_boss_ai_core_texture(),
 			"bio": "第二关终局 Boss：十字/六向旋转降本激光、算法追踪扇形弹幕与 404 自爆无人机群三连轮转。",
 			"accent": Color(0.24, 0.94, 1.0, 1.0),
+		},
+		{
+			"id": &"boss_nailong",
+			"name": "暴走奶龙 · 摸鱼大帝",
+			"role": "三关终局 Boss",
+			"tex": PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture(),
+			"bio": "第三关终局 Boss：常态摸肚皮巡场，攻击时切换魔性大笑形态，释放狂笑音波、肚皮冲锋与震地重锤。",
+			"accent": Color(1.0, 0.80, 0.20, 1.0),
 		},
 	]
 	for item: Dictionary in roster:

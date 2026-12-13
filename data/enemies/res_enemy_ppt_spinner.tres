@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/enemy_ppt_spinner.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"ppt_spinner"
+is_elite = false
+max_hp = 72.0
+move_speed = 102.0
+contact_damage = 9.0
+exp_value = 9
+spawn_cost = 1.8
+scene = ExtResource("2_scene")

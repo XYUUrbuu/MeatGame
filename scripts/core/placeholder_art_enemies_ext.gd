@@ -7,6 +7,14 @@ static var _popup_bomber_tex: ImageTexture = null
 static var _elite_kpi_tex: ImageTexture = null
 static var _boss_ddl_tex: ImageTexture = null
 static var _boss_ai_core_tex: ImageTexture = null
+static var _ppt_spinner_tex: ImageTexture = null
+static var _laser_drone_tex: ImageTexture = null
+static var _vortex_leech_tex: ImageTexture = null
+static var _boss_nailong_idle_tex: Texture2D = null
+static var _boss_nailong_attack_tex: Texture2D = null
+
+const BOSS_NAILONG_IDLE_PATH: String = "res://assets/art/spr_boss_nailong_idle.png"
+const BOSS_NAILONG_ATTACK_PATH: String = "res://assets/art/spr_boss_nailong_attack.png"
 
 ## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
 static func get_turret_enemy_texture() -> ImageTexture:
@@ -239,3 +247,201 @@ static func get_boss_ai_core_texture() -> ImageTexture:
 
 	_boss_ai_core_tex = ImageTexture.create_from_image(img)
 	return _boss_ai_core_tex
+
+## 获取《PPT 画饼师》高清贴图（128×128 漂浮西装怪 + 荧光绿激光墨镜 + 头顶饼图光环 + 手托 3D 霓虹大饼）。
+static func get_ppt_spinner_texture() -> ImageTexture:
+	if _ppt_spinner_tex != null:
+		return _ppt_spinner_tex
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.06, 0.07, 0.12, 1.0)
+	var suit: Color = Color(0.18, 0.22, 0.36, 1.0)
+	var suit_hi: Color = Color(0.30, 0.36, 0.54, 1.0)
+	var shirt: Color = Color(0.95, 0.97, 1.0, 1.0)
+	var gold: Color = Color(1.0, 0.80, 0.20, 1.0)
+	var laser_green: Color = Color(0.22, 1.0, 0.46, 1.0)
+	var cyan: Color = Color(0.24, 0.92, 1.0, 1.0)
+	var magenta: Color = Color(1.0, 0.26, 0.68, 1.0)
+	var skin: Color = Color(0.96, 0.87, 0.78, 1.0)
+
+	# 头顶悬浮三色饼图光环
+	PlaceholderArt._fill_aa_ellipse(img, 58.0, 18.0, 28.0, 10.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 58.0, 18.0, 23.0, 7.2, gold)
+	PlaceholderArt._fill_aa_ellipse(img, 67.0, 18.0, 12.0, 5.5, cyan)
+	PlaceholderArt._fill_aa_ellipse(img, 49.0, 19.0, 10.0, 4.8, magenta)
+	PlaceholderArt._fill_aa_ellipse(img, 58.0, 18.0, 9.0, 3.0, Color(0.0, 0.0, 0.0, 0.0))
+
+	# 漂浮西装躯干 + 发光金色领带
+	PlaceholderArt._fill_aa_round_rect(img, 28.0, 68.0, 58.0, 44.0, 14.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 33.0, 72.0, 48.0, 36.0, 10.0, suit)
+	PlaceholderArt._fill_aa_round_rect(img, 36.0, 74.0, 42.0, 14.0, 6.0, suit_hi)
+	PlaceholderArt._fill_aa_round_rect(img, 48.0, 72.0, 18.0, 14.0, 4.0, shirt)
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 75.0, 7.0, 26.0, 3.0, gold)
+
+	# 头部 + 荧光绿激光笔墨镜 + 自信画饼邪笑
+	PlaceholderArt._fill_aa_circle(img, 57.0, 48.0, 24.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 57.0, 48.0, 19.8, skin)
+	# 油亮大背头
+	PlaceholderArt._fill_aa_ellipse(img, 57.0, 33.0, 21.0, 10.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 55.0, 31.0, 15.0, 5.0, Color(0.28, 0.34, 0.50, 1.0))
+	# 荧光绿激光墨镜
+	PlaceholderArt._fill_aa_round_rect(img, 37.0, 41.0, 41.0, 13.0, 5.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 40.0, 43.5, 16.0, 8.0, 3.0, laser_green)
+	PlaceholderArt._fill_aa_round_rect(img, 59.0, 43.5, 16.0, 8.0, 3.0, laser_green)
+	PlaceholderArt._fill_aa_round_rect(img, 42.0, 45.0, 8.0, 2.6, 1.0, Color.WHITE)
+	PlaceholderArt._fill_aa_round_rect(img, 61.0, 45.0, 8.0, 2.6, 1.0, Color.WHITE)
+	PlaceholderArt._draw_segment(img, Vector2(50.0, 60.0), Vector2(64.0, 58.0), 3.0, ink)
+
+	# 右手托举旋转 3D 霓虹大饼（扇区配色鲜明）
+	PlaceholderArt._draw_segment(img, Vector2(76.0, 84.0), Vector2(94.0, 68.0), 10.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(76.0, 84.0), Vector2(94.0, 68.0), 5.5, suit_hi)
+	PlaceholderArt._fill_aa_circle(img, 98.0, 58.0, 22.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 98.0, 58.0, 18.0, gold)
+	# 用像素角度切出饼图三扇区
+	for py: int in range(38, 79):
+		for px: int in range(78, 119):
+			var dx: float = float(px) - 98.0
+			var dy: float = float(py) - 58.0
+			var d: float = sqrt(dx * dx + dy * dy)
+			if d <= 17.5:
+				var ang: float = atan2(dy, dx)
+				if ang >= -PI * 0.5 and ang < PI * 0.2:
+					img.set_pixel(px, py, cyan)
+				elif ang >= PI * 0.2 and ang < PI * 0.78:
+					img.set_pixel(px, py, magenta)
+				elif d > 13.5:
+					img.set_pixel(px, py, Color(1.0, 0.90, 0.42, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(98.0, 58.0), Vector2(98.0, 41.0), 2.4, ink)
+	PlaceholderArt._draw_segment(img, Vector2(98.0, 58.0), Vector2(112.0, 68.0), 2.4, ink)
+	PlaceholderArt._draw_segment(img, Vector2(98.0, 58.0), Vector2(85.0, 69.0), 2.4, ink)
+	PlaceholderArt._fill_aa_circle(img, 98.0, 58.0, 3.6, Color.WHITE)
+
+	_ppt_spinner_tex = ImageTexture.create_from_image(img)
+	return _ppt_spinner_tex
+
+## 获取《需求激光扫描仪》高清贴图（128×128 棱角赛博浮游无人机 + 双侧旋转翼 + 中央品红/电青高能棱镜眼）。
+static func get_laser_drone_texture() -> ImageTexture:
+	if _laser_drone_tex != null:
+		return _laser_drone_tex
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.05, 0.06, 0.11, 1.0)
+	var hull_dark: Color = Color(0.16, 0.20, 0.32, 1.0)
+	var hull_hi: Color = Color(0.30, 0.38, 0.56, 1.0)
+	var cyan: Color = Color(0.22, 0.96, 1.0, 1.0)
+	var magenta: Color = Color(1.0, 0.18, 0.56, 1.0)
+
+	# 连接双侧翼臂
+	PlaceholderArt._draw_segment(img, Vector2(20.0, 56.0), Vector2(108.0, 56.0), 16.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(22.0, 56.0), Vector2(106.0, 56.0), 9.0, hull_dark)
+
+	# 左右双旋转推进翼
+	for wing_x: float in [20.0, 108.0]:
+		PlaceholderArt._fill_aa_ellipse(img, wing_x, 54.0, 16.0, 26.0, ink)
+		PlaceholderArt._fill_aa_ellipse(img, wing_x, 54.0, 12.0, 21.0, hull_hi)
+		PlaceholderArt._fill_aa_ellipse(img, wing_x, 54.0, 7.5, 15.0, cyan)
+		PlaceholderArt._fill_aa_ellipse(img, wing_x, 54.0, 4.0, 8.0, hull_dark)
+
+	# 顶部传感器天线 + 底部扫描挂架
+	PlaceholderArt._draw_segment(img, Vector2(64.0, 32.0), Vector2(64.0, 16.0), 7.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(64.0, 32.0), Vector2(64.0, 16.0), 3.4, cyan)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 16.0, 5.2, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 16.0, 3.0, magenta)
+	PlaceholderArt._fill_aa_round_rect(img, 48.0, 86.0, 32.0, 16.0, 6.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 52.0, 89.0, 24.0, 10.0, 4.0, hull_hi)
+	PlaceholderArt._fill_aa_round_rect(img, 56.0, 92.0, 16.0, 4.0, 2.0, magenta)
+
+	# 中央棱角装甲机身
+	PlaceholderArt._fill_aa_round_rect(img, 32.0, 30.0, 64.0, 62.0, 18.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 37.0, 35.0, 54.0, 52.0, 14.0, hull_dark)
+	PlaceholderArt._fill_aa_round_rect(img, 42.0, 39.0, 44.0, 16.0, 8.0, hull_hi)
+	# 电青装甲边框条
+	PlaceholderArt._draw_segment(img, Vector2(40.0, 48.0), Vector2(46.0, 48.0), 3.5, cyan)
+	PlaceholderArt._draw_segment(img, Vector2(82.0, 48.0), Vector2(88.0, 48.0), 3.5, cyan)
+
+	# 中央品红/电青高能棱镜眼
+	PlaceholderArt._fill_aa_circle(img, 64.0, 62.0, 20.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 62.0, 16.5, cyan)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 62.0, 13.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 62.0, 10.2, magenta)
+	PlaceholderArt._fill_aa_circle(img, 61.0, 59.0, 4.2, Color.WHITE)
+
+	_laser_drone_tex = ImageTexture.create_from_image(img)
+	return _laser_drone_tex
+
+## 获取《内卷漩涡怪》高清贴图（128×128 紫黑赛博涡轮核心 + 发光数据触手 + 紫红脉冲能量环）。
+static func get_vortex_leech_texture() -> ImageTexture:
+	if _vortex_leech_tex != null:
+		return _vortex_leech_tex
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.06, 0.04, 0.11, 1.0)
+	var core_dark: Color = Color(0.16, 0.09, 0.28, 1.0)
+	var violet: Color = Color(0.62, 0.24, 0.98, 1.0)
+	var magenta: Color = Color(1.0, 0.22, 0.72, 1.0)
+	var cyan: Color = Color(0.32, 0.94, 1.0, 1.0)
+
+	# 6 条旋涡状发光数据触手
+	for i: int in range(6):
+		var ang0: float = float(i) * (TAU / 6.0)
+		var ang1: float = ang0 + 0.45
+		var p_in: Vector2 = Vector2(64.0, 64.0) + Vector2.from_angle(ang0) * 24.0
+		var p_mid: Vector2 = Vector2(64.0, 64.0) + Vector2.from_angle(ang0 + 0.22) * 44.0
+		var p_out: Vector2 = Vector2(64.0, 64.0) + Vector2.from_angle(ang1) * 56.0
+		PlaceholderArt._draw_segment(img, p_in, p_mid, 13.0, ink)
+		PlaceholderArt._draw_segment(img, p_mid, p_out, 9.5, ink)
+		var tentacle_col: Color = magenta if (i % 2 == 0) else violet
+		PlaceholderArt._draw_segment(img, p_in, p_mid, 7.5, tentacle_col)
+		PlaceholderArt._draw_segment(img, p_mid, p_out, 5.0, cyan if (i % 2 == 0) else magenta)
+		PlaceholderArt._fill_aa_circle(img, p_out.x, p_out.y, 4.2, Color.WHITE)
+
+	# 外层紫红脉冲涡轮环
+	PlaceholderArt._fill_aa_circle(img, 64.0, 64.0, 39.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 64.0, 34.0, violet)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 64.0, 29.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 64.0, 64.0, 25.0, core_dark)
+
+	# 漩涡内核与凶恶发光双眼
+	PlaceholderArt._fill_aa_circle(img, 64.0, 64.0, 16.0, Color(0.36, 0.14, 0.62, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(49.0, 56.0), Vector2(60.0, 62.0), 5.0, magenta)
+	PlaceholderArt._draw_segment(img, Vector2(79.0, 56.0), Vector2(68.0, 62.0), 5.0, magenta)
+	PlaceholderArt._fill_aa_circle(img, 55.0, 60.0, 3.0, Color.WHITE)
+	PlaceholderArt._fill_aa_circle(img, 73.0, 60.0, 3.0, Color.WHITE)
+	# 下方涡轮锯齿口
+	PlaceholderArt._fill_aa_round_rect(img, 53.0, 71.0, 22.0, 7.0, 3.0, cyan)
+
+	_vortex_leech_tex = ImageTexture.create_from_image(img)
+	return _vortex_leech_tex
+
+## 获取新 Boss《暴走奶龙 · 摸鱼大帝》常态无白边抠图贴图（来自 BOSS1.png）。
+static func get_boss_nailong_idle_texture() -> Texture2D:
+	if _boss_nailong_idle_tex != null:
+		return _boss_nailong_idle_tex
+	_boss_nailong_idle_tex = _load_cutout_or_fallback(BOSS_NAILONG_IDLE_PATH, false)
+	return _boss_nailong_idle_tex
+
+## 获取新 Boss《暴走奶龙 · 摸鱼大帝》攻击态无白边抠图贴图（来自 BOSS2.png）。
+static func get_boss_nailong_attack_texture() -> Texture2D:
+	if _boss_nailong_attack_tex != null:
+		return _boss_nailong_attack_tex
+	_boss_nailong_attack_tex = _load_cutout_or_fallback(BOSS_NAILONG_ATTACK_PATH, true)
+	return _boss_nailong_attack_tex
+
+static func _load_cutout_or_fallback(res_path: String, attack_pose: bool) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is Texture2D:
+			return res as Texture2D
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var img: Image = Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	# 兜底程序贴图（仅在磁盘抠图缺失时触发）
+	var fallback: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)
+	fallback.fill(Color(0.0, 0.0, 0.0, 0.0))
+	PlaceholderArt._fill_aa_circle(fallback, 110.0, 116.0, 74.0, Color(0.98, 0.80, 0.24, 1.0))
+	PlaceholderArt._fill_aa_circle(fallback, 110.0, 128.0, 44.0, Color(1.0, 0.96, 0.78, 1.0))
+	if attack_pose:
+		PlaceholderArt._fill_aa_ellipse(fallback, 110.0, 90.0, 32.0, 20.0, Color(0.82, 0.20, 0.28, 1.0))
+	return ImageTexture.create_from_image(fallback)
