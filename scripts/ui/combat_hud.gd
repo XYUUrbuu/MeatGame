@@ -17,6 +17,8 @@ const _RARITY_BORDERS: Array[Color] = [
 
 ## 点击右上角圆形暂停按钮时发出。
 signal pause_button_pressed()
+## 点击右上角 1× / 2× 倍速切换按钮时发出。
+signal speed_button_pressed(new_multiplier: float)
 
 @onready var item_strip: HBoxContainer = $Root/TopLeft/ItemStrip
 @onready var portrait_texture: TextureRect = $Root/TopLeft/MainRow/PortraitBox/PortraitTexture
@@ -30,6 +32,7 @@ signal pause_button_pressed()
 @onready var dash_cd_label: Label = $Root/TopLeft/MainRow/DashWrap/DashSlot/CooldownLabel
 @onready var skill_slots_row: HBoxContainer = $Root/TopLeft/MainRow/SkillSlotsRow
 @onready var timer_label: Label = $Root/TopRight/TimerLabel
+@onready var speed_button: Button = $Root/TopRight/SpeedButton
 @onready var pause_button: Button = $Root/TopRight/PauseButton
 @onready var total_exp_label: Label = $Root/BottomLeft/TotalExpLabel
 @onready var orb_icon_canvas: Control = $Root/BottomLeft/OrbRow/OrbIcon
@@ -112,6 +115,12 @@ func _ready() -> void:
 	orb_icon_canvas.draw.connect(_on_orb_icon_draw)
 	coin_icon_canvas.draw.connect(_on_coin_icon_draw)
 	pause_button.pressed.connect(_on_pause_pressed)
+	if speed_button != null:
+		speed_button.focus_mode = Control.FOCUS_NONE
+		speed_button.pressed.connect(_on_speed_pressed)
+	if not TimeManager.speed_multiplier_changed.is_connected(_on_speed_multiplier_changed):
+		TimeManager.speed_multiplier_changed.connect(_on_speed_multiplier_changed)
+	refresh_speed_button()
 	bars_canvas.queue_redraw()
 	orb_icon_canvas.queue_redraw()
 	coin_icon_canvas.queue_redraw()
@@ -125,6 +134,8 @@ func _exit_tree() -> void:
 	_unbind_wave_director()
 	if SaveManager.achievement_unlocked.is_connected(_on_achievement_unlocked):
 		SaveManager.achievement_unlocked.disconnect(_on_achievement_unlocked)
+	if TimeManager.speed_multiplier_changed.is_connected(_on_speed_multiplier_changed):
+		TimeManager.speed_multiplier_changed.disconnect(_on_speed_multiplier_changed)
 
 func _process(delta: float) -> void:
 	var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
@@ -456,6 +467,47 @@ func _on_xp_changed(_cur: int, _req: int, _lv: int, _total: int, _orbs: int) -> 
 
 func _on_pause_pressed() -> void:
 	pause_button_pressed.emit()
+
+func _on_speed_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.05, -1.0, 0.03)
+	var next_mult: float = TimeManager.toggle_double_speed()
+	refresh_speed_button()
+	if next_mult >= 1.99:
+		show_banner("⚡ 已开启 2× 二倍速战斗模式（按 X 或点击按钮恢复）", Color(1.0, 0.84, 0.24, 1.0), 1.8)
+	else:
+		show_banner("▶ 已恢复 1× 标准战斗速度", Color(0.32, 0.94, 1.0, 1.0), 1.5)
+	speed_button_pressed.emit(next_mult)
+
+func _on_speed_multiplier_changed(_new_mult: float) -> void:
+	refresh_speed_button()
+
+## 同步右上角 1× / ⚡2× 倍速切换按钮的文字与赛博霓虹高亮样式。
+func refresh_speed_button() -> void:
+	if speed_button == null:
+		return
+	var is_fast: bool = TimeManager.is_double_speed()
+	speed_button.text = "⚡2×" if is_fast else "1×"
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.set_corner_radius_all(12)
+	normal_sb.set_border_width_all(2)
+	normal_sb.border_width_bottom = 4
+	if is_fast:
+		normal_sb.bg_color = Color(0.96, 0.56, 0.08, 0.96)
+		normal_sb.border_color = Color(1.0, 0.94, 0.42, 1.0)
+		speed_button.add_theme_color_override(&"font_color", Color(0.06, 0.04, 0.02, 1.0))
+	else:
+		normal_sb.bg_color = Color(0.08, 0.11, 0.20, 0.90)
+		normal_sb.border_color = Color(0.34, 0.88, 1.0, 0.90)
+		speed_button.add_theme_color_override(&"font_color", Color(0.94, 0.98, 1.0, 1.0))
+	var hover_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	hover_sb.bg_color = normal_sb.bg_color.lightened(0.16)
+	speed_button.add_theme_stylebox_override(&"normal", normal_sb)
+	speed_button.add_theme_stylebox_override(&"hover", hover_sb)
+	speed_button.add_theme_stylebox_override(&"pressed", hover_sb)
+
+## 返回右上角 1× / 2× 倍速按钮引用（供测试验证）。
+func get_speed_button() -> Button:
+	return speed_button
 
 func _create_skill_slot_view(slot_index: int, snap: Dictionary) -> _SkillSlotView:
 	var wrap: Control = Control.new()

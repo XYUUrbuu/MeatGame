@@ -291,6 +291,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				Log.info(_LOG_MODULE, "测试发弹塔弹型已切换为: %s" % _get_pattern_label())
 			KEY_T:
 				_reset_arena()
+			KEY_X:
+				if combat_hud != null:
+					combat_hud._on_speed_pressed()
+				else:
+					TimeManager.toggle_double_speed()
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
@@ -756,7 +761,7 @@ func _refresh_debug_overlay() -> void:
 			PoolManager.get_active_count(PoolManager.KEY_GHOST_TRAIL),
 			PoolManager.get_active_count(PoolManager.KEY_HIT_SPARK),
 		],
-		"时间域: combat_scale=%.2f (%s) | Engine.time_scale=%.2f" % [TimeManager.combat_scale, _get_time_state_label(), Engine.time_scale],
+		"时间域: combat_scale=%.2f (倍速 %.1fx / %s) | Engine.time_scale=%.2f" % [TimeManager.combat_scale, TimeManager.get_speed_multiplier(), _get_time_state_label(), Engine.time_scale],
 	])
 
 func _on_floor_grid_draw() -> void:

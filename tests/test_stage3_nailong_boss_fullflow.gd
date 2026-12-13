@@ -26,6 +26,7 @@ func _ready() -> void:
 	await _run_async_case("Path2_KeyK_ForceSpawn_3Attacks_P2_And_Kill", _test_key_k_and_full_combat_cycle)
 	await _run_async_case("Path3_SlowMo_BossKill_Finale_Path", _test_slowmo_boss_kill_finale)
 	await _run_async_case("Path4_JuFufu_HD_Sprite_Portrait_UI_And_Stage3", _test_jufufu_hd_sprite_and_stage3)
+	await _run_async_case("Path5_DoubleSpeed_Button_And_TimeManager", _test_double_speed_toggle)
 
 	var abs_p: String = ProjectSettings.globalize_path(_TEST_SAVE_PATH)
 	if FileAccess.file_exists(abs_p):
@@ -366,4 +367,68 @@ func _test_jufufu_hd_sprite_and_stage3() -> String:
 		return "橘福福奥义 Cut-in 未正确使用 spr_char_ju_fufu_ult.png (cast=%s, tex=%s)" % [str(ult_cast_ok), str(ult_tex_ok)]
 	if not hud_ok or not boss_ok or not boss_hp_buffed_ok:
 		return "橘福福第三关 HUD/加强版奶龙校验异常 (hud=%s, boss=%s, hp_ok=%s)" % [str(hud_ok), str(boss_ok), str(boss_hp_buffed_ok)]
+	return ""
+
+func _test_double_speed_toggle() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	var btn: Button = hud.get_speed_button()
+	if btn == null:
+		arena.free()
+		return "CombatHUD 缺少右上角 1×/2× 倍速按钮"
+
+	var init_ok: bool = (
+		not TimeManager.is_double_speed()
+		and is_equal_approx(TimeManager.combat_scale, 1.0)
+		and btn.text == "1×"
+		and btn.focus_mode == Control.FOCUS_NONE
+	)
+
+	# 点击按钮切换至 2× 二倍速（Engine.time_scale 维持 1.0 保持 UI 流畅）
+	btn.pressed.emit()
+	var fast_ok: bool = (
+		TimeManager.is_double_speed()
+		and is_equal_approx(TimeManager.combat_scale, 2.0)
+		and is_equal_approx(TimeManager.get_combat_delta(0.05), 0.10)
+		and is_equal_approx(Engine.time_scale, 1.0)
+		and btn.text == "⚡2×"
+	)
+
+	# 2× 模式下 SlowMo 应按 0.40 * 2.0 = 0.80 缩放，Pause 依然完全归零，释放后恢复 2.0
+	var slow_h: int = TimeManager.request_slowmo(0.20, 0.40, 2, &"test_2x_slowmo")
+	var slow_scale_ok: bool = is_equal_approx(TimeManager.combat_scale, 0.80)
+	var pause_h: int = TimeManager.push_pause(&"test_2x_pause")
+	var pause_zero_ok: bool = is_equal_approx(TimeManager.combat_scale, 0.0) and is_equal_approx(TimeManager.get_combat_delta(0.05), 0.0)
+	TimeManager.release_request(pause_h)
+	TimeManager.release_request(slow_h)
+	var restore_fast_ok: bool = is_equal_approx(TimeManager.combat_scale, 2.0)
+
+	# 快捷键 X 切回 1× 标准速度
+	var key_x: InputEventKey = InputEventKey.new()
+	key_x.pressed = true
+	key_x.echo = false
+	key_x.physical_keycode = KEY_X
+	arena.call(&"_unhandled_input", key_x)
+	var back_1x_ok: bool = (
+		not TimeManager.is_double_speed()
+		and is_equal_approx(TimeManager.combat_scale, 1.0)
+		and btn.text == "1×"
+	)
+
+	# TimeManager.reset() 应自动复位倍速为 1.0
+	TimeManager.set_speed_multiplier(2.0)
+	TimeManager.reset()
+	var reset_ok: bool = (not TimeManager.is_double_speed()) and is_equal_approx(TimeManager.combat_scale, 1.0) and btn.text == "1×"
+	await get_tree().process_frame
+	arena.free()
+
+	if not init_ok:
+		return "倍速按钮初始态异常"
+	if not fast_ok:
+		return "点击按钮后未能正确开启 2× 战斗倍速"
+	if not (slow_scale_ok and pause_zero_ok and restore_fast_ok):
+		return "2× 模式下 SlowMo/Pause 优先级交互异常 (slow=%s, pause=%s, restore=%s)" % [str(slow_scale_ok), str(pause_zero_ok), str(restore_fast_ok)]
+	if not back_1x_ok or not reset_ok:
+		return "快捷键 X 恢复 1× 或 TimeManager.reset 异常 (back=%s, reset=%s)" % [str(back_1x_ok), str(reset_ok)]
 	return ""

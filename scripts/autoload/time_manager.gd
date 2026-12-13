@@ -22,6 +22,11 @@ const SLOWMO_LOWPASS_CUTOFF_HZ: float = 1800.0
 const DEFAULT_LOWPASS_CUTOFF_HZ: float = 20500.0
 ## 慢动作期间的 BGM 音量衰减（dB）。
 const SLOWMO_BGM_VOLUME_OFFSET_DB: float = -4.0
+## 战斗逻辑全局倍速档位常量（1.0x 原速 / 2.0x 二倍速）。
+const NORMAL_SPEED_MULTIPLIER: float = 1.0
+const DOUBLE_SPEED_MULTIPLIER: float = 2.0
+const MIN_SPEED_MULTIPLIER: float = 0.5
+const MAX_SPEED_MULTIPLIER: float = 4.0
 
 const _LOG_MODULE: String = "TimeManager"
 const _EPSILON: float = 1e-6
@@ -39,9 +44,13 @@ class TimeRequest extends RefCounted:
 signal time_scale_changed(new_scale: float, active_state: TimeState)
 ## 当慢动作/Cut-in 引起的音频低通开关状态变化时发出（BGM 保持 1.0 原速）。
 signal audio_lowpass_changed(enabled: bool, cutoff_hz: float, volume_offset_db: float)
+## 当全局战斗倍速档位（1.0x / 2.0x）变化时发出。
+signal speed_multiplier_changed(new_multiplier: float)
 
-## 当前生效的战斗逻辑时间倍率（Pause=0.0, Normal=1.0）。
+## 当前生效的战斗逻辑时间倍率（Pause=0.0, Normal=1.0 * speed_multiplier）。
 var combat_scale: float = 1.0
+## 当前战斗节奏倍速倍率（1.0 = 原速，2.0 = 二倍速；不影响 Pause 与 UI 交互速度）。
+var speed_multiplier: float = NORMAL_SPEED_MULTIPLIER
 ## 当前占据最高优先级的时间域状态。
 var active_state: TimeState = TimeState.NORMAL
 ## 当前音频域是否应启用慢动作低通滤波。
@@ -220,11 +229,38 @@ func get_active_state() -> TimeState:
 func get_stack_depth() -> int:
 	return _requests.size()
 
-## 重置全部时间请求与局部顿帧记录，恢复 Normal 状态与 SceneTree.paused = false。
+## 设置全局战斗节奏倍速倍率（如 1.0 原速或 2.0 二倍速），不改写 Engine.time_scale 以保持 UI 顺滑。
+func set_speed_multiplier(mult: float) -> float:
+	var clamped: float = clampf(mult, MIN_SPEED_MULTIPLIER, MAX_SPEED_MULTIPLIER)
+	if is_equal_approx(clamped, speed_multiplier):
+		return speed_multiplier
+	speed_multiplier = clamped
+	_recompute_state(true)
+	speed_multiplier_changed.emit(speed_multiplier)
+	return speed_multiplier
+
+## 在 1.0x 原速与 2.0x 二倍速之间一键切换并返回切换后的倍速值。
+func toggle_double_speed() -> float:
+	var next_mult: float = NORMAL_SPEED_MULTIPLIER if is_double_speed() else DOUBLE_SPEED_MULTIPLIER
+	return set_speed_multiplier(next_mult)
+
+## 返回当前是否处于二倍速（>= 2.0x）战斗模式。
+func is_double_speed() -> bool:
+	return speed_multiplier >= (DOUBLE_SPEED_MULTIPLIER - 0.01)
+
+## 返回当前全局战斗倍速倍率。
+func get_speed_multiplier() -> float:
+	return speed_multiplier
+
+## 重置全部时间请求、倍速倍率与局部顿帧记录，恢复 Normal 状态与 SceneTree.paused = false。
 func reset() -> void:
+	var had_custom_speed: bool = not is_equal_approx(speed_multiplier, NORMAL_SPEED_MULTIPLIER)
+	speed_multiplier = NORMAL_SPEED_MULTIPLIER
 	_requests.clear()
 	_hitstop_timers.clear()
 	_recompute_state(true)
+	if had_custom_speed:
+		speed_multiplier_changed.emit(speed_multiplier)
 
 func _add_request(
 	state: TimeState,
@@ -269,10 +305,11 @@ func _recompute_state(emit_signals: bool) -> void:
 			winner = req
 
 	var next_state: TimeState = TimeState.NORMAL
-	var next_scale: float = 1.0
+	var base_scale: float = 1.0
 	if winner != null:
 		next_state = winner.state
-		next_scale = winner.scale
+		base_scale = winner.scale
+	var next_scale: float = 0.0 if next_state == TimeState.PAUSE else (base_scale * speed_multiplier)
 
 	var next_lowpass: bool = next_state == TimeState.SLOW_MO or next_state == TimeState.CUT_IN
 	var scale_or_state_changed: bool = (not is_equal_approx(next_scale, combat_scale)) or (next_state != active_state)

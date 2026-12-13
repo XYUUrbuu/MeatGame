@@ -269,13 +269,13 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -220.0
+offset_left = -316.0
 offset_top = 14.0
 offset_right = -16.0
 offset_bottom = 66.0
 grow_horizontal = 0
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 alignment = 2
 
 [node name="TimerLabel" type="Label" parent="Root/TopRight"]
@@ -288,6 +288,19 @@ theme_override_font_sizes/font_size = 38
 text = "00:00"
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="SpeedButton" type="Button" parent="Root/TopRight"]
+custom_minimum_size = Vector2(72, 44)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "切换战斗倍速 (1× / 2×，快捷键 X)"
+theme_override_colors/font_color = Color(0.94, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_hover")
+text = "1×"
 
 [node name="PauseButton" type="Button" parent="Root/TopRight"]
 custom_minimum_size = Vector2(44, 44)
