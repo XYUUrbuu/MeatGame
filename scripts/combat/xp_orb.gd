@@ -29,6 +29,8 @@ const _COLOR_CORE: Color = Color(1.45, 1.85, 1.55, 1.0)
 
 ## 本颗经验球承载的经验数值。
 var xp_value: int = 5
+## 是否为多颗经验球自动融合而成的【年终奖巨钻】。
+var is_mega_diamond: bool = false
 ## 是否已被主角拾取圈锁定并进入磁吸加速态。
 var is_magnetized: bool = false
 ## 当前磁吸飞行速率（px/s）。
@@ -86,7 +88,49 @@ static func spawn_orb(
 		return null
 	var orb: XPOrb = node as XPOrb
 	orb.activate(world_pos, safe_xp, p_target, p_on_collected, scatter_velocity)
+	if PoolManager.get_active_count(POOL_KEY) >= 64:
+		fuse_excess_orbs(p_target, 64, 18)
 	return orb
+
+## 当场上活跃经验球过多时，自动将最远的一批零散经验球聚合成一颗发光【年终奖巨钻】，减少杂乱且一口吃掉暴爽连升！
+static func fuse_excess_orbs(target: PlayerController, threshold: int = 64, batch_count: int = 18) -> XPOrb:
+	if PoolManager.get_active_count(POOL_KEY) < threshold:
+		return null
+	var ref_pos: Vector2 = target.global_position if (target != null and is_instance_valid(target)) else Vector2.ZERO
+	var container: Node = PoolManager.get_node_or_null("Pool_%s" % String(POOL_KEY))
+	var candidates: Array[XPOrb] = []
+	var search_roots: Array[Node] = []
+	if container != null:
+		search_roots.append(container)
+	if target != null and is_instance_valid(target) and target.get_parent() != null:
+		var xp_cont: Node = target.get_parent().get_node_or_null("XpOrbsContainer")
+		if xp_cont != null and xp_cont != container:
+			search_roots.append(xp_cont)
+	for root: Node in search_roots:
+		for child: Node in root.get_children():
+			if child is XPOrb and (child as CanvasItem).visible:
+				var o: XPOrb = child as XPOrb
+				if o._active and not o.is_magnetized and not o.is_mega_diamond:
+					candidates.append(o)
+	if candidates.size() < batch_count:
+		return null
+	candidates.sort_custom(func(a: XPOrb, b: XPOrb) -> bool:
+		return a.global_position.distance_squared_to(ref_pos) > b.global_position.distance_squared_to(ref_pos)
+	)
+	var host_orb: XPOrb = candidates[0]
+	var total_xp: int = host_orb.xp_value
+	for i: int in range(1, mini(batch_count, candidates.size())):
+		var donor: XPOrb = candidates[i]
+		total_xp += donor.xp_value
+		donor._active = false
+		if PoolManager.is_managed_node(donor):
+			PoolManager.release_node(donor)
+		else:
+			donor.queue_free()
+	host_orb.xp_value = total_xp
+	host_orb.is_mega_diamond = true
+	host_orb.queue_redraw()
+	return host_orb
 
 ## 初始化经验球位置、经验值、追踪主角与收集回调。
 func activate(
@@ -98,6 +142,7 @@ func activate(
 ) -> void:
 	global_position = world_pos
 	xp_value = maxi(p_xp_value, 1)
+	is_mega_diamond = false
 	_target = p_target
 	_on_collected = p_on_collected
 	_scatter_velocity = scatter_velocity
@@ -157,6 +202,7 @@ func on_pool_acquired() -> void:
 ## 对象池归还钩子：彻底清空目标引用与回调防止悬挂。
 func on_pool_released() -> void:
 	_active = false
+	is_mega_diamond = false
 	is_magnetized = false
 	magnet_speed_px = 0.0
 	_scatter_velocity = Vector2.ZERO
@@ -165,8 +211,14 @@ func on_pool_released() -> void:
 
 func _collect() -> void:
 	var gained: int = xp_value
+	var was_mega: bool = is_mega_diamond
 	var callback: Callable = _on_collected
 	_active = false
+	is_mega_diamond = false
+	AudioManager.play_xp_combo_sfx(was_mega)
+	if was_mega and is_inside_tree():
+		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -28.0), "年终奖 +%d!" % gained, Color(1.0, 0.90, 0.28, 1.0), 26)
+		VFXManager.spawn_aura_pulse(global_position, 110.0, Color(1.0, 0.88, 0.26, 0.96), Color(0.28, 0.96, 1.0, 0.90), 0.34)
 	if PoolManager.is_managed_node(self):
 		PoolManager.release_node(self)
 	else:
@@ -193,6 +245,20 @@ static func _find_farthest_active_orb(fallback_pos: Vector2, target: PlayerContr
 func _draw() -> void:
 	var bob_y: float = 0.0 if is_magnetized else sin(_pulse_phase) * 2.2
 	var center: Vector2 = Vector2(0.0, bob_y)
+	if is_mega_diamond:
+		var mega_r: float = 15.0 + sin(_pulse_phase * 2.2) * 1.8
+		draw_circle(center, mega_r * 2.1, Color(1.0, 0.84, 0.22, 0.28))
+		draw_arc(center, mega_r * 1.45, _pulse_phase, _pulse_phase + PI * 1.4, 24, Color(0.32, 1.85, 2.2, 0.88), 2.4, true)
+		var big_d: PackedVector2Array = PackedVector2Array([
+			center + Vector2(0.0, -mega_r * 1.25),
+			center + Vector2(mega_r, 0.0),
+			center + Vector2(0.0, mega_r * 1.25),
+			center + Vector2(-mega_r, 0.0),
+		])
+		draw_colored_polygon(big_d, Color(1.95, 1.56, 0.28, 1.0))
+		draw_polyline(PackedVector2Array([big_d[0], big_d[1], big_d[2], big_d[3], big_d[0]]), Color(0.06, 0.04, 0.02, 1.0), 2.6, true)
+		draw_circle(center, mega_r * 0.44, Color(1.0, 1.0, 0.92, 1.0))
+		return
 	var is_medium: bool = xp_value >= 12
 	var base_r: float = 7.6 if is_medium else 5.8
 	var pulse: float = 1.0 + sin(_pulse_phase * 1.4) * 0.12

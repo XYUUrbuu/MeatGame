@@ -14,6 +14,15 @@ const _KNOCKBACK_DECAY: float = 920.0
 const _SQUASH_RECOVER_SPEED: float = 15.0
 const _EPSILON: float = 1e-6
 
+## Boss / 精英心态失衡破防参数（借鉴《绝区零》失衡爆发机制）。
+const STAGGER_BROKEN_DURATION_SEC: float = 4.0
+const STAGGER_VULN_MULTIPLIER: float = 1.80
+const BOSS_STAGGER_MAX: float = 420.0
+const ELITE_STAGGER_MAX: float = 160.0
+
+## Boss / 精英心态条打满进入 4 秒破防晕眩时发出。
+signal stagger_broken(duration_sec: float)
+
 ## 可选静态配置资源（留空时使用子类的导出默认值）。
 @export var enemy_data: EnemyData = null
 ## 零代码美术替换槽位（放图到 res://assets/art/ 对应路径或直接在 Inspector 指定）。
@@ -51,6 +60,18 @@ var ability_cooldown_multiplier: float = 1.0
 var ai_velocity: Vector2 = Vector2.ZERO
 ## 当前残余击退速度向量。
 var knockback_velocity: Vector2 = Vector2.ZERO
+## 是否启用心态失衡条（Boss 与精英自动开启）。
+var stagger_enabled: bool = false
+## 失衡值上限与当前累计值。
+var stagger_max: float = 0.0
+var stagger_current: float = 0.0
+## 失衡破防剩余晕眩时长（秒；>0 时停攻且承受 1.8x 易伤）。
+var stagger_broken_timer: float = 0.0
+
+var _taunt_target_pos: Vector2 = Vector2.INF
+var _taunt_timer: float = 0.0
+var _vulnerable_timer: float = 0.0
+var _vulnerable_mult: float = 1.0
 
 @onready var body_sprite: Sprite2D = $BodySprite
 @onready var contact_hazard: HazardBase = $ContactHazard
@@ -133,16 +154,76 @@ func apply_knockback(impulse: Vector2) -> void:
 func trigger_squash(target_scale: Vector2) -> void:
 	_squash_scale = target_scale
 
+## 查询当前是否处于失衡破防晕眩状态（承受 1.8x 易伤）。
+func is_stagger_broken() -> bool:
+	return stagger_broken_timer > _EPSILON
+
+## 返回失衡条归一化进度（常态为累计比 0→1，破防期为剩余倒计时比 1→0）。
+func get_stagger_ratio() -> float:
+	if not stagger_enabled or stagger_max <= _EPSILON:
+		return 0.0
+	if is_stagger_broken():
+		return clampf(stagger_broken_timer / STAGGER_BROKEN_DURATION_SEC, 0.0, 1.0)
+	return clampf(stagger_current / stagger_max, 0.0, 1.0)
+
+## 削减 Boss / 精英心态失衡条；打满瞬间触发 4.0s 失衡破防晕眩并返回 true。
+func add_stagger_damage(amount: float) -> bool:
+	if not stagger_enabled or is_dead or is_stagger_broken() or amount <= 0.0 or stagger_max <= _EPSILON:
+		return false
+	stagger_current = minf(stagger_current + amount, stagger_max)
+	if stagger_current + _EPSILON >= stagger_max:
+		stagger_current = stagger_max
+		stagger_broken_timer = STAGGER_BROKEN_DURATION_SEC
+		ai_velocity = Vector2.ZERO
+		trigger_squash(Vector2(1.34, 0.72))
+		if is_inside_tree():
+			VFXManager.spawn_hit_spark(global_position, Color(2.35, 1.90, 0.28, 1.0), 1.55)
+			VFXManager.spawn_aura_pulse(global_position, hit_radius_px * 2.8, Color(2.35, 1.88, 0.24, 0.96), Color(0.32, 2.1, 2.4, 0.88), 0.42)
+			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -56.0), "破防!!", Color(1.0, 0.90, 0.24, 1.0), 34)
+			VFXManager.add_camera_trauma(0.38)
+			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)
+		stagger_broken.emit(STAGGER_BROKEN_DURATION_SEC)
+		queue_redraw()
+		return true
+	return false
+
+## 施加嘲讽吸引目标坐标（如《画个超级大饼》，仅作用于普通非 Boss 怪）。
+func apply_taunt(world_pos: Vector2, duration_sec: float) -> void:
+	if is_boss_enemy or is_dead or duration_sec <= 0.0:
+		return
+	_taunt_target_pos = world_pos
+	_taunt_timer = maxf(_taunt_timer, duration_sec)
+
+## 施加限时易伤标记（如《拉群开会·全员对齐》，使受击伤害乘以 mult）。
+func apply_vulnerability(mult: float, duration_sec: float) -> void:
+	if is_dead or duration_sec <= 0.0:
+		return
+	_vulnerable_mult = maxf(_vulnerable_mult, clampf(mult, 1.0, 3.0))
+	_vulnerable_timer = maxf(_vulnerable_timer, duration_sec)
+
 ## 接收来自 DamagePipeline 的伤害结算；若本击致死返回 true。
-func apply_damage(amount: float, _ctx: AttackContext) -> bool:
+func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	if is_dead or amount <= 0.0:
 		return false
-	current_hp = maxf(current_hp - amount, 0.0)
+	var eff_amount: float = amount
+	if is_stagger_broken():
+		eff_amount *= STAGGER_VULN_MULTIPLIER
+	if _vulnerable_timer > _EPSILON:
+		eff_amount *= _vulnerable_mult
+	current_hp = maxf(current_hp - eff_amount, 0.0)
 	_on_damaged_feedback()
+	if stagger_enabled and not is_stagger_broken() and current_hp > _EPSILON:
+		var stag_mult: float = 0.42
+		if ctx != null:
+			var sid: StringName = ctx.source_id
+			if sid == &"W01" or sid == &"W01_EVO" or sid == &"S04_HUPOWANG" or sid == &"graze_reflect":
+				stag_mult = 0.72
+		add_stagger_damage(minf(eff_amount * stag_mult, 46.0))
 	queue_redraw()
 	if current_hp <= _EPSILON:
 		current_hp = 0.0
 		is_dead = true
+		stagger_broken_timer = 0.0
 		ai_velocity = Vector2.ZERO
 		if contact_hazard != null:
 			contact_hazard.monitorable = false
@@ -194,8 +275,30 @@ func step_ai(
 	var dt: float = maxf(entity_delta, 0.0)
 	if is_dead or dt <= 0.0:
 		return
+	if _vulnerable_timer > 0.0:
+		_vulnerable_timer = maxf(_vulnerable_timer - dt, 0.0)
+		if _vulnerable_timer <= _EPSILON:
+			_vulnerable_mult = 1.0
+	if _taunt_timer > 0.0:
+		_taunt_timer = maxf(_taunt_timer - dt, 0.0)
+		if _taunt_timer <= _EPSILON:
+			_taunt_target_pos = Vector2.INF
 	var separation: Vector2 = compute_separation_force(neighbors, use_override_neighbors)
-	_update_behavior(dt, separation)
+	if stagger_broken_timer > 0.0:
+		stagger_broken_timer = maxf(stagger_broken_timer - dt, 0.0)
+		ai_velocity = Vector2.ZERO
+		if stagger_broken_timer <= _EPSILON:
+			stagger_broken_timer = 0.0
+			stagger_current = 0.0
+		queue_redraw()
+	elif _taunt_timer > 0.0 and not is_boss_enemy and _taunt_target_pos.is_finite():
+		var to_pie: Vector2 = _taunt_target_pos - global_position
+		var lure_dir: Vector2 = to_pie.normalized() if to_pie.length_squared() > 16.0 else Vector2.ZERO
+		ai_velocity = ai_velocity.move_toward(lure_dir * (move_speed * 1.15) + separation * 0.45, move_speed * 7.5 * dt)
+		if body_sprite != null and absf(lure_dir.x) > 0.08:
+			body_sprite.flip_h = lure_dir.x < 0.0
+	else:
+		_update_behavior(dt, separation)
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, _KNOCKBACK_DECAY * dt)
 	_integrate_motion((ai_velocity * external_speed_multiplier + knockback_velocity), dt, physics_base_delta)
 
@@ -241,6 +344,14 @@ func _apply_enemy_data() -> void:
 		move_speed = enemy_data.move_speed
 		contact_damage = enemy_data.contact_damage
 	current_hp = max_hp
+	if is_boss_enemy:
+		stagger_enabled = true
+		stagger_max = BOSS_STAGGER_MAX
+	elif enemy_data != null and enemy_data.is_elite:
+		stagger_enabled = true
+		stagger_max = ELITE_STAGGER_MAX
+	stagger_current = 0.0
+	stagger_broken_timer = 0.0
 
 func _setup_visual_slot() -> void:
 	if body_sprite == null:
@@ -293,3 +404,19 @@ func _draw() -> void:
 		var ratio: float = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 		draw_rect(Rect2(-bar_w * 0.5, 18.0, bar_w, 4.0), Color(0.05, 0.07, 0.11, 0.86), true)
 		draw_rect(Rect2(-bar_w * 0.5, 18.0, bar_w * ratio, 4.0), Color(0.98, 0.32, 0.42, 0.96), true)
+	# 精英怪脚下紧凑黄色失衡心态条
+	if stagger_enabled and not is_boss_enemy and not is_dead and (stagger_current > 0.5 or is_stagger_broken()):
+		var sb_w: float = 42.0
+		var sr: float = get_stagger_ratio()
+		draw_rect(Rect2(-sb_w * 0.5, 24.0, sb_w, 3.5), Color(0.06, 0.05, 0.09, 0.88), true)
+		var scol: Color = Color(1.0, 0.44, 0.18, 1.0) if is_stagger_broken() else Color(1.0, 0.86, 0.24, 0.96)
+		draw_rect(Rect2(-sb_w * 0.5, 24.0, sb_w * sr, 3.5), scol, true)
+	# 失衡破防晕眩期：头顶旋转金色星星提示
+	if is_stagger_broken() and not is_dead:
+		var t_spin: float = float(Time.get_ticks_msec()) * 0.008
+		var star_y: float = -(hit_radius_px + 28.0)
+		for si: int in range(3):
+			var a: float = t_spin + float(si) * (TAU / 3.0)
+			var sp: Vector2 = Vector2(cos(a) * 26.0, star_y + sin(a) * 8.0)
+			draw_circle(sp, 5.2, Color(2.2, 1.88, 0.30, 0.98))
+			draw_circle(sp, 2.4, Color(1.0, 1.0, 1.0, 1.0))

@@ -59,6 +59,7 @@ var _skill_controller: SkillController = null
 var _synergy_manager: SynergyManager = null
 var _wave_director: WaveDirector = null
 var _event_director: ArenaEventDirector = null
+var _fever_system: FeverSystem = null
 var _active_boss: EnemyBase = null
 
 var _tooltip_panel: PanelContainer = null
@@ -89,14 +90,23 @@ var _stage_pct_label: Label = null
 var _stage_threat_label: Label = null
 var _stage_canvas: Control = null
 
-# 顶部 Boss 血条控件
+# 顶部 Boss 血条与失衡条控件
 var _boss_panel: PanelContainer = null
 var _boss_name_label: Label = null
 var _boss_phase_label: Label = null
 var _boss_hp_canvas: Control = null
 var _boss_hp_text_label: Label = null
+var _boss_stagger_canvas: Control = null
+var _boss_stagger_label: Label = null
 var _boss_hp_ratio: float = 1.0
 var _boss_hp_trail: float = 1.0
+
+# 狂热时间（Fever Time）热度条与屏幕霓虹脉冲边缘框
+var _fever_panel: PanelContainer = null
+var _fever_panel_style: StyleBoxFlat = null
+var _fever_label: Label = null
+var _fever_canvas: Control = null
+var _fever_border_canvas: Control = null
 
 var _hp_ratio: float = 1.0
 var _dash_ratio: float = 1.0
@@ -203,6 +213,19 @@ func get_achievement_toast_queue_size() -> int:
 func bind_event_director(p_event_director: ArenaEventDirector) -> void:
 	_event_director = p_event_director
 	_refresh_stage_and_boss_bars()
+
+## 绑定狂热时间系统（FeverSystem），渲染左下/左上狂热热度条与 Fever 霓虹边缘框。
+func bind_fever_system(p_fever: FeverSystem) -> void:
+	_fever_system = p_fever
+	_refresh_stage_and_boss_bars()
+
+## 返回当前 Fever 状态标签文本（供测试验证）。
+func get_fever_label_text() -> String:
+	return _fever_label.text if _fever_label != null else ""
+
+## 返回当前 Boss 失衡条标签文本（供测试验证）。
+func get_boss_stagger_text() -> String:
+	return _boss_stagger_label.text if _boss_stagger_label != null else ""
 
 ## 更新左上角当前出战角色的头像与名称（兼容多角色切换）。
 func set_character_identity(portrait: Texture2D, display_name: String) -> void:
@@ -717,7 +740,7 @@ func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0), dura
 	if style != null:
 		style.border_color = accent
 	_banner_label.add_theme_color_override(&"font_color", accent.lightened(0.35))
-	var top_y: float = 96.0 if (_boss_panel != null and _boss_panel.visible) else (78.0 if (_stage_panel != null and _stage_panel.visible) else 18.0)
+	var top_y: float = 114.0 if (_boss_panel != null and _boss_panel.visible) else (78.0 if (_stage_panel != null and _stage_panel.visible) else 18.0)
 	_banner_panel.offset_top = top_y
 	_banner_panel.offset_bottom = top_y + 42.0
 	_banner_panel.visible = true
@@ -841,7 +864,7 @@ func _build_overlay_widgets() -> void:
 	_boss_panel.offset_left = -280.0
 	_boss_panel.offset_right = 280.0
 	_boss_panel.offset_top = 10.0
-	_boss_panel.offset_bottom = 86.0
+	_boss_panel.offset_bottom = 106.0
 	var boss_style: StyleBoxFlat = StyleBoxFlat.new()
 	boss_style.bg_color = Color(0.11, 0.04, 0.10, 0.92)
 	boss_style.border_color = Color(1.0, 0.24, 0.56, 0.96)
@@ -892,7 +915,70 @@ func _build_overlay_widgets() -> void:
 	_boss_hp_text_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.02, 0.05, 1.0))
 	_boss_hp_text_label.add_theme_constant_override(&"outline_size", 4)
 	_boss_hp_canvas.add_child(_boss_hp_text_label)
+
+	# ZZZ 风格 Boss 失衡破防条（黄色蓄满 -> 4.0s 1.8× 易伤爆发窗口）
+	_boss_stagger_canvas = Control.new()
+	_boss_stagger_canvas.custom_minimum_size = Vector2(520.0, 14.0)
+	_boss_stagger_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_stagger_canvas.draw.connect(_on_boss_stagger_canvas_draw)
+	b_vbox.add_child(_boss_stagger_canvas)
+
+	_boss_stagger_label = Label.new()
+	_boss_stagger_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_stagger_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_stagger_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_boss_stagger_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_stagger_label.add_theme_font_size_override(&"font_size", 11)
+	_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.72, 1.0))
+	_boss_stagger_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.03, 0.02, 1.0))
+	_boss_stagger_label.add_theme_constant_override(&"outline_size", 3)
+	_boss_stagger_canvas.add_child(_boss_stagger_label)
 	root_node.add_child(_boss_panel)
+
+	# 5b. 狂热时间（Fever Time）紧凑热度条（左上角状态区下方）与全屏脉冲霓虹边
+	_fever_border_canvas = Control.new()
+	_fever_border_canvas.name = "FeverScreenBorder"
+	_fever_border_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fever_border_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fever_border_canvas.visible = false
+	_fever_border_canvas.draw.connect(_on_fever_border_draw)
+	root_node.add_child(_fever_border_canvas)
+
+	_fever_panel = PanelContainer.new()
+	_fever_panel.name = "FeverMeterPanel"
+	_fever_panel.visible = false
+	_fever_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fever_panel.position = Vector2(22.0, 198.0)
+	_fever_panel.custom_minimum_size = Vector2(238.0, 34.0)
+	_fever_panel_style = StyleBoxFlat.new()
+	_fever_panel_style.bg_color = Color(0.07, 0.05, 0.13, 0.86)
+	_fever_panel_style.border_color = Color(1.0, 0.56, 0.18, 0.88)
+	_fever_panel_style.set_border_width_all(2)
+	_fever_panel_style.set_corner_radius_all(6)
+	_fever_panel_style.content_margin_left = 8.0
+	_fever_panel_style.content_margin_right = 8.0
+	_fever_panel_style.content_margin_top = 4.0
+	_fever_panel_style.content_margin_bottom = 4.0
+	_fever_panel.add_theme_stylebox_override(&"panel", _fever_panel_style)
+	var f_vbox: VBoxContainer = VBoxContainer.new()
+	f_vbox.add_theme_constant_override(&"separation", 3)
+	f_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fever_panel.add_child(f_vbox)
+
+	_fever_label = Label.new()
+	_fever_label.text = "🔥 FEVER 热度  0%"
+	_fever_label.add_theme_font_size_override(&"font_size", 11)
+	_fever_label.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.42, 1.0))
+	_fever_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.02, 0.04, 1.0))
+	_fever_label.add_theme_constant_override(&"outline_size", 3)
+	f_vbox.add_child(_fever_label)
+
+	_fever_canvas = Control.new()
+	_fever_canvas.custom_minimum_size = Vector2(218.0, 8.0)
+	_fever_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fever_canvas.draw.connect(_on_fever_canvas_draw)
+	f_vbox.add_child(_fever_canvas)
+	root_node.add_child(_fever_panel)
 
 	# 6. 顶部居中非模态播报横幅
 	_banner_panel = PanelContainer.new()
@@ -1102,6 +1188,15 @@ func _refresh_stage_and_boss_bars() -> void:
 			_boss_hp_text_label.text = "%d / %d" % [int(ceilf(_active_boss.current_hp)), int(roundf(_active_boss.max_hp))]
 		if _boss_hp_canvas != null:
 			_boss_hp_canvas.queue_redraw()
+		if _boss_stagger_label != null and _boss_stagger_canvas != null:
+			if _active_boss.is_stagger_broken():
+				_boss_stagger_label.text = "💥 失衡破防 %.1fs · 1.8× 易伤爆发！" % _active_boss.stagger_broken_timer
+				_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.34, 1.0))
+			else:
+				var st_pct: int = int(roundf(_active_boss.get_stagger_ratio() * 100.0))
+				_boss_stagger_label.text = "失衡值 %d%%（满槽破防 1.8× 易伤）" % st_pct
+				_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.66, 0.96))
+			_boss_stagger_canvas.queue_redraw()
 	elif _stage_panel != null and _stage_panel.visible and _wave_director != null:
 		if _wave_director.is_endless_mode():
 			if _stage_panel_style != null:
@@ -1140,6 +1235,30 @@ func _refresh_stage_and_boss_bars() -> void:
 			_stage_threat_label.add_theme_color_override(&"font_color", t_col)
 		if _stage_canvas != null:
 			_stage_canvas.queue_redraw()
+
+	# 刷新狂热时间（Fever Time）热度条与屏幕霓虹边缘
+	if _fever_panel != null and _fever_system != null and is_instance_valid(_fever_system):
+		_fever_panel.visible = true
+		var is_fev: bool = _fever_system.is_fever_active
+		if _fever_label != null:
+			if is_fev:
+				_fever_label.text = "⚡ FEVER TIME! %.1fs · CD-25%% 金币×2" % _fever_system.fever_remaining_sec
+				_fever_label.add_theme_color_override(&"font_color", Color(1.0, 0.94, 0.28, 1.0))
+			else:
+				_fever_label.text = "🔥 FEVER 热度  %d%%" % int(roundf(_fever_system.get_meter_ratio() * 100.0))
+				_fever_label.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.42, 0.96))
+		if _fever_panel_style != null:
+			_fever_panel_style.border_color = Color(1.0, 0.22, 0.72, 1.0) if is_fev else Color(1.0, 0.56, 0.18, 0.85)
+		if _fever_canvas != null:
+			_fever_canvas.queue_redraw()
+		if _fever_border_canvas != null:
+			_fever_border_canvas.visible = is_fev
+			if is_fev:
+				_fever_border_canvas.queue_redraw()
+	elif _fever_panel != null:
+		_fever_panel.visible = false
+		if _fever_border_canvas != null:
+			_fever_border_canvas.visible = false
 
 ## 返回顶部关卡/无尽进度条当前显示的标题文本（供测试验证）。
 func get_stage_title_text() -> String:
@@ -1230,6 +1349,52 @@ func _on_boss_hp_canvas_draw() -> void:
 	var mid_x: float = rect.position.x + rect.size.x * 0.5
 	_boss_hp_canvas.draw_line(Vector2(mid_x, rect.position.y + 1.0), Vector2(mid_x, rect.end.y - 1.0), Color(1.0, 0.88, 0.34, 0.90), 2.2)
 	_boss_hp_canvas.draw_rect(rect, Color(0.05, 0.02, 0.06, 1.0), false, 2.5)
+
+func _on_boss_stagger_canvas_draw() -> void:
+	if _boss_stagger_canvas == null or _active_boss == null or not is_instance_valid(_active_boss):
+		return
+	var w: float = _boss_stagger_canvas.size.x
+	var h: float = _boss_stagger_canvas.size.y
+	var rect: Rect2 = Rect2(0.0, 1.0, w, h - 2.0)
+	_boss_stagger_canvas.draw_rect(rect, Color(0.11, 0.09, 0.06, 0.94), true)
+	var ratio: float = _active_boss.get_stagger_ratio()
+	var broken: bool = _active_boss.is_stagger_broken()
+	var fill_w: float = maxf(rect.size.x - 4.0, 0.0) * ratio
+	if fill_w > 0.5:
+		var pulse: float = 0.72 + 0.28 * sin(_hud_pulse * 2.2)
+		var fill_col: Color = Color(1.0, 0.36 + 0.50 * pulse, 0.14, 1.0) if broken else Color(1.0, 0.80, 0.16, 0.96)
+		_boss_stagger_canvas.draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 2.0, fill_w, rect.size.y - 4.0), fill_col, true)
+	_boss_stagger_canvas.draw_rect(rect, Color(0.06, 0.04, 0.03, 1.0), false, 1.8)
+
+func _on_fever_canvas_draw() -> void:
+	if _fever_canvas == null or _fever_system == null or not is_instance_valid(_fever_system):
+		return
+	var w: float = _fever_canvas.size.x
+	var h: float = _fever_canvas.size.y
+	var rect: Rect2 = Rect2(0.0, 0.0, w, h)
+	_fever_canvas.draw_rect(rect, Color(0.14, 0.10, 0.20, 0.95), true)
+	var is_fev: bool = _fever_system.is_fever_active
+	var ratio: float = clampf(_fever_system.fever_remaining_sec / FeverSystem.FEVER_DURATION_SEC, 0.0, 1.0) if is_fev else _fever_system.get_meter_ratio()
+	var fill_w: float = maxf(w - 2.0, 0.0) * clampf(ratio, 0.0, 1.0)
+	if fill_w > 0.5:
+		var pulse: float = 0.78 + 0.22 * sin(_hud_pulse * 2.0)
+		var col: Color = Color(1.0, 0.28, 0.74, pulse) if is_fev else Color(1.0, 0.68, 0.18, 0.96)
+		_fever_canvas.draw_rect(Rect2(1.0, 1.0, fill_w, h - 2.0), col, true)
+	_fever_canvas.draw_rect(rect, Color(0.04, 0.02, 0.07, 1.0), false, 1.5)
+
+func _on_fever_border_draw() -> void:
+	if _fever_border_canvas == null:
+		return
+	var sz: Vector2 = _fever_border_canvas.size
+	var pulse: float = 0.5 + 0.5 * sin(_hud_pulse * 1.8)
+	var alpha: float = (0.16 + 0.14 * pulse) * (VFXManager.player_vfx_opacity if VFXManager != null else 1.0)
+	var edge: float = 10.0
+	var col_a: Color = Color(1.0, 0.22, 0.74, alpha)
+	var col_b: Color = Color(1.0, 0.84, 0.22, alpha)
+	_fever_border_canvas.draw_rect(Rect2(0.0, 0.0, sz.x, edge), col_a, true)
+	_fever_border_canvas.draw_rect(Rect2(0.0, sz.y - edge, sz.x, edge), col_b, true)
+	_fever_border_canvas.draw_rect(Rect2(0.0, 0.0, edge, sz.y), col_b, true)
+	_fever_border_canvas.draw_rect(Rect2(sz.x - edge, 0.0, edge, sz.y), col_a, true)
 
 func _query_boss_hp_ratio(boss: EnemyBase) -> float:
 	if boss.has_method(&"get_hp_ratio"):

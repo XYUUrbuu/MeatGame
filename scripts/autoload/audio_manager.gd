@@ -19,6 +19,9 @@ const BOSS_BGM_CANDIDATES: Array[String] = [
 ]
 const BOSS_BGM_PITCH_SCALE: float = 1.12
 const BOSS_BGM_VOLUME_BOOST_DB: float = 1.5
+## 连续拾取经验球的多巴胺大调升调音阶（0.65s 连击窗口内越捡越清脆）。
+const XP_COMBO_PITCH_LADDER: Array[float] = [0.94, 1.02, 1.10, 1.18, 1.28, 1.38, 1.50, 1.62]
+const XP_COMBO_RESET_MSEC: int = 650
 
 var sfx_volume_db: float = -4.0
 var bgm_volume_db: float = -10.0
@@ -32,6 +35,8 @@ var _stream_cache: Dictionary = {}
 var _last_play_msec: Dictionary = {}
 var _boss_bgm_active: bool = false
 var _using_dedicated_boss_track: bool = false
+var _xp_combo_step: int = 0
+var _xp_last_pickup_msec: int = -99999
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -79,6 +84,32 @@ func play_sfx(
 	player.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 1.0
 	player.play()
 	return true
+
+## 播放带多巴胺升调音阶的经验球拾取音效（连捡时音高阶梯上升，断档 0.65s 后自动归位）。
+func play_xp_combo_sfx(is_mega: bool = false) -> bool:
+	var now_ms: int = Time.get_ticks_msec()
+	if (now_ms - _xp_last_pickup_msec) <= XP_COMBO_RESET_MSEC:
+		_xp_combo_step = mini(_xp_combo_step + 1, XP_COMBO_PITCH_LADDER.size() - 1)
+	else:
+		_xp_combo_step = 0
+	_xp_last_pickup_msec = now_ms
+	if muted or DisplayServer.get_name() == "headless":
+		return false
+	var stream: AudioStream = _resolve_sfx_stream(&"sfx_level_up" if is_mega else &"sfx_xp_pickup")
+	if stream == null:
+		return false
+	var ch: AudioStreamPlayer = _acquire_channel()
+	if ch == null:
+		return false
+	ch.stream = stream
+	ch.volume_db = sfx_volume_db + (1.0 if is_mega else -3.0)
+	ch.pitch_scale = 1.12 if is_mega else XP_COMBO_PITCH_LADDER[_xp_combo_step]
+	ch.play()
+	return true
+
+## 返回当前经验球连击音阶索引（供单元测试验证升调阶梯逻辑）。
+func get_xp_combo_step() -> int:
+	return _xp_combo_step
 
 func play_default_bgm() -> bool:
 	for filename: String in BGM_CANDIDATES:
