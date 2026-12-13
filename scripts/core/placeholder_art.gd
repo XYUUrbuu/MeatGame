@@ -11,6 +11,8 @@ const HIT_FLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_hit_flash
 const OUTLINE_WIDTH_PX: float = 2.5
 ## 角色与怪物统一深炭色外描边。
 const OUTLINE_COLOR: Color = Color(0.08, 0.09, 0.13, 1.0)
+## 橘福福高清无白边立绘槽位（512×512 透明底 PNG）。
+const CHAR_JU_FUFU_ART_PATH: String = "res://assets/art/spr_char_ju_fufu.png"
 ## 唯一统一的武器/技能/遗物/强化卡梗图投放目录。
 const CARDS_DROP_IN_DIR: String = "res://assets/art/cards/"
 ## 独立小图标优先查找目录（未投放时自动复用 CARDS_DROP_IN_DIR 中的梗图）。
@@ -65,33 +67,46 @@ static func get_player_texture(facing_index: int) -> ImageTexture:
 	_player_cache[facing_index] = tex
 	return tex
 
-## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取 128×128 高清 Q 版角色精灵。
-static func get_character_sprite(char_id: int, facing_index: int = 0) -> ImageTexture:
+## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取高清 Q 版角色精灵（兼容 CompressedTexture2D 与程序 ImageTexture）。
+static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture2D:
 	if char_id == RunConfig.CharacterId.LIN_JIABAN:
 		return get_player_texture(facing_index)
 	var key: String = "%d:%d" % [char_id, facing_index]
 	if _char_sprite_cache.has(key):
-		return _char_sprite_cache[key] as ImageTexture
-	var tex: ImageTexture = null
+		return _char_sprite_cache[key] as Texture2D
+	var tex: Texture2D = null
 	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
 		tex = _build_juan_aqiang_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
 		tex = _build_cyber_monk_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
-		tex = _build_ju_fufu_texture(facing_index)
+		tex = _load_texture_any(CHAR_JU_FUFU_ART_PATH)
+		if tex == null:
+			tex = _build_ju_fufu_texture(facing_index)
 	else:
 		tex = get_player_texture(facing_index)
 	_char_sprite_cache[key] = tex
 	return tex
 
-## 按角色 ID 获取左上角 HUD / 选人卡专用高清正方形头像贴图（128×128）。
-static func get_character_portrait(char_id: int) -> ImageTexture:
+## 按角色 ID 获取左上角 HUD / 选人卡专用高清正方形头像贴图（128×128，兼容 CompressedTexture2D 解压与居中不裁头缩放）。
+static func get_character_portrait(char_id: int) -> Texture2D:
 	if char_id == RunConfig.CharacterId.LIN_JIABAN:
 		return get_player_portrait()
 	if _char_portrait_cache.has(char_id):
-		return _char_portrait_cache[char_id] as ImageTexture
-	var base: ImageTexture = get_character_sprite(char_id, 0)
-	var src: Image = base.get_image()
+		return _char_portrait_cache[char_id] as Texture2D
+	var base: Texture2D = get_character_sprite(char_id, 0)
+	if base == null:
+		return get_player_portrait()
+	var src_raw: Image = base.get_image()
+	if src_raw == null or src_raw.is_empty():
+		_char_portrait_cache[char_id] = base
+		return base
+	var src: Image = src_raw.duplicate() as Image
+	if src.is_compressed():
+		src.decompress()
+	if src.get_format() != Image.FORMAT_RGBA8:
+		src.convert(Image.FORMAT_RGBA8)
+
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	var bg_col: Color = Color(0.08, 0.16, 0.18, 1.0)
 	var ring_col: Color = Color(0.28, 0.96, 0.80, 0.30)
@@ -103,7 +118,19 @@ static func get_character_portrait(char_id: int) -> ImageTexture:
 		ring_col = Color(1.0, 0.80, 0.22, 0.36)
 	img.fill(bg_col)
 	_fill_aa_circle(img, 64.0, 64.0, 56.0, ring_col)
-	img.blend_rect(src, Rect2i(0, 0, src.get_width(), src.get_height()), Vector2i(0, 4))
+
+	var sw: int = src.get_width()
+	var sh: int = src.get_height()
+	if sw > 140 or sh > 140:
+		# 高清全身立绘（如 512×512 橘福福）：取上半身正方形特写并 Lanczos 缩至 124×124，确保虎耳与全脸完整不裁头
+		var crop_side: int = maxi(int(roundf(float(mini(sw, sh)) * 0.72)), 1)
+		var crop_x: int = clampi((sw - crop_side) / 2, 0, maxi(sw - crop_side, 0))
+		var crop_y: int = clampi(int(roundf(float(sh) * 0.01)), 0, maxi(sh - crop_side, 0))
+		var region: Image = src.get_region(Rect2i(crop_x, crop_y, crop_side, crop_side))
+		region.resize(124, 124, Image.INTERPOLATE_LANCZOS)
+		img.blend_rect(region, Rect2i(0, 0, 124, 124), Vector2i(2, 2))
+	else:
+		img.blend_rect(src, Rect2i(0, 0, sw, sh), Vector2i(0, 4))
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_char_portrait_cache[char_id] = tex
 	return tex
@@ -295,9 +322,11 @@ static func _load_texture_any(path: String) -> Texture2D:
 	if path.begins_with("res://") and ResourceLoader.exists(path):
 		var res: Resource = ResourceLoader.load(path)
 		if res is Texture2D:
-			return res as Texture2D
-	if FileAccess.file_exists(path):
-		var abs_path: String = ProjectSettings.globalize_path(path)
+			var loaded_tex: Texture2D = res as Texture2D
+			if loaded_tex.get_width() > 0 and loaded_tex.get_height() > 0:
+				return loaded_tex
+	var abs_path: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_path):
 		var img: Image = Image.load_from_file(abs_path)
 		if img != null and not img.is_empty():
 			return ImageTexture.create_from_image(img)

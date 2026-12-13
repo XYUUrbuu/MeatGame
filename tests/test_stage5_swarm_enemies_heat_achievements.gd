@@ -288,11 +288,11 @@ func _test_ju_fufu_character() -> String:
 
 	for facing: int in range(3):
 		var spr: Texture2D = PlaceholderArt.get_character_sprite(int(RunConfig.CharacterId.JU_FUFU), facing)
-		if spr == null or spr.get_width() != 128 or spr.get_height() != 128 or _count_opaque_pixels(spr.get_image()) < 1500:
+		if spr == null or spr.get_width() < 128 or spr.get_height() < 128 or _count_opaque_pixels(spr.get_image()) < 1500:
 			_cleanup_temp_save(orig_path)
 			return "橘福福第 %d 朝向 Q 版贴图无效" % facing
 	var portrait: Texture2D = PlaceholderArt.get_character_portrait(int(RunConfig.CharacterId.JU_FUFU))
-	if portrait == null or portrait.get_width() != 128:
+	if portrait == null or portrait.get_width() != 128 or portrait.get_height() != 128:
 		_cleanup_temp_save(orig_path)
 		return "橘福福头像贴图无效"
 
@@ -311,6 +311,7 @@ func _test_ju_fufu_character() -> String:
 	var has_s04: bool = lum.get_relic_stacks(&"S04_HUPOWANG") >= 1
 	var hud_name: String = hud.portrait_name_label.text
 	var hp_val: float = player.max_hp
+	var display_h: float = float(player.body_sprite.texture.get_height()) * absf(player.body_sprite.scale.y) if (player.body_sprite != null and player.body_sprite.texture != null) else 0.0
 	arena.free()
 	_cleanup_temp_save(orig_path)
 
@@ -320,6 +321,8 @@ func _test_ju_fufu_character() -> String:
 		return "橘福福初始配置缺失 (W01=%s, W03=%s, S04=%s)" % [str(has_w01), str(has_w03), str(has_s04)]
 	if hp_val < 115.0 or hud_name != "橘福福":
 		return "橘福福属性或 HUD 名称异常 (hp=%.1f, hud=%s)" % [hp_val, hud_name]
+	if display_h < 54.0 or display_h > 84.0:
+		return "橘福福局内显示高度异常 (%.1f px，应与常规角色一致)" % display_h
 	return ""
 
 func _test_boss_nailong_dual_form() -> String:
@@ -380,11 +383,16 @@ func _test_boss_nailong_dual_form() -> String:
 func _count_opaque_pixels(img: Image) -> int:
 	if img == null or img.is_empty():
 		return 0
+	var work: Image = img
+	if work.is_compressed():
+		work = work.duplicate() as Image
+		work.decompress()
 	var count: int = 0
-	for y: int in range(img.get_height()):
-		for x: int in range(img.get_width()):
-			if img.get_pixel(x, y).a > 0.5:
-				count += 1
+	var step: int = 2 if work.get_width() >= 512 else 1
+	for y: int in range(0, work.get_height(), step):
+		for x: int in range(0, work.get_width(), step):
+			if work.get_pixel(x, y).a > 0.5:
+				count += step * step
 	return count
 
 func _cleanup_temp_save(orig_path: String) -> void:

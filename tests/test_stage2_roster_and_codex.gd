@@ -57,10 +57,10 @@ func _test_roster_and_loadouts() -> String:
 	# 1. 校验 3 名角色三向 128×128 精灵与头像贴图
 	for cid: int in [RunConfig.CharacterId.LIN_JIABAN, RunConfig.CharacterId.JUAN_AQIANG, RunConfig.CharacterId.CYBER_MONK]:
 		for facing: int in [0, 1, 2]:
-			var spr: ImageTexture = PlaceholderArt.get_character_sprite(cid, facing)
+			var spr: Texture2D = PlaceholderArt.get_character_sprite(cid, facing)
 			if spr == null or spr.get_width() != 128 or spr.get_height() != 128:
 				return "角色 %d 朝向 %d 精灵贴图应为 128×128" % [cid, facing]
-		var port: ImageTexture = PlaceholderArt.get_character_portrait(cid)
+		var port: Texture2D = PlaceholderArt.get_character_portrait(cid)
 		if port == null or port.get_width() < 64:
 			return "角色 %d 头像贴图无效" % cid
 

@@ -228,6 +228,8 @@ var _manual_aim_release_timer: float = 0.0
 var _move_bob_phase: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
 var _body_base_scale: float = 0.5
+var _body_offset_base: Vector2 = _BODY_BASE_OFFSET
+var _body_bob_scale: float = 1.0
 var _weapon_recoil_px: float = 0.0
 var _weapon_swing_rad: float = 0.0
 var _was_dashing: bool = false
@@ -302,7 +304,7 @@ func grant_shield_invuln(duration_sec: float = 3.0) -> void:
 	_hurt_iframes_timer = maxf(_hurt_iframes_timer, maxf(duration_sec, 0.1))
 	queue_redraw()
 
-## 替换当前角色的三向身体贴图并立即刷新显示（用于多角色切换）。
+## 替换当前角色的三向身体贴图并立即重算缩放与刷新显示（用于多角色与高分辨率立绘切换）。
 func set_character_sprites(tex_down: Texture2D, tex_up: Texture2D, tex_side: Texture2D) -> void:
 	if tex_down != null:
 		_tex_down = tex_down
@@ -310,7 +312,9 @@ func set_character_sprites(tex_down: Texture2D, tex_up: Texture2D, tex_side: Tex
 		_tex_up = tex_up
 	if tex_side != null:
 		_tex_side = tex_side
+	_recompute_body_scale()
 	_sync_facing_visuals()
+	_sync_state_visuals()
 
 ## 开关 S01 紧急加班咖啡暖金提神光晕可视化效果。
 func set_coffee_aura_active(active: bool) -> void:
@@ -1037,7 +1041,7 @@ func _sync_state_visuals() -> void:
 	if body_sprite == null:
 		return
 	var bob_y: float = -absf(sin(_move_bob_phase)) * 3.8 if action_state == ActionState.MOVE else 0.0
-	body_sprite.offset = _BODY_BASE_OFFSET + Vector2(0.0, bob_y)
+	body_sprite.offset = _body_offset_base + Vector2(0.0, bob_y * _body_bob_scale)
 	var run_tilt_scale: Vector2 = Vector2.ONE
 	if action_state == ActionState.MOVE:
 		var pulse_run: float = sin(_move_bob_phase * 2.0) * 0.045
@@ -1157,8 +1161,26 @@ func _build_visual_slots() -> void:
 	)
 	weapon_sprite.texture = _tex_weapon
 	weapon_sprite.offset = Vector2(20.0, 0.0)
-	if _tex_down != null and _tex_down.get_width() > 0:
-		_body_base_scale = clampf(60.0 / float(_tex_down.get_width()), 0.25, 1.5)
+	_recompute_body_scale()
+
+func _recompute_body_scale() -> void:
+	var ref_tex: Texture2D = _tex_down if _tex_down != null else (body_sprite.texture if body_sprite != null else null)
+	if ref_tex == null or ref_tex.get_width() <= 0 or ref_tex.get_height() <= 0:
+		return
+	var max_dim: int = maxi(ref_tex.get_width(), ref_tex.get_height())
+	if max_dim >= 256:
+		# 高清外部立绘（如 512×512 橘福福）：稳定缩至 ~72px 显示高度，双脚贴合脚底青光阴影环
+		_body_base_scale = clampf(72.0 / float(max_dim), 0.05, 1.5)
+		_body_offset_base = Vector2(0.0, -float(max_dim) * 0.235)
+		_body_bob_scale = clampf(0.46875 / maxf(_body_base_scale, 0.05), 1.0, 4.5)
+		if _body_material != null:
+			_body_material.set_shader_parameter(&"outline_width", 1.6)
+	else:
+		_body_base_scale = clampf(60.0 / float(ref_tex.get_width()), 0.25, 1.5)
+		_body_offset_base = _BODY_BASE_OFFSET
+		_body_bob_scale = 1.0
+		if _body_material != null:
+			_body_material.set_shader_parameter(&"outline_width", PlaceholderArt.OUTLINE_WIDTH_PX)
 
 func _draw() -> void:
 	# 经验球拾取磁吸范围淡青蓝细线提示圈（对齐参考战斗视图）
