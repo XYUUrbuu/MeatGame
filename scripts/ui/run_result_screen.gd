@@ -1,16 +1,26 @@
 class_name RunResultScreen
 extends CanvasLayer
-## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，展示本局构筑、关卡进度与遥测统计）。
+## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，展示构筑、本局输出战报与无尽加班入口）。
 
 const PAUSE_REASON: StringName = &"run_result"
 
+const _DPS_BAR_COLORS: Array[Color] = [
+	CyberUITheme.CYAN_NEON,
+	CyberUITheme.MAGENTA_PRIMARY,
+	CyberUITheme.GOLD_NEON,
+	CyberUITheme.EMERALD_NEON,
+]
+
 signal restart_requested()
 signal main_menu_requested()
+signal endless_requested()
 
 @onready var root_control: Control = $Root
 @onready var title_label: Label = $Root/Center/Panel/VBox/TitleLabel
 @onready var subtitle_label: Label = $Root/Center/Panel/VBox/SubtitleLabel
 @onready var stats_label: RichTextLabel = $Root/Center/Panel/VBox/StatsLabel
+@onready var dps_rows_box: VBoxContainer = $Root/Center/Panel/VBox/DpsPanel/DpsVBox/DpsRowsBox
+@onready var endless_button: Button = $Root/Center/Panel/VBox/Buttons/EndlessButton
 @onready var restart_button: Button = $Root/Center/Panel/VBox/Buttons/RestartButton
 @onready var main_menu_button: Button = $Root/Center/Panel/VBox/Buttons/MainMenuButton
 
@@ -18,11 +28,17 @@ var _is_open: bool = false
 var _pause_handle: int = -1
 var _last_is_victory: bool = false
 var _last_recorded_summary: Dictionary = {}
+var _displayed_dps_rows: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 95
 	root_control.visible = false
+	CyberUITheme.apply_primary_button(endless_button, Color(0.68, 0.16, 0.86, 1.0), CyberUITheme.GOLD_NEON)
+	CyberUITheme.apply_primary_button(restart_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.CYAN_NEON)
+	CyberUITheme.apply_secondary_button(main_menu_button, CyberUITheme.CYAN_NEON)
+	if not endless_button.pressed.is_connected(_on_endless_pressed):
+		endless_button.pressed.connect(_on_endless_pressed)
 	if not restart_button.pressed.is_connected(_on_restart_pressed):
 		restart_button.pressed.connect(_on_restart_pressed)
 	if main_menu_button != null and not main_menu_button.pressed.is_connected(_on_main_menu_pressed):
@@ -49,6 +65,10 @@ func was_victory() -> bool:
 func get_last_recorded_summary() -> Dictionary:
 	return _last_recorded_summary.duplicate()
 
+## 返回当前「本局输出战报」渲染的伤害条数量（供单元测试校验）。
+func get_displayed_dps_row_count() -> int:
+	return _displayed_dps_rows
+
 ## 弹出结算界面并压入 TimeManager 暂停态。
 func show_result(
 	is_victory: bool,
@@ -57,7 +77,9 @@ func show_result(
 	elite_kills: int,
 	wave_title: String,
 	boss_defeated: bool = false,
-	stage_progress_pct: float = 0.0
+	stage_progress_pct: float = 0.0,
+	already_in_endless: bool = false,
+	gold_to_credit: int = -1
 ) -> void:
 	if _is_open:
 		return
@@ -68,12 +90,24 @@ func show_result(
 
 	var stage_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
 	var boss_title: String = String(stage_cfg.get("boss_name", EnemyBossDDL.BOSS_DISPLAY_NAME))
-	title_label.text = "终局 Boss 已击破 · 准点下班！" if (is_victory and boss_defeated) else ("今日需求已交付 · 试玩通关！" if is_victory else "加班过劳 · 强制下线")
-	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
 	if is_victory and boss_defeated:
-		subtitle_label.text = "成功斩杀【%s】— 按 Enter 或点击按钮再来一局" % boss_title
+		title_label.text = "终局 Boss 已击破 · 准点下班！"
+	elif is_victory:
+		title_label.text = "今日需求已交付 · 试玩通关！"
+	elif already_in_endless:
+		title_label.text = "无尽加班力竭 · 载誉下线"
+	else:
+		title_label.text = "加班过劳 · 强制下线"
+	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
+
+	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless)
+	endless_button.visible = can_enter_endless
+	if can_enter_endless:
+		subtitle_label.text = "成功斩杀【%s】— 可选择「自愿加班」挑战无尽模式，或直接再来一局" % boss_title
 	elif is_victory:
 		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
+	elif already_in_endless:
+		subtitle_label.text = "止步【%s】— 按 Enter 立刻开启新一轮加班" % wave_title
 	else:
 		subtitle_label.text = "止步【%s】（关卡进度 %.0f%%）— 按 Enter 立刻重开" % [wave_title, clampf(stage_progress_pct, 0.0, 100.0)]
 
@@ -84,10 +118,11 @@ func show_result(
 	var dash_cnt: int = int(run_state.telemetry.get("dash_count", 0)) if run_state != null else 0
 	var graze_pct: float = (float(graze_cnt) / float(maxi(dash_cnt, 1))) * 100.0 if dash_cnt > 0 else 0.0
 	var lv: int = run_state.level if run_state != null else 1
-	var gold: int = run_state.gold if run_state != null else 0
+	var total_run_gold: int = run_state.gold if run_state != null else 0
+	var credit_gold: int = gold_to_credit if gold_to_credit >= 0 else total_run_gold
 	var elapsed_sec: float = run_state.elapsed_sec if run_state != null else 0.0
 	var stage_key: String = RunConfig.get_stage_key(RunConfig.selected_stage)
-	_last_recorded_summary = SaveManager.record_run_result(gold, kill_count, elapsed_sec, boss_defeated, stage_key)
+	_last_recorded_summary = SaveManager.record_run_result(credit_gold, kill_count, elapsed_sec, boss_defeated, stage_key)
 	var total_balance: int = int(_last_recorded_summary.get("total_gold", SaveManager.total_gold))
 	var unlock_note: String = "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]" if bool(_last_recorded_summary.get("unlocked_stage2", false)) else ""
 
@@ -108,7 +143,7 @@ func show_result(
 
 	var wpn_line: String = "、".join(wpn_parts) if not wpn_parts.is_empty() else "无"
 	var relic_line: String = "、".join(relic_parts) if not relic_parts.is_empty() else "无"
-	var boss_line: String = "[color=#ffd859]已击破！[/color]" if boss_defeated else ("[color=#ff6482]进度 %.0f%%[/color]" % clampf(stage_progress_pct, 0.0, 100.0))
+	var boss_line: String = "[color=#ffd859]已击破！[/color]" if boss_defeated else ("[color=#d28cff]无尽加班中[/color]" if already_in_endless else ("[color=#ff6482]进度 %.0f%%[/color]" % clampf(stage_progress_pct, 0.0, 100.0)))
 
 	stats_label.text = (
 		"[color=#9ab0d4]存活时间：[/color][color=#ffffff]%02d:%02d[/color]    "
@@ -116,13 +151,18 @@ func show_result(
 		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
 		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
 		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（%.1f%%）\n"
-		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s\n\n"
+		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s\n"
 		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
 		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, gold, total_balance, unlock_note, wpn_line, relic_line]
+	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, credit_gold, total_balance, unlock_note, wpn_line, relic_line]
+
+	_render_dps_report(run_state)
 
 	root_control.visible = true
-	restart_button.grab_focus()
+	if can_enter_endless:
+		endless_button.grab_focus()
+	else:
+		restart_button.grab_focus()
 
 func hide_result() -> void:
 	_is_open = false
@@ -131,6 +171,103 @@ func hide_result() -> void:
 
 func trigger_restart() -> void:
 	_on_restart_pressed()
+
+func trigger_endless() -> void:
+	_on_endless_pressed()
+
+func _render_dps_report(run_state: RunState) -> void:
+	for child: Node in dps_rows_box.get_children():
+		child.queue_free()
+	_displayed_dps_rows = 0
+
+	var top_rows: Array[Dictionary] = run_state.get_top_damage_sources(4) if run_state != null else []
+	if top_rows.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "本局暂无有效伤害记录"
+		empty_lbl.add_theme_font_size_override(&"font_size", 14)
+		empty_lbl.add_theme_color_override(&"font_color", Color(0.62, 0.70, 0.84, 0.85))
+		dps_rows_box.add_child(empty_lbl)
+		return
+
+	var max_dmg: float = maxf(float(top_rows[0].get("damage", 1.0)), 1.0)
+	for i: int in range(top_rows.size()):
+		var entry: Dictionary = top_rows[i]
+		var sid: StringName = entry.get("source_id", &"unknown") as StringName
+		var dmg: float = float(entry.get("damage", 0.0))
+		var share_pct: float = clampf(float(entry.get("share", 0.0)) * 100.0, 0.0, 100.0)
+		var bar_ratio: float = clampf(dmg / max_dmg, 0.04, 1.0)
+		var bar_col: Color = _DPS_BAR_COLORS[i % _DPS_BAR_COLORS.size()]
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 12)
+
+		var name_lbl: Label = Label.new()
+		name_lbl.custom_minimum_size = Vector2(180.0, 22.0)
+		name_lbl.text = "%d. %s" % [i + 1, _resolve_source_display_name(sid)]
+		name_lbl.add_theme_font_size_override(&"font_size", 14)
+		name_lbl.add_theme_color_override(&"font_color", Color(0.92, 0.96, 1.0, 1.0))
+		row.add_child(name_lbl)
+
+		var bar: ProgressBar = ProgressBar.new()
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.custom_minimum_size = Vector2(220.0, 16.0)
+		bar.min_value = 0.0
+		bar.max_value = 100.0
+		bar.value = bar_ratio * 100.0
+		bar.show_percentage = false
+		var bg_sb: StyleBoxFlat = StyleBoxFlat.new()
+		bg_sb.bg_color = Color(0.10, 0.13, 0.22, 0.96)
+		bg_sb.set_corner_radius_all(6)
+		var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
+		fill_sb.bg_color = bar_col
+		fill_sb.set_corner_radius_all(6)
+		bar.add_theme_stylebox_override(&"background", bg_sb)
+		bar.add_theme_stylebox_override(&"fill", fill_sb)
+		row.add_child(bar)
+
+		var val_lbl: Label = Label.new()
+		val_lbl.custom_minimum_size = Vector2(148.0, 22.0)
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val_lbl.text = "%d  (%.1f%%)" % [int(roundf(dmg)), share_pct]
+		val_lbl.add_theme_font_size_override(&"font_size", 14)
+		val_lbl.add_theme_color_override(&"font_color", bar_col.lightened(0.22))
+		row.add_child(val_lbl)
+
+		dps_rows_box.add_child(row)
+		_displayed_dps_rows += 1
+
+func _resolve_source_display_name(sid: StringName) -> String:
+	match sid:
+		&"W01":
+			return "折叠机械太刀"
+		&"W01_EVO":
+			return "终焉加班刃"
+		&"W02":
+			return "键帽冲锋枪"
+		&"W02_EVO":
+			return "雷神加特林"
+		&"W03":
+			return "物理超度木鱼"
+		&"W04":
+			return "次元大运卡车"
+		&"W04_EVO":
+			return "黄金新干线"
+		&"ULT_LIN_JIABAN":
+			return "觉醒奥义·绝命截稿"
+		&"stage2_thermal_vent":
+			return "服务器过热喷口"
+		&"overflow_merged":
+			return "高频派生合并伤害"
+		_:
+			return String(sid)
+
+func _on_endless_pressed() -> void:
+	if not _is_open:
+		return
+	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
+	hide_result()
+	endless_requested.emit()
 
 func _on_restart_pressed() -> void:
 	hide_result()

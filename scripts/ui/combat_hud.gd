@@ -69,6 +69,7 @@ var _skill_slot_views: Array[_SkillSlotView] = []
 
 # 顶部关卡进度轨道控件
 var _stage_panel: PanelContainer = null
+var _stage_panel_style: StyleBoxFlat = null
 var _stage_title_label: Label = null
 var _stage_pct_label: Label = null
 var _stage_canvas: Control = null
@@ -695,6 +696,7 @@ func _build_overlay_widgets() -> void:
 	st_style.content_margin_right = 12.0
 	st_style.content_margin_top = 5.0
 	st_style.content_margin_bottom = 6.0
+	_stage_panel_style = st_style
 	_stage_panel.add_theme_stylebox_override(&"panel", st_style)
 	var st_vbox: VBoxContainer = VBoxContainer.new()
 	st_vbox.add_theme_constant_override(&"separation", 4)
@@ -839,14 +841,37 @@ func _refresh_stage_and_boss_bars() -> void:
 		if _boss_hp_canvas != null:
 			_boss_hp_canvas.queue_redraw()
 	elif _stage_panel != null and _stage_panel.visible and _wave_director != null:
-		var prog: float = _wave_director.get_stage_progress()
-		if _stage_title_label != null:
-			var mode_short: String = "3分极速" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10分标准"
-			_stage_title_label.text = "%s  [%s]" % [_wave_director.get_current_wave_title(), mode_short]
-		if _stage_pct_label != null:
-			_stage_pct_label.text = "BOSS %.0f%%" % (prog * 100.0)
+		if _wave_director.is_endless_mode():
+			if _stage_panel_style != null:
+				_stage_panel_style.bg_color = Color(0.11, 0.05, 0.18, 0.90)
+				_stage_panel_style.border_color = Color(0.76, 0.30, 1.0, 0.96)
+			if _stage_title_label != null:
+				_stage_title_label.text = "∞ 无尽加班 · 第 %d 分钟（倍率 x%.2f）" % [
+					_wave_director.get_endless_minute(),
+					_wave_director.get_endless_hp_multiplier(),
+				]
+				_stage_title_label.add_theme_color_override(&"font_color", Color(0.90, 0.68, 1.0, 1.0))
+			if _stage_pct_label != null:
+				_stage_pct_label.text = "金币 x%.2f" % _wave_director.get_endless_gold_multiplier()
+				_stage_pct_label.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.36, 1.0))
+		else:
+			var prog: float = _wave_director.get_stage_progress()
+			if _stage_panel_style != null:
+				_stage_panel_style.bg_color = Color(0.06, 0.07, 0.13, 0.84)
+				_stage_panel_style.border_color = Color(0.32, 0.78, 0.96, 0.76)
+			if _stage_title_label != null:
+				var mode_short: String = "3分极速" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10分标准"
+				_stage_title_label.text = "%s  [%s]" % [_wave_director.get_current_wave_title(), mode_short]
+				_stage_title_label.add_theme_color_override(&"font_color", Color(0.92, 0.97, 1.0, 0.98))
+			if _stage_pct_label != null:
+				_stage_pct_label.text = "BOSS %.0f%%" % (prog * 100.0)
+				_stage_pct_label.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.36, 1.0))
 		if _stage_canvas != null:
 			_stage_canvas.queue_redraw()
+
+## 返回顶部关卡/无尽进度条当前显示的标题文本（供测试验证）。
+func get_stage_title_text() -> String:
+	return _stage_title_label.text if _stage_title_label != null else ""
 
 func _on_stage_canvas_draw() -> void:
 	if _stage_canvas == null or _wave_director == null or not is_instance_valid(_wave_director):
@@ -856,6 +881,21 @@ func _on_stage_canvas_draw() -> void:
 	var bar_y: float = (h - 10.0) * 0.5
 	var track_rect: Rect2 = Rect2(4.0, bar_y, w - 20.0, 10.0)
 	_stage_canvas.draw_rect(track_rect, Color(0.11, 0.14, 0.22, 0.96), true)
+
+	if _wave_director.is_endless_mode():
+		var pulse: float = 0.78 + 0.22 * sin(_hud_pulse)
+		var sub_prog: float = clampf(fmod(_wave_director.get_endless_elapsed_sec(), WaveDirector.ENDLESS_TIER_INTERVAL_SEC) / WaveDirector.ENDLESS_TIER_INTERVAL_SEC, 0.0, 1.0)
+		var inner_rect: Rect2 = Rect2(track_rect.position.x + 1.0, track_rect.position.y + 1.0, track_rect.size.x - 2.0, track_rect.size.y - 2.0)
+		_stage_canvas.draw_rect(inner_rect, Color(0.46, 0.18, 0.78, 0.85), true)
+		var sweep_w: float = inner_rect.size.x * maxf(sub_prog, 0.08)
+		_stage_canvas.draw_rect(Rect2(inner_rect.position.x, inner_rect.position.y, sweep_w, inner_rect.size.y), Color(0.84, 0.36, 1.0, pulse), true)
+		_stage_canvas.draw_rect(track_rect, Color(0.05, 0.02, 0.09, 1.0), false, 2.0)
+		var cy_end: float = track_rect.position.y + track_rect.size.y * 0.5
+		var bx_end: float = track_rect.end.x + 6.0
+		_stage_canvas.draw_circle(Vector2(bx_end, cy_end), 7.5, Color(0.16, 0.05, 0.24, 1.0))
+		_stage_canvas.draw_circle(Vector2(bx_end, cy_end), 5.5, Color(0.84, 0.36, 1.0, 1.0))
+		_stage_canvas.draw_arc(Vector2(bx_end, cy_end), 7.5, 0.0, TAU, 20, Color(1.0, 0.88, 0.34, 1.0), 1.6, true)
+		return
 
 	var prog: float = _wave_director.get_stage_progress()
 	var fill_w: float = (track_rect.size.x - 2.0) * prog

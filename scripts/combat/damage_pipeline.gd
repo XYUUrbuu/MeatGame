@@ -102,6 +102,11 @@ var _frame_cap_warned: bool = false
 var _last_physics_frame: int = -1
 var _clock_sec: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _active_run_state: RunState = null
+
+## 绑定当前活跃单局 RunState，使每次结算后的实际伤害自动累加至 damage_by_source 输出战报。
+func bind_run_state(p_run_state: RunState) -> void:
+	_active_run_state = p_run_state
 
 func _ready() -> void:
 	_rng.randomize()
@@ -431,6 +436,8 @@ func process_damage(
 
 	var final_damage: float = maxf(ctx.base_damage, 0.0) * multiplier * maxf(damage_taken_multiplier, 0.0)
 	var is_kill: bool = _apply_damage_to_target(target, final_damage, ctx)
+	if _active_run_state != null and final_damage > 0.0:
+		_active_run_state.record_damage(ctx.source_id, final_damage)
 
 	result.accepted = true
 	result.block_reason = BlockReason.NONE
@@ -488,6 +495,8 @@ func flush_overflow_damage() -> Array[Dictionary]:
 		overflow_ctx.can_trigger_procs = false
 
 		var is_kill: bool = _apply_damage_to_target(target, total_damage, overflow_ctx)
+		if _active_run_state != null and total_damage > 0.0:
+			_active_run_state.record_damage(overflow_ctx.source_id, total_damage)
 		if is_inside_tree():
 			EventBus.enemy_hit.emit(target, overflow_ctx, total_damage, false)
 			if is_kill and is_instance_valid(target):
@@ -562,6 +571,7 @@ func reset() -> void:
 	_frame_cap_warned = false
 	_last_physics_frame = -1
 	_clock_sec = 0.0
+	_active_run_state = null
 
 func _ensure_attack_ids(ctx: AttackContext) -> void:
 	if ctx.attack_id <= 0:

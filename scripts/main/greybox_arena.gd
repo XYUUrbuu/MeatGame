@@ -99,6 +99,8 @@ var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
 var _step_trail: Dictionary = {}
 var _vending_spawn_timer: float = 18.0
 var _thermal_vents: Array[_ThermalVent] = []
+var _gold_credited_this_run: int = 0
+var _base_gold_multiplier: float = 1.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -116,6 +118,7 @@ func _ready() -> void:
 
 	player.position = PLAYER_SPAWN_POS
 	player.bind_run_state(_run_state)
+	DamagePipeline.bind_run_state(_run_state)
 	_player_diamond_cell = _world_to_diamond_cell(player.position)
 
 	weapon_controller.setup(player)
@@ -125,6 +128,7 @@ func _ready() -> void:
 	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
 	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_base_gold_multiplier = level_up_manager.gold_gain_multiplier
 	_init_stage_hazards()
 	level_up_screen.bind_manager(level_up_manager)
 	wave_director.arena_half_px = ARENA_HALF_PX
@@ -143,10 +147,14 @@ func _ready() -> void:
 		wave_director.boss_spawned.connect(_on_boss_spawned)
 	if not wave_director.boss_defeated.is_connected(_on_boss_defeated):
 		wave_director.boss_defeated.connect(_on_boss_defeated)
+	if not wave_director.endless_tier_changed.is_connected(_on_endless_tier_changed):
+		wave_director.endless_tier_changed.connect(_on_endless_tier_changed)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
 		run_result_screen.restart_requested.connect(_reset_arena)
 	if not run_result_screen.main_menu_requested.is_connected(_go_to_main_menu):
 		run_result_screen.main_menu_requested.connect(_go_to_main_menu)
+	if not run_result_screen.endless_requested.is_connected(_enter_endless_mode):
+		run_result_screen.endless_requested.connect(_enter_endless_mode)
 	if pause_menu != null:
 		if not pause_menu.resume_requested.is_connected(_toggle_pause):
 			pause_menu.resume_requested.connect(_toggle_pause)
@@ -186,6 +194,7 @@ func _exit_tree() -> void:
 		EventBus.enemy_killed.disconnect(_on_enemy_killed)
 	if EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.disconnect(_on_player_damaged)
+	DamagePipeline.bind_run_state(null)
 	VFXManager.register_camera(null)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
@@ -229,9 +238,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				var on_w04: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_TRUCK)
 				Log.info(_LOG_MODULE, "W04【次元裂隙大运卡车】: %s" % ("开启" if on_w04 else "关闭"))
 			KEY_K:
-				var boss: EnemyBossDDL = wave_director.force_spawn_boss()
+				var boss: EnemyBase = wave_director.force_spawn_boss()
 				if boss != null:
-					Log.info(_LOG_MODULE, "调试召唤：终局 Boss【%s】已登场！" % EnemyBossDDL.BOSS_DISPLAY_NAME)
+					var bname: String = String(boss.call(&"get_boss_display_name")) if boss.has_method(&"get_boss_display_name") else EnemyBossDDL.BOSS_DISPLAY_NAME
+					Log.info(_LOG_MODULE, "调试召唤：终局 Boss【%s】已登场！" % bname)
 			KEY_V:
 				wave_director.enabled = not wave_director.enabled
 				Log.info(_LOG_MODULE, "自动波次导演: %s" % ("开启" if wave_director.enabled else "暂停"))
@@ -461,6 +471,8 @@ func _reset_arena() -> void:
 	ultimate_controller.reset()
 	TimeManager.reset()
 	DamagePipeline.reset()
+	_run_state.reset_damage_stats()
+	DamagePipeline.bind_run_state(_run_state)
 	VFXManager.reset()
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
@@ -473,6 +485,8 @@ func _reset_arena() -> void:
 	weapon_controller.reset_progression()
 	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_base_gold_multiplier = level_up_manager.gold_gain_multiplier
+	_gold_credited_this_run = 0
 	_init_stage_hazards()
 	_sync_hud_character_identity()
 	synergy_manager.recompute()
@@ -517,6 +531,8 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringName) -> void:
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
 		level_up_screen.hide_draft()
+		var in_endless: bool = wave_director.is_endless_mode()
+		var gold_delta: int = maxi(_run_state.gold - _gold_credited_this_run, 0) if in_endless else -1
 		run_result_screen.show_result(
 			false,
 			_run_state,
@@ -524,8 +540,11 @@ func _on_player_damaged(_amount: float, remaining_hp: float, _source_id: StringN
 			_elite_kill_count,
 			wave_director.get_current_wave_title(),
 			false,
-			wave_director.get_stage_progress() * 100.0
+			wave_director.get_stage_progress() * 100.0,
+			in_endless,
+			gold_delta
 		)
+		_gold_credited_this_run = _run_state.gold
 
 func _on_run_timer_completed() -> void:
 	if not run_result_screen.is_open():
@@ -537,7 +556,29 @@ func _on_run_timer_completed() -> void:
 			_elite_kill_count,
 			wave_director.get_current_wave_title(),
 			wave_director.is_boss_defeated(),
-			wave_director.get_stage_progress() * 100.0
+			wave_director.get_stage_progress() * 100.0,
+			wave_director.is_endless_mode()
+		)
+		_gold_credited_this_run = _run_state.gold
+
+func _enter_endless_mode() -> void:
+	wave_director.start_endless_mode()
+	player.heal(player.max_hp * 0.35)
+	level_up_manager.gold_gain_multiplier = _base_gold_multiplier * wave_director.get_endless_gold_multiplier()
+	if combat_hud != null:
+		combat_hud.show_banner("🔥 进入无尽加班模式！每分钟怪物与金币倍率持续升级！", Color(0.82, 0.40, 1.0, 1.0))
+		combat_hud.refresh_status()
+
+func _on_endless_tier_changed(minute_index: int, scale_mult: float) -> void:
+	level_up_manager.gold_gain_multiplier = _base_gold_multiplier * wave_director.get_endless_gold_multiplier()
+	if minute_index >= 2 and combat_hud != null:
+		combat_hud.show_banner(
+			"∞ 无尽加班第 %d 分钟！敌怪倍率 x%.2f / 金币倍率 x%.2f" % [
+				minute_index,
+				scale_mult,
+				wave_director.get_endless_gold_multiplier(),
+			],
+			Color(0.84, 0.42, 1.0, 1.0)
 		)
 
 func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
@@ -593,8 +634,9 @@ func _refresh_debug_overlay() -> void:
 	var s01_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S01") if skill_controller.is_skill_active(&"S01") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S01") if skill_controller.get_cooldown_remaining(&"S01") > 0.0 else "就绪")
 	var s02_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S02") if skill_controller.is_skill_active(&"S02") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S02") if skill_controller.get_cooldown_remaining(&"S02") > 0.0 else "就绪")
 	var req_xp: int = LevelUpManager.get_required_xp(_run_state.level)
-	var boss_ref: EnemyBossDDL = wave_director.get_active_boss()
-	var boss_text: String = "存活 P%d (%.0f/%.0f)" % [boss_ref.get_phase(), boss_ref.current_hp, boss_ref.max_hp] if boss_ref != null else ("已击破" if wave_director.is_boss_defeated() else "进度 %.0f%%" % (wave_director.get_stage_progress() * 100.0))
+	var boss_ref: EnemyBase = wave_director.get_active_boss()
+	var boss_phase: int = int(boss_ref.call(&"get_phase")) if (boss_ref != null and boss_ref.has_method(&"get_phase")) else 1
+	var boss_text: String = "存活 P%d (%.0f/%.0f)" % [boss_phase, boss_ref.current_hp, boss_ref.max_hp] if boss_ref != null else ("已击破" if wave_director.is_boss_defeated() else "进度 %.0f%%" % (wave_director.get_stage_progress() * 100.0))
 
 	debug_label.text = "\n".join([
 		"[F3 详细调试浮层 | 2D HDR Glow]",

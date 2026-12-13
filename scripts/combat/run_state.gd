@@ -19,9 +19,71 @@ var weapons: Array[Dictionary] = []
 var relics: Array[Dictionary] = []
 ## 当前激活的构筑羁绊字典。
 var active_synergies: Dictionary = {}
+## 本局各输出源累计实际造成伤害字典：{source_id(StringName): float}。
+var damage_by_source: Dictionary = {}
 ## 本局核心遥测统计字典。
 var telemetry: Dictionary = {
 	"graze_count": 0,
 	"ult_cast_count": 0,
 	"dash_count": 0,
 }
+
+## 累加某输出源造成的实际伤害（自动归并常见武器派生子 ID 到主武器条目）。
+func record_damage(source_id: StringName, amount: float) -> void:
+	if amount <= 0.0:
+		return
+	var key: StringName = normalize_damage_source(source_id)
+	damage_by_source[key] = float(damage_by_source.get(key, 0.0)) + amount
+
+## 清空本局输出伤害统计（重开对局时调用）。
+func reset_damage_stats() -> void:
+	damage_by_source.clear()
+
+## 返回本局全源累计实际造成伤害总和。
+func get_total_damage() -> float:
+	var total: float = 0.0
+	for val: Variant in damage_by_source.values():
+		total += maxf(float(val), 0.0)
+	return total
+
+## 返回按实际伤害从高到低排序的前 limit 名输出源列表：[{source_id, damage, share}]。
+func get_top_damage_sources(limit: int = 4) -> Array[Dictionary]:
+	var total: float = get_total_damage()
+	var rows: Array[Dictionary] = []
+	for k: Variant in damage_by_source.keys():
+		var dmg: float = maxf(float(damage_by_source[k]), 0.0)
+		if dmg <= 0.0:
+			continue
+		var sid: StringName = k as StringName if k is StringName else StringName(String(k))
+		rows.append({
+			"source_id": sid,
+			"damage": dmg,
+			"share": dmg / maxf(total, 1.0),
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("damage", 0.0)) > float(b.get("damage", 0.0))
+	)
+	if limit > 0 and rows.size() > limit:
+		rows.resize(limit)
+	return rows
+
+## 将武器派生子 ID（如 W01_sword_wave / W02_EVO_chain）归并到对应主武器，保留独立武器/奥义/机关条目。
+static func normalize_damage_source(raw_id: StringName) -> StringName:
+	var s: String = String(raw_id)
+	if s.is_empty():
+		return &"unknown"
+	if s.begins_with("W01_EVO"):
+		return &"W01_EVO"
+	if s.begins_with("W02_EVO"):
+		return &"W02_EVO"
+	if s.begins_with("W04_EVO"):
+		return &"W04_EVO"
+	if s.begins_with("W01_"):
+		return &"W01"
+	if s.begins_with("W02_"):
+		return &"W02"
+	if s.begins_with("W03_"):
+		return &"W03"
+	if s.begins_with("W04_"):
+		return &"W04"
+	return raw_id

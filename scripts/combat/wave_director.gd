@@ -9,6 +9,14 @@ const BOSS_WARNING_DURATION_SEC: float = 1.50
 const SPAWN_MIN_RADIUS_PX: float = 520.0
 const SPAWN_MAX_RADIUS_PX: float = 700.0
 const ARENA_MARGIN_PX: float = 80.0
+const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
+const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
+const ENDLESS_BASE_HP_MULT: float = 1.20
+const ENDLESS_HP_STEP_PER_MIN: float = 0.25
+const ENDLESS_BASE_BUDGET_MULT: float = 1.15
+const ENDLESS_BUDGET_STEP_PER_MIN: float = 0.22
+const ENDLESS_BASE_GOLD_MULT: float = 1.15
+const ENDLESS_GOLD_STEP_PER_MIN: float = 0.20
 
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
@@ -24,6 +32,8 @@ signal boss_warning_started(boss_name: String)
 signal boss_spawned(boss: EnemyBase)
 signal boss_defeated(boss: EnemyBase)
 signal run_timer_completed()
+signal endless_started()
+signal endless_tier_changed(minute_index: int, scale_mult: float)
 
 ## 是否启用自动波次刷怪（支持灰盒场按 V 随时开关）。
 @export var enabled: bool = true
@@ -51,6 +61,10 @@ var _boss_spawned_flag: bool = false
 var _boss_defeated_flag: bool = false
 var _active_boss: EnemyBase = null
 var _total_spawned_count: int = 0
+var _endless_active: bool = false
+var _endless_elapsed_sec: float = 0.0
+var _endless_minute_tier: int = 0
+var _endless_elite_timer: float = ENDLESS_ELITE_INTERVAL_SEC
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -108,11 +122,17 @@ func reset() -> void:
 	_boss_defeated_flag = false
 	_active_boss = null
 	_total_spawned_count = 0
+	_endless_active = false
+	_endless_elapsed_sec = 0.0
+	_endless_minute_tier = 0
+	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
 
 func get_current_wave_index() -> int:
 	return _current_wave_index
 
 func get_current_wave_title() -> String:
+	if _endless_active:
+		return "∞ 无尽加班 · 第 %d 分钟（倍率 x%.2f）" % [get_endless_minute(), get_endless_hp_multiplier()]
 	if _boss_spawned_flag and not _boss_defeated_flag:
 		return "FINAL · Boss 决战"
 	if _boss_warning_active:
@@ -123,11 +143,50 @@ func get_current_wave_title() -> String:
 
 ## 返回当前关卡进度（0.0 ~ 1.0），用于顶部关卡进度条渲染。
 func get_stage_progress() -> float:
-	if _boss_spawned_flag or _boss_warning_active or _boss_defeated_flag:
+	if _endless_active or _boss_spawned_flag or _boss_warning_active or _boss_defeated_flag:
 		return 1.0
 	if _run_state == null:
 		return 0.0
 	return clampf(_run_state.elapsed_sec / maxf(run_victory_sec, 1.0), 0.0, 1.0)
+
+## 启动无尽加班模式：解除 Boss 胜利停刷状态，持续刷怪并每 60 秒提升怪物血量、预算与金币倍率。
+func start_endless_mode() -> void:
+	_endless_active = true
+	_boss_defeated_flag = false
+	_boss_spawned_flag = false
+	_boss_warning_active = false
+	_boss_warning_timer = 0.0
+	_active_boss = null
+	_endless_elapsed_sec = 0.0
+	_endless_minute_tier = 1
+	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
+	_budget_pool = 6.0
+	endless_started.emit()
+	endless_tier_changed.emit(_endless_minute_tier, get_endless_hp_multiplier())
+
+func is_endless_mode() -> bool:
+	return _endless_active
+
+func get_endless_elapsed_sec() -> float:
+	return _endless_elapsed_sec
+
+func get_endless_minute() -> int:
+	return maxi(_endless_minute_tier, 1) if _endless_active else 0
+
+func get_endless_hp_multiplier() -> float:
+	if not _endless_active:
+		return 1.0
+	return ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
+
+func get_endless_budget_multiplier() -> float:
+	if not _endless_active:
+		return 1.0
+	return ENDLESS_BASE_BUDGET_MULT + ENDLESS_BUDGET_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
+
+func get_endless_gold_multiplier() -> float:
+	if not _endless_active:
+		return 1.0
+	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
 ## 返回精英刷新节点在进度条上的归一化位置（0.0 ~ 1.0）。
 func get_elite_progress_markers() -> Array[float]:
@@ -174,6 +233,10 @@ func force_spawn_boss() -> EnemyBase:
 func step_director(combat_delta: float) -> int:
 	if not enabled or combat_delta <= 0.0 or _run_state == null or _player == null or _enemies_container == null:
 		return 0
+
+	if _endless_active:
+		return _step_endless_director(combat_delta)
+
 	if _boss_defeated_flag:
 		return 0
 
@@ -265,8 +328,52 @@ func spawn_enemy_data(data: EnemyData) -> EnemyBase:
 	elif enemy is EnemyBossAICore and _hazards_container != null:
 		(enemy as EnemyBossAICore).set_hazards_container(_hazards_container)
 	_enemies_container.add_child(enemy)
+	if _endless_active:
+		var hp_mult: float = get_endless_hp_multiplier()
+		if hp_mult > 1.0:
+			enemy.max_hp *= hp_mult
+			enemy.current_hp = enemy.max_hp
 	_total_spawned_count += 1
 	return enemy
+
+func _step_endless_director(combat_delta: float) -> int:
+	_endless_elapsed_sec += combat_delta
+	var new_tier: int = 1 + int(floorf(_endless_elapsed_sec / ENDLESS_TIER_INTERVAL_SEC))
+	if new_tier > _endless_minute_tier:
+		_endless_minute_tier = new_tier
+		endless_tier_changed.emit(_endless_minute_tier, get_endless_hp_multiplier())
+
+	var spawned_now: int = 0
+	_endless_elite_timer -= combat_delta
+	if _endless_elite_timer <= 0.0:
+		_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
+		var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+		if elite != null:
+			spawned_now += 1
+			elite_spawned.emit(elite, _run_state.elapsed_sec)
+
+	if _waves.is_empty():
+		return spawned_now
+	var top_wave: WaveData = _waves[_waves.size() - 1]
+	var scaled_rate: float = top_wave.budget_per_sec * get_endless_budget_multiplier()
+	_budget_pool = minf(_budget_pool + scaled_rate * combat_delta, scaled_rate * 4.0)
+
+	var live_count: int = get_live_enemy_count()
+	var safety_loops: int = 0
+	while live_count < max_live_enemies and safety_loops < 6:
+		safety_loops += 1
+		var picked: EnemyData = _pick_weighted_enemy(top_wave.enemy_weights)
+		if picked == null:
+			break
+		var cost: float = maxf(picked.spawn_cost, 0.5)
+		if _budget_pool < cost:
+			break
+		_budget_pool -= cost
+		var enemy: EnemyBase = spawn_enemy_data(picked)
+		if enemy != null:
+			live_count += 1
+			spawned_now += 1
+	return spawned_now
 
 func _spawn_boss_now() -> EnemyBase:
 	var target_boss_data: EnemyData = _DATA_BOSS_AI_CORE if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM else _DATA_BOSS_DDL
