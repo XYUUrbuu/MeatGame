@@ -16,6 +16,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
+[node name="BgShaderRect" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.04, 0.03, 0.09, 1)
+
 [node name="BgCanvas" type="Control" parent="Root"]
 layout_mode = 1
 anchors_preset = 15
@@ -23,6 +32,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 
 [node name="MainMargin" type="MarginContainer" parent="Root"]
 layout_mode = 1
@@ -31,21 +41,21 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 28
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 32
+theme_override_constants/margin_left = 44
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 44
+theme_override_constants/margin_bottom = 28
 
 [node name="MainVBox" type="VBoxContainer" parent="Root/MainMargin"]
 layout_mode = 2
-theme_override_constants/separation = 22
+theme_override_constants/separation = 20
 
 [node name="TopBar" type="HBoxContainer" parent="Root/MainMargin/MainVBox"]
 layout_mode = 2
 theme_override_constants/separation = 18
 
 [node name="CloseButton" type="Button" parent="Root/MainMargin/MainVBox/TopBar"]
-custom_minimum_size = Vector2(210, 48)
+custom_minimum_size = Vector2(210, 50)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "← 返回主菜单"
@@ -58,18 +68,18 @@ theme_override_constants/separation = 2
 
 [node name="TitleLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/TitleCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.99, 0.99, 1, 1)
-theme_override_colors/font_outline_color = Color(0.04, 0.03, 0.1, 1)
-theme_override_constants/outline_size = 7
-theme_override_font_sizes/font_size = 32
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.07, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 34
 text = "出击作战简报"
 horizontal_alignment = 1
 
 [node name="SubTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/TitleCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.36, 0.90, 1, 0.84)
+theme_override_colors/font_color = Color(1.0, 0.86, 0.22, 0.92)
 theme_override_font_sizes/font_size = 13
-text = "ARCADE SELECT // CONFIGURE AGENT & SECTOR"
+text = "AGENT DOSSIER & SECTOR BRIEFING // ARCADE SELECT"
 horizontal_alignment = 1
 
 [node name="GoldPill" type="PanelContainer" parent="Root/MainMargin/MainVBox/TopBar"]
@@ -78,30 +88,32 @@ size_flags_vertical = 4
 
 [node name="GoldLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/GoldPill"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.36, 1)
+theme_override_colors/font_color = Color(1, 0.88, 0.32, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 19
 text = "💰 金币余额：0"
 
 [node name="ContentSplit" type="HBoxContainer" parent="Root/MainMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 28
+theme_override_constants/separation = 26
 
 [node name="LeftCharacterStage" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 4.0
+size_flags_stretch_ratio = 4.2
 
 [node name="LeftVBox" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="FocusTopRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="SpriteStage" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow"]
-custom_minimum_size = Vector2(210, 210)
+custom_minimum_size = Vector2(246, 236)
 layout_mode = 2
 
 [node name="FocusHaloCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage"]
@@ -111,6 +123,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 
 [node name="FocusSpriteRect" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage"]
 layout_mode = 1
@@ -119,12 +132,14 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -90.0
-offset_top = -90.0
-offset_right = 90.0
-offset_bottom = 90.0
+offset_left = -110.0
+offset_top = -110.0
+offset_right = 110.0
+offset_bottom = 110.0
+pivot_offset = Vector2(110, 110)
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
@@ -140,27 +155,27 @@ size_flags_horizontal = 0
 
 [node name="RoleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol/RolePill"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.94, 1, 1)
+theme_override_colors/font_color = Color(0.26, 0.94, 1, 1)
 theme_override_font_sizes/font_size = 14
 text = "社畜剑客"
 
 [node name="FocusNameLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.04, 0.04, 0.1, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 34
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.07, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 36
 text = "林加班"
 
 [node name="FocusStatusLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.34, 1)
+theme_override_colors/font_color = Color(1, 0.88, 0.28, 1)
 theme_override_font_sizes/font_size = 15
 text = "★ 当前出战干员"
 
 [node name="FocusActionButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
 visible = false
-custom_minimum_size = Vector2(210, 42)
+custom_minimum_size = Vector2(214, 44)
 layout_mode = 2
 size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 16
@@ -170,7 +185,7 @@ text = "解锁角色"
 layout_mode = 2
 
 [node name="StatBarsCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/StatBarsPanel"]
-custom_minimum_size = Vector2(0, 148)
+custom_minimum_size = Vector2(0, 146)
 layout_mode = 2
 
 [node name="WeaponAndPassivePanel" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
@@ -180,10 +195,13 @@ layout_mode = 2
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="StartWeaponIcon" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox"]
-custom_minimum_size = Vector2(64, 64)
+[node name="WeaponIconFrame" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox"]
 layout_mode = 2
 size_flags_vertical = 4
+
+[node name="StartWeaponIcon" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponIconFrame"]
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
@@ -195,15 +213,15 @@ theme_override_constants/separation = 4
 
 [node name="StartWeaponLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.94, 1, 1)
+theme_override_colors/font_color = Color(0.32, 0.94, 1, 1)
 theme_override_font_sizes/font_size = 16
 text = "初始武装：W01 折叠机械太刀 + W02 冲锋枪"
 
 [node name="PassiveLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.92, 0.99, 0.94)
+theme_override_colors/font_color = Color(0.90, 0.94, 1, 0.95)
 theme_override_font_sizes/font_size = 14
-text = "均衡万金油，近远兼备，快速触发擦弹反击。"
+text = "核心被动：双持近远均衡开局，零门槛畅爽割草与擦弹反击"
 autowrap_mode = 3
 
 [node name="SpacerLeft" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
@@ -212,9 +230,9 @@ size_flags_vertical = 3
 
 [node name="RosterHeader" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.80, 0.96, 0.88)
-theme_override_font_sizes/font_size = 14
-text = "干员快速切换槽（点击切换 / 金币永久解锁）"
+theme_override_colors/font_color = Color(1.0, 0.86, 0.28, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "◆ 特工档案快切槽（点击查看 / 消耗金币永久解锁）"
 
 [node name="CharactersRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
 layout_mode = 2
@@ -223,13 +241,13 @@ theme_override_constants/separation = 12
 [node name="RightStagePanel" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 6.0
-theme_override_constants/separation = 20
+size_flags_stretch_ratio = 5.8
+theme_override_constants/separation = 18
 
 [node name="StagesRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 22
+theme_override_constants/separation = 20
 
 [node name="ModeContainer" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
 layout_mode = 2
@@ -241,19 +259,19 @@ theme_override_constants/separation = 16
 [node name="ModeTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.84, 0.90, 1, 0.94)
+theme_override_colors/font_color = Color(1.0, 0.88, 0.36, 0.96)
 theme_override_font_sizes/font_size = 17
-text = "对局节奏"
+text = "◆ 对局节奏"
 
 [node name="ModeQuickButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
-custom_minimum_size = Vector2(260, 48)
+custom_minimum_size = Vector2(260, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "⚡ 极速试玩 03:00"
 
 [node name="ModeStandardButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
-custom_minimum_size = Vector2(260, 48)
+custom_minimum_size = Vector2(260, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
@@ -267,13 +285,24 @@ theme_override_constants/separation = 18
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.76, 0.84, 0.96, 0.86)
-theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.84, 0.92, 1, 0.92)
+theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
 text = "已就绪：林加班 → 第一关 · 赛博加班写字楼"
 autowrap_mode = 3
 
 [node name="LaunchButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow"]
-custom_minimum_size = Vector2(360, 68)
+custom_minimum_size = Vector2(390, 74)
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
-text = "⚡ 立即出击 (ENTER)"
+text = "⚡ 立即空降战场  [ENTER]"
+
+[node name="LaunchSheenCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

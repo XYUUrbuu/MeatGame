@@ -14,6 +14,7 @@ class _TalentCardRefs extends RefCounted:
 	var buy_button: Button = null
 
 @onready var root_control: Control = $Root
+@onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var gold_label: Label = $Root/Center/Panel/VBox/HeaderRow/GoldPill/GoldLabel
 @onready var cards_grid: GridContainer = $Root/Center/Panel/VBox/CardsGrid
 @onready var refund_button: Button = $Root/Center/Panel/VBox/FooterRow/RefundButton
@@ -31,6 +32,7 @@ func _ready() -> void:
 	if not SaveManager.data_changed.is_connected(refresh_shop):
 		SaveManager.data_changed.connect(refresh_shop)
 	_build_cards()
+	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_secondary_button(refund_button, CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
 	refresh_shop()

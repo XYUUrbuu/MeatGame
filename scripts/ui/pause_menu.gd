@@ -7,6 +7,7 @@ signal restart_requested()
 signal main_menu_requested()
 
 @onready var root_control: Control = $Root
+@onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var resume_button: Button = $Root/Center/Panel/VBox/ResumeButton
 @onready var restart_button: Button = $Root/Center/Panel/VBox/RestartButton
 @onready var settings_button: Button = $Root/Center/Panel/VBox/SettingsButton
@@ -19,6 +20,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 92
 	root_control.visible = false
+	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.CYAN_NEON)
+	CyberUITheme.apply_primary_button(resume_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.GOLD_NEON)
+	CyberUITheme.apply_secondary_button(restart_button, CyberUITheme.GOLD_NEON)
+	CyberUITheme.apply_secondary_button(settings_button, CyberUITheme.CYAN_NEON)
+	CyberUITheme.apply_secondary_button(main_menu_button, CyberUITheme.CORAL_NEON)
 	resume_button.pressed.connect(_on_resume_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)

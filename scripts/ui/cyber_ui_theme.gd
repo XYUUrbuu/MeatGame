@@ -1,9 +1,13 @@
 class_name CyberUITheme
 extends RefCounted
-## 统一高对比度赛博动漫风 UI 样式工厂（彻底淘汰 Godot 默认灰按钮）。
+## 商业级赛博动漫街机 UI 样式工厂（ZZZ + Persona 5 + Hades 粗墨边 + 硬阴影 + 霓虹角标统一语言）。
 ##
-## 提供主 CTA 街机立体按钮（含悬停提亮与 Tween 微缩放）、次级左霓虹竖条玻璃按钮、
-## 选中/未选/锁定三态卡片、分段高亮胶囊开关及统一霓虹边框弹窗样式。
+## 提供：
+## - 动态背景 ShaderMaterial 加载工厂（cyber_menu_bg.gdshader）；
+## - 主 CTA 立体按钮（粗黑墨边 + 6px 硬投影 + 悬停微右滑/缩放 Tween + 音效反馈）；
+## - 次级左霓虹竖条玻璃卡片按钮；
+## - 选中/未选/锁定三态卡片、分段高亮胶囊开关、统一模态框面板；
+## - 自定义绘制工具（霓虹角标括号 ┌ ┐ └ ┘、半调漫画网点）。
 
 enum CardState {
 	UNSELECTED = 0,
@@ -11,74 +15,103 @@ enum CardState {
 	LOCKED = 2,
 }
 
-const MAGENTA_PRIMARY: Color = Color(0.86, 0.14, 0.54, 1.0)
-const CYAN_NEON: Color = Color(0.24, 0.92, 1.0, 1.0)
-const GOLD_NEON: Color = Color(1.0, 0.84, 0.24, 1.0)
-const VIOLET_NEON: Color = Color(0.68, 0.36, 1.0, 1.0)
-const CORAL_NEON: Color = Color(1.0, 0.30, 0.46, 1.0)
-const EMERALD_NEON: Color = Color(0.24, 0.96, 0.62, 1.0)
+const MENU_BG_SHADER_PATH: String = "res://assets/shaders/cyber_menu_bg.gdshader"
+
+const MAGENTA_PRIMARY: Color = Color(0.92, 0.12, 0.52, 1.0)
+const ORANGE_ACCENT: Color = Color(1.0, 0.46, 0.14, 1.0)
+const CYAN_NEON: Color = Color(0.20, 0.92, 1.0, 1.0)
+const GOLD_NEON: Color = Color(1.0, 0.86, 0.18, 1.0)
+const VIOLET_NEON: Color = Color(0.68, 0.34, 1.0, 1.0)
+const CORAL_NEON: Color = Color(1.0, 0.28, 0.44, 1.0)
+const EMERALD_NEON: Color = Color(0.22, 0.98, 0.60, 1.0)
+const INK_BLACK: Color = Color(0.03, 0.02, 0.06, 1.0)
+const HARD_SHADOW: Color = Color(0.02, 0.01, 0.05, 0.92)
 
 const _META_HOVER_WIRED: StringName = &"cyber_hover_wired"
 const _META_TWEEN_REF: StringName = &"cyber_hover_tween"
 
-## 主 CTA 按钮：品红/电光粉紫填充 + 底部 5px 暗色街机立体底边 + 亮青/亮黄高光边框 + 悬停提亮微缩放。
+static var _menu_bg_shader_cache: Shader = null
+
+## 创建全屏赛博动态背景 ShaderMaterial（自动缓存 shader 资源，容错返回）。
+static func create_menu_bg_material(
+	accent_cyan_col: Color = CYAN_NEON,
+	accent_magenta_col: Color = MAGENTA_PRIMARY,
+	scroll_speed: float = 0.68
+) -> ShaderMaterial:
+	if _menu_bg_shader_cache == null and ResourceLoader.exists(MENU_BG_SHADER_PATH):
+		var res: Resource = ResourceLoader.load(MENU_BG_SHADER_PATH)
+		if res is Shader:
+			_menu_bg_shader_cache = res as Shader
+	if _menu_bg_shader_cache == null:
+		return null
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _menu_bg_shader_cache
+	mat.set_shader_parameter(&"accent_cyan", accent_cyan_col)
+	mat.set_shader_parameter(&"accent_magenta", accent_magenta_col)
+	mat.set_shader_parameter(&"scroll_speed", scroll_speed)
+	return mat
+
+## 主 CTA 按钮：高饱和填充 + 3px 粗墨边 + 右下 6px 街机硬投影 + 悬停微放大提亮。
 static func apply_primary_button(
 	btn: Button,
 	fill_accent: Color = MAGENTA_PRIMARY,
-	highlight_border: Color = CYAN_NEON
+	highlight_border: Color = GOLD_NEON
 ) -> void:
 	if btn == null:
 		return
 	var normal: StyleBoxFlat = StyleBoxFlat.new()
 	normal.bg_color = fill_accent
-	normal.border_color = highlight_border
-	normal.border_width_left = 2
-	normal.border_width_top = 2
-	normal.border_width_right = 2
-	normal.border_width_bottom = 5
-	normal.set_corner_radius_all(12)
-	normal.content_margin_left = 22.0
-	normal.content_margin_right = 22.0
-	normal.content_margin_top = 10.0
-	normal.content_margin_bottom = 12.0
-	normal.shadow_color = Color(fill_accent.r, fill_accent.g, fill_accent.b, 0.45)
-	normal.shadow_size = 10
-	normal.shadow_offset = Vector2(0.0, 4.0)
+	normal.border_color = INK_BLACK
+	normal.border_width_left = 3
+	normal.border_width_top = 3
+	normal.border_width_right = 3
+	normal.border_width_bottom = 6
+	normal.corner_radius_top_left = 4
+	normal.corner_radius_top_right = 14
+	normal.corner_radius_bottom_right = 4
+	normal.corner_radius_bottom_left = 14
+	normal.content_margin_left = 24.0
+	normal.content_margin_right = 24.0
+	normal.content_margin_top = 12.0
+	normal.content_margin_bottom = 14.0
+	normal.shadow_color = Color(highlight_border.r, highlight_border.g, highlight_border.b, 0.85)
+	normal.shadow_size = 0
+	normal.shadow_offset = Vector2(6.0, 6.0)
 
 	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = fill_accent.lightened(0.16)
-	hover.border_color = GOLD_NEON if highlight_border == CYAN_NEON else Color.WHITE
-	hover.shadow_color = Color(highlight_border.r, highlight_border.g, highlight_border.b, 0.58)
-	hover.shadow_size = 14
+	hover.bg_color = fill_accent.lightened(0.14)
+	hover.border_color = highlight_border
+	hover.shadow_color = Color(CYAN_NEON.r, CYAN_NEON.g, CYAN_NEON.b, 0.92) if highlight_border == GOLD_NEON else Color(GOLD_NEON.r, GOLD_NEON.g, GOLD_NEON.b, 0.92)
+	hover.shadow_offset = Vector2(8.0, 7.0)
 
 	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = fill_accent.darkened(0.18)
-	pressed.border_width_bottom = 2
-	pressed.content_margin_top = 13.0
-	pressed.content_margin_bottom = 9.0
-	pressed.shadow_size = 4
-	pressed.shadow_offset = Vector2(0.0, 1.0)
+	pressed.bg_color = fill_accent.darkened(0.16)
+	pressed.border_width_bottom = 3
+	pressed.content_margin_top = 15.0
+	pressed.content_margin_bottom = 11.0
+	pressed.shadow_offset = Vector2(2.0, 2.0)
 
 	var disabled: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color(0.20, 0.16, 0.24, 0.72)
-	disabled.border_color = Color(0.42, 0.38, 0.50, 0.55)
-	disabled.shadow_size = 0
+	disabled.bg_color = Color(0.18, 0.16, 0.24, 0.78)
+	disabled.border_color = Color(0.36, 0.36, 0.46, 0.68)
+	disabled.shadow_color = Color(0.02, 0.02, 0.04, 0.55)
+	disabled.shadow_offset = Vector2(3.0, 3.0)
 
 	btn.add_theme_stylebox_override(&"normal", normal)
 	btn.add_theme_stylebox_override(&"hover", hover)
 	btn.add_theme_stylebox_override(&"pressed", pressed)
 	btn.add_theme_stylebox_override(&"focus", hover)
 	btn.add_theme_stylebox_override(&"disabled", disabled)
-	btn.add_theme_color_override(&"font_color", Color(0.99, 0.99, 1.0, 1.0))
-	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
-	btn.add_theme_color_override(&"font_pressed_color", Color(1.0, 0.95, 0.80, 1.0))
-	btn.add_theme_color_override(&"font_disabled_color", Color(0.62, 0.62, 0.70, 0.82))
-	btn.add_theme_color_override(&"font_outline_color", Color(0.06, 0.02, 0.09, 1.0))
-	btn.add_theme_constant_override(&"outline_size", 5)
+	btn.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 0.99, 0.88, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", GOLD_NEON)
+	btn.add_theme_color_override(&"font_disabled_color", Color(0.62, 0.64, 0.72, 0.84))
+	btn.add_theme_color_override(&"font_outline_color", INK_BLACK)
+	btn.add_theme_constant_override(&"outline_size", 6)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_attach_hover_scale_tween(btn, 1.03)
 
-## 次级功能按钮：深靛半透明玻璃底 + 左侧 5px 霓虹色条（青/金/紫区分功能）+ 细腻亮边。
+## 次级功能按钮：深靛玻璃底 + 左侧 6px 霓虹色条 + 3px 粗墨边 + 右下硬投影。
 static func apply_secondary_button(
 	btn: Button,
 	accent: Color = CYAN_NEON
@@ -86,50 +119,62 @@ static func apply_secondary_button(
 	if btn == null:
 		return
 	var normal: StyleBoxFlat = StyleBoxFlat.new()
-	normal.bg_color = Color(0.08, 0.10, 0.19, 0.92)
-	normal.border_color = Color(accent.r, accent.g, accent.b, 0.86)
-	normal.border_width_left = 5
-	normal.border_width_top = 1
-	normal.border_width_right = 1
-	normal.border_width_bottom = 2
-	normal.set_corner_radius_all(9)
+	normal.bg_color = Color(0.07, 0.08, 0.17, 0.95)
+	normal.border_color = Color(accent.r, accent.g, accent.b, 0.90)
+	normal.border_width_left = 6
+	normal.border_width_top = 2
+	normal.border_width_right = 2
+	normal.border_width_bottom = 3
+	normal.corner_radius_top_left = 3
+	normal.corner_radius_top_right = 10
+	normal.corner_radius_bottom_right = 3
+	normal.corner_radius_bottom_left = 10
 	normal.content_margin_left = 18.0
 	normal.content_margin_right = 16.0
 	normal.content_margin_top = 8.0
 	normal.content_margin_bottom = 8.0
+	normal.shadow_color = HARD_SHADOW
+	normal.shadow_size = 0
+	normal.shadow_offset = Vector2(5.0, 5.0)
 
 	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.13, 0.16, 0.29, 0.98)
-	hover.border_color = accent.lightened(0.14)
-	hover.border_width_top = 2
-	hover.border_width_right = 2
-	hover.shadow_color = Color(accent.r, accent.g, accent.b, 0.40)
-	hover.shadow_size = 8
+	hover.bg_color = Color(
+		lerpf(0.11, accent.r, 0.14),
+		lerpf(0.13, accent.g, 0.14),
+		lerpf(0.24, accent.b, 0.14),
+		0.98
+	)
+	hover.border_color = accent.lightened(0.18)
+	hover.border_width_top = 3
+	hover.border_width_right = 3
+	hover.shadow_color = Color(accent.r, accent.g, accent.b, 0.56)
+	hover.shadow_offset = Vector2(6.0, 6.0)
 
 	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.06, 0.08, 0.16, 0.98)
-	pressed.border_width_left = 7
-	pressed.shadow_size = 2
+	pressed.bg_color = Color(0.05, 0.06, 0.13, 0.98)
+	pressed.border_width_left = 8
+	pressed.shadow_offset = Vector2(2.0, 2.0)
 
 	var disabled: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color(0.07, 0.08, 0.13, 0.68)
-	disabled.border_color = Color(0.36, 0.40, 0.50, 0.45)
+	disabled.bg_color = Color(0.06, 0.07, 0.12, 0.72)
+	disabled.border_color = Color(0.34, 0.38, 0.48, 0.52)
+	disabled.shadow_offset = Vector2(2.0, 2.0)
 
 	btn.add_theme_stylebox_override(&"normal", normal)
 	btn.add_theme_stylebox_override(&"hover", hover)
 	btn.add_theme_stylebox_override(&"pressed", pressed)
 	btn.add_theme_stylebox_override(&"focus", hover)
 	btn.add_theme_stylebox_override(&"disabled", disabled)
-	btn.add_theme_color_override(&"font_color", Color(0.90, 0.95, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_color", Color(0.94, 0.97, 1.0, 1.0))
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
-	btn.add_theme_color_override(&"font_pressed_color", accent.lightened(0.20))
-	btn.add_theme_color_override(&"font_disabled_color", Color(0.54, 0.58, 0.68, 0.78))
-	btn.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.08, 1.0))
-	btn.add_theme_constant_override(&"outline_size", 3)
+	btn.add_theme_color_override(&"font_pressed_color", accent.lightened(0.24))
+	btn.add_theme_color_override(&"font_disabled_color", Color(0.54, 0.58, 0.68, 0.80))
+	btn.add_theme_color_override(&"font_outline_color", INK_BLACK)
+	btn.add_theme_constant_override(&"outline_size", 4)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_attach_hover_scale_tween(btn, 1.018)
+	_attach_hover_scale_tween(btn, 1.022)
 
-## 分段开关 / 胶囊页签按钮：选中态高饱和霓虹高亮，未选中态深蓝玻璃低饱和。
+## 分段开关 / 胶囊页签按钮：选中态高饱和高亮 + 硬投影，未选中态深蓝低饱和。
 static func apply_segment_button(
 	btn: Button,
 	selected: bool,
@@ -138,24 +183,31 @@ static func apply_segment_button(
 	if btn == null:
 		return
 	var normal: StyleBoxFlat = StyleBoxFlat.new()
-	normal.set_corner_radius_all(20)
+	normal.corner_radius_top_left = 6
+	normal.corner_radius_top_right = 18
+	normal.corner_radius_bottom_right = 6
+	normal.corner_radius_bottom_left = 18
 	normal.content_margin_left = 20.0
 	normal.content_margin_right = 20.0
-	normal.content_margin_top = 8.0
-	normal.content_margin_bottom = 8.0
+	normal.content_margin_top = 9.0
+	normal.content_margin_bottom = 9.0
 	if selected:
-		normal.bg_color = Color(accent.r * 0.34, accent.g * 0.34, accent.b * 0.34, 0.96)
+		normal.bg_color = Color(accent.r * 0.36, accent.g * 0.36, accent.b * 0.36, 0.98)
 		normal.border_color = accent
 		normal.set_border_width_all(3)
-		normal.shadow_color = Color(accent.r, accent.g, accent.b, 0.45)
-		normal.shadow_size = 8
+		normal.shadow_color = Color(accent.r, accent.g, accent.b, 0.55)
+		normal.shadow_size = 0
+		normal.shadow_offset = Vector2(4.0, 4.0)
 	else:
-		normal.bg_color = Color(0.07, 0.09, 0.16, 0.88)
-		normal.border_color = Color(0.34, 0.42, 0.58, 0.62)
+		normal.bg_color = Color(0.06, 0.08, 0.15, 0.90)
+		normal.border_color = Color(0.32, 0.40, 0.56, 0.68)
 		normal.set_border_width_all(2)
+		normal.shadow_color = HARD_SHADOW
+		normal.shadow_size = 0
+		normal.shadow_offset = Vector2(3.0, 3.0)
 
 	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = normal.bg_color.lightened(0.10)
+	hover.bg_color = normal.bg_color.lightened(0.12)
 	hover.border_color = accent
 
 	btn.add_theme_stylebox_override(&"normal", normal)
@@ -163,21 +215,26 @@ static func apply_segment_button(
 	btn.add_theme_stylebox_override(&"pressed", hover)
 	btn.add_theme_stylebox_override(&"focus", hover)
 	btn.add_theme_stylebox_override(&"disabled", normal)
-	var text_col: Color = Color.WHITE if selected else Color(0.74, 0.82, 0.94, 0.90)
+	var text_col: Color = Color.WHITE if selected else Color(0.76, 0.84, 0.96, 0.92)
 	btn.add_theme_color_override(&"font_color", text_col)
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
-	btn.add_theme_color_override(&"font_disabled_color", Color.WHITE if selected else Color(0.54, 0.60, 0.70, 0.75))
+	btn.add_theme_color_override(&"font_disabled_color", Color.WHITE if selected else Color(0.56, 0.62, 0.72, 0.78))
+	btn.add_theme_color_override(&"font_outline_color", INK_BLACK)
+	btn.add_theme_constant_override(&"outline_size", 3)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-## 三态卡片容器样式工厂（SELECTED 霓虹外框+微光 / UNSELECTED 深蓝低饱和 / LOCKED 暗灰半透明）。
+## 三态卡片容器样式工厂（SELECTED 粗霓虹框+硬投影 / UNSELECTED 深靛墨框 / LOCKED 暗灰半透明）。
 static func apply_card_style(
 	panel: PanelContainer,
 	state: CardState,
 	accent: Color = CYAN_NEON,
-	corner_radius: int = 14
+	corner_radius: int = 12
 ) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.set_corner_radius_all(corner_radius)
+	sb.corner_radius_top_left = maxi(corner_radius - 6, 3)
+	sb.corner_radius_top_right = corner_radius
+	sb.corner_radius_bottom_right = maxi(corner_radius - 6, 3)
+	sb.corner_radius_bottom_left = corner_radius
 	sb.content_margin_left = 16.0
 	sb.content_margin_right = 16.0
 	sb.content_margin_top = 14.0
@@ -185,48 +242,113 @@ static func apply_card_style(
 	match state:
 		CardState.SELECTED:
 			sb.bg_color = Color(
-				lerpf(0.09, accent.r, 0.14),
-				lerpf(0.11, accent.g, 0.14),
-				lerpf(0.20, accent.b, 0.14),
+				lerpf(0.08, accent.r, 0.16),
+				lerpf(0.09, accent.g, 0.16),
+				lerpf(0.18, accent.b, 0.16),
 				0.98
 			)
 			sb.border_color = accent
 			sb.set_border_width_all(3)
-			sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.44)
-			sb.shadow_size = 12
+			sb.border_width_bottom = 5
+			sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.62)
+			sb.shadow_size = 0
+			sb.shadow_offset = Vector2(6.0, 6.0)
 		CardState.LOCKED:
-			sb.bg_color = Color(0.06, 0.07, 0.11, 0.86)
-			sb.border_color = Color(0.36, 0.39, 0.48, 0.62)
+			sb.bg_color = Color(0.05, 0.06, 0.10, 0.88)
+			sb.border_color = Color(0.32, 0.35, 0.44, 0.68)
 			sb.set_border_width_all(2)
+			sb.shadow_color = HARD_SHADOW
+			sb.shadow_size = 0
+			sb.shadow_offset = Vector2(4.0, 4.0)
 		_:
-			sb.bg_color = Color(0.08, 0.10, 0.18, 0.92)
-			sb.border_color = Color(accent.r, accent.g, accent.b, 0.50)
+			sb.bg_color = Color(0.07, 0.09, 0.17, 0.94)
+			sb.border_color = Color(accent.r, accent.g, accent.b, 0.56)
 			sb.set_border_width_all(2)
+			sb.border_width_bottom = 4
+			sb.shadow_color = HARD_SHADOW
+			sb.shadow_size = 0
+			sb.shadow_offset = Vector2(5.0, 5.0)
 	if panel != null:
 		panel.add_theme_stylebox_override(&"panel", sb)
 	return sb
 
-## 悬浮胶囊徽章（金币余额、生涯摘要、标签徽章等）。
+## 统一模态框外壳（粗霓虹墨边 + 8px 硬阴影，供商店 / 图鉴 / 暂停 / 结算共用）。
+static func apply_modal_panel(
+	panel: PanelContainer,
+	border_accent: Color = CYAN_NEON
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.062, 0.125, 0.97)
+	sb.border_color = border_accent
+	sb.border_width_left = 4
+	sb.border_width_top = 3
+	sb.border_width_right = 3
+	sb.border_width_bottom = 6
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 18
+	sb.corner_radius_bottom_right = 6
+	sb.corner_radius_bottom_left = 18
+	sb.content_margin_left = 30.0
+	sb.content_margin_top = 24.0
+	sb.content_margin_right = 30.0
+	sb.content_margin_bottom = 24.0
+	sb.shadow_color = Color(border_accent.r * 0.55, border_accent.g * 0.55, border_accent.b * 0.55, 0.65)
+	sb.shadow_size = 0
+	sb.shadow_offset = Vector2(8.0, 8.0)
+	if panel != null:
+		panel.add_theme_stylebox_override(&"panel", sb)
+	return sb
+
+## 悬浮胶囊徽章（金币余额、生涯摘要、潮牌标签等，带粗墨边硬阴影）。
 static func apply_pill_badge(
 	panel: PanelContainer,
 	bg_col: Color,
 	border_col: Color,
-	corner_radius: int = 16
+	corner_radius: int = 14
 ) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg_col
 	sb.border_color = border_col
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(corner_radius)
+	sb.border_width_bottom = 4
+	sb.corner_radius_top_left = maxi(corner_radius - 6, 3)
+	sb.corner_radius_top_right = corner_radius
+	sb.corner_radius_bottom_right = maxi(corner_radius - 6, 3)
+	sb.corner_radius_bottom_left = corner_radius
 	sb.content_margin_left = 16.0
 	sb.content_margin_right = 16.0
 	sb.content_margin_top = 7.0
 	sb.content_margin_bottom = 7.0
-	sb.shadow_color = Color(border_col.r, border_col.g, border_col.b, 0.24)
-	sb.shadow_size = 6
+	sb.shadow_color = HARD_SHADOW
+	sb.shadow_size = 0
+	sb.shadow_offset = Vector2(4.0, 4.0)
 	if panel != null:
 		panel.add_theme_stylebox_override(&"panel", sb)
 	return sb
+
+## 在任意 Control 画布上绘制赛博四角角标括号（┌ ┐ └ ┘）。
+static func draw_corner_brackets(
+	canvas: CanvasItem,
+	rect: Rect2,
+	color: Color,
+	leg_len: float = 12.0,
+	line_w: float = 2.4
+) -> void:
+	if canvas == null or rect.size.x <= 4.0 or rect.size.y <= 4.0:
+		return
+	var l: float = minf(leg_len, minf(rect.size.x, rect.size.y) * 0.35)
+	var x0: float = rect.position.x
+	var y0: float = rect.position.y
+	var x1: float = rect.end.x
+	var y1: float = rect.end.y
+	canvas.draw_line(Vector2(x0, y0 + l), Vector2(x0, y0), color, line_w, true)
+	canvas.draw_line(Vector2(x0, y0), Vector2(x0 + l, y0), color, line_w, true)
+	canvas.draw_line(Vector2(x1 - l, y0), Vector2(x1, y0), color, line_w, true)
+	canvas.draw_line(Vector2(x1, y0), Vector2(x1, y0 + l), color, line_w, true)
+	canvas.draw_line(Vector2(x0, y1 - l), Vector2(x0, y1), color, line_w, true)
+	canvas.draw_line(Vector2(x0, y1), Vector2(x0 + l, y1), color, line_w, true)
+	canvas.draw_line(Vector2(x1 - l, y1), Vector2(x1, y1), color, line_w, true)
+	canvas.draw_line(Vector2(x1, y1 - l), Vector2(x1, y1), color, line_w, true)
 
 static func _attach_hover_scale_tween(btn: Button, hover_scale: float) -> void:
 	if btn.has_meta(_META_HOVER_WIRED):
@@ -253,7 +375,7 @@ static func _tween_button_scale(btn: Button, target: Vector2) -> void:
 			(old_tw as Tween).kill()
 	var tw: Tween = btn.create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.set_trans(Tween.TRANS_QUAD)
+	tw.set_trans(Tween.TRANS_BACK)
 	tw.set_ease(Tween.EASE_OUT)
-	tw.tween_property(btn, ^"scale", target, 0.11)
+	tw.tween_property(btn, ^"scale", target, 0.13)
 	btn.set_meta(_META_TWEEN_REF, tw)

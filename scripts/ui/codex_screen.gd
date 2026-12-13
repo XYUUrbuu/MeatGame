@@ -21,6 +21,7 @@ const WEAPON_CODEX_PATHS: Array[String] = [
 signal closed()
 
 @onready var root_control: Control = $Root
+@onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var summary_label: Label = $Root/Center/Panel/VBox/HeaderRow/SummaryLabel
 @onready var weapons_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/WeaponsTabButton
 @onready var relics_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/RelicsTabButton
@@ -41,6 +42,7 @@ func _ready() -> void:
 	relics_tab_btn.pressed.connect(_select_tab.bind(TabKind.RELICS))
 	enemies_tab_btn.pressed.connect(_select_tab.bind(TabKind.ENEMIES))
 	close_button.pressed.connect(hide_codex)
+	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.VIOLET_NEON)
 	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
 	if not SaveManager.data_changed.is_connected(_refresh_if_open):
 		SaveManager.data_changed.connect(_refresh_if_open)

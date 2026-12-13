@@ -1,10 +1,10 @@
 class_name LoadoutSelectScreen
 extends CanvasLayer
-## 全屏《街机选人》双区出击选择界面。
+## 商业级全屏《街机选人》沉浸式出击准备界面（ZZZ + Persona 5 粗墨边硬阴影 + 漫画网点 + 迷你地图风貌预览）。
 ##
-## - 顶部极简栏：返回主菜单、居中《出击作战简报》、高亮金币余额胶囊；
-## - 左侧角色聚焦展台（40%）：180×180 Q 版立绘 + 霓虹光环背板 + 4 条可视化属性条 + 初始武器与被动亮点 + 底部 3 个干员快切头像槽；
-## - 右侧关卡与节奏区（60%）：2 张大尺寸关卡主题海报卡（含 Boss 立绘预览与解锁逻辑）+ 极速/标准胶囊分段开关 + 右下角超大主 CTA。
+## - 全屏定制赛博 Shader 动态背景；
+## - 左侧「特工档案展台」（42%）：220×220 Q 版动态立绘 + 发光多边形漫画背板 + 4 条带刻度霓虹属性条（Tween 丝滑过渡）+ 初始武装卡 + 3 干员快切槽；
+## - 右侧「作战海域简报」（58%）：2 张海报级关卡卡（内置程序化迷你地图风貌预览 + Boss 头像 + 机制标签 + 难度星级 + 解锁按钮）+ 节奏分段切换器 + 扫光主 CTA。
 
 signal launch_requested()
 signal closed()
@@ -27,9 +27,11 @@ class _StagePosterView extends RefCounted:
 	var panel: PanelContainer = null
 	var status_label: Label = null
 	var boss_portrait: TextureRect = null
+	var minimap_canvas: Control = null
 	var action_button: Button = null
 
 @onready var root_control: Control = $Root
+@onready var bg_shader_rect: ColorRect = $Root/BgShaderRect
 @onready var bg_canvas: Control = $Root/BgCanvas
 @onready var close_button: Button = $Root/MainMargin/MainVBox/TopBar/CloseButton
 @onready var gold_pill: PanelContainer = $Root/MainMargin/MainVBox/TopBar/GoldPill
@@ -46,7 +48,8 @@ class _StagePosterView extends RefCounted:
 @onready var stat_bars_panel: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/StatBarsPanel
 @onready var stat_bars_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/StatBarsPanel/StatBarsCanvas
 @onready var weapon_passive_panel: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel
-@onready var start_weapon_icon: TextureRect = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/StartWeaponIcon
+@onready var weapon_icon_frame: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponIconFrame
+@onready var start_weapon_icon: TextureRect = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponIconFrame/StartWeaponIcon
 @onready var start_weapon_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol/StartWeaponLabel
 @onready var passive_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol/PassiveLabel
 @onready var characters_row: HBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/CharactersRow
@@ -57,6 +60,7 @@ class _StagePosterView extends RefCounted:
 @onready var mode_standard_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox/ModeStandardButton
 @onready var brief_hint_label: Label = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/BriefHintLabel
 @onready var launch_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton
+@onready var launch_sheen_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton/LaunchSheenCanvas
 
 var _is_open: bool = false
 var _phase: float = 0.0
@@ -65,16 +69,22 @@ var _focus_accent: Color = CyberUITheme.CYAN_NEON
 var _char_views: Array[_CharSlotView] = []
 var _stage_views: Array[_StagePosterView] = []
 var _stat_rows: Array[Dictionary] = []
+var _display_stat_ratios: Array[float] = [0.65, 0.80, 0.72, 0.68]
+var _bg_shader_mat: ShaderMaterial = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 96
 	root_control.visible = false
+	_bg_shader_mat = CyberUITheme.create_menu_bg_material(CyberUITheme.CYAN_NEON, CyberUITheme.VIOLET_NEON, 0.56)
+	if bg_shader_rect != null and _bg_shader_mat != null:
+		bg_shader_rect.material = _bg_shader_mat
 	_apply_static_theme()
 
 	bg_canvas.draw.connect(_on_bg_draw)
 	focus_halo_canvas.draw.connect(_on_focus_halo_draw)
 	stat_bars_canvas.draw.connect(_on_stat_bars_draw)
+	launch_sheen_canvas.draw.connect(_on_launch_sheen_draw)
 
 	close_button.pressed.connect(hide_loadout)
 	launch_button.pressed.connect(_on_launch_pressed)
@@ -98,12 +108,29 @@ func _process(delta: float) -> void:
 	if not _is_open:
 		return
 	_phase += delta
+	# 平滑过渡 4 条属性进度条
+	var bars_dirty: bool = false
+	for i: int in range(mini(_stat_rows.size(), _display_stat_ratios.size())):
+		var target_r: float = clampf(float(_stat_rows[i].get("ratio", 0.5)), 0.05, 1.0)
+		var next_r: float = lerpf(_display_stat_ratios[i], target_r, clampf(delta * 12.0, 0.0, 1.0))
+		if absf(next_r - _display_stat_ratios[i]) > 0.001:
+			_display_stat_ratios[i] = next_r
+			bars_dirty = true
+	if bars_dirty and stat_bars_canvas != null:
+		stat_bars_canvas.queue_redraw()
+
 	if focus_halo_canvas != null:
 		focus_halo_canvas.queue_redraw()
+	if launch_sheen_canvas != null:
+		launch_sheen_canvas.queue_redraw()
+	for sv: _StagePosterView in _stage_views:
+		if sv.minimap_canvas != null:
+			sv.minimap_canvas.queue_redraw()
 	if focus_sprite_rect != null:
-		var bob: float = sin(_phase * 2.8) * 5.0
-		focus_sprite_rect.offset_top = -90.0 + bob
-		focus_sprite_rect.offset_bottom = 90.0 + bob
+		var bob: float = sin(_phase * 2.8) * 6.0
+		focus_sprite_rect.offset_top = -110.0 + bob
+		focus_sprite_rect.offset_bottom = 110.0 + bob
+		focus_sprite_rect.rotation = sin(_phase * 2.0) * 0.028
 
 func _input(event: InputEvent) -> void:
 	if not _is_open:
@@ -120,6 +147,10 @@ func _input(event: InputEvent) -> void:
 
 func is_open() -> bool:
 	return _is_open
+
+## 返回选人界面使用的动态背景 ShaderMaterial（供自动化测试校验）。
+func get_bg_shader_material() -> ShaderMaterial:
+	return _bg_shader_mat
 
 func show_loadout() -> void:
 	_is_open = true
@@ -149,19 +180,19 @@ func get_stage_card_count() -> int:
 func get_preview_character() -> RunConfig.CharacterId:
 	return _preview_character
 
-## 供外部与单元测试快速切换预览/选中角色（已解锁角色同步生效）。
+## 供外部与单元测试快速切换预览/选中角色（已解锁角色同步生效并触发弹性缩放）。
 func focus_character(cid: RunConfig.CharacterId) -> void:
 	_preview_character = cid
 	var ckey: String = RunConfig.get_character_key(cid)
 	if SaveManager.is_character_unlocked(ckey):
 		RunConfig.selected_character = cid
 	refresh_view()
+	_pop_focus_sprite()
 
 func refresh_view() -> void:
 	if gold_label == null:
 		return
 	gold_label.text = "💰 金币余额：%d" % SaveManager.total_gold
-
 	_refresh_focus_stage()
 	_refresh_character_slots()
 	_refresh_stage_posters()
@@ -172,23 +203,13 @@ func _apply_static_theme() -> void:
 	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_primary_button(launch_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_pill_badge(gold_pill, Color(0.14, 0.10, 0.04, 0.96), CyberUITheme.GOLD_NEON, 16)
-
-	var left_sb: StyleBoxFlat = StyleBoxFlat.new()
-	left_sb.bg_color = Color(0.06, 0.07, 0.14, 0.92)
-	left_sb.border_color = Color(0.28, 0.88, 1.0, 0.52)
-	left_sb.set_border_width_all(2)
-	left_sb.set_corner_radius_all(18)
-	left_sb.content_margin_left = 22.0
-	left_sb.content_margin_right = 22.0
-	left_sb.content_margin_top = 18.0
-	left_sb.content_margin_bottom = 18.0
-	left_stage_panel.add_theme_stylebox_override(&"panel", left_sb)
+	CyberUITheme.apply_modal_panel(left_stage_panel, CyberUITheme.CYAN_NEON)
 
 	var inner_sb: StyleBoxFlat = StyleBoxFlat.new()
-	inner_sb.bg_color = Color(0.04, 0.05, 0.11, 0.86)
-	inner_sb.border_color = Color(0.26, 0.36, 0.56, 0.45)
-	inner_sb.set_border_width_all(1)
-	inner_sb.set_corner_radius_all(12)
+	inner_sb.bg_color = Color(0.04, 0.05, 0.11, 0.92)
+	inner_sb.border_color = Color(0.28, 0.42, 0.64, 0.62)
+	inner_sb.set_border_width_all(2)
+	inner_sb.set_corner_radius_all(10)
 	inner_sb.content_margin_left = 14.0
 	inner_sb.content_margin_right = 14.0
 	inner_sb.content_margin_top = 10.0
@@ -196,16 +217,43 @@ func _apply_static_theme() -> void:
 	stat_bars_panel.add_theme_stylebox_override(&"panel", inner_sb)
 	weapon_passive_panel.add_theme_stylebox_override(&"panel", inner_sb.duplicate() as StyleBoxFlat)
 
+	var icon_sb: StyleBoxFlat = StyleBoxFlat.new()
+	icon_sb.bg_color = Color(0.07, 0.09, 0.17, 0.96)
+	icon_sb.border_color = CyberUITheme.GOLD_NEON
+	icon_sb.set_border_width_all(2)
+	icon_sb.set_corner_radius_all(8)
+	icon_sb.content_margin_left = 6.0
+	icon_sb.content_margin_right = 6.0
+	icon_sb.content_margin_top = 6.0
+	icon_sb.content_margin_bottom = 6.0
+	weapon_icon_frame.add_theme_stylebox_override(&"panel", icon_sb)
+
 	var mode_sb: StyleBoxFlat = StyleBoxFlat.new()
-	mode_sb.bg_color = Color(0.06, 0.07, 0.14, 0.92)
-	mode_sb.border_color = Color(0.56, 0.40, 0.96, 0.54)
-	mode_sb.set_border_width_all(2)
-	mode_sb.set_corner_radius_all(16)
+	mode_sb.bg_color = Color(0.055, 0.065, 0.135, 0.95)
+	mode_sb.border_color = CyberUITheme.VIOLET_NEON
+	mode_sb.border_width_left = 4
+	mode_sb.border_width_top = 2
+	mode_sb.border_width_right = 2
+	mode_sb.border_width_bottom = 4
+	mode_sb.set_corner_radius_all(12)
 	mode_sb.content_margin_left = 20.0
 	mode_sb.content_margin_right = 20.0
 	mode_sb.content_margin_top = 12.0
 	mode_sb.content_margin_bottom = 12.0
+	mode_sb.shadow_color = CyberUITheme.HARD_SHADOW
+	mode_sb.shadow_size = 0
+	mode_sb.shadow_offset = Vector2(5.0, 5.0)
 	mode_container.add_theme_stylebox_override(&"panel", mode_sb)
+
+func _pop_focus_sprite() -> void:
+	if focus_sprite_rect == null or not is_inside_tree():
+		return
+	focus_sprite_rect.scale = Vector2(0.84, 1.12)
+	var tw: Tween = create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_trans(Tween.TRANS_BACK)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(focus_sprite_rect, ^"scale", Vector2.ONE, 0.22)
 
 func _refresh_focus_stage() -> void:
 	var cfg: Dictionary = RunConfig.get_character_config(_preview_character)
@@ -217,15 +265,15 @@ func _refresh_focus_stage() -> void:
 	_focus_accent = accent
 
 	focus_sprite_rect.texture = PlaceholderArt.get_character_sprite(int(_preview_character), 0)
-	focus_sprite_rect.modulate = Color.WHITE if unlocked else Color(0.56, 0.60, 0.72, 0.92)
+	focus_sprite_rect.modulate = Color.WHITE if unlocked else Color(0.54, 0.58, 0.70, 0.92)
 	focus_name_label.text = String(cfg.get("name", "林加班"))
 	role_label.text = "【%s】" % String(cfg.get("title", "社畜剑客"))
 	role_label.add_theme_color_override(&"font_color", accent)
 	CyberUITheme.apply_pill_badge(
 		role_pill,
-		Color(accent.r * 0.18, accent.g * 0.18, accent.b * 0.18, 0.94),
+		Color(accent.r * 0.20, accent.g * 0.20, accent.b * 0.22, 0.96),
 		accent,
-		12
+		10
 	)
 
 	if is_selected:
@@ -241,14 +289,13 @@ func _refresh_focus_stage() -> void:
 		CyberUITheme.apply_secondary_button(focus_action_button, accent)
 	else:
 		focus_status_label.text = "🔒 尚未解锁（永久解锁 %d 金币）" % cost
-		focus_status_label.add_theme_color_override(&"font_color", Color(1.0, 0.64, 0.44, 1.0))
+		focus_status_label.add_theme_color_override(&"font_color", Color(1.0, 0.62, 0.42, 1.0))
 		focus_action_button.visible = true
 		var affordable: bool = SaveManager.total_gold >= cost
 		focus_action_button.disabled = not affordable
 		focus_action_button.text = "解锁干员 · %d 金币" % cost if affordable else "金币不足 (%d/%d)" % [SaveManager.total_gold, cost]
-		CyberUITheme.apply_primary_button(focus_action_button, Color(0.76, 0.48, 0.08, 1.0), CyberUITheme.GOLD_NEON)
+		CyberUITheme.apply_primary_button(focus_action_button, Color(0.80, 0.48, 0.08, 1.0), CyberUITheme.GOLD_NEON)
 
-	# 初始武器徽章与核心被动亮点
 	var start_weapons: Array = cfg.get("starting_weapons", []) as Array
 	var first_wid: StringName = &"W01"
 	if not start_weapons.is_empty():
@@ -267,6 +314,9 @@ func _refresh_focus_stage() -> void:
 			passive_label.text = "核心被动：双持近远均衡开局，零门槛畅爽割草与擦弹反击"
 
 	_stat_rows = _build_stat_rows(_preview_character, cfg)
+	if not _is_open:
+		for i: int in range(mini(_stat_rows.size(), _display_stat_ratios.size())):
+			_display_stat_ratios[i] = float(_stat_rows[i].get("ratio", 0.5))
 	stat_bars_canvas.queue_redraw()
 	focus_halo_canvas.queue_redraw()
 
@@ -335,7 +385,7 @@ func _build_character_slots() -> void:
 		panel.add_child(vbox)
 
 		var portrait: TextureRect = TextureRect.new()
-		portrait.custom_minimum_size = Vector2(68.0, 68.0)
+		portrait.custom_minimum_size = Vector2(72.0, 72.0)
 		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -405,27 +455,28 @@ func _build_stage_posters() -> void:
 		var skey: String = String(cfg.get("key", ""))
 		var accent: Color = cfg.get("accent", CyberUITheme.VIOLET_NEON) as Color
 		var cost: int = int(cfg.get("unlock_cost", 0))
+		var is_s2: bool = (sid == RunConfig.StageId.STAGE2_SERVER_ROOM)
 
 		var panel: PanelContainer = PanelContainer.new()
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var vbox: VBoxContainer = VBoxContainer.new()
-		vbox.add_theme_constant_override(&"separation", 12)
+		vbox.add_theme_constant_override(&"separation", 10)
 		panel.add_child(vbox)
 
-		# 顶部主题色条海报横幅
+		# 1. 顶部主题色条横幅（含扇区英文标 + 难度星级）
 		var banner: PanelContainer = PanelContainer.new()
 		var banner_sb: StyleBoxFlat = StyleBoxFlat.new()
-		banner_sb.bg_color = Color(accent.r * 0.20, accent.g * 0.20, accent.b * 0.24, 0.96)
+		banner_sb.bg_color = Color(accent.r * 0.22, accent.g * 0.20, accent.b * 0.26, 0.96)
 		banner_sb.border_color = accent
-		banner_sb.border_width_left = 5
-		banner_sb.border_width_bottom = 2
-		banner_sb.set_corner_radius_all(10)
+		banner_sb.border_width_left = 6
+		banner_sb.border_width_bottom = 3
+		banner_sb.set_corner_radius_all(8)
 		banner_sb.content_margin_left = 14.0
 		banner_sb.content_margin_right = 14.0
-		banner_sb.content_margin_top = 10.0
-		banner_sb.content_margin_bottom = 10.0
+		banner_sb.content_margin_top = 8.0
+		banner_sb.content_margin_bottom = 8.0
 		banner.add_theme_stylebox_override(&"panel", banner_sb)
 		vbox.add_child(banner)
 
@@ -438,16 +489,16 @@ func _build_stage_posters() -> void:
 		banner_row.add_child(title_col)
 
 		var sector_tag: Label = Label.new()
-		sector_tag.text = "SECTOR 01 // CYBER OFFICE" if sid == RunConfig.StageId.STAGE1_CYBER_OFFICE else "SECTOR 02 // NEON SERVER ROOM"
+		sector_tag.text = "SECTOR 02 // NEON SERVER ROOM   难度 ★★★★★" if is_s2 else "SECTOR 01 // CYBER OFFICE   难度 ★★★☆☆"
 		sector_tag.add_theme_font_size_override(&"font_size", 11)
-		sector_tag.add_theme_color_override(&"font_color", accent.lightened(0.20))
+		sector_tag.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON if is_s2 else accent.lightened(0.24))
 		title_col.add_child(sector_tag)
 
 		var name_lbl: Label = Label.new()
 		name_lbl.text = String(cfg.get("name", ""))
-		name_lbl.add_theme_font_size_override(&"font_size", 22)
+		name_lbl.add_theme_font_size_override(&"font_size", 21)
 		name_lbl.add_theme_color_override(&"font_color", Color.WHITE)
-		name_lbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.09, 1.0))
+		name_lbl.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
 		name_lbl.add_theme_constant_override(&"outline_size", 4)
 		title_col.add_child(name_lbl)
 
@@ -456,23 +507,43 @@ func _build_stage_posters() -> void:
 		status_lbl.add_theme_font_size_override(&"font_size", 14)
 		banner_row.add_child(status_lbl)
 
-		# 中间 Boss 立绘预览区
-		var boss_box: HBoxContainer = HBoxContainer.new()
-		boss_box.add_theme_constant_override(&"separation", 14)
-		vbox.add_child(boss_box)
+		# 2. 中间双窗：左侧程序化迷你地图风貌预览 + 右侧高清 Boss 预览
+		var visual_row: HBoxContainer = HBoxContainer.new()
+		visual_row.add_theme_constant_override(&"separation", 12)
+		vbox.add_child(visual_row)
+
+		var map_frame: PanelContainer = PanelContainer.new()
+		map_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var map_sb: StyleBoxFlat = StyleBoxFlat.new()
+		map_sb.bg_color = Color(0.03, 0.04, 0.09, 0.96)
+		map_sb.border_color = Color(accent.r, accent.g, accent.b, 0.72)
+		map_sb.set_border_width_all(2)
+		map_sb.set_corner_radius_all(8)
+		map_sb.content_margin_left = 4.0
+		map_sb.content_margin_right = 4.0
+		map_sb.content_margin_top = 4.0
+		map_sb.content_margin_bottom = 4.0
+		map_frame.add_theme_stylebox_override(&"panel", map_sb)
+		visual_row.add_child(map_frame)
+
+		var minimap_canvas: Control = Control.new()
+		minimap_canvas.custom_minimum_size = Vector2(180.0, 122.0)
+		minimap_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		minimap_canvas.draw.connect(_draw_stage_minimap.bind(minimap_canvas, is_s2))
+		map_frame.add_child(minimap_canvas)
 
 		var boss_frame: PanelContainer = PanelContainer.new()
-		var boss_frame_sb: StyleBoxFlat = StyleBoxFlat.new()
-		boss_frame_sb.bg_color = Color(0.04, 0.05, 0.11, 0.94)
-		boss_frame_sb.border_color = Color(accent.r, accent.g, accent.b, 0.62)
-		boss_frame_sb.set_border_width_all(2)
-		boss_frame_sb.set_corner_radius_all(12)
-		boss_frame_sb.content_margin_left = 8.0
-		boss_frame_sb.content_margin_right = 8.0
-		boss_frame_sb.content_margin_top = 8.0
-		boss_frame_sb.content_margin_bottom = 8.0
-		boss_frame.add_theme_stylebox_override(&"panel", boss_frame_sb)
-		boss_box.add_child(boss_frame)
+		var boss_sb: StyleBoxFlat = StyleBoxFlat.new()
+		boss_sb.bg_color = Color(0.05, 0.04, 0.11, 0.96)
+		boss_sb.border_color = Color(1.0, 0.30, 0.56, 0.86)
+		boss_sb.set_border_width_all(2)
+		boss_sb.set_corner_radius_all(10)
+		boss_sb.content_margin_left = 6.0
+		boss_sb.content_margin_right = 6.0
+		boss_sb.content_margin_top = 6.0
+		boss_sb.content_margin_bottom = 6.0
+		boss_frame.add_theme_stylebox_override(&"panel", boss_sb)
+		visual_row.add_child(boss_frame)
 
 		var boss_portrait: TextureRect = TextureRect.new()
 		boss_portrait.custom_minimum_size = Vector2(118.0, 118.0)
@@ -480,40 +551,28 @@ func _build_stage_posters() -> void:
 		boss_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		boss_portrait.texture = (
 			PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
-			if sid == RunConfig.StageId.STAGE2_SERVER_ROOM
+			if is_s2
 			else PlaceholderArtEnemiesExt.get_boss_ddl_texture()
 		)
 		boss_frame.add_child(boss_portrait)
 
-		var boss_info: VBoxContainer = VBoxContainer.new()
-		boss_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		boss_info.alignment = BoxContainer.ALIGNMENT_CENTER
-		boss_info.add_theme_constant_override(&"separation", 6)
-		boss_box.add_child(boss_info)
-
-		var boss_tag: Label = Label.new()
-		boss_tag.text = "终局 BOSS 预警"
-		boss_tag.add_theme_font_size_override(&"font_size", 12)
-		boss_tag.add_theme_color_override(&"font_color", Color(1.0, 0.42, 0.62, 1.0))
-		boss_info.add_child(boss_tag)
-
-		var boss_name_lbl: Label = Label.new()
-		boss_name_lbl.text = String(cfg.get("boss_name", ""))
-		boss_name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		boss_name_lbl.add_theme_font_size_override(&"font_size", 19)
-		boss_name_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.94, 1.0))
-		boss_info.add_child(boss_name_lbl)
+		# 3. Boss 名称与场地机制要点
+		var boss_lbl: Label = Label.new()
+		boss_lbl.text = "👑 终局 BOSS：%s" % String(cfg.get("boss_name", ""))
+		boss_lbl.add_theme_font_size_override(&"font_size", 16)
+		boss_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.62, 0.80, 1.0))
+		vbox.add_child(boss_lbl)
 
 		var mech_lbl: Label = Label.new()
 		mech_lbl.text = (
-			"• 暗紫霓虹写字楼地砖\n• 贩卖机能量补给与赶工潮\n• 终局直面全屏红激光裁决"
-			if sid == RunConfig.StageId.STAGE1_CYBER_OFFICE
-			else "• 深靛蓝青色电路板矩阵\n• 周期过热喷口（灼烧怪 / 冲刺加速+25%）\n• 旋转十字激光 + 算法追踪弹幕"
+			"• 暗紫霓虹写字楼菱形光网 + 能量贩卖机随机补给\n• 敌军随时间持续强化，终局直面全屏红激光裁决"
+			if not is_s2
+			else "• 深靛蓝青色电路板矩阵 + 周期性服务器过热喷口\n• 喷口灼烧敌人 / 主角冲刺穿过加速 +25% · 旋转十字激光"
 		)
 		mech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mech_lbl.add_theme_font_size_override(&"font_size", 13)
-		mech_lbl.add_theme_color_override(&"font_color", Color(0.80, 0.89, 0.98, 0.92))
-		boss_info.add_child(mech_lbl)
+		mech_lbl.add_theme_color_override(&"font_color", Color(0.84, 0.91, 0.99, 0.94))
+		vbox.add_child(mech_lbl)
 
 		var spacer: Control = Control.new()
 		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -535,15 +594,75 @@ func _build_stage_posters() -> void:
 		view.panel = panel
 		view.status_label = status_lbl
 		view.boss_portrait = boss_portrait
+		view.minimap_canvas = minimap_canvas
 		view.action_button = btn
 		_stage_views.append(view)
+
+func _draw_stage_minimap(canvas: Control, is_stage2: bool) -> void:
+	var sz: Vector2 = canvas.size
+	if sz.x <= 10.0 or sz.y <= 10.0:
+		return
+	var rect: Rect2 = Rect2(Vector2.ZERO, sz)
+	if not is_stage2:
+		# 一关：暗紫赛博写字楼天际线剪影 + 发光菱形地板网 + 贩卖机绿标
+		canvas.draw_rect(rect, Color(0.08, 0.04, 0.16, 1.0), true)
+		var bldg_heights: Array[float] = [0.46, 0.62, 0.38, 0.72, 0.54, 0.66, 0.42]
+		var bw: float = sz.x / float(bldg_heights.size())
+		for i: int in range(bldg_heights.size()):
+			var bh: float = sz.y * bldg_heights[i] * 0.62
+			var bx: float = float(i) * bw
+			var by: float = sz.y * 0.56 - bh
+			canvas.draw_rect(Rect2(bx + 2.0, by, bw - 4.0, bh), Color(0.14, 0.08, 0.26, 1.0), true)
+			# 霓虹窗口像素点
+			var wy: float = by + 6.0
+			while wy < sz.y * 0.54 - 4.0:
+				var wx: float = bx + 6.0
+				while wx < bx + bw - 8.0:
+					var wcol: Color = Color(0.96, 0.34, 0.74, 0.85) if (int(wx + wy) % 3 == 0) else Color(0.32, 0.88, 1.0, 0.72)
+					canvas.draw_rect(Rect2(wx, wy, 4.0, 3.0), wcol, true)
+					wx += 8.0
+				wy += 7.0
+		# 菱形地砖光网
+		var hy: float = sz.y * 0.56
+		canvas.draw_line(Vector2(0.0, hy), Vector2(sz.x, hy), Color(0.86, 0.32, 1.0, 0.90), 2.0)
+		for g: int in range(-4, 10):
+			var gx: float = float(g) * 26.0 + fmod(_phase * 18.0, 26.0)
+			canvas.draw_line(Vector2(gx, hy), Vector2(gx - 38.0, sz.y), Color(0.68, 0.36, 1.0, 0.36), 1.4)
+			canvas.draw_line(Vector2(gx, hy), Vector2(gx + 38.0, sz.y), Color(0.68, 0.36, 1.0, 0.36), 1.4)
+		canvas.draw_circle(Vector2(sz.x * 0.28, sz.y * 0.78), 5.0, CyberUITheme.EMERALD_NEON)
+		canvas.draw_circle(Vector2(sz.x * 0.74, sz.y * 0.72), 5.0, CyberUITheme.MAGENTA_PRIMARY)
+	else:
+		# 二关：深靛蓝服务器机柜阵列 + 青色电路总线 + 过热喷口激光警示圈
+		canvas.draw_rect(rect, Color(0.03, 0.07, 0.16, 1.0), true)
+		var rack_cnt: int = 5
+		var rw: float = (sz.x - 24.0) / float(rack_cnt)
+		for i: int in range(rack_cnt):
+			var rx: float = 12.0 + float(i) * rw
+			canvas.draw_rect(Rect2(rx + 2.0, 10.0, rw - 6.0, sz.y * 0.44), Color(0.07, 0.14, 0.28, 1.0), true)
+			canvas.draw_rect(Rect2(rx + 2.0, 10.0, rw - 6.0, sz.y * 0.44), Color(0.20, 0.88, 1.0, 0.48), false, 1.5)
+			var blink: float = 0.55 + 0.45 * sin(_phase * 4.0 + float(i) * 1.3)
+			canvas.draw_circle(Vector2(rx + 8.0, 18.0), 2.5, Color(0.22, 0.98, 0.84, blink))
+			canvas.draw_circle(Vector2(rx + 16.0, 18.0), 2.5, Color(1.0, 0.36, 0.44, 1.0 - blink * 0.4))
+		# 电路地板与脉冲过热喷口
+		var cy: float = sz.y * 0.76
+		for j: int in range(3):
+			var ly: float = sz.y * 0.60 + float(j) * 16.0
+			canvas.draw_line(Vector2(6.0, ly), Vector2(sz.x - 6.0, ly), Color(0.18, 0.84, 1.0, 0.35), 1.5)
+		var pulse_r: float = 10.0 + 4.0 * sin(_phase * 3.8)
+		for vx: float in [sz.x * 0.28, sz.x * 0.72]:
+			canvas.draw_circle(Vector2(vx, cy), pulse_r, Color(1.0, 0.46, 0.16, 0.36))
+			canvas.draw_arc(Vector2(vx, cy), pulse_r + 3.0, 0.0, TAU, 20, Color(0.26, 0.96, 1.0, 0.92), 2.0, true)
+		# 十字扫描激光线
+		var lx: float = sz.x * 0.5
+		canvas.draw_line(Vector2(lx - 26.0, cy - 16.0), Vector2(lx + 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
+		canvas.draw_line(Vector2(lx + 26.0, cy - 16.0), Vector2(lx - 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
 
 func _refresh_stage_posters() -> void:
 	for sv: _StagePosterView in _stage_views:
 		var unlocked: bool = SaveManager.is_stage_unlocked(sv.stage_key)
 		var selected: bool = unlocked and (RunConfig.selected_stage == sv.stage_id)
 		if selected:
-			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.SELECTED, CyberUITheme.GOLD_NEON, 16)
+			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.SELECTED, CyberUITheme.GOLD_NEON, 14)
 			sv.boss_portrait.modulate = Color.WHITE
 			sv.status_label.text = "★ 当前目标"
 			sv.status_label.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON)
@@ -551,7 +670,7 @@ func _refresh_stage_posters() -> void:
 			sv.action_button.disabled = true
 			CyberUITheme.apply_segment_button(sv.action_button, true, CyberUITheme.GOLD_NEON)
 		elif unlocked:
-			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.UNSELECTED, sv.accent, 16)
+			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.UNSELECTED, sv.accent, 14)
 			sv.boss_portrait.modulate = Color.WHITE
 			sv.status_label.text = "已开放"
 			sv.status_label.add_theme_color_override(&"font_color", CyberUITheme.EMERALD_NEON)
@@ -559,7 +678,7 @@ func _refresh_stage_posters() -> void:
 			sv.action_button.disabled = false
 			CyberUITheme.apply_secondary_button(sv.action_button, sv.accent)
 		else:
-			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.LOCKED, sv.accent, 16)
+			CyberUITheme.apply_card_style(sv.panel, CyberUITheme.CardState.LOCKED, sv.accent, 14)
 			sv.boss_portrait.modulate = Color(0.48, 0.54, 0.66, 0.85)
 			sv.status_label.text = "🔒 未解锁"
 			sv.status_label.add_theme_color_override(&"font_color", Color(1.0, 0.56, 0.44, 0.96))
@@ -581,7 +700,7 @@ func _refresh_brief_summary() -> void:
 	var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 	var scfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
 	var mode_tag: String = "极速 03:00" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "标准 10:00"
-	brief_hint_label.text = "已就绪：%s【%s】 → %s（%s）" % [
+	brief_hint_label.text = "出击方案：%s【%s】 → %s（%s）" % [
 		String(ccfg.get("name", "林加班")),
 		String(ccfg.get("title", "社畜剑客")),
 		String(scfg.get("name", "第一关")),
@@ -599,6 +718,7 @@ func _on_character_slot_pressed(cid: RunConfig.CharacterId, ckey: String, cost: 
 	else:
 		AudioManager.play_sfx(&"sfx_ui_click", 0.02, -3.0, 0.03)
 	refresh_view()
+	_pop_focus_sprite()
 
 func _on_focus_action_pressed() -> void:
 	var cfg: Dictionary = RunConfig.get_character_config(_preview_character)
@@ -637,36 +757,35 @@ func _ensure_valid_selection() -> void:
 
 func _on_bg_draw() -> void:
 	var sz: Vector2 = bg_canvas.size
-	if sz.x <= 1.0 or sz.y <= 1.0:
+	if sz.x <= 10.0 or sz.y <= 10.0:
 		return
-	var bands: int = 16
-	for i: int in range(bands):
-		var t: float = float(i) / float(bands)
-		var y0: float = t * sz.y
-		var h: float = sz.y / float(bands) + 1.5
-		var c: Color = Color(0.05, 0.03, 0.11, 0.98).lerp(Color(0.02, 0.06, 0.13, 0.98), t)
-		bg_canvas.draw_rect(Rect2(0.0, y0, sz.x, h), c)
-	# 细斜向赛博扫描网格
-	var line_col: Color = Color(0.24, 0.64, 0.94, 0.07)
-	var step: float = 96.0
-	var x: float = -sz.y * 0.4
-	while x < sz.x + sz.y * 0.4:
-		bg_canvas.draw_line(Vector2(x, 0.0), Vector2(x + sz.y * 0.35, sz.y), line_col, 1.5)
-		x += step
+	var font: Font = ThemeDB.fallback_font
+	bg_canvas.draw_set_transform(Vector2(26.0, sz.y - 24.0), -0.06, Vector2.ONE)
+	bg_canvas.draw_string(font, Vector2.ZERO, "BRIEFING // DEPLOYMENT SELECT", HORIZONTAL_ALIGNMENT_LEFT, -1, 76, Color(0.22, 0.90, 1.0, 0.045))
+	bg_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _on_focus_halo_draw() -> void:
 	var sz: Vector2 = focus_halo_canvas.size
-	if sz.x <= 1.0 or sz.y <= 1.0:
+	if sz.x <= 10.0 or sz.y <= 10.0:
 		return
 	var center: Vector2 = sz * 0.5
-	var r_outer: float = minf(sz.x, sz.y) * 0.46
-	focus_halo_canvas.draw_circle(center, r_outer, Color(_focus_accent.r, _focus_accent.g, _focus_accent.b, 0.12))
-	focus_halo_canvas.draw_circle(center, r_outer * 0.72, Color(_focus_accent.r, _focus_accent.g, _focus_accent.b, 0.18))
-	focus_halo_canvas.draw_arc(center, r_outer, 0.0, TAU, 48, Color(_focus_accent.r, _focus_accent.g, _focus_accent.b, 0.78), 2.5, true)
-	var spin: float = _phase * 1.1
+	var r_outer: float = minf(sz.x, sz.y) * 0.47
+	# 发光八边形漫画爆发背板
+	var poly: PackedVector2Array = PackedVector2Array()
+	for i: int in range(8):
+		var ang: float = _phase * 0.5 + float(i) * (TAU / 8.0)
+		var rad: float = r_outer * (0.96 if (i % 2 == 0) else 0.80)
+		poly.append(center + Vector2.from_angle(ang) * rad)
+	focus_halo_canvas.draw_colored_polygon(poly, Color(_focus_accent.r, _focus_accent.g, _focus_accent.b, 0.16))
+	var poly_loop: PackedVector2Array = poly.duplicate()
+	poly_loop.append(poly[0])
+	focus_halo_canvas.draw_polyline(poly_loop, Color(_focus_accent.r, _focus_accent.g, _focus_accent.b, 0.84), 2.6, true)
+
+	var spin: float = -_phase * 1.1
 	for k: int in range(3):
 		var a0: float = spin + float(k) * (TAU / 3.0)
-		focus_halo_canvas.draw_arc(center, r_outer * 0.84, a0, a0 + 0.95, 20, Color(1.0, 0.92, 0.52, 0.85), 3.0, true)
+		focus_halo_canvas.draw_arc(center, r_outer * 0.72, a0, a0 + 0.90, 20, CyberUITheme.GOLD_NEON, 3.2, true)
+	CyberUITheme.draw_corner_brackets(focus_halo_canvas, Rect2(Vector2(6.0, 6.0), sz - Vector2(12.0, 12.0)), _focus_accent, 12.0, 2.2)
 
 func _on_stat_bars_draw() -> void:
 	var sz: Vector2 = stat_bars_canvas.size
@@ -675,43 +794,48 @@ func _on_stat_bars_draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var row_count: int = _stat_rows.size()
 	var row_h: float = sz.y / float(row_count)
-	var label_w: float = 54.0
-	var value_w: float = 136.0
+	var label_w: float = 52.0
+	var value_w: float = 142.0
 	var bar_x: float = label_w + 8.0
-	var bar_w: float = maxf(60.0, sz.x - bar_x - value_w - 8.0)
+	var bar_w: float = maxf(64.0, sz.x - bar_x - value_w - 8.0)
 
 	for i: int in range(row_count):
 		var row: Dictionary = _stat_rows[i]
 		var lbl: String = String(row.get("label", ""))
-		var ratio: float = clampf(float(row.get("ratio", 0.5)), 0.05, 1.0)
+		var ratio: float = _display_stat_ratios[i] if i < _display_stat_ratios.size() else clampf(float(row.get("ratio", 0.5)), 0.05, 1.0)
 		var val_txt: String = String(row.get("value", ""))
 		var col: Color = row.get("color", CyberUITheme.CYAN_NEON) as Color
 
 		var cy: float = row_h * (float(i) + 0.5)
-		stat_bars_canvas.draw_string(
-			font,
-			Vector2(2.0, cy + 5.0),
-			lbl,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			label_w,
-			15,
-			Color(0.84, 0.90, 0.98, 0.95)
-		)
-		var track_rect: Rect2 = Rect2(bar_x, cy - 8.0, bar_w, 16.0)
-		stat_bars_canvas.draw_rect(track_rect, Color(0.10, 0.13, 0.22, 0.95), true)
-		stat_bars_canvas.draw_rect(track_rect, Color(col.r, col.g, col.b, 0.36), false, 1.5)
+		stat_bars_canvas.draw_string(font, Vector2(2.0, cy + 5.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, label_w, 15, Color(0.88, 0.93, 1.0, 0.96))
 
-		var fill_w: float = maxf(8.0, bar_w * ratio)
-		var fill_rect: Rect2 = Rect2(bar_x + 2.0, cy - 6.0, fill_w - 4.0, 12.0)
-		stat_bars_canvas.draw_rect(fill_rect, col, true)
-		stat_bars_canvas.draw_rect(Rect2(bar_x + 2.0, cy - 6.0, fill_w - 4.0, 4.0), col.lightened(0.32), true)
+		var track_rect: Rect2 = Rect2(bar_x, cy - 9.0, bar_w, 18.0)
+		stat_bars_canvas.draw_rect(track_rect, Color(0.09, 0.11, 0.20, 0.96), true)
+		var fill_w: float = maxf(8.0, (bar_w - 4.0) * clampf(ratio, 0.05, 1.0))
+		stat_bars_canvas.draw_rect(Rect2(bar_x + 2.0, cy - 7.0, fill_w, 14.0), col, true)
+		stat_bars_canvas.draw_rect(Rect2(bar_x + 2.0, cy - 7.0, fill_w, 5.0), col.lightened(0.36), true)
 
-		stat_bars_canvas.draw_string(
-			font,
-			Vector2(bar_x + bar_w + 10.0, cy + 5.0),
-			val_txt,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			value_w,
-			14,
-			col.lightened(0.22)
-		)
+		# 8 段霓虹发光刻度线
+		for seg: int in range(1, 8):
+			var sx: float = bar_x + (bar_w * float(seg) / 8.0)
+			stat_bars_canvas.draw_line(Vector2(sx, cy - 8.0), Vector2(sx, cy + 8.0), Color(0.03, 0.02, 0.07, 0.80), 2.0)
+
+		stat_bars_canvas.draw_rect(track_rect, CyberUITheme.INK_BLACK, false, 2.2)
+		stat_bars_canvas.draw_string(font, Vector2(bar_x + bar_w + 10.0, cy + 5.0), val_txt, HORIZONTAL_ALIGNMENT_LEFT, value_w, 14, col.lightened(0.24))
+
+func _on_launch_sheen_draw() -> void:
+	var sz: Vector2 = launch_sheen_canvas.size
+	if sz.x <= 10.0 or sz.y <= 10.0:
+		return
+	var cycle: float = fmod(_phase * 0.85, 2.4)
+	if cycle < 0.8:
+		var u: float = cycle / 0.8
+		var cx: float = lerpf(-70.0, sz.x + 70.0, u)
+		var sheen: PackedVector2Array = PackedVector2Array([
+			Vector2(cx - 24.0, 0.0),
+			Vector2(cx + 16.0, 0.0),
+			Vector2(cx - 14.0, sz.y),
+			Vector2(cx - 54.0, sz.y),
+		])
+		launch_sheen_canvas.draw_colored_polygon(sheen, Color(1.0, 0.98, 0.90, 0.30))
+	CyberUITheme.draw_corner_brackets(launch_sheen_canvas, Rect2(Vector2(7.0, 6.0), sz - Vector2(14.0, 12.0)), CyberUITheme.GOLD_NEON, 12.0, 2.2)
