@@ -1,0 +1,380 @@
+class_name CodexScreen
+extends CanvasLayer
+## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R22 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
+
+enum TabKind {
+	WEAPONS = 0,
+	RELICS = 1,
+	ENEMIES = 2,
+}
+
+const WEAPON_CODEX_PATHS: Array[String] = [
+	"res://data/weapons/res_wpn_w01_katana.tres",
+	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
+	"res://data/weapons/res_wpn_w03_muyu.tres",
+	"res://data/weapons/res_wpn_w04_truck.tres",
+	"res://data/weapons/res_wpn_w01_evo.tres",
+	"res://data/weapons/res_wpn_w02_evo.tres",
+	"res://data/weapons/res_wpn_w04_evo.tres",
+]
+
+signal closed()
+
+@onready var root_control: Control = $Root
+@onready var summary_label: Label = $Root/Center/Panel/VBox/HeaderRow/SummaryLabel
+@onready var weapons_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/WeaponsTabButton
+@onready var relics_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/RelicsTabButton
+@onready var enemies_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/EnemiesTabButton
+@onready var content_grid: GridContainer = $Root/Center/Panel/VBox/Scroll/ContentGrid
+@onready var close_button: Button = $Root/Center/Panel/VBox/FooterRow/CloseButton
+
+var _is_open: bool = false
+var _active_tab: TabKind = TabKind.WEAPONS
+var _weapons_cache: Array[WeaponData] = []
+var _relics_cache: Array[RelicData] = []
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 96
+	root_control.visible = false
+	weapons_tab_btn.pressed.connect(_select_tab.bind(TabKind.WEAPONS))
+	relics_tab_btn.pressed.connect(_select_tab.bind(TabKind.RELICS))
+	enemies_tab_btn.pressed.connect(_select_tab.bind(TabKind.ENEMIES))
+	close_button.pressed.connect(hide_codex)
+	if not SaveManager.data_changed.is_connected(_refresh_if_open):
+		SaveManager.data_changed.connect(_refresh_if_open)
+	_load_catalogs()
+
+func _exit_tree() -> void:
+	if SaveManager.data_changed.is_connected(_refresh_if_open):
+		SaveManager.data_changed.disconnect(_refresh_if_open)
+
+func _input(event: InputEvent) -> void:
+	if not _is_open:
+		return
+	if event is InputEventKey:
+		var k: InputEventKey = event as InputEventKey
+		if k.pressed and not k.echo and k.physical_keycode == KEY_ESCAPE:
+			hide_codex()
+			get_viewport().set_input_as_handled()
+
+func is_open() -> bool:
+	return _is_open
+
+func show_codex(initial_tab: TabKind = TabKind.WEAPONS) -> void:
+	_is_open = true
+	_active_tab = initial_tab
+	refresh_codex()
+	root_control.visible = true
+	close_button.grab_focus()
+
+func hide_codex() -> void:
+	if not _is_open:
+		return
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	_is_open = false
+	root_control.visible = false
+	closed.emit()
+
+func select_tab(tab: TabKind) -> void:
+	_active_tab = tab
+	refresh_codex()
+
+func get_displayed_entry_count() -> int:
+	return content_grid.get_child_count() if content_grid != null else 0
+
+func get_weapon_catalog_count() -> int:
+	return _weapons_cache.size()
+
+func get_relic_catalog_count() -> int:
+	return _relics_cache.size()
+
+func refresh_codex() -> void:
+	if content_grid == null:
+		return
+	_update_summary()
+	_update_tab_highlights()
+	for child: Node in content_grid.get_children():
+		child.free()
+
+	match _active_tab:
+		TabKind.WEAPONS:
+			content_grid.columns = 2
+			_populate_weapons()
+		TabKind.RELICS:
+			content_grid.columns = 3
+			_populate_relics()
+		TabKind.ENEMIES:
+			content_grid.columns = 2
+			_populate_enemies()
+
+func _select_tab(tab: TabKind) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	select_tab(tab)
+
+func _refresh_if_open() -> void:
+	if _is_open:
+		refresh_codex()
+
+func _load_catalogs() -> void:
+	_weapons_cache.clear()
+	for p: String in WEAPON_CODEX_PATHS:
+		if ResourceLoader.exists(p):
+			var r: Resource = ResourceLoader.load(p)
+			if r is WeaponData:
+				_weapons_cache.append(r as WeaponData)
+	_relics_cache.clear()
+	for p: String in LevelUpManager.DEFAULT_RELIC_PATHS:
+		if ResourceLoader.exists(p):
+			var r: Resource = ResourceLoader.load(p)
+			if r is RelicData:
+				_relics_cache.append(r as RelicData)
+
+func _update_summary() -> void:
+	if summary_label == null:
+		return
+	var w_found: int = 0
+	for w: WeaponData in _weapons_cache:
+		if SaveManager.is_weapon_discovered(w.id):
+			w_found += 1
+	var r_found: int = 0
+	for r: RelicData in _relics_cache:
+		if SaveManager.is_relic_discovered(r.id):
+			r_found += 1
+	summary_label.text = "已收录：武器 %d/%d  |  遗物 %d/%d  |  历史总击杀 %d" % [
+		w_found,
+		_weapons_cache.size(),
+		r_found,
+		_relics_cache.size(),
+		SaveManager.total_kills,
+	]
+
+func _update_tab_highlights() -> void:
+	weapons_tab_btn.disabled = (_active_tab == TabKind.WEAPONS)
+	relics_tab_btn.disabled = (_active_tab == TabKind.RELICS)
+	enemies_tab_btn.disabled = (_active_tab == TabKind.ENEMIES)
+
+func _populate_weapons() -> void:
+	for w: WeaponData in _weapons_cache:
+		var discovered: bool = SaveManager.is_weapon_discovered(w.id)
+		var is_evo: bool = String(w.id).ends_with("_EVO")
+		var rarity: int = 3 if is_evo else 1
+		var icon: Texture2D = PlaceholderArt.resolve_item_icon(w.id, rarity, w.icon)
+		var w_name: String = w.display_name if not w.display_name.is_empty() else String(w.id)
+		var tag_text: String = "超进化终极" if is_evo else "基础武器"
+		var desc: String = w.description_bbcode if not w.description_bbcode.is_empty() else "自动循环攻击武器。"
+		var extra: String = "基础伤害 %.0f · 冷却 %.2fs · 射程 %.0fpx" % [w.base_damage, w.base_cooldown, w.range_px]
+		if not w.evolution_preview.is_empty():
+			extra += "\n" + w.evolution_preview
+		content_grid.add_child(_make_horizontal_entry_card(icon, w_name, tag_text, desc, extra, discovered, Color(1.0, 0.84, 0.28, 1.0) if is_evo else Color(0.30, 0.88, 1.0, 1.0)))
+
+func _populate_relics() -> void:
+	for r: RelicData in _relics_cache:
+		var discovered: bool = SaveManager.is_relic_discovered(r.id)
+		var art: Texture2D = PlaceholderArt.resolve_card_art(r.id, r.rarity, r.card_art, r.icon)
+		var r_name: String = r.display_name if not r.display_name.is_empty() else String(r.id)
+		var accent: Color = _rarity_color(r.rarity)
+		var panel: PanelContainer = _make_card_shell(accent if discovered else Color(0.32, 0.34, 0.42, 0.72), discovered)
+		panel.custom_minimum_size = Vector2(340.0, 272.0)
+
+		var vbox: VBoxContainer = VBoxContainer.new()
+		vbox.add_theme_constant_override(&"separation", 6)
+		panel.add_child(vbox)
+
+		var art_rect: TextureRect = TextureRect.new()
+		art_rect.custom_minimum_size = Vector2(0.0, 118.0)
+		art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art_rect.texture = art
+		if not discovered:
+			art_rect.modulate = Color(0.28, 0.30, 0.36, 0.80)
+		vbox.add_child(art_rect)
+
+		var head: HBoxContainer = HBoxContainer.new()
+		vbox.add_child(head)
+
+		var name_lbl: Label = Label.new()
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.text = "%s (%s)" % [r_name, String(r.id)]
+		name_lbl.add_theme_font_size_override(&"font_size", 17)
+		name_lbl.add_theme_color_override(&"font_color", Color.WHITE if discovered else Color(0.62, 0.66, 0.74, 0.90))
+		head.add_child(name_lbl)
+
+		var state_lbl: Label = Label.new()
+		state_lbl.text = "已收录" if discovered else "未发现"
+		state_lbl.add_theme_font_size_override(&"font_size", 13)
+		state_lbl.add_theme_color_override(&"font_color", Color(0.42, 0.96, 0.66, 1.0) if discovered else Color(0.62, 0.64, 0.72, 0.85))
+		head.add_child(state_lbl)
+
+		var desc_lbl: RichTextLabel = RichTextLabel.new()
+		desc_lbl.bbcode_enabled = true
+		desc_lbl.scroll_active = false
+		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_lbl.add_theme_font_size_override(&"normal_font_size", 13)
+		desc_lbl.text = r.description_bbcode if discovered else "[color=#7b8296]局内拾取此遗物后点亮高清彩图与完整图鉴。[/color]"
+		vbox.add_child(desc_lbl)
+
+		content_grid.add_child(panel)
+
+func _populate_enemies() -> void:
+	var roster: Array[Dictionary] = [
+		{
+			"id": &"slime",
+			"name": "摸鱼史莱姆",
+			"role": "普通小怪",
+			"tex": PlaceholderArt.get_slime_texture(),
+			"bio": "成群结队蠕动逼近的荧光果冻怪，擅长人海合围，击杀稳定掉落翠绿经验晶体。",
+			"accent": Color(0.32, 0.94, 0.78, 1.0),
+		},
+		{
+			"id": &"keyboard_warrior",
+			"name": "暴走键盘侠",
+			"role": "突进小怪",
+			"tex": PlaceholderArt.get_keyboard_warrior_texture(),
+			"bio": "亮红蓄力 0.55s 后发起高速折线冲锋，注意看地面虚线走廊并利用冲刺擦弹反打。",
+			"accent": Color(1.0, 0.44, 0.36, 1.0),
+		},
+		{
+			"id": &"danmaku_turret",
+			"name": "弹幕喷子炮台",
+			"role": "远程小怪",
+			"tex": PlaceholderArtEnemiesExt.get_turret_enemy_texture(),
+			"bio": "保持中距离并周期发射 3 连红光扇形弹幕，可借助静音结界或极限冲刺穿过弹幕充能。",
+			"accent": Color(0.84, 0.46, 1.0, 1.0),
+		},
+		{
+			"id": &"popup_bomber",
+			"name": "404 自爆弹窗",
+			"role": "自爆小怪",
+			"tex": PlaceholderArtEnemiesExt.get_popup_bomber_texture(),
+			"bio": "贴近主角即刻亮红倒计时引爆，击杀或引诱自爆时保持安全距离。",
+			"accent": Color(1.0, 0.28, 0.42, 1.0),
+		},
+		{
+			"id": &"elite_kpi",
+			"name": "精英 · KPI 监工",
+			"role": "精英 Boss",
+			"tex": PlaceholderArtEnemiesExt.get_elite_kpi_texture(),
+			"bio": "按波次节点巡场的重装西装机甲，发射品红 Boss 弹幕；击杀必掉全图经验磁铁与高额金币。",
+			"accent": Color(1.0, 0.74, 0.24, 1.0),
+		},
+		{
+			"id": &"boss_ddl",
+			"name": "终极甲方 · DDL 裁决机",
+			"role": "一关终局 Boss",
+			"tex": PlaceholderArtEnemiesExt.get_boss_ddl_texture(),
+			"bio": "第一关终局 Boss：需求螺旋弹幕、紧急加塞二段冲锋与全员加班雷区循环压制，半血进入 P2 狂暴。",
+			"accent": Color(1.0, 0.22, 0.62, 1.0),
+		},
+		{
+			"id": &"boss_ai_core",
+			"name": "AI 降本增效核心",
+			"role": "二关终局 Boss",
+			"tex": PlaceholderArtEnemiesExt.get_boss_ai_core_texture(),
+			"bio": "第二关终局 Boss：十字/六向旋转降本激光、算法追踪扇形弹幕与 404 自爆无人机群三连轮转。",
+			"accent": Color(0.24, 0.94, 1.0, 1.0),
+		},
+	]
+	for item: Dictionary in roster:
+		var eid: StringName = item.get("id", &"slime") as StringName
+		var kills: int = SaveManager.get_enemy_kill_count(eid)
+		var tex: Texture2D = item.get("tex", null) as Texture2D
+		var accent: Color = item.get("accent", Color.WHITE) as Color
+		var extra: String = "累计击杀：%d" % kills
+		content_grid.add_child(_make_horizontal_entry_card(
+			tex,
+			String(item.get("name", "")),
+			String(item.get("role", "")),
+			String(item.get("bio", "")),
+			extra,
+			kills > 0,
+			accent
+		))
+
+func _make_horizontal_entry_card(
+	tex: Texture2D,
+	title: String,
+	badge_text: String,
+	desc_bbcode: String,
+	footer_text: String,
+	discovered: bool,
+	accent: Color
+) -> PanelContainer:
+	var panel: PanelContainer = _make_card_shell(accent if discovered else Color(0.32, 0.34, 0.42, 0.72), discovered)
+	panel.custom_minimum_size = Vector2(530.0, 152.0)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 14)
+	panel.add_child(hbox)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(96.0, 96.0)
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture = tex
+	if not discovered:
+		icon_rect.modulate = Color(0.34, 0.36, 0.42, 0.80)
+	hbox.add_child(icon_rect)
+
+	var col: VBoxContainer = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override(&"separation", 4)
+	hbox.add_child(col)
+
+	var head: HBoxContainer = HBoxContainer.new()
+	col.add_child(head)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.text = title
+	title_lbl.add_theme_font_size_override(&"font_size", 19)
+	title_lbl.add_theme_color_override(&"font_color", Color.WHITE if discovered else Color(0.68, 0.72, 0.80, 0.90))
+	head.add_child(title_lbl)
+
+	var badge_lbl: Label = Label.new()
+	badge_lbl.text = "%s · %s" % [badge_text, "已解锁" if discovered else "未遭遇"]
+	badge_lbl.add_theme_font_size_override(&"font_size", 13)
+	badge_lbl.add_theme_color_override(&"font_color", accent if discovered else Color(0.60, 0.64, 0.72, 0.85))
+	head.add_child(badge_lbl)
+
+	var desc_lbl: RichTextLabel = RichTextLabel.new()
+	desc_lbl.bbcode_enabled = true
+	desc_lbl.scroll_active = false
+	desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc_lbl.add_theme_font_size_override(&"normal_font_size", 14)
+	desc_lbl.text = desc_bbcode
+	col.add_child(desc_lbl)
+
+	var foot_lbl: Label = Label.new()
+	foot_lbl.text = footer_text
+	foot_lbl.add_theme_font_size_override(&"font_size", 13)
+	foot_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.36, 0.96) if discovered else Color(0.62, 0.66, 0.76, 0.85))
+	col.add_child(foot_lbl)
+	return panel
+
+func _make_card_shell(border_col: Color, discovered: bool) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.10, 0.11, 0.19, 0.96) if discovered else Color(0.07, 0.08, 0.12, 0.92)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 12.0
+	sb.content_margin_bottom = 12.0
+	panel.add_theme_stylebox_override(&"panel", sb)
+	return panel
+
+func _rarity_color(rarity: int) -> Color:
+	match rarity:
+		1:
+			return Color(0.28, 0.86, 1.0, 1.0)
+		2:
+			return Color(0.82, 0.44, 1.0, 1.0)
+		3:
+			return Color(1.0, 0.84, 0.28, 1.0)
+		_:
+			return Color(0.76, 0.80, 0.86, 1.0)

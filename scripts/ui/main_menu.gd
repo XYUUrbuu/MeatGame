@@ -1,6 +1,6 @@
 class_name MainMenu
 extends Control
-## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + 生涯摘要 + Q 版主角展示 + 职场天赋商店 / 关卡模式切换 / 系统设置 / 开始上班）。
+## 赛博漫画风游戏主菜单（动态暗紫斜菱形网格背景 + 生涯摘要 + Q 版主角展示 + 出击准备弹窗 / 职场天赋商店 / 梗王图鉴 / 系统设置）。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
 
@@ -9,21 +9,25 @@ const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
 @onready var mascot_rect: TextureRect = $CenterWrap/Card/VBox/HeroRow/MascotFrame/MascotRect
 @onready var start_button: Button = $CenterWrap/Card/VBox/Buttons/StartButton
 @onready var shop_button: Button = $CenterWrap/Card/VBox/Buttons/ShopButton
+@onready var codex_button: Button = $CenterWrap/Card/VBox/Buttons/CodexButton
 @onready var mode_button: Button = $CenterWrap/Card/VBox/Buttons/ModeButton
 @onready var settings_button: Button = $CenterWrap/Card/VBox/Buttons/SettingsButton
 @onready var quit_button: Button = $CenterWrap/Card/VBox/Buttons/QuitButton
 @onready var meta_shop_screen: MetaShopScreen = $MetaShopScreen
 @onready var settings_panel: SettingsPanel = $SettingsPanel
+@onready var loadout_select_screen: LoadoutSelectScreen = $LoadoutSelectScreen
+@onready var codex_screen: CodexScreen = $CodexScreen
 
 var _bg_phase: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	mascot_rect.texture = PlaceholderArt.get_player_portrait()
 	bg_canvas.draw.connect(_on_bg_draw)
 	start_button.pressed.connect(_on_start_pressed)
 	if shop_button != null:
 		shop_button.pressed.connect(_on_shop_pressed)
+	if codex_button != null:
+		codex_button.pressed.connect(_on_codex_pressed)
 	if mode_button != null:
 		mode_button.pressed.connect(_on_mode_pressed)
 	if settings_button != null:
@@ -33,8 +37,16 @@ func _ready() -> void:
 		meta_shop_screen.closed.connect(_on_overlay_closed)
 	if settings_panel != null and not settings_panel.closed.is_connected(_on_overlay_closed):
 		settings_panel.closed.connect(_on_overlay_closed)
+	if loadout_select_screen != null:
+		if not loadout_select_screen.closed.is_connected(_on_overlay_closed):
+			loadout_select_screen.closed.connect(_on_overlay_closed)
+		if not loadout_select_screen.launch_requested.is_connected(_launch_arena):
+			loadout_select_screen.launch_requested.connect(_launch_arena)
+	if codex_screen != null and not codex_screen.closed.is_connected(_on_overlay_closed):
+		codex_screen.closed.connect(_on_overlay_closed)
 	if not SaveManager.data_changed.is_connected(_refresh_career_summary):
 		SaveManager.data_changed.connect(_refresh_career_summary)
+	_refresh_mascot_portrait()
 	_refresh_mode_label()
 	_refresh_career_summary()
 	start_button.grab_focus()
@@ -49,15 +61,33 @@ func _process(delta: float) -> void:
 		bg_canvas.queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	if (meta_shop_screen != null and meta_shop_screen.is_open()) or (settings_panel != null and settings_panel.is_open()):
+	if _has_open_overlay():
 		return
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo and (k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER):
-			_on_start_pressed()
+			_launch_arena()
 			get_viewport().set_input_as_handled()
 
+func _has_open_overlay() -> bool:
+	if meta_shop_screen != null and meta_shop_screen.is_open():
+		return true
+	if settings_panel != null and settings_panel.is_open():
+		return true
+	if loadout_select_screen != null and loadout_select_screen.is_open():
+		return true
+	if codex_screen != null and codex_screen.is_open():
+		return true
+	return false
+
 func _on_start_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if loadout_select_screen != null:
+		loadout_select_screen.show_loadout()
+	else:
+		_launch_arena()
+
+func _launch_arena() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	get_tree().change_scene_to_file(ARENA_SCENE_PATH)
 
@@ -65,6 +95,11 @@ func _on_shop_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	if meta_shop_screen != null:
 		meta_shop_screen.show_shop()
+
+func _on_codex_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if codex_screen != null:
+		codex_screen.show_codex(CodexScreen.TabKind.WEAPONS)
 
 func _on_mode_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
@@ -81,9 +116,15 @@ func _on_quit_pressed() -> void:
 	get_tree().quit()
 
 func _on_overlay_closed() -> void:
+	_refresh_mascot_portrait()
+	_refresh_mode_label()
 	_refresh_career_summary()
 	if start_button != null:
 		start_button.grab_focus()
+
+func _refresh_mascot_portrait() -> void:
+	if mascot_rect != null:
+		mascot_rect.texture = PlaceholderArt.get_character_portrait(int(RunConfig.selected_character))
 
 func _refresh_mode_label() -> void:
 	if mode_button != null:

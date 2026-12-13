@@ -460,6 +460,8 @@ func _apply_card_effect(card: DraftCard) -> void:
 				_weapon_controller.evolve_weapon(card.weapon_data.id, card.weapon_data.evolved_weapon_data)
 
 func _add_relic_to_run_state(relic: RelicData) -> int:
+	if relic != null:
+		SaveManager.record_discovered_relic(relic.id, true)
 	if _run_state == null:
 		return 1
 	var max_s: int = maxi(relic.max_stacks, 1)
