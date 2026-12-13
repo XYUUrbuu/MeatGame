@@ -66,10 +66,12 @@ func show_result(
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
 
-	title_label.text = "终极甲方已击破 · 准点下班！" if (is_victory and boss_defeated) else ("今日需求已交付 · 试玩通关！" if is_victory else "加班过劳 · 强制下线")
+	var stage_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
+	var boss_title: String = String(stage_cfg.get("boss_name", EnemyBossDDL.BOSS_DISPLAY_NAME))
+	title_label.text = "终局 Boss 已击破 · 准点下班！" if (is_victory and boss_defeated) else ("今日需求已交付 · 试玩通关！" if is_victory else "加班过劳 · 强制下线")
 	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
 	if is_victory and boss_defeated:
-		subtitle_label.text = "成功斩杀【%s】— 按 Enter 或点击按钮再来一局" % EnemyBossDDL.BOSS_DISPLAY_NAME
+		subtitle_label.text = "成功斩杀【%s】— 按 Enter 或点击按钮再来一局" % boss_title
 	elif is_victory:
 		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
 	else:
@@ -84,8 +86,10 @@ func show_result(
 	var lv: int = run_state.level if run_state != null else 1
 	var gold: int = run_state.gold if run_state != null else 0
 	var elapsed_sec: float = run_state.elapsed_sec if run_state != null else 0.0
-	_last_recorded_summary = SaveManager.record_run_result(gold, kill_count, elapsed_sec, boss_defeated)
+	var stage_key: String = RunConfig.get_stage_key(RunConfig.selected_stage)
+	_last_recorded_summary = SaveManager.record_run_result(gold, kill_count, elapsed_sec, boss_defeated, stage_key)
 	var total_balance: int = int(_last_recorded_summary.get("total_gold", SaveManager.total_gold))
+	var unlock_note: String = "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]" if bool(_last_recorded_summary.get("unlocked_stage2", false)) else ""
 
 	var wpn_parts: Array[String] = []
 	if run_state != null:
@@ -112,10 +116,10 @@ func show_result(
 		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
 		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
 		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（%.1f%%）\n"
-		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]\n\n"
+		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s\n\n"
 		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
 		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, gold, total_balance, wpn_line, relic_line]
+	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, gold, total_balance, unlock_note, wpn_line, relic_line]
 
 	root_control.visible = true
 	restart_button.grab_focus()

@@ -6,6 +6,7 @@ static var _turret_enemy_tex: ImageTexture = null
 static var _popup_bomber_tex: ImageTexture = null
 static var _elite_kpi_tex: ImageTexture = null
 static var _boss_ddl_tex: ImageTexture = null
+static var _boss_ai_core_tex: ImageTexture = null
 
 ## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
 static func get_turret_enemy_texture() -> ImageTexture:
@@ -183,3 +184,58 @@ static func get_boss_ddl_texture() -> ImageTexture:
 
 	_boss_ddl_tex = ImageTexture.create_from_image(img)
 	return _boss_ddl_tex
+
+## 获取第二关终局 Boss《AI 降本增效核心》高清贴图（220×220 青紫悬浮赛博棱镜核心 + 机械光环 + 扫描红眼）。
+static func get_boss_ai_core_texture() -> ImageTexture:
+	if _boss_ai_core_tex != null:
+		return _boss_ai_core_tex
+	var img: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.04, 0.06, 0.12, 1.0)
+	var outer_ring: Color = Color(0.18, 0.24, 0.44, 1.0)
+	var cyan: Color = Color(0.24, 0.94, 1.0, 1.0)
+	var violet: Color = Color(0.62, 0.28, 0.98, 1.0)
+	var core_dark: Color = Color(0.10, 0.14, 0.28, 1.0)
+	var red_eye: Color = Color(1.0, 0.18, 0.36, 1.0)
+
+	# 外围 4 组悬浮机械光环扇片（上下左右）
+	for ang_deg: float in [0.0, 90.0, 180.0, 270.0]:
+		var rad: float = deg_to_rad(ang_deg)
+		var dir: Vector2 = Vector2.from_angle(rad)
+		var p_in: Vector2 = Vector2(110.0, 110.0) + dir * 64.0
+		var p_out: Vector2 = Vector2(110.0, 110.0) + dir * 96.0
+		PlaceholderArt._draw_segment(img, p_in, p_out, 22.0, ink)
+		PlaceholderArt._draw_segment(img, p_in, p_out, 14.0, outer_ring)
+		PlaceholderArt._fill_aa_circle(img, p_out.x, p_out.y, 10.0, ink)
+		PlaceholderArt._fill_aa_circle(img, p_out.x, p_out.y, 6.5, cyan)
+
+	# 对角 4 根青紫数据棱柱
+	for ang_deg: float in [45.0, 135.0, 225.0, 315.0]:
+		var rad: float = deg_to_rad(ang_deg)
+		var dir: Vector2 = Vector2.from_angle(rad)
+		var p1: Vector2 = Vector2(110.0, 110.0) + dir * 48.0
+		var p2: Vector2 = Vector2(110.0, 110.0) + dir * 86.0
+		PlaceholderArt._draw_segment(img, p1, p2, 14.0, ink)
+		PlaceholderArt._draw_segment(img, p1, p2, 8.0, violet)
+		PlaceholderArt._fill_aa_circle(img, p2.x, p2.y, 6.0, cyan)
+
+	# 中央赛博旋转机械光环
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 68.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 62.0, outer_ring)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 52.0, cyan)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 46.0, ink)
+
+	# 中央青紫棱镜核心菱面
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 110.0, 42.0, 42.0, core_dark)
+	PlaceholderArt._fill_aa_round_rect(img, 76.0, 76.0, 68.0, 68.0, 16.0, violet)
+	PlaceholderArt._fill_aa_round_rect(img, 83.0, 83.0, 54.0, 54.0, 12.0, core_dark)
+
+	# 扫描红眼（中心高危激光瞳孔 + 横向扫描线）
+	PlaceholderArt._fill_aa_round_rect(img, 82.0, 102.0, 56.0, 16.0, 6.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 86.0, 106.0, 48.0, 8.0, 4.0, Color(0.96, 0.22, 0.44, 0.72))
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 19.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 110.0, 15.0, red_eye)
+	PlaceholderArt._fill_aa_circle(img, 105.0, 105.0, 5.5, Color(1.0, 0.94, 0.96, 1.0))
+
+	_boss_ai_core_tex = ImageTexture.create_from_image(img)
+	return _boss_ai_core_tex

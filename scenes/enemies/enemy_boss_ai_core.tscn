@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_boss_ai_core.gd" id="1_boss_ai"]
+[ext_resource type="Script" path="res://scripts/combat/hazard_base.gd" id="2_hazard"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ai_body"]
+radius = 54.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_ai_hazard"]
+radius = 48.0
+
+[node name="EnemyBossAICore" type="CharacterBody2D"]
+z_index = 58
+collision_layer = 2
+collision_mask = 64
+script = ExtResource("1_boss_ai")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_ai_body")
+
+[node name="BodySprite" type="Sprite2D" parent="."]
+offset = Vector2(0, -14)
+
+[node name="ContactHazard" type="Area2D" parent="."]
+visible = false
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("2_hazard")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ContactHazard"]
+shape = SubResource("CircleShape2D_ai_hazard")

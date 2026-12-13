@@ -55,7 +55,7 @@ var _level_up_manager: LevelUpManager = null
 var _skill_controller: SkillController = null
 var _synergy_manager: SynergyManager = null
 var _wave_director: WaveDirector = null
-var _active_boss: EnemyBossDDL = null
+var _active_boss: EnemyBase = null
 
 var _tooltip_panel: PanelContainer = null
 var _tooltip_label: Label = null
@@ -158,12 +158,21 @@ func bind_wave_director(p_wave_director: WaveDirector) -> void:
 	_wave_director = p_wave_director
 	_refresh_stage_and_boss_bars()
 
-## 设置当前存活的终局 Boss（传 null 隐藏 Boss 血条并恢复关卡进度条）。
-func set_active_boss(boss: EnemyBossDDL) -> void:
+## 更新左上角当前出战角色的头像与名称（兼容多角色切换）。
+func set_character_identity(portrait: Texture2D, display_name: String) -> void:
+	if portrait_texture != null and portrait != null:
+		portrait_texture.texture = portrait
+	if portrait_name_label != null and not display_name.is_empty():
+		portrait_name_label.text = display_name
+
+## 设置当前存活的终局 Boss（支持一关 DDL 裁决机与二关 AI 降本增效核心；传 null 隐藏 Boss 血条）。
+func set_active_boss(boss: EnemyBase) -> void:
 	_active_boss = boss
 	if _active_boss != null and is_instance_valid(_active_boss):
-		_boss_hp_ratio = _active_boss.get_hp_ratio()
+		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)
 		_boss_hp_trail = _boss_hp_ratio
+		if _boss_name_label != null:
+			_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
 	else:
 		_boss_hp_ratio = 0.0
 		_boss_hp_trail = 0.0
@@ -815,10 +824,12 @@ func _refresh_stage_and_boss_bars() -> void:
 		_stage_panel.visible = (not boss_alive) and (_wave_director != null and is_instance_valid(_wave_director))
 
 	if boss_alive:
-		_boss_hp_ratio = _active_boss.get_hp_ratio()
-		var p: int = _active_boss.get_phase()
+		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)
+		var p: int = _query_boss_phase(_active_boss)
+		if _boss_name_label != null:
+			_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
 		if _boss_phase_label != null:
-			_boss_phase_label.text = "🔥 P2 狂暴加班！" if p >= 2 else "P1 审核中"
+			_boss_phase_label.text = "🔥 P2 过载狂暴！" if p >= 2 else "P1 警戒中"
 			_boss_phase_label.add_theme_color_override(
 				&"font_color",
 				Color(1.0, 0.30, 0.92, 1.0) if p >= 2 else Color(1.0, 0.56, 0.72, 1.0)
@@ -890,7 +901,7 @@ func _on_boss_hp_canvas_draw() -> void:
 		_boss_hp_canvas.draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 2.0, trail_w, rect.size.y - 4.0), Color(1.0, 0.92, 0.88, 0.86), true)
 
 	# 实际血量填充（P2 狂暴变品红霓虹）
-	var is_p2: bool = _active_boss != null and is_instance_valid(_active_boss) and _active_boss.get_phase() >= 2
+	var is_p2: bool = _active_boss != null and is_instance_valid(_active_boss) and _query_boss_phase(_active_boss) >= 2
 	var fill_col: Color = Color(0.95, 0.16, 0.68, 1.0) if is_p2 else Color(0.94, 0.18, 0.34, 1.0)
 	var hi_col: Color = Color(1.0, 0.54, 0.86, 0.68) if is_p2 else Color(1.0, 0.56, 0.62, 0.62)
 	var fill_w: float = inner_w * clampf(_boss_hp_ratio, 0.0, 1.0)
@@ -903,6 +914,23 @@ func _on_boss_hp_canvas_draw() -> void:
 	var mid_x: float = rect.position.x + rect.size.x * 0.5
 	_boss_hp_canvas.draw_line(Vector2(mid_x, rect.position.y + 1.0), Vector2(mid_x, rect.end.y - 1.0), Color(1.0, 0.88, 0.34, 0.90), 2.2)
 	_boss_hp_canvas.draw_rect(rect, Color(0.05, 0.02, 0.06, 1.0), false, 2.5)
+
+func _query_boss_hp_ratio(boss: EnemyBase) -> float:
+	if boss.has_method(&"get_hp_ratio"):
+		return float(boss.call(&"get_hp_ratio"))
+	return clampf(boss.current_hp / maxf(boss.max_hp, 1.0), 0.0, 1.0)
+
+func _query_boss_phase(boss: EnemyBase) -> int:
+	if boss.has_method(&"get_phase"):
+		return int(boss.call(&"get_phase"))
+	return 1
+
+func _query_boss_display_name(boss: EnemyBase) -> String:
+	if boss.has_method(&"get_boss_display_name"):
+		return String(boss.call(&"get_boss_display_name"))
+	if boss is EnemyBossDDL:
+		return EnemyBossDDL.BOSS_DISPLAY_NAME
+	return "终局 Boss"
 
 func _show_tooltip(text: String, pos: Vector2) -> void:
 	if _tooltip_panel == null or _tooltip_label == null:

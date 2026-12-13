@@ -45,6 +45,20 @@ enum FirePattern {
 	PAUSED = 2,
 }
 
+enum _VentPhase {
+	IDLE = 0,
+	TELEGRAPH = 1,
+	ERUPTING = 2,
+}
+
+class _ThermalVent extends RefCounted:
+	var position: Vector2 = Vector2.ZERO
+	var radius: float = 88.0
+	var phase: _VentPhase = _VentPhase.IDLE
+	var timer: float = 4.0
+	var burn_tick: float = 0.0
+	var boost_cooldown: float = 0.0
+
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
 @onready var floor_grid: Node2D = $FloorGrid
 @onready var battlefield_decals: BattlefieldDecals = $BattlefieldDecals
@@ -84,6 +98,7 @@ var _last_graze_note: String = "无"
 var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
 var _step_trail: Dictionary = {}
 var _vending_spawn_timer: float = 18.0
+var _thermal_vents: Array[_ThermalVent] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -105,12 +120,12 @@ func _ready() -> void:
 
 	weapon_controller.setup(player)
 	weapon_controller.bind_run_state(_run_state)
-	weapon_controller.add_weapon(_WEAPON_W01, true)
-	weapon_controller.add_weapon(_WEAPON_W02, true)
 	skill_controller.setup(player, weapon_controller, hazards_container, true)
 
 	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
+	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_init_stage_hazards()
 	level_up_screen.bind_manager(level_up_manager)
 	wave_director.arena_half_px = ARENA_HALF_PX
 	wave_director.setup(player, _run_state, enemies_container, hazards_container)
@@ -141,6 +156,7 @@ func _ready() -> void:
 			pause_menu.main_menu_requested.connect(_go_to_main_menu)
 
 	combat_hud.bind(player, _run_state, level_up_manager, skill_controller)
+	_sync_hud_character_identity()
 	combat_hud.bind_synergy_manager(synergy_manager)
 	combat_hud.bind_wave_director(wave_director)
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
@@ -269,6 +285,7 @@ func _process(delta: float) -> void:
 			_step_trail.erase(ec)
 		if floor_dirty:
 			floor_grid.queue_redraw()
+		_update_thermal_vents(combat_delta)
 		_update_vending_spawner(combat_delta)
 
 	paused_label.visible = false
@@ -454,7 +471,10 @@ func _reset_arena() -> void:
 	player.reset_stat_modifiers()
 	player.reset_state(PLAYER_SPAWN_POS)
 	weapon_controller.reset_progression()
+	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_init_stage_hazards()
+	_sync_hud_character_identity()
 	synergy_manager.recompute()
 	camera_controller.clear_trauma()
 	camera_controller.set_follow_target(player, true)
@@ -475,7 +495,9 @@ func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _wor
 
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
 	_kill_count += 1
-	if enemy is EnemyBossDDL:
+	var is_boss_kill: bool = (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore)
+	SaveManager.record_enemy_kill(_resolve_enemy_codex_id(enemy), 1, is_boss_kill)
+	if is_boss_kill:
 		return
 	var is_elite_kill: bool = enemy is EnemyEliteKPI
 	if not is_elite_kill and enemy is EnemyBase:
@@ -597,15 +619,16 @@ func _refresh_debug_overlay() -> void:
 
 func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
-	var base_purple: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
-	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
-	var seam_dark: Color = Color.from_hsv(0.70, 0.28, 0.08, 0.96)
-	var seam_accent: Color = Color.from_hsv(0.73, 0.24, 0.28, 0.52)
-	var landmark_violet: Color = Color(0.56, 0.24, 0.74, 0.24)
+	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+	var base_tile: Color = Color.from_hsv(0.61, 0.44, 0.13, 1.0) if is_stage2 else Color.from_hsv(0.71, 0.22, 0.17, 1.0)
+	var alt_tile: Color = Color.from_hsv(0.60, 0.42, 0.17, 0.88) if is_stage2 else Color.from_hsv(0.71, 0.20, 0.205, 0.85)
+	var seam_dark: Color = Color(0.06, 0.22, 0.34, 0.94) if is_stage2 else Color.from_hsv(0.70, 0.28, 0.08, 0.96)
+	var seam_accent: Color = Color(0.18, 0.78, 0.96, 0.56) if is_stage2 else Color.from_hsv(0.73, 0.24, 0.28, 0.52)
+	var landmark_col: Color = Color(0.14, 0.72, 0.92, 0.24) if is_stage2 else Color(0.56, 0.24, 0.74, 0.24)
 
-	floor_grid.draw_rect(bg_rect, base_purple, true)
+	floor_grid.draw_rect(bg_rect, base_tile, true)
 
-	# 棋盘交错暗紫菱形砖面（营造立体地砖层次感，低饱和避免干扰弹幕）
+	# 棋盘交错菱形砖面（一关暗紫赛博砖 / 二关深靛蓝电路板矩阵）
 	var cell_span: int = int(ceilf((ARENA_HALF_PX * 2.0) / DIAMOND_STEP_PX))
 	for u: int in range(-cell_span, cell_span + 1):
 		for v: int in range(-cell_span, cell_span + 1):
@@ -617,18 +640,18 @@ func _on_floor_grid_draw() -> void:
 				continue
 			floor_grid.draw_colored_polygon(_diamond_cell_polygon(Vector2i(u, v)), alt_tile)
 
-	# 场地科技紫地标砖块
+	# 场地科技地标砖块
 	for cell: Vector2i in [
 		Vector2i(0, 0), Vector2i(2, -1), Vector2i(-3, 2), Vector2i(4, 3),
 		Vector2i(-5, -2), Vector2i(1, 5), Vector2i(-2, -6), Vector2i(6, -4),
 	]:
-		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_violet)
+		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_col)
 
-	# 主角踩过的亮粉紫发光菱形残影拖尾（平滑衰减，对齐预览图战斗.png）
+	# 主角踩过的发光菱形残影拖尾（一关亮粉紫 / 二关亮青色霓虹）
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
 		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-		var glow_col: Color = Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		var glow_col: Color = Color(0.20, 0.92, 1.0, 0.46 * intensity) if is_stage2 else Color(0.78, 0.34, 0.96, 0.44 * intensity)
 		floor_grid.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
 
 	var max_k: float = ARENA_HALF_PX * 2.0
@@ -638,7 +661,7 @@ func _on_floor_grid_draw() -> void:
 		var c: float = float(i) * DIAMOND_STEP_PX
 		var is_major: bool = (i % 4) == 0
 		var col: Color = seam_accent if is_major else seam_dark
-		var width: float = 2.4 if is_major else 1.8
+		var width: float = 2.6 if is_major else 1.8
 
 		var x1_a: float = maxf(-ARENA_HALF_PX, c - ARENA_HALF_PX)
 		var x1_b: float = minf(ARENA_HALF_PX, c + ARENA_HALF_PX)
@@ -650,8 +673,13 @@ func _on_floor_grid_draw() -> void:
 		if x2_b > x2_a:
 			floor_grid.draw_line(Vector2(x2_a, x2_a - c), Vector2(x2_b, x2_b - c), col, width)
 
-	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, Color(0.46, 0.72, 1.0, 0.24), 1.8, true)
-	floor_grid.draw_rect(bg_rect, Color(0.68, 0.44, 1.24, 0.88), false, 6.0)
+	# 二关专属：青色电路板芯片节点与周期服务器过热喷口（Thermal Vents）
+	if is_stage2:
+		for vent: _ThermalVent in _thermal_vents:
+			_draw_thermal_vent(vent)
+
+	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, Color(0.28, 0.92, 1.0, 0.34) if is_stage2 else Color(0.46, 0.72, 1.0, 0.24), 1.8, true)
+	floor_grid.draw_rect(bg_rect, Color(0.24, 0.88, 1.32, 0.90) if is_stage2 else Color(0.68, 0.44, 1.24, 0.88), false, 6.0)
 
 func _on_test_turret_draw() -> void:
 	var core_color: Color = Color(1.85, 0.14, 1.48, 1.0) if _boss_hazard_mode else Color(1.78, 0.20, 0.34, 1.0)
@@ -662,6 +690,184 @@ func _on_test_turret_draw() -> void:
 	test_turret.draw_line(Vector2.ZERO, muzzle_dir * 32.0, core_color, 7.0)
 	test_turret.draw_circle(Vector2.ZERO, 10.0, core_color)
 	test_turret.draw_arc(Vector2.ZERO, 33.0, 0.0, TAU, 32, Color(core_color.r, core_color.g, core_color.b, 0.55), 2.2, true)
+
+## 按 RunConfig.selected_character 应用对应主角三向贴图、基础属性、被动效果与初始武器。
+func _apply_character_loadout() -> void:
+	var cid: RunConfig.CharacterId = RunConfig.selected_character
+	var cfg: Dictionary = RunConfig.get_character_config(cid)
+
+	player.set_character_sprites(
+		PlaceholderArt.get_character_sprite(int(cid), 0),
+		PlaceholderArt.get_character_sprite(int(cid), 1),
+		PlaceholderArt.get_character_sprite(int(cid), 2)
+	)
+	var base_hp: float = float(cfg.get("base_hp", 100.0))
+	player.max_hp = base_hp
+	player.current_hp = base_hp
+	var base_spd: float = float(cfg.get("base_speed", 280.0))
+	var spd_ratio: float = float(cfg.get("move_speed_ratio", 0.0))
+	player.move_speed = base_spd * (1.0 + spd_ratio)
+
+	var crit_flat: float = float(cfg.get("crit_chance_flat", 0.0))
+	if crit_flat > 0.0:
+		player.add_crit_chance_bonus(crit_flat)
+	var pickup_ratio: float = float(cfg.get("pickup_radius_ratio", 0.0))
+	if pickup_ratio > 0.0:
+		player.add_pickup_radius_bonus(player.pickup_radius_px * pickup_ratio)
+
+	var extra_proj: int = int(cfg.get("bonus_projectile_count", 0))
+	if extra_proj > 0:
+		weapon_controller.add_bonus_projectile_count(extra_proj)
+	var proj_size_ratio: float = float(cfg.get("projectile_size_ratio", 0.0))
+	if proj_size_ratio > 0.0:
+		weapon_controller.add_projectile_size_bonus(proj_size_ratio)
+	var range_ratio: float = float(cfg.get("range_ratio", 0.0))
+	if range_ratio > 0.0:
+		weapon_controller.add_range_multiplier_bonus(range_ratio)
+
+	weapon_controller.clear_weapons()
+	var start_list: Array = cfg.get("starting_weapons", []) as Array
+	for item_var: Variant in start_list:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var as Dictionary
+		var wid: StringName = StringName(item.get("id", &"W01"))
+		var target_lv: int = maxi(int(item.get("level", 1)), 1)
+		var wdata: WeaponData = _resolve_weapon_data_by_id(wid)
+		if wdata != null:
+			for _lv_i: int in range(target_lv):
+				weapon_controller.upgrade_or_add_weapon(wdata)
+
+func _sync_hud_character_identity() -> void:
+	if combat_hud == null:
+		return
+	var cid: RunConfig.CharacterId = RunConfig.selected_character
+	var cfg: Dictionary = RunConfig.get_character_config(cid)
+	combat_hud.set_character_identity(
+		PlaceholderArt.get_character_portrait(int(cid)),
+		String(cfg.get("name", "林加班"))
+	)
+
+func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
+	match wid:
+		WeaponController.WEAPON_ID_KATANA:
+			return _WEAPON_W01
+		WeaponController.WEAPON_ID_KEYCAP_SMG:
+			return _WEAPON_W02
+		WeaponController.WEAPON_ID_MUYU:
+			return _WEAPON_W03
+		WeaponController.WEAPON_ID_TRUCK:
+			return _WEAPON_W04
+	return _WEAPON_W01
+
+func _init_stage_hazards() -> void:
+	_thermal_vents.clear()
+	if RunConfig.selected_stage != RunConfig.StageId.STAGE2_SERVER_ROOM:
+		return
+	var positions: Array[Vector2] = [
+		Vector2(-420.0, -260.0),
+		Vector2(420.0, -260.0),
+		Vector2(0.0, 0.0),
+		Vector2(-420.0, 320.0),
+		Vector2(420.0, 320.0),
+	]
+	for i: int in range(positions.size()):
+		var v: _ThermalVent = _ThermalVent.new()
+		v.position = positions[i]
+		v.radius = 88.0
+		v.phase = _VentPhase.IDLE
+		v.timer = 2.0 + float(i) * 1.15
+		_thermal_vents.append(v)
+
+func _update_thermal_vents(dt: float) -> void:
+	if _thermal_vents.is_empty():
+		return
+	var need_redraw: bool = false
+	for vent: _ThermalVent in _thermal_vents:
+		if vent.boost_cooldown > 0.0:
+			vent.boost_cooldown = maxf(vent.boost_cooldown - dt, 0.0)
+		vent.timer -= dt
+		match vent.phase:
+			_VentPhase.IDLE:
+				if vent.timer <= 0.0:
+					vent.phase = _VentPhase.TELEGRAPH
+					vent.timer = 1.20
+					need_redraw = true
+			_VentPhase.TELEGRAPH:
+				need_redraw = true
+				if vent.timer <= 0.0:
+					vent.phase = _VentPhase.ERUPTING
+					vent.timer = 1.80
+					vent.burn_tick = 0.0
+			_VentPhase.ERUPTING:
+				need_redraw = true
+				vent.burn_tick -= dt
+				if vent.burn_tick <= 0.0:
+					vent.burn_tick = 0.35
+					_apply_vent_burn_to_enemies(vent)
+				if player != null and not player.is_dead and player.is_dashing() and vent.boost_cooldown <= 0.0:
+					if player.global_position.distance_to(vent.position) <= vent.radius + 18.0:
+						vent.boost_cooldown = 2.5
+						player.apply_vent_speed_boost(1.25, 2.5)
+						if combat_hud != null:
+							combat_hud.show_banner("🔥 穿过过热喷口！获得 2.5s 移速 +25% 气流加速！", Color(0.28, 0.96, 1.0, 1.0))
+				if vent.timer <= 0.0:
+					vent.phase = _VentPhase.IDLE
+					vent.timer = 5.50
+	if need_redraw:
+		floor_grid.queue_redraw()
+
+func _apply_vent_burn_to_enemies(vent: _ThermalVent) -> void:
+	if enemies_container == null:
+		return
+	for child: Node in enemies_container.get_children():
+		if child is EnemyBase and (child as EnemyBase).is_alive():
+			var e: EnemyBase = child as EnemyBase
+			if e.global_position.distance_to(vent.position) <= vent.radius + e.get_hit_radius_px():
+				var ctx: AttackContext = DamagePipeline.create_primary_context(
+					&"stage2_thermal_vent",
+					18.0,
+					0.0,
+					DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+					false
+				)
+				DamagePipeline.process_damage(ctx, e, 1.0, 1.0)
+
+func _draw_thermal_vent(vent: _ThermalVent) -> void:
+	var p: Vector2 = vent.position
+	var r: float = vent.radius
+	floor_grid.draw_circle(p, r, Color(0.05, 0.12, 0.22, 0.72))
+	floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(0.20, 0.68, 0.86, 0.55), 2.5, true)
+	floor_grid.draw_rect(Rect2(p - Vector2(22.0, 22.0), Vector2(44.0, 44.0)), Color(0.10, 0.22, 0.34, 0.90), true)
+	if vent.phase == _VentPhase.TELEGRAPH:
+		var prog: float = clampf(1.0 - (vent.timer / 1.20), 0.0, 1.0)
+		floor_grid.draw_circle(p, r * prog, Color(1.0, 0.48, 0.16, 0.20 + 0.18 * prog))
+		floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(1.0, 0.56, 0.18, 0.92), 3.4, true)
+	elif vent.phase == _VentPhase.ERUPTING:
+		floor_grid.draw_circle(p, r, Color(0.24, 0.94, 1.0, 0.28))
+		floor_grid.draw_circle(p, r * 0.62, Color(1.0, 0.54, 0.20, 0.36))
+		floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(0.45, 2.05, 2.40, 0.95), 4.2, true)
+
+func _resolve_enemy_codex_id(enemy: Node2D) -> StringName:
+	if enemy is EnemyBossAICore:
+		return &"boss_ai_core"
+	if enemy is EnemyBossDDL:
+		return &"boss_ddl"
+	if enemy is EnemyEliteKPI:
+		return &"elite_kpi"
+	if enemy is EnemyPopupBomber:
+		return &"popup_bomber"
+	if enemy is EnemyDanmakuTurret:
+		return &"danmaku_turret"
+	if enemy is EnemyKeyboardWarrior:
+		return &"keyboard_warrior"
+	if enemy is EnemySlime:
+		return &"slime"
+	if enemy is EnemyBase:
+		var eb: EnemyBase = enemy as EnemyBase
+		if eb.enemy_data != null and eb.enemy_data.id != &"":
+			return eb.enemy_data.id
+	return &"slime"
 
 ## 进局或重开时自动将 SaveManager 局外职场天赋加成应用至主角、武器与经验/金币倍率。
 func _apply_meta_bonuses() -> void:
@@ -709,30 +915,31 @@ func _on_boss_warning_started(boss_name: String) -> void:
 	if combat_hud != null:
 		combat_hud.show_banner("🚨 终局警报：【%s】即将降临！" % boss_name, Color(1.0, 0.22, 0.48, 1.0))
 
-func _on_boss_spawned(boss: EnemyBossDDL) -> void:
+func _on_boss_spawned(boss: EnemyBase) -> void:
 	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
 	VFXManager.add_camera_trauma(0.45)
+	var bname: String = String(boss.call(&"get_boss_display_name")) if (boss != null and boss.has_method(&"get_boss_display_name")) else EnemyBossDDL.BOSS_DISPLAY_NAME
 	if combat_hud != null:
 		combat_hud.set_active_boss(boss)
-		combat_hud.show_banner("👑 终局 Boss 降临：%s！" % EnemyBossDDL.BOSS_DISPLAY_NAME, Color(1.0, 0.24, 0.62, 1.0))
+		combat_hud.show_banner("👑 终局 Boss 降临：%s！" % bname, Color(1.0, 0.24, 0.62, 1.0))
 	if boss != null and is_instance_valid(boss):
-		if not boss.phase_changed.is_connected(_on_boss_phase_changed):
-			boss.phase_changed.connect(_on_boss_phase_changed)
-		if not boss.boss_telegraph.is_connected(_on_boss_telegraph):
-			boss.boss_telegraph.connect(_on_boss_telegraph)
+		if boss.has_signal(&"phase_changed") and not boss.is_connected(&"phase_changed", _on_boss_phase_changed):
+			boss.connect(&"phase_changed", _on_boss_phase_changed)
+		if boss.has_signal(&"boss_telegraph") and not boss.is_connected(&"boss_telegraph", _on_boss_telegraph):
+			boss.connect(&"boss_telegraph", _on_boss_telegraph)
 
 func _on_boss_phase_changed(new_phase: int) -> void:
 	if new_phase >= 2:
 		AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
 		VFXManager.add_camera_trauma(0.55)
 		if combat_hud != null:
-			combat_hud.show_banner("🔥 Boss 进入 P2 狂暴加班态！全技能强化并召唤小怪！", Color(1.0, 0.20, 0.88, 1.0))
+			combat_hud.show_banner("🔥 Boss 进入 P2 过载狂暴态！全技能强化！", Color(1.0, 0.20, 0.88, 1.0))
 
 func _on_boss_telegraph(label: String) -> void:
 	if combat_hud != null:
 		combat_hud.show_banner("⚠ " + label, Color(1.0, 0.42, 0.36, 1.0))
 
-func _on_boss_defeated(_boss: EnemyBossDDL) -> void:
+func _on_boss_defeated(_boss: EnemyBase) -> void:
 	var boss_gold: int = maxi(int(roundf(50.0 * maxf(level_up_manager.gold_gain_multiplier, 0.1))), 50)
 	_run_state.gold += boss_gold
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
@@ -740,7 +947,7 @@ func _on_boss_defeated(_boss: EnemyBossDDL) -> void:
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	if combat_hud != null:
 		combat_hud.set_active_boss(null)
-		combat_hud.show_banner("🏆 终极甲方已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
+		combat_hud.show_banner("🏆 终局 Boss 已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
 
 func _update_vending_spawner(dt: float) -> void:
 	if props_container == null or player == null or player.is_dead:

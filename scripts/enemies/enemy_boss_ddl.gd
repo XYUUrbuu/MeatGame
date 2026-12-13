@@ -85,6 +85,9 @@ func _ready() -> void:
 func set_hazards_container(container: Node2D) -> void:
 	hazards_container = container
 
+func get_boss_display_name() -> String:
+	return BOSS_DISPLAY_NAME
+
 func get_phase() -> int:
 	return phase
 

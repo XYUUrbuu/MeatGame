@@ -16,12 +16,13 @@ const _DATA_TURRET: EnemyData = preload("res://data/enemies/res_enemy_danmaku_tu
 const _DATA_POPUP: EnemyData = preload("res://data/enemies/res_enemy_popup_bomber.tres")
 const _DATA_ELITE_KPI: EnemyData = preload("res://data/enemies/res_enemy_elite_kpi.tres")
 const _DATA_BOSS_DDL: EnemyData = preload("res://data/enemies/res_enemy_boss_ddl.tres")
+const _DATA_BOSS_AI_CORE: EnemyData = preload("res://data/enemies/res_enemy_boss_ai_core.tres")
 
 signal wave_changed(wave_index: int, wave_title: String)
 signal elite_spawned(enemy: EnemyBase, elapsed_sec: float)
 signal boss_warning_started(boss_name: String)
-signal boss_spawned(boss: EnemyBossDDL)
-signal boss_defeated(boss: EnemyBossDDL)
+signal boss_spawned(boss: EnemyBase)
+signal boss_defeated(boss: EnemyBase)
 signal run_timer_completed()
 
 ## 是否启用自动波次刷怪（支持灰盒场按 V 随时开关）。
@@ -48,7 +49,7 @@ var _boss_warning_active: bool = false
 var _boss_warning_timer: float = 0.0
 var _boss_spawned_flag: bool = false
 var _boss_defeated_flag: bool = false
-var _active_boss: EnemyBossDDL = null
+var _active_boss: EnemyBase = null
 var _total_spawned_count: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -142,7 +143,7 @@ func is_boss_active() -> bool:
 func is_boss_defeated() -> bool:
 	return _boss_defeated_flag
 
-func get_active_boss() -> EnemyBossDDL:
+func get_active_boss() -> EnemyBase:
 	if is_boss_active():
 		return _active_boss
 	return null
@@ -159,8 +160,8 @@ func get_live_enemy_count() -> int:
 			count += 1
 	return count
 
-## 立即召唤终局 Boss（供调试热键 K 或自动化测试使用）。
-func force_spawn_boss() -> EnemyBossDDL:
+## 立即召唤当前关卡对应的终局 Boss（一关 DDL 裁决机 / 二关 AI 降本增效核心；供热键 K 或自动化测试使用）。
+func force_spawn_boss() -> EnemyBase:
 	if is_boss_active():
 		return _active_boss
 	_boss_warning_active = false
@@ -183,13 +184,14 @@ func step_director(combat_delta: float) -> int:
 		if not _boss_warning_active:
 			_boss_warning_active = true
 			_boss_warning_timer = BOSS_WARNING_DURATION_SEC
-			boss_warning_started.emit(EnemyBossDDL.BOSS_DISPLAY_NAME)
+			var stg_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
+			boss_warning_started.emit(String(stg_cfg.get("boss_name", EnemyBossDDL.BOSS_DISPLAY_NAME)))
 		else:
 			_boss_warning_timer -= combat_delta
 			if _boss_warning_timer <= 0.0:
 				_boss_warning_active = false
 				_boss_spawned_flag = true
-				var boss: EnemyBossDDL = _spawn_boss_now()
+				var boss: EnemyBase = _spawn_boss_now()
 				return 1 if boss != null else 0
 		return 0
 
@@ -260,30 +262,39 @@ func spawn_enemy_data(data: EnemyData) -> EnemyBase:
 		(enemy as EnemyEliteKPI).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossDDL and _hazards_container != null:
 		(enemy as EnemyBossDDL).set_hazards_container(_hazards_container)
+	elif enemy is EnemyBossAICore and _hazards_container != null:
+		(enemy as EnemyBossAICore).set_hazards_container(_hazards_container)
 	_enemies_container.add_child(enemy)
 	_total_spawned_count += 1
 	return enemy
 
-func _spawn_boss_now() -> EnemyBossDDL:
-	var spawned: EnemyBase = spawn_enemy_data(_DATA_BOSS_DDL)
-	if not (spawned is EnemyBossDDL):
+func _spawn_boss_now() -> EnemyBase:
+	var target_boss_data: EnemyData = _DATA_BOSS_AI_CORE if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM else _DATA_BOSS_DDL
+	var spawned: EnemyBase = spawn_enemy_data(target_boss_data)
+	if spawned == null:
 		return null
-	var boss: EnemyBossDDL = spawned as EnemyBossDDL
-	_active_boss = boss
-	if not boss.summon_requested.is_connected(_on_boss_summon_requested):
-		boss.summon_requested.connect(_on_boss_summon_requested)
-	boss_spawned.emit(boss)
-	return boss
+	_active_boss = spawned
+	if spawned is EnemyBossDDL:
+		var b1: EnemyBossDDL = spawned as EnemyBossDDL
+		if not b1.summon_requested.is_connected(_on_boss_summon_requested):
+			b1.summon_requested.connect(_on_boss_summon_requested)
+	elif spawned is EnemyBossAICore:
+		var b2: EnemyBossAICore = spawned as EnemyBossAICore
+		if not b2.summon_requested.is_connected(_on_boss_summon_requested):
+			b2.summon_requested.connect(_on_boss_summon_requested)
+	boss_spawned.emit(spawned)
+	return spawned
 
 func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 	if _enemies_container == null or _player == null:
 		return
 	var live: int = get_live_enemy_count()
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
+	var is_ai_core: bool = _active_boss is EnemyBossAICore
 	for i: int in range(count):
 		if live >= max_live_enemies:
 			break
-		var data: EnemyData = _DATA_WARRIOR if (i % 2 == 0) else _DATA_SLIME
+		var data: EnemyData = _DATA_POPUP if is_ai_core else (_DATA_WARRIOR if (i % 2 == 0) else _DATA_SLIME)
 		var minion: EnemyBase = spawn_enemy_data(data)
 		if minion != null:
 			var ang: float = (TAU * float(i) / float(maxi(count, 1))) + _rng.randf_range(-0.2, 0.2)
@@ -295,7 +306,7 @@ func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
 	if enemy == _active_boss and not _boss_defeated_flag:
-		var defeated_boss: EnemyBossDDL = _active_boss
+		var defeated_boss: EnemyBase = _active_boss
 		_boss_defeated_flag = true
 		_active_boss = null
 		boss_defeated.emit(defeated_boss)
