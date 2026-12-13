@@ -41,6 +41,8 @@ var is_dead: bool = false
 var is_boss_enemy: bool = false
 ## 外部领域/状态施加的临时移速倍率（如 S02 静音结界内为 0.50）。
 var external_speed_multiplier: float = 1.0
+## 动态难度曲线赋予的经验值奖励倍率（默认 1.0）。
+var exp_reward_multiplier: float = 1.0
 ## 当前主逻辑移动速度向量（不含击退速度）。
 var ai_velocity: Vector2 = Vector2.ZERO
 ## 当前残余击退速度向量。
@@ -100,6 +102,21 @@ func get_hit_flash_material() -> ShaderMaterial:
 ## 设置外部临时移速倍率（例如领域减速 0.50，离开领域或领域结束时恢复 1.0）。
 func set_external_speed_multiplier(mult: float) -> void:
 	external_speed_multiplier = clampf(mult, 0.1, 3.0)
+
+## 按 WaveDirector 动态时间成长曲线缩放本敌人的生命、移速、接触伤害与经验奖励。
+func apply_difficulty_scaling(
+	hp_mult: float,
+	speed_mult: float,
+	damage_mult: float,
+	xp_mult: float = 1.0
+) -> void:
+	max_hp = maxf(max_hp * maxf(hp_mult, 0.1), 1.0)
+	current_hp = max_hp
+	move_speed = maxf(move_speed * maxf(speed_mult, 0.1), 10.0)
+	contact_damage = maxf(contact_damage * maxf(damage_mult, 0.1), 1.0)
+	exp_reward_multiplier = maxf(xp_mult, 0.1)
+	if contact_hazard != null:
+		contact_hazard.damage = contact_damage
 
 ## 施加击退冲量（受 knockback_resistance 折减）。
 func apply_knockback(impulse: Vector2) -> void:

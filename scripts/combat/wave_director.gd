@@ -11,8 +11,10 @@ const SPAWN_MAX_RADIUS_PX: float = 700.0
 const ARENA_MARGIN_PX: float = 80.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
-const ENDLESS_BASE_HP_MULT: float = 1.20
-const ENDLESS_HP_STEP_PER_MIN: float = 0.25
+const ENDLESS_BASE_HP_MULT: float = 2.35
+const ENDLESS_HP_STEP_PER_MIN: float = 0.30
+const ENDLESS_DAMAGE_STEP_PER_MIN: float = 0.12
+const ENDLESS_SPEED_CAP_MULT: float = 1.35
 const ENDLESS_BASE_BUDGET_MULT: float = 1.15
 const ENDLESS_BUDGET_STEP_PER_MIN: float = 0.22
 const ENDLESS_BASE_GOLD_MULT: float = 1.15
@@ -188,6 +190,50 @@ func get_endless_gold_multiplier() -> float:
 		return 1.0
 	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
+## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.0 -> 2.35 平滑成长，无尽模式每分钟继续叠加 +30%）。
+func get_enemy_threat_multiplier() -> float:
+	if _endless_active:
+		return get_endless_hp_multiplier()
+	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
+	return 1.0 + 1.35 * pow(p, 1.3)
+
+## 返回供顶部 HUD 展示的离散威胁等级（Lv.1 起步，每 +0.25x 提升一级）。
+func get_enemy_threat_level() -> int:
+	var mult: float = get_enemy_threat_multiplier()
+	return 1 + int(floorf(maxf(mult - 1.0, 0.0) / 0.25))
+
+## 计算普通怪 / 精英怪在当前进度或无尽分钟下的四维动态难度成长倍率。
+func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
+	if _endless_active:
+		var extra_min: float = float(maxi(_endless_minute_tier - 1, 0))
+		if is_elite:
+			return {
+				"hp": 1.90 + ENDLESS_HP_STEP_PER_MIN * extra_min,
+				"speed": minf(1.12 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT),
+				"damage": 1.40 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min,
+				"xp": 1.40 + 0.15 * extra_min,
+			}
+		return {
+			"hp": ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min,
+			"speed": minf(1.22 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT),
+			"damage": 1.55 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min,
+			"xp": 1.40 + 0.15 * extra_min,
+		}
+	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
+	if is_elite:
+		return {
+			"hp": 1.0 + 0.90 * p,
+			"speed": 1.0 + 0.12 * p,
+			"damage": 1.0 + 0.40 * p,
+			"xp": 1.0 + 0.40 * p,
+		}
+	return {
+		"hp": 1.0 + 1.35 * pow(p, 1.3),
+		"speed": 1.0 + 0.22 * p,
+		"damage": 1.0 + 0.55 * p,
+		"xp": 1.0 + 0.40 * p,
+	}
+
 ## 返回精英刷新节点在进度条上的归一化位置（0.0 ~ 1.0）。
 func get_elite_progress_markers() -> Array[float]:
 	var markers: Array[float] = []
@@ -328,11 +374,16 @@ func spawn_enemy_data(data: EnemyData) -> EnemyBase:
 	elif enemy is EnemyBossAICore and _hazards_container != null:
 		(enemy as EnemyBossAICore).set_hazards_container(_hazards_container)
 	_enemies_container.add_child(enemy)
-	if _endless_active:
-		var hp_mult: float = get_endless_hp_multiplier()
-		if hp_mult > 1.0:
-			enemy.max_hp *= hp_mult
-			enemy.current_hp = enemy.max_hp
+	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore)
+	if not is_boss:
+		var is_elite: bool = (data != null and data.is_elite) or (enemy is EnemyEliteKPI)
+		var sc: Dictionary = get_enemy_scaling_for(is_elite)
+		enemy.apply_difficulty_scaling(
+			float(sc.get("hp", 1.0)),
+			float(sc.get("speed", 1.0)),
+			float(sc.get("damage", 1.0)),
+			float(sc.get("xp", 1.0))
+		)
 	_total_spawned_count += 1
 	return enemy
 

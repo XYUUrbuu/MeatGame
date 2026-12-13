@@ -72,6 +72,7 @@ var _stage_panel: PanelContainer = null
 var _stage_panel_style: StyleBoxFlat = null
 var _stage_title_label: Label = null
 var _stage_pct_label: Label = null
+var _stage_threat_label: Label = null
 var _stage_canvas: Control = null
 
 # 顶部 Boss 血条控件
@@ -683,8 +684,8 @@ func _build_overlay_widgets() -> void:
 	_stage_panel.visible = false
 	_stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_stage_panel.offset_left = -220.0
-	_stage_panel.offset_right = 220.0
+	_stage_panel.offset_left = -275.0
+	_stage_panel.offset_right = 275.0
 	_stage_panel.offset_top = 12.0
 	_stage_panel.offset_bottom = 68.0
 	var st_style: StyleBoxFlat = StyleBoxFlat.new()
@@ -720,8 +721,16 @@ func _build_overlay_widgets() -> void:
 	_stage_pct_label.add_theme_constant_override(&"outline_size", 3)
 	st_header.add_child(_stage_pct_label)
 
+	_stage_threat_label = Label.new()
+	_stage_threat_label.add_theme_font_size_override(&"font_size", 13)
+	_stage_threat_label.add_theme_color_override(&"font_color", Color(0.28, 0.94, 1.0, 1.0))
+	_stage_threat_label.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.06, 1.0))
+	_stage_threat_label.add_theme_constant_override(&"outline_size", 3)
+	_stage_threat_label.text = " | 威胁 Lv.1 (x1.00)"
+	st_header.add_child(_stage_threat_label)
+
 	_stage_canvas = Control.new()
-	_stage_canvas.custom_minimum_size = Vector2(400.0, 18.0)
+	_stage_canvas.custom_minimum_size = Vector2(510.0, 18.0)
 	_stage_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_canvas.draw.connect(_on_stage_canvas_draw)
 	st_vbox.add_child(_stage_canvas)
@@ -866,12 +875,26 @@ func _refresh_stage_and_boss_bars() -> void:
 			if _stage_pct_label != null:
 				_stage_pct_label.text = "BOSS %.0f%%" % (prog * 100.0)
 				_stage_pct_label.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.36, 1.0))
+		if _stage_threat_label != null:
+			var t_mult: float = _wave_director.get_enemy_threat_multiplier()
+			var t_lv: int = _wave_director.get_enemy_threat_level()
+			_stage_threat_label.text = "  |  威胁 Lv.%d (x%.2f)" % [t_lv, t_mult]
+			var t_col: Color = Color(0.26, 0.94, 1.0, 1.0)
+			if t_mult >= 2.0:
+				t_col = Color(1.0, 0.24, 0.68, 1.0)
+			elif t_mult >= 1.45:
+				t_col = Color(1.0, 0.60, 0.20, 1.0)
+			_stage_threat_label.add_theme_color_override(&"font_color", t_col)
 		if _stage_canvas != null:
 			_stage_canvas.queue_redraw()
 
 ## 返回顶部关卡/无尽进度条当前显示的标题文本（供测试验证）。
 func get_stage_title_text() -> String:
 	return _stage_title_label.text if _stage_title_label != null else ""
+
+## 返回顶部动态威胁等级标签文本（供测试验证）。
+func get_threat_label_text() -> String:
+	return _stage_threat_label.text if _stage_threat_label != null else ""
 
 func _on_stage_canvas_draw() -> void:
 	if _stage_canvas == null or _wave_director == null or not is_instance_valid(_wave_director):
