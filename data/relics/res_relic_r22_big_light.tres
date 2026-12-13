@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R22"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"martial", &"meme"])
+display_name = "哆啦放大灯"
+description_bbcode = "对着弹匣照一下：每层令所有投射物[color=#4dff88]体积与判定半径 +35%[/color]（键帽弹幕变巨型砖块、剑气与大运卡车同步膨胀碾压）。"
+evolution_preview = "叠满 3 层子弹膨胀至 205% 巨无霸体格，配合影分身连射一发横扫整排怪潮。"

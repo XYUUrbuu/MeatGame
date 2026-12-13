@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R21"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"rapid", &"meme"])
+display_name = "影分身连射"
+description_bbcode = "黑衣三连分身同步齐射：每层令所有投射物武器单次[color=#4dff88]子弹数量 +1[/color]（键帽弹幕、太刀剑气与大运卡车均同步增加并行弹道）。"
+evolution_preview = "叠满 3 层单次额外齐射 +3 发子弹，瞬间铺满全屏霓虹弹幕火力网。"

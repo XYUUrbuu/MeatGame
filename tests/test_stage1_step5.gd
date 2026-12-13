@@ -8,6 +8,7 @@ const _PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _W01_DATA: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
+const _W02_DATA: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
 const _W03_DATA: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
 const _W04_DATA: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _S01_DATA: SkillData = preload("res://data/skills/res_skill_s01_coffee.tres")
@@ -383,6 +384,7 @@ func _test_meme_assets_and_new_relics() -> void:
 	var installed_ids: Array[StringName] = [
 		&"boost_overclock", &"S02", &"R14",
 		&"R15", &"R16", &"R17", &"R18", &"R19", &"R20",
+		&"R21", &"R22",
 	]
 	for cid: StringName in installed_ids:
 		var found: String = PlaceholderArt.find_drop_in_card_path(cid)
@@ -403,6 +405,8 @@ func _test_meme_assets_and_new_relics() -> void:
 		"res://data/relics/res_relic_r18_hold_laugh.tres",
 		"res://data/relics/res_relic_r19_grin_cat.tres",
 		"res://data/relics/res_relic_r20_nailong_stare.tres",
+		"res://data/relics/res_relic_r21_shadow_clone.tres",
+		"res://data/relics/res_relic_r22_big_light.tres",
 	]
 	var run_state: RunState = RunState.new()
 	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
@@ -463,6 +467,25 @@ func _test_meme_assets_and_new_relics() -> void:
 	_expect(manager.kill_heal_per_enemy >= 1.0 - 0.001, "R17 应提供击杀回血 +1 HP")
 	_expect(weapons.get_effective_weapon_damage(&"W01") > init_dmg * 1.35, "R15+R18+R20 应提升全局武器伤害 (+40%)")
 	_expect(weapons.get_effective_weapon_cooldown(&"W01") < init_cd * 0.88, "R16+R20 应缩短全局武器冷却 (-16%)")
+	_expect_eq(weapons.bonus_projectile_count, 1, "R21 影分身连射应使 bonus_projectile_count +1")
+	_expect_approx(weapons.bonus_projectile_size_multiplier, 1.35, 0.001, "R22 哆啦放大灯应使子弹体积倍率变为 1.35x")
+
+	# 实射 W02 验证 R21（单次 2 发子弹）与 R22（判定半径由 10px 放大至 13.5px）
+	weapons.add_weapon(_W02_DATA, true)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	_expect(weapons.fire_weapon_now(&"W02", 0.99, 0.99, [], true), "附加 R21/R22 后释放 W02 应成功")
+	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE), 2, "R21 生效后 W02 单次齐射应发射 2 发子弹")
+	var enlarged_ok: bool = false
+	var pool_container: Node = PoolManager.get_node_or_null("Pool_" + String(PoolManager.KEY_PLAYER_PROJECTILE))
+	if pool_container != null:
+		for child: Node in pool_container.get_children():
+			if child is PlayerProjectile and (child as CanvasItem).visible:
+				var p: PlayerProjectile = child as PlayerProjectile
+				if absf(p.hit_radius_px - 12.15) <= 0.05:
+					enlarged_ok = true
+					break
+	_expect(enlarged_ok, "R22 生效后发射的键帽弹幕半径必须放大至 12.15px (9.0 * 1.35)")
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
 	_expect(not TimeManager.is_paused(), "全部新遗物测试选卡结束后应恢复非暂停态")
 
 	manager.free()

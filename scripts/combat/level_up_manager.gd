@@ -33,6 +33,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r18_hold_laugh.tres",
 	"res://data/relics/res_relic_r19_grin_cat.tres",
 	"res://data/relics/res_relic_r20_nailong_stare.tres",
+	"res://data/relics/res_relic_r21_shadow_clone.tres",
+	"res://data/relics/res_relic_r22_big_light.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -89,8 +91,10 @@ signal build_changed()
 ## 是否自动监听 EventBus.enemy_killed 掉落经验球。
 @export var auto_spawn_orbs: bool = true
 
-## 当前局内经验获取倍率（由电子榨菜磁盒 / 磁力扩容等强化提升）。
+## 当前局内经验获取倍率（由电子榨菜磁盒 / 磁力扩容 / 绩效奖金等强化提升）。
 var xp_gain_multiplier: float = 1.0
+## 当前局内金币获取倍率（由局外天赋“绩效奖金”等提升）。
+var gold_gain_multiplier: float = 1.0
 ## 累计获得的总经验值（用于左下角“经验存量”显示）。
 var total_xp_earned: int = 0
 ## 本局累计拾取的翠绿经验球颗数。
@@ -381,6 +385,7 @@ func reset() -> void:
 	_release_pause_if_held()
 	_boost_stacks.clear()
 	xp_gain_multiplier = 1.0
+	gold_gain_multiplier = 1.0
 	total_xp_earned = 0
 	orbs_collected = 0
 	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
@@ -420,7 +425,8 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 	if not auto_spawn_orbs or _player == null or not is_instance_valid(_player):
 		return
 	var drop_xp: int = _resolve_enemy_xp(enemy)
-	var drop_gold: int = 2 if enemy is EnemyKeyboardWarrior else 1
+	var base_gold: int = 2 if enemy is EnemyKeyboardWarrior else 1
+	var drop_gold: int = maxi(int(roundf(float(base_gold) * maxf(gold_gain_multiplier, 0.1))), 1)
 	if _run_state != null:
 		_run_state.gold += drop_gold
 	var scatter_angle: float = _rng.randf_range(0.0, TAU)
@@ -535,6 +541,12 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			if _player != null:
 				_player.add_max_hp(15.0, 15.0)
 				_player.add_move_speed_delta(12.0)
+		&"R21":
+			if _weapon_controller != null:
+				_weapon_controller.add_bonus_projectile_count(1)
+		&"R22":
+			if _weapon_controller != null:
+				_weapon_controller.add_projectile_size_bonus(0.35)
 
 func _apply_boost_stat_effect(boost_id: StringName) -> void:
 	match boost_id:

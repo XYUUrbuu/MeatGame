@@ -226,17 +226,18 @@ func _ensure_collision_shape() -> void:
 func _draw() -> void:
 	var count: int = _trail_world_points.size()
 	if mode == Mode.KEYCAP:
+		var kscale: float = maxf(hit_radius_px / 9.0, 0.6)
 		if count >= 2:
 			for i: int in range(1, count):
 				var p0: Vector2 = to_local(_trail_world_points[i - 1])
 				var p1: Vector2 = to_local(_trail_world_points[i])
 				var t: float = float(i) / float(count - 1)
 				var col: Color = Color(accent_color.r, accent_color.g, accent_color.b, t * 0.52)
-				draw_line(p0, p1, col, lerpf(2.5, 9.0, t), true)
-		# 赛博机械发光键帽轮廓
-		draw_rect(Rect2(-9.0, -7.0, 18.0, 14.0), Color(0.06, 0.08, 0.13, 1.0), true)
-		draw_rect(Rect2(-7.5, -5.5, 15.0, 11.0), accent_color, true)
-		draw_rect(Rect2(-4.5, -3.5, 9.0, 6.0), Color(1.55, 1.72, 1.85, 0.95), true)
+				draw_line(p0, p1, col, lerpf(2.5, 9.0, t) * kscale, true)
+		# 赛博机械发光键帽轮廓（按 hit_radius_px 等比缩放，支持哆啦放大灯巨型键帽视觉表现）
+		draw_rect(Rect2(-9.0 * kscale, -7.0 * kscale, 18.0 * kscale, 14.0 * kscale), Color(0.06, 0.08, 0.13, 1.0), true)
+		draw_rect(Rect2(-7.5 * kscale, -5.5 * kscale, 15.0 * kscale, 11.0 * kscale), accent_color, true)
+		draw_rect(Rect2(-4.5 * kscale, -3.5 * kscale, 9.0 * kscale, 6.0 * kscale), Color(1.55, 1.72, 1.85, 0.95), true)
 	elif mode == Mode.TRUCK:
 		# W04 次元裂隙发光大运卡车（Z=20，中心半透明防遮挡，带车灯远光与霓虹拖尾）
 		var fade_t: float = 1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)
@@ -285,7 +286,8 @@ func _draw() -> void:
 				var t: float = float(i) / float(count)
 				var ghost_col: Color = Color(0.32, 1.75, 2.25, t * 0.38 * fade)
 				draw_arc(p_local + Vector2(-12.0, 0.0), hit_radius_px * 0.96, -1.08, 1.08, 20, ghost_col, 7.0 * t, true)
+		var wscale: float = clampf(hit_radius_px / 30.0, 0.85, 2.4)
 		var rim_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92 * fade)
 		var core_col: Color = Color(1.95, 2.55, 2.85, fade)
-		draw_arc(Vector2(-12.0, 0.0), hit_radius_px, -1.16, 1.16, 24, rim_col, 11.0, true)
-		draw_arc(Vector2(-10.0, 0.0), hit_radius_px * 0.98, -1.02, 1.02, 24, core_col, 5.2, true)
+		draw_arc(Vector2(-12.0, 0.0), hit_radius_px, -1.16, 1.16, 24, rim_col, 11.0 * wscale, true)
+		draw_arc(Vector2(-10.0, 0.0), hit_radius_px * 0.98, -1.02, 1.02, 24, core_col, 5.2 * wscale, true)

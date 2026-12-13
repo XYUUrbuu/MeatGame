@@ -86,6 +86,10 @@ var bonus_damage_multiplier: float = 1.0
 var bonus_cooldown_multiplier: float = 1.0
 ## 主动战术技能（如 S01 紧急加班咖啡）提供的临时冷却倍率修正（结束精准归回 1.0）。
 var skill_cooldown_multiplier: float = 1.0
+## 遗物提供的额外并行投射物数量加成（如 R21 影分身连射每层 +1）。
+var bonus_projectile_count: int = 0
+## 遗物提供的投射物体积与判定半径倍率（如 R22 哆啦放大灯每层 +35%）。
+var bonus_projectile_size_multiplier: float = 1.0
 
 var _player: PlayerController = null
 var _run_state: RunState = null
@@ -243,6 +247,14 @@ func add_cooldown_reduction_ratio(ratio: float) -> void:
 	var factor: float = clampf(1.0 - ratio, 0.1, 2.0)
 	bonus_cooldown_multiplier = maxf(bonus_cooldown_multiplier * factor, 0.1)
 
+## 增加所有投射物武器的单次额外子弹数量（如 +1）。
+func add_bonus_projectile_count(delta: int) -> void:
+	bonus_projectile_count = clampi(bonus_projectile_count + delta, 0, 6)
+
+## 增加所有投射物的体积与判定半径倍率（如 +0.35 表示 +35%）。
+func add_projectile_size_bonus(delta_ratio: float) -> void:
+	bonus_projectile_size_multiplier = clampf(bonus_projectile_size_multiplier + delta_ratio, 0.5, 3.0)
+
 ## 查询指定武器叠加等级成长后的有效作用范围/索敌射程（px）。
 func get_effective_weapon_range(weapon_id: StringName) -> float:
 	var slot: _WeaponSlot = _find_slot(weapon_id)
@@ -265,6 +277,8 @@ func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
 	bonus_cooldown_multiplier = 1.0
 	skill_cooldown_multiplier = 1.0
+	bonus_projectile_count = 0
+	bonus_projectile_size_multiplier = 1.0
 	_katana_evo_swing_count = 0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
@@ -479,23 +493,35 @@ func _spawn_crit_sword_wave(
 	)
 	if not dispatch.allowed or dispatch.context == null:
 		return
-	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
-	if not (node is PlayerProjectile):
-		return
-	var wave: PlayerProjectile = node as PlayerProjectile
-	wave.launch(
-		PlayerProjectile.Mode.SWORD_WAVE,
-		origin + aim_dir * 26.0,
-		aim_dir,
-		_KATANA_WAVE_SPEED,
-		_KATANA_WAVE_RANGE,
-		_KATANA_WAVE_RADIUS,
-		999,
-		_KATANA_WAVE_KNOCKBACK,
-		Color(0.38, 2.15, 2.55, 1.0),
-		dispatch.context
-	)
-	crit_sword_wave_spawned.emit(wave, parent_ctx)
+	var wave_count: int = 1 + bonus_projectile_count
+	var wave_radius: float = _KATANA_WAVE_RADIUS * bonus_projectile_size_multiplier
+	for i: int in range(wave_count):
+		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (node is PlayerProjectile):
+			continue
+		var angle_off: float = (float(i) - float(wave_count - 1) * 0.5) * 0.14
+		var wave_dir: Vector2 = aim_dir.rotated(angle_off)
+		var wave_ctx: AttackContext = dispatch.context if i == 0 else DamagePipeline.create_primary_context(
+			&"W01_sword_wave",
+			wave_damage,
+			0.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false
+		)
+		var wave: PlayerProjectile = node as PlayerProjectile
+		wave.launch(
+			PlayerProjectile.Mode.SWORD_WAVE,
+			origin + wave_dir * 26.0,
+			wave_dir,
+			_KATANA_WAVE_SPEED,
+			_KATANA_WAVE_RANGE,
+			wave_radius,
+			999,
+			_KATANA_WAVE_KNOCKBACK,
+			Color(0.38, 2.15, 2.55, 1.0),
+			wave_ctx
+		)
+		crit_sword_wave_spawned.emit(wave, parent_ctx)
 
 func _cast_keycap_smg(
 	data: WeaponData,
@@ -506,38 +532,47 @@ func _cast_keycap_smg(
 	forced_crit_roll: float,
 	forced_super_crit_roll: float
 ) -> bool:
-	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
-	if not (node is PlayerProjectile):
-		return false
+	var shot_count: int = 1 + bonus_projectile_count
 	var spread: float = 0.0 if forced_crit_roll >= 0.0 else _rng.randf_range(-_SMG_SPREAD_RAD, _SMG_SPREAD_RAD)
-	var shot_dir: Vector2 = aim_dir.rotated(spread)
-	var ctx: AttackContext = DamagePipeline.create_primary_context(
-		data.id,
-		damage,
-		crit_chance,
-		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-		true
-	)
-	var color: Color = _KEYCAP_COLORS[_keycap_color_index % _KEYCAP_COLORS.size()]
-	_keycap_color_index += 1
-	var proj: PlayerProjectile = node as PlayerProjectile
-	proj.launch(
-		PlayerProjectile.Mode.KEYCAP,
-		origin + shot_dir * 26.0,
-		shot_dir,
-		_SMG_BULLET_SPEED,
-		data.range_px,
-		_SMG_BULLET_RADIUS,
-		0,
-		_SMG_KNOCKBACK,
-		color,
-		ctx,
-		forced_crit_roll,
-		forced_super_crit_roll
-	)
+	var base_dir: Vector2 = aim_dir.rotated(spread)
+	var bullet_radius: float = _SMG_BULLET_RADIUS * bonus_projectile_size_multiplier
+	var launched_any: bool = false
+	for i: int in range(shot_count):
+		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (node is PlayerProjectile):
+			continue
+		var fan_off: float = (float(i) - float(shot_count - 1) * 0.5) * 0.11
+		var shot_dir: Vector2 = base_dir.rotated(fan_off)
+		var ctx: AttackContext = DamagePipeline.create_primary_context(
+			data.id,
+			damage,
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			true
+		)
+		var color: Color = _KEYCAP_COLORS[_keycap_color_index % _KEYCAP_COLORS.size()]
+		_keycap_color_index += 1
+		var proj: PlayerProjectile = node as PlayerProjectile
+		proj.launch(
+			PlayerProjectile.Mode.KEYCAP,
+			origin + shot_dir * 26.0,
+			shot_dir,
+			_SMG_BULLET_SPEED,
+			data.range_px,
+			bullet_radius,
+			0,
+			_SMG_KNOCKBACK,
+			color,
+			ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+		launched_any = true
+	if not launched_any:
+		return false
 	_player.apply_weapon_recoil(-6.5, 0.0)
 	if is_inside_tree():
-		EventBus.weapon_cast.emit(data.id, origin, shot_dir)
+		EventBus.weapon_cast.emit(data.id, origin, base_dir)
 	return true
 
 func _cast_muyu(
@@ -605,9 +640,6 @@ func _cast_truck(
 	forced_super_crit_roll: float
 ) -> bool:
 	var data: WeaponData = slot.data
-	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
-	if not (node is PlayerProjectile):
-		return false
 	var target_anchor: Vector2 = _select_densest_enemy_position(player_center, data.range_px, enemies)
 	var strike_dir: Vector2 = fallback_dir
 	var line_anchor: Vector2 = player_center
@@ -618,41 +650,55 @@ func _cast_truck(
 			strike_dir = delta_vec.normalized()
 
 	var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET
-	var half_w: float = get_truck_half_width(slot.level)
+	var perp: Vector2 = Vector2(-strike_dir.y, strike_dir.x)
+	var half_w: float = get_truck_half_width(slot.level) * bonus_projectile_size_multiplier
 	var speed: float = get_truck_speed(slot.level)
-	var ctx: AttackContext = DamagePipeline.create_primary_context(
-		data.id,
-		damage,
-		crit_chance,
-		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-		true
-	)
-	var truck: PlayerProjectile = node as PlayerProjectile
-	truck.launch(
-		PlayerProjectile.Mode.TRUCK,
-		spawn_origin,
-		strike_dir,
-		speed,
-		_TRUCK_TRAVEL_RANGE,
-		half_w,
-		999,
-		_TRUCK_KNOCKBACK,
-		Color(0.42, 2.08, 2.48, 1.0),
-		ctx,
-		forced_crit_roll,
-		forced_super_crit_roll
-	)
-	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(
-			spawn_origin,
-			half_w * 1.65,
-			Color(0.46, 2.15, 2.55, 1.0),
-			Color(1.45, 0.72, 2.25, 1.0),
-			0.32
+	var truck_count: int = 1 + bonus_projectile_count
+	var lane_gap: float = maxf(half_w * 1.6, 68.0)
+	var spawned_any: bool = false
+	for i: int in range(truck_count):
+		var t_node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (t_node is PlayerProjectile):
+			continue
+		var lane_offset: float = (float(i) - float(truck_count - 1) * 0.5) * lane_gap
+		var lane_origin: Vector2 = spawn_origin + perp * lane_offset
+		var ctx: AttackContext = DamagePipeline.create_primary_context(
+			data.id,
+			damage,
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			true
 		)
+		var truck: PlayerProjectile = t_node as PlayerProjectile
+		truck.launch(
+			PlayerProjectile.Mode.TRUCK,
+			lane_origin,
+			strike_dir,
+			speed,
+			_TRUCK_TRAVEL_RANGE,
+			half_w,
+			999,
+			_TRUCK_KNOCKBACK,
+			Color(0.42, 2.08, 2.48, 1.0),
+			ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+		if is_inside_tree():
+			VFXManager.spawn_aura_pulse(
+				lane_origin,
+				half_w * 1.65,
+				Color(0.46, 2.15, 2.55, 1.0),
+				Color(1.45, 0.72, 2.25, 1.0),
+				0.32
+			)
+		truck_spawned.emit(truck, ctx)
+		spawned_any = true
+	if not spawned_any:
+		return false
+	if is_inside_tree():
 		VFXManager.add_camera_trauma(_TRUCK_TRAUMA)
 		EventBus.weapon_cast.emit(data.id, spawn_origin, strike_dir)
-	truck_spawned.emit(truck, ctx)
 	return true
 
 func _cast_katana_evo(
@@ -729,8 +775,11 @@ func _cast_katana_evo(
 				if is_inside_tree():
 					VFXManager.spawn_hit_spark(enemy.global_position, Color(2.10, 0.85, 0.25, 1.0), 0.9)
 
-	# 终焉加班刃必发双道穿透次元剑气
-	for angle_offset: float in [-0.14, 0.14]:
+	# 终焉加班刃必发双道穿透次元剑气（受影分身连射与放大灯加成）
+	var evo_wave_count: int = 2 + bonus_projectile_count
+	var evo_wave_radius: float = _KATANA_WAVE_RADIUS * 1.20 * bonus_projectile_size_multiplier
+	for i: int in range(evo_wave_count):
+		var angle_offset: float = (float(i) - float(evo_wave_count - 1) * 0.5) * 0.28 if evo_wave_count == 2 else (float(i) - float(evo_wave_count - 1) * 0.5) * 0.16
 		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
 		if not (node is PlayerProjectile):
 			continue
@@ -749,7 +798,7 @@ func _cast_katana_evo(
 			wave_dir,
 			_KATANA_WAVE_SPEED * 1.18,
 			_KATANA_WAVE_RANGE * 1.25,
-			_KATANA_WAVE_RADIUS * 1.20,
+			evo_wave_radius,
 			999,
 			_KATANA_WAVE_KNOCKBACK * 1.2,
 			Color(1.95, 0.92, 0.30, 1.0) if is_rift_burst else Color(0.32, 2.15, 2.55, 1.0),
@@ -770,36 +819,47 @@ func _cast_keycap_smg_evo(
 	forced_crit_roll: float,
 	forced_super_crit_roll: float
 ) -> bool:
-	var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
-	if not (node is PlayerProjectile):
-		return false
+	var shot_count: int = 1 + bonus_projectile_count
 	var spread: float = 0.0 if forced_crit_roll >= 0.0 else _rng.randf_range(-0.025, 0.025)
-	var shot_dir: Vector2 = aim_dir.rotated(spread)
-	var ctx: AttackContext = DamagePipeline.create_primary_context(
-		data.id,
-		damage,
-		crit_chance,
-		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-		true
-	)
-	var proj: PlayerProjectile = node as PlayerProjectile
-	proj.launch(
-		PlayerProjectile.Mode.KEYCAP,
-		origin + shot_dir * 26.0,
-		shot_dir,
-		_SMG_BULLET_SPEED * 1.25,
-		maxf(data.range_px, 600.0),
-		_SMG_BULLET_RADIUS * 1.25,
-		2,
-		_SMG_KNOCKBACK * 1.1,
-		Color(0.35, 1.95, 2.45, 1.0),
-		ctx,
-		forced_crit_roll,
-		forced_super_crit_roll
-	)
+	var base_dir: Vector2 = aim_dir.rotated(spread)
+	var evo_radius: float = _SMG_BULLET_RADIUS * 1.25 * bonus_projectile_size_multiplier
+	var first_ctx: AttackContext = null
+	for i: int in range(shot_count):
+		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (node is PlayerProjectile):
+			continue
+		var fan_off: float = (float(i) - float(shot_count - 1) * 0.5) * 0.10
+		var shot_dir: Vector2 = base_dir.rotated(fan_off)
+		var shot_ctx: AttackContext = DamagePipeline.create_primary_context(
+			data.id,
+			damage,
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			true
+		)
+		if first_ctx == null:
+			first_ctx = shot_ctx
+		var proj: PlayerProjectile = node as PlayerProjectile
+		proj.launch(
+			PlayerProjectile.Mode.KEYCAP,
+			origin + shot_dir * 26.0,
+			shot_dir,
+			_SMG_BULLET_SPEED * 1.25,
+			maxf(data.range_px, 600.0),
+			evo_radius,
+			2,
+			_SMG_KNOCKBACK * 1.1,
+			Color(0.35, 1.95, 2.45, 1.0),
+			shot_ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+	if first_ctx == null:
+		return false
+	var ctx: AttackContext = first_ctx
 	_player.apply_weapon_recoil(-4.5, 0.0)
 	if is_inside_tree():
-		EventBus.weapon_cast.emit(data.id, origin, shot_dir)
+		EventBus.weapon_cast.emit(data.id, origin, base_dir)
 
 	# 雷神加特林附带高频连锁落雷派生（走 DamagePipeline 防递归截断）
 	var strike_target: Node2D = null
@@ -854,11 +914,14 @@ func _cast_truck_evo(
 		if delta_vec.length_squared() > 1.0:
 			strike_dir = delta_vec.normalized()
 	var perp: Vector2 = Vector2(-strike_dir.y, strike_dir.x)
-	var half_w: float = get_truck_half_width(slot.level) * 1.32
+	var half_w: float = get_truck_half_width(slot.level) * 1.32 * bonus_projectile_size_multiplier
 	var speed: float = get_truck_speed(slot.level) + 340.0
 	var spawned_any: bool = false
+	var evo_truck_count: int = 2 + bonus_projectile_count
+	var lane_gap: float = maxf(half_w * 1.55, 96.0)
 
-	for lane_sign: float in [-1.0, 1.0]:
+	for i: int in range(evo_truck_count):
+		var lane_offset: float = (float(i) - float(evo_truck_count - 1) * 0.5) * lane_gap
 		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
 		if not (node is PlayerProjectile):
 			continue
@@ -869,7 +932,7 @@ func _cast_truck_evo(
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			true
 		)
-		var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET + perp * (48.0 * lane_sign)
+		var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET + perp * lane_offset
 		var truck: PlayerProjectile = node as PlayerProjectile
 		truck.launch(
 			PlayerProjectile.Mode.TRUCK,
