@@ -31,6 +31,8 @@ func _ready() -> void:
 	if not SaveManager.data_changed.is_connected(refresh_shop):
 		SaveManager.data_changed.connect(refresh_shop)
 	_build_cards()
+	CyberUITheme.apply_secondary_button(refund_button, CyberUITheme.GOLD_NEON)
+	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
 	refresh_shop()
 
 func _exit_tree() -> void:
@@ -183,6 +185,7 @@ func _build_cards() -> void:
 		var buy_btn: Button = Button.new()
 		buy_btn.custom_minimum_size = Vector2(0.0, 42.0)
 		buy_btn.add_theme_font_size_override(&"font_size", 17)
+		CyberUITheme.apply_secondary_button(buy_btn, accent)
 		buy_btn.pressed.connect(_on_buy_pressed.bind(id))
 		vbox.add_child(buy_btn)
 

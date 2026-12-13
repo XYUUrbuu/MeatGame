@@ -41,6 +41,7 @@ func _ready() -> void:
 	relics_tab_btn.pressed.connect(_select_tab.bind(TabKind.RELICS))
 	enemies_tab_btn.pressed.connect(_select_tab.bind(TabKind.ENEMIES))
 	close_button.pressed.connect(hide_codex)
+	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
 	if not SaveManager.data_changed.is_connected(_refresh_if_open):
 		SaveManager.data_changed.connect(_refresh_if_open)
 	_load_catalogs()
@@ -153,6 +154,9 @@ func _update_tab_highlights() -> void:
 	weapons_tab_btn.disabled = (_active_tab == TabKind.WEAPONS)
 	relics_tab_btn.disabled = (_active_tab == TabKind.RELICS)
 	enemies_tab_btn.disabled = (_active_tab == TabKind.ENEMIES)
+	CyberUITheme.apply_segment_button(weapons_tab_btn, _active_tab == TabKind.WEAPONS, CyberUITheme.CYAN_NEON)
+	CyberUITheme.apply_segment_button(relics_tab_btn, _active_tab == TabKind.RELICS, CyberUITheme.VIOLET_NEON)
+	CyberUITheme.apply_segment_button(enemies_tab_btn, _active_tab == TabKind.ENEMIES, CyberUITheme.CORAL_NEON)
 
 func _populate_weapons() -> void:
 	for w: WeaponData in _weapons_cache:
