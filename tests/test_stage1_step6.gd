@@ -174,10 +174,11 @@ func _test_wave_director() -> String:
 	director.max_live_enemies = 12
 	host.add_child(director)
 	director.setup(player, run_state, enemies, hazards)
+	director.configure_stage_duration(180.0)
 	director.set_rng_seed(202612)
 
-	var elite_events: int = 0
-	director.elite_spawned.connect(func(_e: EnemyBase, _t: float) -> void: elite_events += 1)
+	var elite_events: Array[int] = [0]
+	director.elite_spawned.connect(func(_e: EnemyBase, _t: float) -> void: elite_events[0] += 1)
 
 	run_state.elapsed_sec = 1.0
 	var grace_spawned: int = director.step_director(0.5)
@@ -185,7 +186,8 @@ func _test_wave_director() -> String:
 		host.queue_free()
 		return "开局 2s 宽限期内不应自动刷怪，实际 %d" % grace_spawned
 
-	run_state.elapsed_sec = 95.0
+	# 180s 模式下 Wave 2 区间为 [36s, 81s)，首个定时精英在 54s 刷新
+	run_state.elapsed_sec = 60.0
 	for _i: int in range(25):
 		director.step_director(0.5)
 
@@ -194,9 +196,9 @@ func _test_wave_director() -> String:
 	host.queue_free()
 
 	if w_idx != 1:
-		return "95s 时应处于 Wave 2 (index=1)，实际 %d" % w_idx
-	if elite_events < 1:
-		return "95s 时应触发至少 1 次定时精英怪生成"
+		return "60s 时应处于 Wave 2 (index=1)，实际 %d" % w_idx
+	if elite_events[0] < 1:
+		return "60s 时应触发至少 1 次定时精英怪生成"
 	if live > 13:
 		return "同屏怪数应受 max_live_enemies 上限约束，当前 live=%d" % live
 	return ""

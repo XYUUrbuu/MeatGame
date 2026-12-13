@@ -111,10 +111,10 @@ func _test_evolved_weapons_combat() -> String:
 	dummy.position = player.position + Vector2(110.0, 0.0)
 	enemies_box.add_child(dummy)
 
-	var wave_spawns: int = 0
-	var truck_spawns: int = 0
-	wc.crit_sword_wave_spawned.connect(func(_p: PlayerProjectile, _c: AttackContext) -> void: wave_spawns += 1)
-	wc.truck_spawned.connect(func(_p: PlayerProjectile, _c: AttackContext) -> void: truck_spawns += 1)
+	var wave_spawns: Array[int] = [0]
+	var truck_spawns: Array[int] = [0]
+	wc.crit_sword_wave_spawned.connect(func(_p: PlayerProjectile, _c: AttackContext) -> void: wave_spawns[0] += 1)
+	wc.truck_spawned.connect(func(_p: PlayerProjectile, _c: AttackContext) -> void: truck_spawns[0] += 1)
 
 	var override_enemies: Array[Node2D] = [dummy]
 	player.aim_direction = Vector2.RIGHT
@@ -125,10 +125,10 @@ func _test_evolved_weapons_combat() -> String:
 	var hp_after: float = dummy.current_hp
 	arena.queue_free()
 
-	if wave_spawns < 2:
-		return "W01_EVO 应必发 2 道穿透剑气，实际 %d" % wave_spawns
-	if truck_spawns < 2:
-		return "W04_EVO 应召唤双轨黄金新干线（2 辆），实际 %d" % truck_spawns
+	if wave_spawns[0] < 2:
+		return "W01_EVO 应必发 2 道穿透剑气，实际 %d" % wave_spawns[0]
+	if truck_spawns[0] < 2:
+		return "W04_EVO 应召唤双轨黄金新干线（2 辆），实际 %d" % truck_spawns[0]
 	if hp_after >= 2000.0:
 		return "超进化武器实机释放应对目标造成有效伤害"
 	return ""
@@ -181,8 +181,8 @@ func _test_ultimate_cutin() -> String:
 	slime.position = player.position + Vector2(160.0, 0.0)
 	enemies_box.add_child(slime)
 
-	var cast_emitted: bool = false
-	var cb: Callable = func(_cid: StringName) -> void: cast_emitted = true
+	var cast_emitted: Array[bool] = [false]
+	var cb: Callable = func(_cid: StringName) -> void: cast_emitted[0] = true
 	EventBus.ultimate_cast.connect(cb)
 
 	ult.add_energy(100.0)
@@ -190,11 +190,10 @@ func _test_ultimate_cutin() -> String:
 	var cutin_active: bool = TimeManager.is_cutin_active()
 	var invuln_during: bool = player.is_invulnerable()
 
-	var impact_hits: int = 0
-	var impact_cleared: int = 0
+	var impact_stats: Array[int] = [0, 0]
 	ult.ultimate_impact_executed.connect(func(hits: int, cleared: int) -> void:
-		impact_hits = hits
-		impact_cleared = cleared
+		impact_stats[0] = hits
+		impact_stats[1] = cleared
 	)
 	ult.finish_cutin_now()
 
@@ -205,14 +204,14 @@ func _test_ultimate_cutin() -> String:
 	EventBus.ultimate_cast.disconnect(cb)
 	arena.queue_free()
 
-	if not started or not cast_emitted:
+	if not started or not cast_emitted[0]:
 		return "满 100 能量应成功释放觉醒奥义并发射 EventBus.ultimate_cast"
 	if not cutin_active or not invuln_during:
 		return "奥义 Cut-in 期间应激活 TimeManager.CUT_IN 且主角处于无敌态"
 	if cutin_after or energy_after > 0.01 or cast_count < 1:
 		return "Cut-in 结束后应解除冻结、清空能量并记录 ult_cast_count"
-	if impact_hits < 1 or impact_cleared < 1:
-		return "奥义清算应命中全屏敌人并清除普通弹幕 (hits=%d, cleared=%d)" % [impact_hits, impact_cleared]
+	if impact_stats[0] < 1 or impact_stats[1] < 1:
+		return "奥义清算应命中全屏敌人并清除普通弹幕 (hits=%d, cleared=%d)" % [impact_stats[0], impact_stats[1]]
 	return ""
 
 func _test_arena_step7_integration() -> String:

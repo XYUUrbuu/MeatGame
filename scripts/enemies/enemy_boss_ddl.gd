@@ -68,6 +68,7 @@ func _init() -> void:
 	separation_radius_px = 110.0
 	separation_strength = 40.0
 	knockback_resistance = 0.92
+	is_boss_enemy = true
 
 func _ready() -> void:
 	super._ready()
@@ -90,10 +91,24 @@ func get_phase() -> int:
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
-func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackContext = null) -> float:
-	var dealt: float = super.take_damage(amount, knockback, ctx)
-	if dealt > 0.0 and not is_dead and phase == 1 and get_hp_ratio() <= PHASE2_HP_RATIO:
+func apply_damage(amount: float, ctx: AttackContext) -> bool:
+	var killed: bool = super.apply_damage(amount, ctx)
+	if not killed and not is_dead and phase == 1 and get_hp_ratio() <= PHASE2_HP_RATIO:
 		_enter_phase_2()
+	return killed
+
+## 供自动化测试或脚本直接扣血的便捷入口（自动处理击退、P2 切换与致死击杀事件）。
+func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackContext = null) -> float:
+	if is_dead or amount <= 0.0:
+		return 0.0
+	if knockback != Vector2.ZERO:
+		apply_knockback(knockback)
+	var hp_before: float = current_hp
+	var eff_ctx: AttackContext = ctx if ctx != null else AttackContext.new()
+	var killed: bool = apply_damage(amount, eff_ctx)
+	var dealt: float = maxf(hp_before - current_hp, 0.0)
+	if killed:
+		EventBus.enemy_killed.emit(self, eff_ctx, global_position)
 	return dealt
 
 func _enter_phase_2() -> void:

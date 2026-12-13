@@ -20,6 +20,7 @@ var _hazards_container: Node2D = null
 var _cutin_overlay: UltimateCutinOverlay = null
 var _cutin_handle: int = -1
 var _is_casting: bool = false
+var _resolving_impact: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -106,8 +107,10 @@ func reset() -> void:
 func _on_cutin_finished() -> void:
 	if not _is_casting:
 		return
+	_resolving_impact = true
 	_release_cutin_state()
 	if _player == null or not is_instance_valid(_player):
+		_resolving_impact = false
 		return
 
 	var mult: float = _weapon_controller.bonus_damage_multiplier if _weapon_controller != null else 1.0
@@ -147,6 +150,7 @@ func _on_cutin_finished() -> void:
 	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)
 	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "绝命截稿 · 全屏清算!", Color(1.0, 0.92, 0.36, 1.0), 40)
 	VFXManager.add_camera_trauma(0.55)
+	_resolving_impact = false
 	ultimate_impact_executed.emit(hit_count, cleared_hazards)
 
 func _release_cutin_state() -> void:
@@ -157,8 +161,10 @@ func _release_cutin_state() -> void:
 	if _player != null and is_instance_valid(_player):
 		_player.set_ult_cutin_active(false)
 
-func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
-	if _is_casting or _run_state == null:
+func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) -> void:
+	if _is_casting or _resolving_impact or _run_state == null:
+		return
+	if ctx != null and ctx.source_id == &"ULT_LIN_JIABAN":
 		return
 	var is_elite: bool = enemy is EnemyEliteKPI
 	if not is_elite and enemy is EnemyBase:
