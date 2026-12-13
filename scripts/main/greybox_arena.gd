@@ -112,6 +112,7 @@ var _boss_victory_pending: bool = false
 var _boss_victory_timer: float = 0.0
 var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
+var _chests_opened_this_run: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -542,6 +543,7 @@ func _reset_arena() -> void:
 	_fire_cooldown = 0.75
 	_kill_count = 0
 	_elite_kill_count = 0
+	_chests_opened_this_run = 0
 	_last_graze_note = "已重置"
 	_player_diamond_cell = _world_to_diamond_cell(player.position)
 	floor_grid.queue_redraw()
@@ -551,10 +553,12 @@ func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _wor
 	var kind: String = "BOSS" if is_boss else "NORMAL"
 	_last_graze_note = "#%d (%s) +%.1f 能量" % [hazard_id, kind, energy_gained]
 
-func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
+func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> void:
 	_kill_count += 1
-	var is_boss_kill: bool = (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore)
-	SaveManager.record_enemy_kill(_resolve_enemy_codex_id(enemy), 1, is_boss_kill)
+	var eid: StringName = _resolve_enemy_codex_id(enemy)
+	var is_boss_kill: bool = (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
+	SaveManager.record_enemy_kill(eid, 1, is_boss_kill)
+	_check_kill_achievements(eid, ctx)
 	if is_boss_kill:
 		return
 	var is_elite_kill: bool = enemy is EnemyEliteKPI
@@ -657,8 +661,25 @@ func _on_endless_tier_changed(minute_index: int, scale_mult: float) -> void:
 		)
 
 func _on_player_death_defy_triggered(_cooldown_sec: float) -> void:
+	SaveManager.unlock_achievement("death_defy_clutch")
 	if combat_hud != null:
 		combat_hud.show_banner("🛡 触发【他出了一个名刀司命】！1 秒无敌！", Color(1.0, 0.88, 0.24, 1.0))
+
+func _check_kill_achievements(eid: StringName, ctx: AttackContext) -> void:
+	if _kill_count >= 150:
+		SaveManager.unlock_achievement("kill_150_run")
+	if _kill_count >= 500:
+		SaveManager.unlock_achievement("kill_500_run")
+	if (SaveManager.total_kills + _kill_count) >= 1000:
+		SaveManager.unlock_achievement("kill_1000_total")
+	if ctx != null and ctx.source_id == &"S04_HUPOWANG":
+		SaveManager.record_hupowang_kill(1)
+	if eid == &"ppt_spinner" and SaveManager.get_enemy_kill_count(&"ppt_spinner") >= 15:
+		SaveManager.unlock_achievement("anti_ppt_master")
+	elif eid == &"laser_drone" and SaveManager.get_enemy_kill_count(&"laser_drone") >= 15:
+		SaveManager.unlock_achievement("laser_survivor")
+	elif eid == &"vortex_leech" and SaveManager.get_enemy_kill_count(&"vortex_leech") >= 15:
+		SaveManager.unlock_achievement("vortex_breaker")
 
 func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
 	var u: int = int(floorf((pos.x + pos.y) / DIAMOND_STEP_PX))
@@ -741,11 +762,24 @@ func _refresh_debug_overlay() -> void:
 func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
-	var base_tile: Color = Color.from_hsv(0.61, 0.44, 0.13, 1.0) if is_stage2 else Color.from_hsv(0.71, 0.22, 0.17, 1.0)
-	var alt_tile: Color = Color.from_hsv(0.60, 0.42, 0.17, 0.88) if is_stage2 else Color.from_hsv(0.71, 0.20, 0.205, 0.85)
-	var seam_dark: Color = Color(0.06, 0.22, 0.34, 0.94) if is_stage2 else Color.from_hsv(0.70, 0.28, 0.08, 0.96)
-	var seam_accent: Color = Color(0.18, 0.78, 0.96, 0.56) if is_stage2 else Color.from_hsv(0.73, 0.24, 0.28, 0.52)
-	var landmark_col: Color = Color(0.14, 0.72, 0.92, 0.24) if is_stage2 else Color(0.56, 0.24, 0.74, 0.24)
+	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+	var base_tile: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
+	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
+	var seam_dark: Color = Color.from_hsv(0.70, 0.28, 0.08, 0.96)
+	var seam_accent: Color = Color.from_hsv(0.73, 0.24, 0.28, 0.52)
+	var landmark_col: Color = Color(0.56, 0.24, 0.74, 0.24)
+	if is_stage2:
+		base_tile = Color.from_hsv(0.61, 0.44, 0.13, 1.0)
+		alt_tile = Color.from_hsv(0.60, 0.42, 0.17, 0.88)
+		seam_dark = Color(0.06, 0.22, 0.34, 0.94)
+		seam_accent = Color(0.18, 0.78, 0.96, 0.56)
+		landmark_col = Color(0.14, 0.72, 0.92, 0.24)
+	elif is_stage3:
+		base_tile = Color(0.15, 0.12, 0.09, 1.0)
+		alt_tile = Color(0.20, 0.16, 0.11, 0.88)
+		seam_dark = Color(0.24, 0.16, 0.06, 0.92)
+		seam_accent = Color(0.98, 0.76, 0.20, 0.52)
+		landmark_col = Color(1.0, 0.74, 0.18, 0.22)
 
 	floor_grid.draw_rect(bg_rect, base_tile, true)
 
@@ -768,11 +802,15 @@ func _on_floor_grid_draw() -> void:
 	]:
 		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_col)
 
-	# 主角踩过的发光菱形残影拖尾（一关亮粉紫 / 二关亮青色霓虹）
+	# 主角踩过的发光菱形残影拖尾（一关亮粉紫 / 二关亮青色 / 三关炽金霓虹）
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
 		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-		var glow_col: Color = Color(0.20, 0.92, 1.0, 0.46 * intensity) if is_stage2 else Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		var glow_col: Color = Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		if is_stage2:
+			glow_col = Color(0.20, 0.92, 1.0, 0.46 * intensity)
+		elif is_stage3:
+			glow_col = Color(1.0, 0.80, 0.22, 0.48 * intensity)
 		floor_grid.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
 
 	var max_k: float = ARENA_HALF_PX * 2.0
@@ -799,8 +837,16 @@ func _on_floor_grid_draw() -> void:
 		for vent: _ThermalVent in _thermal_vents:
 			_draw_thermal_vent(vent)
 
-	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, Color(0.28, 0.92, 1.0, 0.34) if is_stage2 else Color(0.46, 0.72, 1.0, 0.24), 1.8, true)
-	floor_grid.draw_rect(bg_rect, Color(0.24, 0.88, 1.32, 0.90) if is_stage2 else Color(0.68, 0.44, 1.24, 0.88), false, 6.0)
+	var center_ring_col: Color = Color(0.46, 0.72, 1.0, 0.24)
+	var border_col: Color = Color(0.68, 0.44, 1.24, 0.88)
+	if is_stage2:
+		center_ring_col = Color(0.28, 0.92, 1.0, 0.34)
+		border_col = Color(0.24, 0.88, 1.32, 0.90)
+	elif is_stage3:
+		center_ring_col = Color(1.0, 0.82, 0.26, 0.36)
+		border_col = Color(1.30, 0.96, 0.22, 0.92)
+	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, center_ring_col, 1.8, true)
+	floor_grid.draw_rect(bg_rect, border_col, false, 6.0)
 
 func _on_test_turret_draw() -> void:
 	var core_color: Color = Color(1.85, 0.14, 1.48, 1.0) if _boss_hazard_mode else Color(1.78, 0.20, 0.34, 1.0)
@@ -858,6 +904,12 @@ func _apply_character_loadout() -> void:
 		if wdata != null:
 			for _lv_i: int in range(target_lv):
 				weapon_controller.upgrade_or_add_weapon(wdata)
+
+	var start_relics: Array = cfg.get("starting_relics", []) as Array
+	for r_var: Variant in start_relics:
+		var rid: StringName = StringName(r_var)
+		if rid != &"" and level_up_manager != null:
+			level_up_manager.grant_relic_by_id(rid)
 
 func _sync_hud_character_identity() -> void:
 	if combat_hud == null:
@@ -970,12 +1022,20 @@ func _draw_thermal_vent(vent: _ThermalVent) -> void:
 		floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(0.45, 2.05, 2.40, 0.95), 4.2, true)
 
 func _resolve_enemy_codex_id(enemy: Node2D) -> StringName:
+	if enemy is EnemyBossNailong:
+		return &"boss_nailong"
 	if enemy is EnemyBossAICore:
 		return &"boss_ai_core"
 	if enemy is EnemyBossDDL:
 		return &"boss_ddl"
 	if enemy is EnemyEliteKPI:
 		return &"elite_kpi"
+	if enemy is EnemyVortexLeech:
+		return &"vortex_leech"
+	if enemy is EnemyLaserDrone:
+		return &"laser_drone"
+	if enemy is EnemyPptSpinner:
+		return &"ppt_spinner"
 	if enemy is EnemyPopupBomber:
 		return &"popup_bomber"
 	if enemy is EnemyDanmakuTurret:
@@ -1058,11 +1118,11 @@ func _on_boss_spawned(boss: EnemyBase) -> void:
 func _play_boss_warning_banner(boss_name: String) -> void:
 	if boss_warning_overlay == null:
 		return
-	var boss_tex: Texture2D = (
-		PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
-		if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
-		else PlaceholderArtEnemiesExt.get_boss_ddl_texture()
-	)
+	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 	boss_warning_overlay.play_warning(boss_name, boss_tex, BossWarningOverlay.DEFAULT_WARNING_DURATION_SEC)
 
 func _on_boss_phase_changed(new_phase: int) -> void:
@@ -1079,6 +1139,12 @@ func _on_boss_telegraph(label: String) -> void:
 func _on_boss_defeated(boss: EnemyBase) -> void:
 	var boss_gold: int = maxi(int(roundf(50.0 * maxf(level_up_manager.gold_gain_multiplier, 0.1))), 50)
 	_run_state.gold += boss_gold
+	if boss is EnemyBossDDL:
+		SaveManager.unlock_achievement("boss_ddl_slayer")
+	elif boss is EnemyBossAICore:
+		SaveManager.unlock_achievement("boss_ai_slayer")
+	if RunConfig.get_heat_level() >= 2:
+		SaveManager.unlock_achievement("heat_challenger")
 	AudioManager.set_boss_bgm_mode(false)
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
 	VFXManager.add_camera_trauma(0.72)
@@ -1106,6 +1172,9 @@ func spawn_cyber_chest(world_pos: Vector2) -> CyberChest:
 	return chest
 
 func _on_cyber_chest_opened(_chest: CyberChest, _world_pos: Vector2) -> void:
+	_chests_opened_this_run += 1
+	if _chests_opened_this_run >= 2:
+		SaveManager.unlock_achievement("chest_lucky_run")
 	if chest_open_screen != null and not chest_open_screen.is_open():
 		chest_open_screen.open_chest()
 

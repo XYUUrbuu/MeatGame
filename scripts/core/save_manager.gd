@@ -83,8 +83,109 @@ const UPGRADE_CATALOG: Array[Dictionary] = [
 	},
 ]
 
+## 12 项梗王成就静态配置表（防重复解锁、自动发放奖励金币并持久化）。
+const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
+	{
+		"id": "kill_150_run",
+		"title": "割草入门",
+		"desc": "单局击杀 ≥ 150 只敌人",
+		"reward_gold": 30,
+		"accent": Color(0.28, 0.94, 1.0, 1.0),
+		"category": "combat",
+	},
+	{
+		"id": "kill_500_run",
+		"title": "满屏清障机",
+		"desc": "单局击杀 ≥ 500 只敌人",
+		"reward_gold": 80,
+		"accent": Color(1.0, 0.34, 0.68, 1.0),
+		"category": "combat",
+	},
+	{
+		"id": "kill_1000_total",
+		"title": "全勤收割者",
+		"desc": "生涯累计击杀 ≥ 1000 只敌人",
+		"reward_gold": 100,
+		"accent": Color(1.0, 0.84, 0.24, 1.0),
+		"category": "career",
+	},
+	{
+		"id": "death_defy_clutch",
+		"title": "绝境苟王",
+		"desc": "触发 S03【他出了一个名刀司命】丝血免死效果",
+		"reward_gold": 50,
+		"accent": Color(1.0, 0.86, 0.22, 1.0),
+		"category": "skill",
+	},
+	{
+		"id": "hupowang_devotee",
+		"title": "虎破王信徒",
+		"desc": "使用《一切献给虎破王》累计击杀 ≥ 20 只敌人",
+		"reward_gold": 60,
+		"accent": Color(1.0, 0.52, 0.20, 1.0),
+		"category": "skill",
+	},
+	{
+		"id": "anti_ppt_master",
+		"title": "拒绝画饼",
+		"desc": "累计击杀 ≥ 15 只 PPT 画饼师",
+		"reward_gold": 45,
+		"accent": Color(0.24, 0.98, 0.56, 1.0),
+		"category": "hunter",
+	},
+	{
+		"id": "laser_survivor",
+		"title": "激光舞者",
+		"desc": "累计击杀 ≥ 15 只需求激光扫描仪",
+		"reward_gold": 45,
+		"accent": Color(1.0, 0.24, 0.72, 1.0),
+		"category": "hunter",
+	},
+	{
+		"id": "vortex_breaker",
+		"title": "破卷而出",
+		"desc": "累计击杀 ≥ 15 只内卷漩涡怪",
+		"reward_gold": 45,
+		"accent": Color(0.76, 0.36, 1.0, 1.0),
+		"category": "hunter",
+	},
+	{
+		"id": "chest_lucky_run",
+		"title": "开箱欧皇",
+		"desc": "单局开启 ≥ 2 次精英赛博宝箱",
+		"reward_gold": 50,
+		"accent": Color(1.0, 0.80, 0.26, 1.0),
+		"category": "loot",
+	},
+	{
+		"id": "boss_ddl_slayer",
+		"title": "干碎 DDL",
+		"desc": "击杀第一关终局 Boss「终极甲方 · DDL 裁决机」",
+		"reward_gold": 60,
+		"accent": Color(1.0, 0.24, 0.54, 1.0),
+		"category": "boss",
+	},
+	{
+		"id": "boss_ai_slayer",
+		"title": "赛博拔电源",
+		"desc": "击杀第二关终局 Boss「AI 降本增效核心」",
+		"reward_gold": 80,
+		"accent": Color(0.22, 0.94, 1.0, 1.0),
+		"category": "boss",
+	},
+	{
+		"id": "heat_challenger",
+		"title": "真·卷王认证",
+		"desc": "开启至少 2 条加班热度词缀通关任意关卡",
+		"reward_gold": 100,
+		"accent": Color(1.0, 0.22, 0.38, 1.0),
+		"category": "challenge",
+	},
+]
+
 signal data_changed()
 signal settings_changed()
+signal achievement_unlocked(entry: Dictionary)
 
 var total_gold: int = 0
 var upgrades: Dictionary = {}
@@ -98,6 +199,8 @@ var unlocked_stages: Array[String] = []
 var discovered_weapons: Array[String] = []
 var discovered_relics: Array[String] = []
 var enemy_kills_by_id: Dictionary = {}
+var unlocked_achievements: Array[String] = []
+var hupowang_kills: int = 0
 
 var bgm_volume: float = 0.70
 var sfx_volume: float = 0.80
@@ -206,12 +309,19 @@ func record_run_result(
 	total_kills += maxi(kills, 0)
 	best_elapsed_sec = maxf(best_elapsed_sec, maxf(elapsed_sec, 0.0))
 	var unlocked_stage2_now: bool = false
+	var unlocked_stage3_now: bool = false
 	if boss_defeated:
 		boss_kills += 1
 		if stage_key.is_empty() or stage_key == RunConfig.STAGE_KEY_OFFICE:
 			if not is_stage_unlocked(RunConfig.STAGE_KEY_SERVER):
 				unlocked_stages.append(RunConfig.STAGE_KEY_SERVER)
 				unlocked_stage2_now = true
+		elif stage_key == RunConfig.STAGE_KEY_SERVER:
+			if not is_stage_unlocked(RunConfig.STAGE_KEY_NAILONG):
+				unlocked_stages.append(RunConfig.STAGE_KEY_NAILONG)
+				unlocked_stage3_now = true
+	if total_kills >= 1000:
+		unlock_achievement("kill_1000_total")
 	save_now()
 	data_changed.emit()
 	return {
@@ -222,6 +332,7 @@ func record_run_result(
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
 		"unlocked_stage2": unlocked_stage2_now,
+		"unlocked_stage3": unlocked_stage3_now,
 	}
 
 ## 检查指定角色 key 是否已解锁（默认角色林加班始终解锁）。
@@ -311,6 +422,55 @@ func is_relic_discovered(relic_id: StringName) -> bool:
 
 func get_enemy_kill_count(enemy_id: StringName) -> int:
 	return maxi(int(enemy_kills_by_id.get(String(enemy_id), 0)), 0)
+
+## 返回全部 12 项梗王成就静态定义的只读副本（供成就墙 UI 渲染）。
+func get_achievement_definitions() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item: Dictionary in ACHIEVEMENT_CATALOG:
+		result.append(item.duplicate(true))
+	return result
+
+## 查询指定成就 ID 是否已解锁。
+func is_achievement_unlocked(id: String) -> bool:
+	return unlocked_achievements.has(id)
+
+## 返回当前已解锁成就总数。
+func get_unlocked_achievement_count() -> int:
+	return unlocked_achievements.size()
+
+## 统计已解锁成就累计发放的奖励金币总额。
+func get_total_achievement_gold() -> int:
+	var sum: int = 0
+	for item: Dictionary in ACHIEVEMENT_CATALOG:
+		var aid: String = String(item.get("id", ""))
+		if unlocked_achievements.has(aid):
+			sum += maxi(int(item.get("reward_gold", 0)), 0)
+	return sum
+
+## 解锁指定成就：自动防重复、发放奖励金币到 total_gold、落盘并发出 achievement_unlocked 信号；无效或已解锁返回空字典。
+func unlock_achievement(id: String) -> Dictionary:
+	var def: Dictionary = _find_achievement_def(id)
+	if def.is_empty() or unlocked_achievements.has(id):
+		return {}
+	unlocked_achievements.append(id)
+	var reward: int = maxi(int(def.get("reward_gold", 0)), 0)
+	total_gold += reward
+	save_now()
+	data_changed.emit()
+	var entry: Dictionary = def.duplicate(true)
+	achievement_unlocked.emit(entry)
+	return entry
+
+## 累计《一切献给虎破王》击杀数，达到 20 次时自动解锁【虎破王信徒】成就。
+func record_hupowang_kill(count: int = 1, persist: bool = false) -> int:
+	if count <= 0:
+		return hupowang_kills
+	hupowang_kills += count
+	if hupowang_kills >= 20 and not is_achievement_unlocked("hupowang_devotee"):
+		unlock_achievement("hupowang_devotee")
+	elif persist:
+		save_now()
+	return hupowang_kills
 
 ## 汇总当前局外天赋赋予进局主角与构筑系统的属性加成快照。
 func get_player_stat_bonuses() -> Dictionary:
@@ -402,6 +562,8 @@ func load_save() -> bool:
 	_load_string_array(data.get("unlocked_stages", []), unlocked_stages, [RunConfig.STAGE_KEY_OFFICE])
 	_load_string_array(data.get("discovered_weapons", []), discovered_weapons, [])
 	_load_string_array(data.get("discovered_relics", []), discovered_relics, [])
+	_load_string_array(data.get("unlocked_achievements", []), unlocked_achievements, [])
+	hupowang_kills = maxi(int(data.get("hupowang_kills", 0)), 0)
 	enemy_kills_by_id.clear()
 	var saved_kills: Variant = data.get("enemy_kills_by_id", {})
 	if saved_kills is Dictionary:
@@ -437,6 +599,8 @@ func save_now() -> bool:
 		"discovered_weapons": discovered_weapons.duplicate(),
 		"discovered_relics": discovered_relics.duplicate(),
 		"enemy_kills_by_id": enemy_kills_by_id.duplicate(),
+		"unlocked_achievements": unlocked_achievements.duplicate(),
+		"hupowang_kills": hupowang_kills,
 		"bgm_volume": bgm_volume,
 		"sfx_volume": sfx_volume,
 		"muted": muted,
@@ -468,6 +632,8 @@ func _reset_memory_only() -> void:
 	discovered_weapons = []
 	discovered_relics = []
 	enemy_kills_by_id = {}
+	unlocked_achievements = []
+	hupowang_kills = 0
 	bgm_volume = 0.70
 	sfx_volume = 0.80
 	muted = false
@@ -487,6 +653,12 @@ func _load_string_array(raw_val: Variant, target: Array[String], required_defaul
 
 func _find_upgrade_def(id: String) -> Dictionary:
 	for def: Dictionary in UPGRADE_CATALOG:
+		if String(def.get("id", "")) == id:
+			return def
+	return {}
+
+func _find_achievement_def(id: String) -> Dictionary:
+	for def: Dictionary in ACHIEVEMENT_CATALOG:
 		if String(def.get("id", "")) == id:
 			return def
 	return {}

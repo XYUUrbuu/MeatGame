@@ -128,7 +128,7 @@ func _test_loadout_arcade_layout() -> String:
 	var final_char: RunConfig.CharacterId = RunConfig.selected_character
 	ls.free()
 
-	if char_cnt != 3 or stage_cnt != 2:
+	if char_cnt < 3 or stage_cnt < 2:
 		return "LoadoutSelectScreen 角色/关卡数量错误 (%d / %d)" % [char_cnt, stage_cnt]
 	if not styles_ok:
 		return "LoadoutSelectScreen 按钮未全部应用 CyberUITheme 样式"

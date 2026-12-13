@@ -8,7 +8,7 @@ extends Control
 ## - 右栏：悬浮生涯胶囊栏 + 旋转科技法阵/速度线/公转初始武器全息展台（320×320 呼吸浮动 Q 版立绘）+ 潮牌名牌卡与 3 圆点快切指示器。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
-const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  一切献给虎破王  //  他出了一个名刀司命  //  紧急需求警告  //  物理超度功德+1  //  摸鱼能量过载中  //  STAGE 2 READY  "
+const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  橘福福参战  //  暴走奶龙驾到  //  一切献给虎破王  //  他出了一个名刀司命  //  加班热度协议开启  //  摸鱼能量过载中  //  STAGE 5 READY  "
 const _BOTTOM_TICKER_TEXT: String = "  WASD 移动  //  SPACE 冲刺擦弹  //  Q · E 主动技能  //  R 觉醒奥义  //  K 召唤终局Boss  //  F3 调试浮层  //  ENTER 立即出击  "
 
 @onready var bg_shader_rect: ColorRect = $BgShaderRect
@@ -26,6 +26,7 @@ const _BOTTOM_TICKER_TEXT: String = "  WASD 移动  //  SPACE 冲刺擦弹  //  
 @onready var codex_button: Button = $MainSplit/LeftColumn/NavStack/SecondaryGrid/CodexButton
 @onready var settings_button: Button = $MainSplit/LeftColumn/NavStack/SecondaryGrid/SettingsButton
 @onready var quit_button: Button = $MainSplit/LeftColumn/NavStack/SecondaryGrid/QuitButton
+@onready var achievements_button: Button = $MainSplit/LeftColumn/NavStack/AchievementsButton
 @onready var right_column: VBoxContainer = $MainSplit/RightColumn
 @onready var holo_canvas: Control = $MainSplit/RightColumn/HoloStage/HoloCanvas
 @onready var mascot_rect: TextureRect = $MainSplit/RightColumn/HoloStage/MascotRect
@@ -39,6 +40,7 @@ const _BOTTOM_TICKER_TEXT: String = "  WASD 移动  //  SPACE 冲刺擦弹  //  
 @onready var settings_panel: SettingsPanel = $SettingsPanel
 @onready var loadout_select_screen: LoadoutSelectScreen = $LoadoutSelectScreen
 @onready var codex_screen: CodexScreen = $CodexScreen
+@onready var achievement_screen: AchievementScreen = $AchievementScreen
 
 var _bg_phase: float = 0.0
 var _switch_flash: float = 0.0
@@ -51,6 +53,7 @@ var _shop_sub_label: Label = null
 var _codex_sub_label: Label = null
 var _settings_sub_label: Label = null
 var _quit_sub_label: Label = null
+var _achievements_sub_label: Label = null
 var _start_slide_tween: Tween = null
 
 func _ready() -> void:
@@ -73,6 +76,8 @@ func _ready() -> void:
 	codex_button.pressed.connect(_on_codex_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	if achievements_button != null:
+		achievements_button.pressed.connect(_on_achievements_pressed)
 	prev_char_button.pressed.connect(_cycle_unlocked_character.bind(-1))
 	next_char_button.pressed.connect(_cycle_unlocked_character.bind(1))
 
@@ -87,6 +92,8 @@ func _ready() -> void:
 			loadout_select_screen.launch_requested.connect(_launch_arena)
 	if codex_screen != null and not codex_screen.closed.is_connected(_on_overlay_closed):
 		codex_screen.closed.connect(_on_overlay_closed)
+	if achievement_screen != null and not achievement_screen.closed.is_connected(_on_overlay_closed):
+		achievement_screen.closed.connect(_on_overlay_closed)
 	if not SaveManager.data_changed.is_connected(_refresh_all):
 		SaveManager.data_changed.connect(_refresh_all)
 
@@ -147,6 +154,8 @@ func _apply_cyber_styles() -> void:
 	CyberUITheme.apply_secondary_button(codex_button, CyberUITheme.VIOLET_NEON)
 	CyberUITheme.apply_secondary_button(settings_button, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_secondary_button(quit_button, CyberUITheme.CORAL_NEON)
+	if achievements_button != null:
+		CyberUITheme.apply_secondary_button(achievements_button, CyberUITheme.EMERALD_NEON)
 	CyberUITheme.apply_secondary_button(prev_char_button, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_secondary_button(next_char_button, CyberUITheme.CYAN_NEON)
 
@@ -176,6 +185,8 @@ func _decorate_secondary_cards() -> void:
 	_codex_sub_label = _populate_card_button(codex_button, "CODEX", "梗王图鉴", "已收录 0 项", CyberUITheme.VIOLET_NEON, 1)
 	_settings_sub_label = _populate_card_button(settings_button, "CONFIG", "系统设置", "音量 · 画面", CyberUITheme.CYAN_NEON, 2)
 	_quit_sub_label = _populate_card_button(quit_button, "EXIT", "退出游戏", "安全保存退出", CyberUITheme.CORAL_NEON, 3)
+	if achievements_button != null:
+		_achievements_sub_label = _populate_card_button(achievements_button, "ACHIEVEMENTS", "梗王成就墙", "已解锁 0 / 12", CyberUITheme.EMERALD_NEON, 4)
 
 func _populate_card_button(
 	btn: Button,
@@ -280,6 +291,16 @@ func _draw_card_geometric_icon(canvas: Control, kind: int, accent: Color) -> voi
 			for i: int in range(6):
 				var ang: float = float(i) * (TAU / 6.0)
 				canvas.draw_line(c + Vector2.from_angle(ang) * 9.5, c + Vector2.from_angle(ang) * 14.0, accent, 3.0)
+		4: # 奖杯星标（梗王成就墙）
+			var cup: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-10.0, -11.0),
+				c + Vector2(10.0, -11.0),
+				c + Vector2(6.0, 2.0),
+				c + Vector2(-6.0, 2.0),
+			])
+			canvas.draw_colored_polygon(cup, accent)
+			canvas.draw_line(c + Vector2(0.0, 2.0), c + Vector2(0.0, 10.0), accent, 3.2)
+			canvas.draw_line(c + Vector2(-8.0, 11.0), c + Vector2(8.0, 11.0), Color.WHITE, 3.0)
 		_: # 电源/退出箭标（退出游戏）
 			canvas.draw_arc(c, 9.5, -PI * 0.22, PI * 1.22, 20, accent, 2.8, true)
 			canvas.draw_line(c + Vector2(0.0, -13.0), c + Vector2(0.0, -2.0), Color.WHITE, 3.0)
@@ -310,6 +331,8 @@ func _has_open_overlay() -> bool:
 		return true
 	if codex_screen != null and codex_screen.is_open():
 		return true
+	if achievement_screen != null and achievement_screen.is_open():
+		return true
 	return false
 
 func _on_start_pressed() -> void:
@@ -333,6 +356,11 @@ func _on_codex_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	if codex_screen != null:
 		codex_screen.show_codex()
+
+func _on_achievements_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if achievement_screen != null:
+		achievement_screen.show_achievements()
 
 func _on_settings_pressed() -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
@@ -397,6 +425,12 @@ func _refresh_career_bar() -> void:
 		_shop_sub_label.text = "余额 %d 金币" % SaveManager.total_gold
 	if _codex_sub_label != null:
 		_codex_sub_label.text = "已点亮 %d 项" % codex_total
+	if _achievements_sub_label != null:
+		_achievements_sub_label.text = "已解锁 %d / %d · 领奖 %dG" % [
+			SaveManager.get_unlocked_achievement_count(),
+			SaveManager.ACHIEVEMENT_CATALOG.size(),
+			SaveManager.get_total_achievement_gold(),
+		]
 	if _settings_sub_label != null:
 		_settings_sub_label.text = "静音开启" if SaveManager.muted else "BGM %.0f%% · SFX %.0f%%" % [SaveManager.bgm_volume * 100.0, SaveManager.sfx_volume * 100.0]
 
@@ -414,6 +448,8 @@ func _refresh_character_showcase() -> void:
 		role_blurb = "高速擦弹 · 弹幕狂潮"
 	elif cid == RunConfig.CharacterId.CYBER_MONK:
 		role_blurb = "厚血范围 · 功德清屏"
+	elif cid == RunConfig.CharacterId.JU_FUFU:
+		role_blurb = "萌虎爆发 · 虎破连击"
 	if char_title_label != null:
 		char_title_label.text = "【%s】 · %s" % [String(cfg.get("title", "社畜剑客")), role_blurb]
 		char_title_label.add_theme_color_override(&"font_color", _active_accent)

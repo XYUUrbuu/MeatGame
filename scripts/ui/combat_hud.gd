@@ -67,6 +67,14 @@ var _banner_label: Label = null
 var _banner_timer: float = 0.0
 var _event_panel: PanelContainer = null
 var _event_label: Label = null
+var _toast_panel: PanelContainer = null
+var _toast_style: StyleBoxFlat = null
+var _toast_title_label: Label = null
+var _toast_reward_label: Label = null
+var _toast_desc_label: Label = null
+var _toast_queue: Array[Dictionary] = []
+var _toast_timer: float = 0.0
+var _toast_active: bool = false
 var _hud_pulse: float = 0.0
 var _skill_slot_views: Array[_SkillSlotView] = []
 
@@ -108,10 +116,15 @@ func _ready() -> void:
 	orb_icon_canvas.queue_redraw()
 	coin_icon_canvas.queue_redraw()
 	_build_overlay_widgets()
+	if not SaveManager.achievement_unlocked.is_connected(_on_achievement_unlocked):
+		SaveManager.achievement_unlocked.connect(_on_achievement_unlocked)
 
 func _exit_tree() -> void:
 	_unbind_manager()
 	_unbind_skill_controller()
+	_unbind_wave_director()
+	if SaveManager.achievement_unlocked.is_connected(_on_achievement_unlocked):
+		SaveManager.achievement_unlocked.disconnect(_on_achievement_unlocked)
 
 func _process(delta: float) -> void:
 	var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
@@ -123,6 +136,7 @@ func _process(delta: float) -> void:
 		_banner_panel.modulate.a = alpha
 		if _banner_timer <= 0.001:
 			_banner_panel.visible = false
+	_tick_achievement_toast(dt)
 	if _boss_hp_trail > _boss_hp_ratio:
 		_boss_hp_trail = maxf(_boss_hp_trail - dt * 0.45, _boss_hp_ratio)
 	else:
@@ -158,10 +172,21 @@ func bind_skill_controller(p_skill_controller: SkillController) -> void:
 			_skill_controller.skills_changed.connect(refresh_skill_slots)
 	refresh_skill_slots()
 
-## 绑定波次导演，用于渲染顶部关卡进度条、阶段名称与精英节点标记。
+## 绑定波次导演，用于渲染顶部关卡进度条、阶段名称、精英节点标记并订阅怪潮包提醒。
 func bind_wave_director(p_wave_director: WaveDirector) -> void:
+	_unbind_wave_director()
 	_wave_director = p_wave_director
+	if _wave_director != null and not _wave_director.swarm_wave_triggered.is_connected(_on_swarm_wave_triggered):
+		_wave_director.swarm_wave_triggered.connect(_on_swarm_wave_triggered)
 	_refresh_stage_and_boss_bars()
+
+## 返回当前右上角成就解锁 Toast 是否可见（供测试验证）。
+func is_achievement_toast_visible() -> bool:
+	return _toast_active and _toast_panel != null and _toast_panel.visible
+
+## 返回成就 Toast 队列中尚未展示的数量（供测试验证）。
+func get_achievement_toast_queue_size() -> int:
+	return _toast_queue.size()
 
 ## 绑定局内突发事件导演，实时在顶部展示当前随机事件进度与倒计时。
 func bind_event_director(p_event_director: ArenaEventDirector) -> void:
@@ -615,13 +640,24 @@ func _unbind_manager() -> void:
 		_level_up_manager.xp_changed.disconnect(_on_xp_changed)
 	_level_up_manager = null
 
+func _unbind_wave_director() -> void:
+	if _wave_director == null or not is_instance_valid(_wave_director):
+		_wave_director = null
+		return
+	if _wave_director.swarm_wave_triggered.is_connected(_on_swarm_wave_triggered):
+		_wave_director.swarm_wave_triggered.disconnect(_on_swarm_wave_triggered)
+	_wave_director = null
+
+func _on_swarm_wave_triggered(title: String, count: int) -> void:
+	show_banner("⚡ 怪潮来袭 · %s ×%d" % [title, count], Color(1.0, 0.34, 0.72, 1.0), 2.0)
+
 ## 绑定羁绊管理器以在左上角实时展示已激活羁绊。
 func bind_synergy_manager(p_synergy_manager: SynergyManager) -> void:
 	_synergy_manager = p_synergy_manager
 	_refresh_ult_and_synergies()
 
-## 顶部弹出 2.4 秒非模态赛博事件播报横幅（波次切换/精英登场/Boss 预警/贩卖机/全图磁铁）。
-func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0)) -> void:
+## 顶部弹出非模态赛博事件播报横幅（波次切换/怪潮包/精英登场/Boss 预警/贩卖机/全图磁铁）。
+func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0), duration_sec: float = 2.4) -> void:
 	if _banner_panel == null or _banner_label == null:
 		return
 	_banner_label.text = text
@@ -634,7 +670,7 @@ func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0)) -> v
 	_banner_panel.offset_bottom = top_y + 42.0
 	_banner_panel.visible = true
 	_banner_panel.modulate.a = 1.0
-	_banner_timer = 2.4
+	_banner_timer = maxf(duration_sec, 0.5)
 
 func _build_overlay_widgets() -> void:
 	var root_node: Control = get_node_or_null(^"Root") as Control
@@ -864,6 +900,128 @@ func _build_overlay_widgets() -> void:
 	_event_label.add_theme_constant_override(&"outline_size", 3)
 	_event_panel.add_child(_event_label)
 	root_node.add_child(_event_panel)
+
+	# 8. 右上角赛博漫画风成就解锁 Toast 弹窗（支持排队展示）
+	_toast_panel = PanelContainer.new()
+	_toast_panel.name = "AchievementToast"
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.z_index = 45
+	_toast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_toast_panel.offset_left = -396.0
+	_toast_panel.offset_right = -24.0
+	_toast_panel.offset_top = 84.0
+	_toast_panel.offset_bottom = 166.0
+	_toast_style = StyleBoxFlat.new()
+	_toast_style.bg_color = Color(0.06, 0.05, 0.14, 0.95)
+	_toast_style.border_color = CyberUITheme.GOLD_NEON
+	_toast_style.border_width_left = 6
+	_toast_style.border_width_top = 3
+	_toast_style.border_width_right = 3
+	_toast_style.border_width_bottom = 4
+	_toast_style.corner_radius_top_left = 4
+	_toast_style.corner_radius_top_right = 12
+	_toast_style.corner_radius_bottom_right = 4
+	_toast_style.corner_radius_bottom_left = 12
+	_toast_style.shadow_color = CyberUITheme.HARD_SHADOW
+	_toast_style.shadow_offset = Vector2(5.0, 5.0)
+	_toast_style.content_margin_left = 14.0
+	_toast_style.content_margin_right = 14.0
+	_toast_style.content_margin_top = 8.0
+	_toast_style.content_margin_bottom = 8.0
+	_toast_panel.add_theme_stylebox_override(&"panel", _toast_style)
+
+	var toast_vbox: VBoxContainer = VBoxContainer.new()
+	toast_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_vbox.add_theme_constant_override(&"separation", 3)
+	_toast_panel.add_child(toast_vbox)
+
+	var toast_head: HBoxContainer = HBoxContainer.new()
+	toast_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast_vbox.add_child(toast_head)
+
+	var toast_tag: Label = Label.new()
+	toast_tag.text = "🏆 成就解锁"
+	toast_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toast_tag.add_theme_font_size_override(&"font_size", 12)
+	toast_tag.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON)
+	toast_head.add_child(toast_tag)
+
+	_toast_reward_label = Label.new()
+	_toast_reward_label.text = "+50 金币"
+	_toast_reward_label.add_theme_font_size_override(&"font_size", 13)
+	_toast_reward_label.add_theme_color_override(&"font_color", Color(0.36, 1.0, 0.64, 1.0))
+	toast_head.add_child(_toast_reward_label)
+
+	_toast_title_label = Label.new()
+	_toast_title_label.text = "成就标题"
+	_toast_title_label.add_theme_font_size_override(&"font_size", 18)
+	_toast_title_label.add_theme_color_override(&"font_color", Color.WHITE)
+	_toast_title_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+	_toast_title_label.add_theme_constant_override(&"outline_size", 4)
+	toast_vbox.add_child(_toast_title_label)
+
+	_toast_desc_label = Label.new()
+	_toast_desc_label.text = "解锁说明"
+	_toast_desc_label.add_theme_font_size_override(&"font_size", 12)
+	_toast_desc_label.add_theme_color_override(&"font_color", Color(0.78, 0.86, 0.96, 0.92))
+	toast_vbox.add_child(_toast_desc_label)
+	root_node.add_child(_toast_panel)
+
+func _on_achievement_unlocked(entry: Dictionary) -> void:
+	if entry.is_empty():
+		return
+	_toast_queue.append(entry)
+	if not _toast_active:
+		_pop_next_achievement_toast()
+
+func _pop_next_achievement_toast() -> void:
+	if _toast_queue.is_empty() or _toast_panel == null:
+		_toast_active = false
+		if _toast_panel != null:
+			_toast_panel.visible = false
+		return
+	var entry: Dictionary = _toast_queue.pop_front() as Dictionary
+	_toast_active = true
+	_toast_timer = 3.45
+	var accent: Color = entry.get("accent", CyberUITheme.GOLD_NEON) as Color
+	if _toast_style != null:
+		_toast_style.border_color = accent
+	if _toast_title_label != null:
+		_toast_title_label.text = "《%s》" % String(entry.get("title", "未知成就"))
+	if _toast_reward_label != null:
+		_toast_reward_label.text = "+%d 金币" % int(entry.get("reward_gold", 0))
+	if _toast_desc_label != null:
+		_toast_desc_label.text = String(entry.get("desc", ""))
+	_toast_panel.visible = true
+	_toast_panel.modulate.a = 1.0
+	_toast_panel.offset_left = -24.0
+	_toast_panel.offset_right = 348.0
+	AudioManager.play_sfx(&"sfx_level_up", 0.04, -2.0, 0.04)
+
+func _tick_achievement_toast(dt: float) -> void:
+	if not _toast_active or _toast_panel == null:
+		return
+	_toast_timer = maxf(_toast_timer - dt, 0.0)
+	var total: float = 3.45
+	var elapsed: float = total - _toast_timer
+	var slide_t: float = 1.0
+	if elapsed < 0.22:
+		var u: float = clampf(elapsed / 0.22, 0.0, 1.0)
+		slide_t = 1.0 - pow(1.0 - u, 3.0)
+		_toast_panel.modulate.a = u
+	elif _toast_timer < 0.23:
+		var u_out: float = clampf(_toast_timer / 0.23, 0.0, 1.0)
+		slide_t = u_out
+		_toast_panel.modulate.a = u_out
+	else:
+		slide_t = 1.0
+		_toast_panel.modulate.a = 1.0
+	var x_off: float = lerpf(380.0, 0.0, slide_t)
+	_toast_panel.offset_left = -396.0 + x_off
+	_toast_panel.offset_right = -24.0 + x_off
+	if _toast_timer <= 0.0001:
+		_pop_next_achievement_toast()
 
 func _refresh_stage_and_boss_bars() -> void:
 	var boss_alive: bool = _active_boss != null and is_instance_valid(_active_boss) and _active_boss.is_alive()

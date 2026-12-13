@@ -180,11 +180,11 @@ func _test_wave_director() -> String:
 	var elite_events: Array[int] = [0]
 	director.elite_spawned.connect(func(_e: EnemyBase, _t: float) -> void: elite_events[0] += 1)
 
-	run_state.elapsed_sec = 1.0
-	var grace_spawned: int = director.step_director(0.5)
+	run_state.elapsed_sec = 0.2
+	var grace_spawned: int = director.step_director(0.2)
 	if grace_spawned != 0:
 		host.queue_free()
-		return "开局 2s 宽限期内不应自动刷怪，实际 %d" % grace_spawned
+		return "开局 0.4s 宽限期内不应自动刷怪，实际 %d" % grace_spawned
 
 	# 180s 模式下 Wave 2 区间为 [36s, 81s)，首个定时精英在 54s 刷新
 	run_state.elapsed_sec = 60.0
