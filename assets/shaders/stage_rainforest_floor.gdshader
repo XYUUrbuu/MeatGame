@@ -4,8 +4,6 @@ shader_type canvas_item;
 
 uniform float arena_size_px = 2800.0;
 uniform float time_sec = 0.0;
-uniform sampler2D map_tex : filter_linear;
-uniform bool use_map_tex = false;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -40,24 +38,6 @@ float fbm(vec2 p) {
 }
 
 void fragment() {
-	// 优先使用高清手绘热带雨林竞技场地图贴图，并叠加轻度动态阳光微光与战斗可读性明度平衡
-	if (use_map_tex) {
-		vec3 tex_col = texture(map_tex, UV).rgb;
-		vec2 wpos = (UV - vec2(0.5)) * arena_size_px;
-		float d_center = length(wpos);
-		// 柔和移动林间斑驳光影（不喧宾夺主）
-		float sun_wave = 0.5 + 0.5 * sin(wpos.x * 0.0042 + wpos.y * 0.0028 + time_sec * 0.65);
-		float sun_dapple = smoothstep(0.55, 0.96, sun_wave) * 0.065;
-		// 碧蓝护城溪流轻微流动水光（以青蓝通道识别水体区域）
-		float water_mask = clamp((tex_col.b - tex_col.r) * 2.2, 0.0, 1.0) * smoothstep(0.18, 0.48, tex_col.g);
-		float shimmer = pow(0.5 + 0.5 * sin(wpos.x * 0.028 - wpos.y * 0.022 + time_sec * 2.4), 4.0) * 0.14 * water_mask;
-		// 战斗区适度压暗 14% 保留浓郁色彩同时确保亮红弹幕与角色清晰醒目
-		float edge_vignette = mix(1.0, 0.84, smoothstep(980.0, 1420.0, d_center));
-		vec3 final_col = tex_col * (0.86 * edge_vignette) + vec3(0.95, 0.86, 0.55) * sun_dapple + vec3(0.45, 0.92, 1.0) * shimmer;
-		COLOR = vec4(clamp(final_col, vec3(0.0), vec3(1.0)), 1.0);
-		return;
-	}
-
 	// 转换到以竞技场原点为中心的世界像素坐标（-1400 .. +1400）
 	vec2 world_pos = (UV - vec2(0.5)) * arena_size_px;
 	float dist_center = length(world_pos);
