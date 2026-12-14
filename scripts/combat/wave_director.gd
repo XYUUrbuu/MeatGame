@@ -741,7 +741,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 		s3_w0.budget_per_sec = 4.8 * pace_boost
 		s3_w0.enemy_weights = {_DATA_PPT: 40.0, _DATA_WARRIOR: 36.0, _DATA_SLIME: 24.0}
 		_waves.append(s3_w0)
-		_wave_titles.append("Wave 1 · 游乐场画饼迎宾")
+		_wave_titles.append("Wave 1 · 雨林探秘 · 画饼迎宾")
 
 		var s3_w1: WaveData = WaveData.new()
 		s3_w1.start_sec = t1
@@ -749,7 +749,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 		s3_w1.budget_per_sec = 7.4 * pace_boost
 		s3_w1.enemy_weights = {_DATA_PPT: 30.0, _DATA_WARRIOR: 28.0, _DATA_VORTEX: 24.0, _DATA_POPUP: 18.0}
 		_waves.append(s3_w1)
-		_wave_titles.append("Wave 2 · 键盘侠狂欢巡游")
+		_wave_titles.append("Wave 2 · 丛林键盘侠突袭")
 
 		var s3_w2: WaveData = WaveData.new()
 		s3_w2.start_sec = t2
@@ -763,7 +763,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 			_DATA_POPUP: 16.0,
 		}
 		_waves.append(s3_w2)
-		_wave_titles.append("Wave 3 · 引力碰碰车风暴")
+		_wave_titles.append("Wave 3 · 秘境引力风暴")
 
 		var s3_w3: WaveData = WaveData.new()
 		s3_w3.start_sec = t3
@@ -778,7 +778,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 			_DATA_TURRET: 14.0,
 		}
 		_waves.append(s3_w3)
-		_wave_titles.append("Wave 4 · 奶龙大帝驾临前奏")
+		_wave_titles.append("Wave 4 · 奶龙雨林大暴走")
 	else:
 		# 第一关《赛博写字楼》保持经典循序渐进生态
 		var w0: WaveData = WaveData.new()

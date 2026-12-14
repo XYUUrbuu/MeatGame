@@ -595,7 +595,7 @@ func _build_stage_posters() -> void:
 
 		var sector_tag: Label = Label.new()
 		if is_s3:
-			sector_tag.text = "SECTOR 03 // NAILONG ARENA  ★★★★★+"
+			sector_tag.text = "SECTOR 03 // RAINFOREST RUINS  ★★★★★+"
 		elif is_s2:
 			sector_tag.text = "SECTOR 02 // SERVER ROOM  ★★★★★"
 		else:
@@ -676,7 +676,7 @@ func _build_stage_posters() -> void:
 
 		var mech_lbl: Label = Label.new()
 		if is_s3:
-			mech_lbl.text = "• 炽金电音舞台 + 全员高密怪潮\n• 暴走奶龙双形态切换：狂笑音波与震地重锤"
+			mech_lbl.text = "• 热带雨林秘境 + 碧蓝溪流与电音蹦床破防\n• 暴走奶龙双形态切换：狂笑音波与震地重锤"
 		elif is_s2:
 			mech_lbl.text = "• 深靛蓝电路矩阵 + 服务器过热喷口\n• 喷口灼烧敌人 / 冲刺加速 +25% · 旋转激光"
 		else:
@@ -769,20 +769,46 @@ func _draw_stage_minimap(canvas: Control, sid: RunConfig.StageId) -> void:
 		canvas.draw_line(Vector2(lx - 26.0, cy - 16.0), Vector2(lx + 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
 		canvas.draw_line(Vector2(lx + 26.0, cy - 16.0), Vector2(lx - 26.0, cy + 16.0), Color(1.0, 0.24, 0.54, 0.86), 2.2)
 	else:
-		# 三关：炽金奶龙游乐场电音光网 + 霓虹聚光灯 + 金红震荡波环
-		canvas.draw_rect(rect, Color(0.14, 0.09, 0.04, 1.0), true)
-		var hy3: float = sz.y * 0.48
-		canvas.draw_line(Vector2(0.0, hy3), Vector2(sz.x, hy3), Color(1.0, 0.82, 0.22, 0.90), 2.0)
-		for g: int in range(-3, 8):
-			var gx: float = float(g) * 22.0 + fmod(_phase * 20.0, 22.0)
-			canvas.draw_line(Vector2(gx, hy3), Vector2(gx - 30.0, sz.y), Color(1.0, 0.74, 0.18, 0.40), 1.4)
-			canvas.draw_line(Vector2(gx, hy3), Vector2(gx + 30.0, sz.y), Color(1.0, 0.74, 0.18, 0.40), 1.4)
-		var spot_x: float = sz.x * (0.5 + 0.26 * sin(_phase * 2.2))
-		canvas.draw_line(Vector2(sz.x * 0.2, 0.0), Vector2(spot_x, sz.y * 0.76), Color(1.0, 0.88, 0.34, 0.26), 14.0)
-		canvas.draw_line(Vector2(sz.x * 0.8, 0.0), Vector2(sz.x - spot_x, sz.y * 0.76), Color(1.0, 0.30, 0.58, 0.22), 14.0)
-		var ring_r: float = 12.0 + 7.0 * absf(sin(_phase * 3.5))
-		canvas.draw_arc(Vector2(sz.x * 0.5, sz.y * 0.72), ring_r, 0.0, TAU, 24, Color(1.0, 0.84, 0.24, 0.95), 2.4, true)
-		canvas.draw_circle(Vector2(sz.x * 0.5, sz.y * 0.72), 5.0, Color(1.0, 0.32, 0.56, 0.95))
+		# 三关：郁郁葱葱热带雨林秘境 + 蜿蜒碧蓝溪流 + 中央黄金古坛 + 四角探出的热带棕榈叶与萤火虫
+		canvas.draw_rect(rect, Color(0.05, 0.14, 0.08, 1.0), true)
+		# 深翠灌木与草地斑块
+		canvas.draw_circle(Vector2(sz.x * 0.22, sz.y * 0.28), 26.0, Color(0.08, 0.24, 0.12, 0.88))
+		canvas.draw_circle(Vector2(sz.x * 0.78, sz.y * 0.26), 24.0, Color(0.09, 0.26, 0.13, 0.85))
+		canvas.draw_circle(Vector2(sz.x * 0.26, sz.y * 0.78), 28.0, Color(0.07, 0.22, 0.11, 0.85))
+		# 蜿蜒碧蓝雨林溪流
+		var river_pts: PackedVector2Array = PackedVector2Array()
+		for ri: int in range(10):
+			var u: float = float(ri) / 9.0
+			var rx: float = u * sz.x
+			var ry: float = sz.y * (0.28 + 0.48 * u) + sin(u * PI * 2.0 + _phase * 0.8) * 10.0
+			river_pts.append(Vector2(rx, ry))
+		canvas.draw_polyline(river_pts, Color(0.10, 0.48, 0.46, 0.90), 12.0, true)
+		canvas.draw_polyline(river_pts, Color(0.28, 0.82, 0.76, 0.65), 4.0, true)
+		# 中央古老苔藓黄金石坛
+		var altar_c: Vector2 = Vector2(sz.x * 0.5, sz.y * 0.52)
+		canvas.draw_circle(altar_c, 20.0, Color(0.18, 0.20, 0.14, 0.92))
+		canvas.draw_arc(altar_c, 19.0, 0.0, TAU, 24, Color(0.96, 0.80, 0.24, 0.90), 2.2, true)
+		# 四角探出的迷你热带棕榈羽叶
+		var sway_m: float = sin(_phase * 2.2) * 0.08
+		for corner_spec: Array in [
+			[Vector2(0.0, sz.y), -0.95 + sway_m],
+			[Vector2(0.0, sz.y), -0.45 + sway_m],
+			[Vector2(sz.x, sz.y), -2.20 - sway_m],
+			[Vector2(sz.x, sz.y), -2.72 - sway_m],
+			[Vector2(sz.x, 0.0), 2.35 + sway_m],
+			[Vector2(0.0, 0.0), 0.72 - sway_m],
+		]:
+			var orig: Vector2 = corner_spec[0] as Vector2
+			var ang: float = float(corner_spec[1])
+			var d: Vector2 = Vector2.from_angle(ang)
+			var tip: Vector2 = orig + d * 32.0
+			canvas.draw_line(orig, tip, Color(0.16, 0.56, 0.24, 0.95), 4.2, true)
+			canvas.draw_line(orig, tip, Color(0.42, 0.84, 0.30, 0.88), 1.8, true)
+		# 暖金萤火虫闪烁点
+		for fi: int in range(4):
+			var fx: float = sz.x * (0.18 + float(fi) * 0.21)
+			var fy: float = sz.y * (0.24 + float((fi * 3) % 4) * 0.18) + sin(_phase * 2.6 + float(fi)) * 4.0
+			canvas.draw_circle(Vector2(fx, fy), 2.4, Color(1.0, 0.92, 0.36, 0.88))
 
 func _refresh_stage_posters() -> void:
 	for sv: _StagePosterView in _stage_views:

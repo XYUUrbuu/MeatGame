@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _run_case("Proc_Chain_And_Graze_Reflect", _test_proc_chain_and_graze_reflect)
 	await _run_case("Meme_Skills_S05_S06_And_Hidden_Fusion", _test_meme_skills_and_hidden_fusion)
 	await _run_case("Gamble_Altar_VFX_Opacity_Death_Recap_And_Ecology", _test_altar_opacity_recap_and_ecology)
+	await _run_case("Stage3_Rainforest_Floor_And_Viewport_Trees", _test_stage3_rainforest_and_viewport_trees)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -405,4 +406,73 @@ func _test_altar_opacity_recap_and_ecology() -> String:
 
 	if not s1_w0.has(&"slime") or not s2_w0.has(&"laser_drone") or not s3_w0.has(&"ppt_spinner"):
 		return "三关差异化首波生态校验失败（S1=%s S2=%s S3=%s）" % [str(s1_w0), str(s2_w0), str(s3_w0)]
+	return ""
+
+func _test_stage3_rainforest_and_viewport_trees() -> String:
+	# 1. 验证第一关默认隐藏雨林地板着色器
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var a1: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a1)
+	var rf1: ColorRect = a1.get_node_or_null("RainforestFloorRect") as ColorRect
+	var vf1: StageViewportFrameLayer = a1.get_node_or_null("StageViewportFrameLayer") as StageViewportFrameLayer
+	var s1_rf_hidden: bool = (rf1 != null and not rf1.visible)
+	var s1_vf_ok: bool = (vf1 != null and vf1.layer == StageViewportFrameLayer.FRAME_LAYER_INDEX and vf1.get_active_stage_id() == RunConfig.StageId.STAGE1_CYBER_OFFICE)
+	await _dispose_arena(a1)
+	if not s1_rf_hidden or not s1_vf_ok:
+		return "一关雨林地板隐藏或视口前景层状态异常（rf_hidden=%s vf_ok=%s）" % [str(s1_rf_hidden), str(s1_vf_ok)]
+
+	# 2. 验证第三关《奶龙热带雨林秘境》开启无缝雨林着色器 + 生态植被 + 玩家视角边框探出热带树冠与视差
+	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
+	var a3: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a3)
+	var rf3: ColorRect = a3.get_node_or_null("RainforestFloorRect") as ColorRect
+	var env3: StageEnvironmentLayer = a3.get_node_or_null("StageEnvironmentLayer") as StageEnvironmentLayer
+	var vf3: StageViewportFrameLayer = a3.get_node_or_null("StageViewportFrameLayer") as StageViewportFrameLayer
+	var p3: PlayerController = a3.get_node("Player") as PlayerController
+
+	var shader_ok: bool = (rf3 != null and rf3.visible and rf3.material is ShaderMaterial)
+	var eco_ok: bool = (env3 != null and env3.get_rainforest_prop_count() >= 50 and env3.get_border_canopy_count() >= 80)
+	var canopy_ok: bool = (vf3 != null and vf3.layer == 18 and vf3.get_active_stage_id() == RunConfig.StageId.STAGE3_NAILONG_ARENA and vf3.get_canopy_element_count() >= 20)
+
+	# 移动玩家并推进若干渲染帧，验证 2.5D 视差偏移响应与真实渲染无报错
+	p3.global_position = Vector2(520.0, -340.0)
+	var wd3: WaveDirector = a3.get_node("WaveDirector") as WaveDirector
+	var cap_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR")
+	if not cap_dir.is_empty():
+		RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+		a3.call(&"_apply_character_loadout")
+		a3.call(&"_sync_hud_character_identity")
+		p3.global_position = Vector2(210.0, 140.0)
+		var b3: EnemyBase = wd3.force_spawn_boss()
+		if b3 != null:
+			b3.global_position = Vector2(-110.0, 20.0)
+		var warn3: BossWarningOverlay = a3.get_node_or_null("BossWarningOverlay") as BossWarningOverlay
+		if warn3 != null:
+			warn3.cancel()
+		var cam3: CameraController = a3.get_node("CameraController") as CameraController
+		cam3.set_follow_target(p3, true)
+	for _i: int in range(6):
+		vf3.step_frame(0.08)
+		await get_tree().process_frame
+	if not cap_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var img3: Image = get_viewport().get_texture().get_image()
+		if img3 != null:
+			img3.save_png(cap_dir.path_join("preview_stage3_rainforest.png"))
+	if not cap_dir.is_empty():
+		p3.global_position = Vector2(520.0, -340.0)
+		for _j: int in range(6):
+			vf3.step_frame(0.08)
+			await get_tree().process_frame
+	var para: Vector2 = vf3.get_parallax_offset()
+	var parallax_ok: bool = (para.x < -2.0 and para.y > 1.0)
+	await _dispose_arena(a3)
+
+	if not shader_ok:
+		return "三关热带雨林地板着色器未激活或未绑定 ShaderMaterial"
+	if not eco_ok:
+		return "三关雨林地表生态植被或边界树冠数量不足"
+	if not canopy_ok:
+		return "三关玩家视角边框热带树前景层未挂载或树冠元素数量不足"
+	if not parallax_ok:
+		return "三关前景热带树视差位移未跟随玩家位置反向平滑更新: %s" % str(para)
 	return ""

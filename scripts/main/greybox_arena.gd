@@ -19,6 +19,7 @@ const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tre
 const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _KEYBOARD_SCENE: PackedScene = preload("res://scenes/enemies/enemy_keyboard_warrior.tscn")
+const _RAINFOREST_FLOOR_SHADER: Shader = preload("res://assets/shaders/stage_rainforest_floor.gdshader")
 
 ## 封闭竞技场总宽高（px，中心位于原点）。
 const ARENA_SIZE_PX: float = 2800.0
@@ -114,6 +115,10 @@ var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
 var _chests_opened_this_run: int = 0
 var stage_env_layer: StageEnvironmentLayer = null
+var viewport_frame_layer: StageViewportFrameLayer = null
+var rainforest_floor_rect: ColorRect = null
+var _rainforest_floor_mat: ShaderMaterial = null
+var _rainforest_shader_time: float = 0.0
 var fever_system: FeverSystem = null
 var proc_chain_engine: ProcChainEngine = null
 var gamble_altar_screen: GambleAltarScreen = null
@@ -127,10 +132,14 @@ func _ready() -> void:
 
 	floor_grid.z_index = -80
 	floor_grid.draw.connect(_on_floor_grid_draw)
+	_build_rainforest_floor_node()
 	stage_env_layer = StageEnvironmentLayer.new()
 	stage_env_layer.name = "StageEnvironmentLayer"
 	stage_env_layer.arena_half_px = ARENA_HALF_PX
 	add_child(stage_env_layer)
+	viewport_frame_layer = StageViewportFrameLayer.new()
+	viewport_frame_layer.name = "StageViewportFrameLayer"
+	add_child(viewport_frame_layer)
 	test_turret.z_index = 45
 	test_turret.add_to_group(PlayerController.AIM_TARGET_GROUP)
 	test_turret.draw.connect(_on_test_turret_draw)
@@ -138,6 +147,8 @@ func _ready() -> void:
 
 	player.position = PLAYER_SPAWN_POS
 	player.bind_run_state(_run_state)
+	if viewport_frame_layer != null:
+		viewport_frame_layer.setup(player)
 	DamagePipeline.bind_run_state(_run_state)
 	_player_diamond_cell = _world_to_diamond_cell(player.position)
 
@@ -332,6 +343,9 @@ func _process(delta: float) -> void:
 	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
 	if combat_delta > 0.0:
 		_run_state.elapsed_sec += combat_delta
+		if rainforest_floor_rect != null and rainforest_floor_rect.visible and _rainforest_floor_mat != null:
+			_rainforest_shader_time += combat_delta
+			_rainforest_floor_mat.set_shader_parameter(&"time_sec", _rainforest_shader_time)
 		_update_turret(combat_delta)
 		_cull_out_of_bounds_hazards()
 		var cell: Vector2i = _world_to_diamond_cell(player.position)
@@ -803,6 +817,21 @@ func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
 	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+
+	# 第三关《奶龙热带雨林秘境》：由 stage_rainforest_floor.gdshader 渲染无缝雨林林地/碧蓝溪流/苔藓石坛，
+	# floor_grid 仅叠加主角踩踏产生的柔光翠金萤火虫足迹波纹，彻底告别生硬网格！
+	if is_stage3:
+		for k: Variant in _step_trail.keys():
+			var c: Vector2i = k as Vector2i
+			var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
+			var poly: PackedVector2Array = _diamond_cell_polygon(c)
+			var center_p: Vector2 = (poly[0] + poly[2]) * 0.5
+			var ripple_r: float = lerpf(44.0, 18.0, intensity)
+			floor_grid.draw_circle(center_p, ripple_r * 0.72, Color(0.24, 0.88, 0.44, 0.14 * intensity))
+			floor_grid.draw_arc(center_p, ripple_r, 0.0, TAU, 24, Color(0.92, 0.96, 0.36, 0.34 * intensity), 2.0, true)
+		floor_grid.draw_rect(bg_rect, Color(0.14, 0.46, 0.24, 0.62), false, 8.0)
+		return
+
 	var base_tile: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
 	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
 	var seam_dark: Color = Color.from_hsv(0.70, 0.28, 0.08, 0.96)
@@ -977,10 +1006,36 @@ func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
 			return _WEAPON_W04
 	return _WEAPON_W01
 
+func _build_rainforest_floor_node() -> void:
+	if rainforest_floor_rect != null and is_instance_valid(rainforest_floor_rect):
+		return
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "RainforestFloorRect"
+	rect.position = Vector2(-ARENA_HALF_PX, -ARENA_HALF_PX)
+	rect.size = Vector2(ARENA_SIZE_PX, ARENA_SIZE_PX)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.z_index = -82
+	rect.color = Color(0.06, 0.14, 0.09, 1.0)
+	_rainforest_floor_mat = ShaderMaterial.new()
+	_rainforest_floor_mat.shader = _RAINFOREST_FLOOR_SHADER
+	_rainforest_floor_mat.set_shader_parameter(&"arena_size_px", ARENA_SIZE_PX)
+	_rainforest_floor_mat.set_shader_parameter(&"time_sec", 0.0)
+	rect.material = _rainforest_floor_mat
+	rect.visible = (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA)
+	add_child(rect)
+	rainforest_floor_rect = rect
+
 func _init_stage_hazards() -> void:
 	_thermal_vents.clear()
+	_rainforest_shader_time = 0.0
+	if rainforest_floor_rect != null and is_instance_valid(rainforest_floor_rect):
+		rainforest_floor_rect.visible = (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA)
+		if _rainforest_floor_mat != null:
+			_rainforest_floor_mat.set_shader_parameter(&"time_sec", 0.0)
 	if stage_env_layer != null and is_instance_valid(stage_env_layer):
 		stage_env_layer.reset_visuals()
+	if viewport_frame_layer != null and is_instance_valid(viewport_frame_layer):
+		viewport_frame_layer.refresh_stage()
 	if props_container != null:
 		for child: Node in props_container.get_children():
 			if child is StageInteractiveProp:

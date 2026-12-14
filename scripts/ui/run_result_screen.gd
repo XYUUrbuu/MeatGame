@@ -133,7 +133,7 @@ func show_result(
 	if bool(_last_recorded_summary.get("unlocked_stage2", false)):
 		unlock_note += "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]"
 	if bool(_last_recorded_summary.get("unlocked_stage3", false)):
-		unlock_note += "\n[color=#ffd859]🎉 已自动解锁新关卡：第三关 · 黄金奶龙游乐场！[/color]"
+		unlock_note += "\n[color=#4dff88]🌴 已自动解锁新关卡：第三关 · 奶龙热带雨林秘境！[/color]"
 	if heat_level > 0:
 		unlock_note += "\n[color=#ff6482]🔥 加班热度 Lv.%d（结算金币 ×%.2f，额外 +%d）[/color]" % [
 			heat_level,

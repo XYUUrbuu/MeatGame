@@ -233,13 +233,13 @@ static func get_stage_config(stage_id: StageId) -> Dictionary:
 			return {
 				"id": StageId.STAGE3_NAILONG_ARENA,
 				"key": STAGE_KEY_NAILONG,
-				"name": "第三关 · 黄金奶龙游乐场",
-				"theme": "炽金电音赛博舞台 · 全员高密怪潮 · 双形态暴走奶龙终局决战",
+				"name": "第三关 · 奶龙热带雨林秘境",
+				"theme": "郁郁葱葱热带雨林 · 碧蓝溪流古坛与电音蹦床 · 暴走奶龙终局决战",
 				"boss_name": "暴走奶龙 · 摸鱼大帝",
 				"boss_id": &"boss_nailong",
 				"unlock_cost": 200,
 				"unlock_hint": "通关第二关自动解锁，或花费 200 金币提前解锁",
-				"accent": Color(1.0, 0.80, 0.22, 1.0),
+				"accent": Color(0.32, 0.94, 0.54, 1.0),
 			}
 		_:
 			return {
