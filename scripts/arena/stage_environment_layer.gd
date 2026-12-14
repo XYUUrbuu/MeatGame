@@ -10,6 +10,12 @@ extends Node2D
 const LAYER_Z_INDEX: int = -70
 const AMBIENT_MOTE_COUNT: int = 52
 const RAINFOREST_PROP_COUNT: int = 54
+const STAGE3_MAP_PNG_PATH: String = "res://assets/art/bg_stage3_nailong_arena.png"
+const STAGE3_MAP_JPG_PATH: String = "res://assets/art/bg_stage3_nailong_arena.jpg"
+const STAGE3_MAP_WEBP_PATH: String = "res://assets/art/bg_stage3_nailong_arena.webp"
+
+static var _stage3_map_tex_cache: Texture2D = null
+static var _stage3_map_lookup_done: bool = false
 
 enum _JunglePropKind {
 	MONSTERA = 0,
@@ -46,11 +52,48 @@ func _ready() -> void:
 	z_index = LAYER_Z_INDEX
 	_init_motes()
 	_init_rainforest_ecology()
+	call_deferred(&"_apply_stage3_map_to_floor")
 	queue_redraw()
 
 func reset_visuals() -> void:
 	_phase = 0.0
+	_apply_stage3_map_to_floor()
 	queue_redraw()
+
+## 加载第三关《奶龙热带雨林秘境》高清手绘俯视竞技场地图（支持 png/jpg/webp 零代码直读替换）。
+static func get_stage3_rainforest_map_texture(force_reload: bool = false) -> Texture2D:
+	if _stage3_map_lookup_done and not force_reload:
+		return _stage3_map_tex_cache
+	_stage3_map_lookup_done = true
+	_stage3_map_tex_cache = null
+	for candidate_path: String in [STAGE3_MAP_PNG_PATH, STAGE3_MAP_JPG_PATH, STAGE3_MAP_WEBP_PATH]:
+		if ResourceLoader.exists(candidate_path):
+			var loaded_res: Resource = ResourceLoader.load(candidate_path)
+			if loaded_res is Texture2D:
+				_stage3_map_tex_cache = loaded_res as Texture2D
+				return _stage3_map_tex_cache
+		var abs_img: String = ProjectSettings.globalize_path(candidate_path)
+		if FileAccess.file_exists(abs_img):
+			var disk_img: Image = Image.load_from_file(abs_img)
+			if disk_img != null and not disk_img.is_empty():
+				_stage3_map_tex_cache = ImageTexture.create_from_image(disk_img)
+				return _stage3_map_tex_cache
+	return null
+
+func _apply_stage3_map_to_floor() -> void:
+	var p: Node = get_parent()
+	if p == null:
+		return
+	var rf: ColorRect = p.get_node_or_null("RainforestFloorRect") as ColorRect
+	if rf == null or not (rf.material is ShaderMaterial):
+		return
+	var mat: ShaderMaterial = rf.material as ShaderMaterial
+	var map_tex: Texture2D = get_stage3_rainforest_map_texture()
+	if map_tex != null:
+		mat.set_shader_parameter(&"map_tex", map_tex)
+		mat.set_shader_parameter(&"use_map_tex", true)
+	else:
+		mat.set_shader_parameter(&"use_map_tex", false)
 
 func get_rainforest_prop_count() -> int:
 	return _jungle_props.size()
@@ -353,6 +396,11 @@ func _draw_stage2_server_room() -> void:
 
 func _draw_stage3_rainforest_ruins() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(_phase * 2.4)
+	# 当高清手绘热带雨林竞技场地图已加载时，保留精美手绘地貌，仅叠加轻盈动态金纹与护城水环呼吸微光
+	if get_stage3_rainforest_map_texture() != null:
+		draw_arc(Vector2.ZERO, 248.0, _phase * 0.12, _phase * 0.12 + PI * 1.35, 56, Color(1.0, 0.84, 0.34, 0.16 + 0.06 * pulse), 2.4, true)
+		draw_arc(Vector2.ZERO, 336.0, -_phase * 0.09, -_phase * 0.09 + PI * 1.25, 64, Color(0.32, 0.92, 0.88, 0.12 + 0.05 * pulse), 2.0, true)
+		return
 	var wind: float = sin(_phase * 1.45)
 
 	# 1. 中央古老热带黄金图腾石坛（刻纹金环 + 4 座暖金雨林石火炬柱 + 爬藤）
