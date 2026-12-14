@@ -334,6 +334,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					combat_hud._on_speed_pressed()
 				else:
 					TimeManager.toggle_double_speed()
+			KEY_J:
+				trigger_showcase_new_skills()
+				Log.info(_LOG_MODULE, "快捷体验：已解锁并齐发 S07–S10 四大炫酷新绝技！")
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
@@ -409,6 +412,31 @@ func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
 	var added_lv: int = weapon_controller.upgrade_or_add_weapon(data)
 	combat_hud.refresh_build_icons()
 	return added_lv > 0
+
+## 快捷演示 S07–S10 四大高燃特效新技能（解锁至展示阶位并立即齐发，按 J 触发）。
+func trigger_showcase_new_skills() -> void:
+	if level_up_manager == null or weapon_controller == null or player == null:
+		return
+	var targets: Dictionary = {
+		&"S07_BLACK_HOLE_EXCEL": 3,
+		&"S08_ORBITAL_PPT_BEAM": 3,
+		&"S09_WIFI_TESLA_PRISM": 3,
+		&"S10_DRAGON_DANMAKU_CARP": 4,
+	}
+	for rid_var: Variant in targets.keys():
+		var rid: StringName = rid_var as StringName
+		var want_lv: int = int(targets[rid])
+		while level_up_manager.get_relic_stacks(rid) < want_lv:
+			if not level_up_manager.grant_relic_by_id(rid):
+				break
+	var center: Vector2 = player.global_position
+	weapon_controller.trigger_black_hole_cast(center + Vector2(-280.0, -30.0))
+	weapon_controller.trigger_orbital_beam_cast(center + Vector2(290.0, 25.0))
+	weapon_controller.trigger_tesla_prism_cast(center + Vector2(-10.0, 110.0))
+	weapon_controller.trigger_cyber_dragon_cast(Vector2(0.85, -0.52).normalized())
+	if combat_hud != null:
+		combat_hud.refresh_build_icons()
+		combat_hud.show_banner("✨ 绝技全开！黑洞表格 / 天基卫星炮 / 5G棱镜阵 / 双生锦鲤龙魂！", Color(0.36, 0.96, 1.0, 1.0))
 
 ## 返回当前单局运行态引用。
 func get_run_state() -> RunState:
@@ -574,7 +602,14 @@ func _reset_arena() -> void:
 	for child: Node in enemies_container.get_children():
 		child.queue_free()
 	for child: Node in get_children():
-		if child is MemeThrowProjectile or child is MemePieDecoy:
+		if (
+			child is MemeThrowProjectile
+			or child is MemePieDecoy
+			or child is SkillBlackHoleEntity
+			or child is SkillOrbitalBeamEntity
+			or child is SkillTeslaPrismArray
+			or child is SkillCyberDragonEntity
+		):
 			child.queue_free()
 	skill_controller.reset()
 	player.reset_stat_modifiers()

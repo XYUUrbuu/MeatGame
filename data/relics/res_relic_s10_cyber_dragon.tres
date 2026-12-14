@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S10_DRAGON_DANMAKU_CARP"
+rarity = 3
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"summon", &"homing", &"crit"])
+display_name = "赛博锦鲤龙魂 · 游龙斩"
+description_bbcode = "召唤由 14 节发光鳞片组成的[color=#ffd859]金红赛博游龙[/color]绕场 4.5 秒，自动灵动追咬敌群并拖出星河尾迹（自带 [color=#4dff88]+25% 暴击率[/color]）：\n• 冷却：8.0s → 最短 [color=#4dff88]4.8s[/color]  |  Lv.4+ 解锁 [color=#ffd859]双龙戏珠[/color]"
+evolution_preview = "全屏自动追杀 + 极高暴击触发感电连锁，满级双龙环场帅气收割！"

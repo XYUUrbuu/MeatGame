@@ -73,6 +73,22 @@ const _SUPER_PIE_DAMAGES: Array[float] = [65.0, 90.0, 118.0, 146.0, 175.0]
 const _MEETING_PULL_COOLDOWNS: Array[float] = [9.5, 8.5, 7.5, 6.5, 5.5]
 const _MEETING_PULL_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 105.0]
 const _MEETING_PULL_RADIUS_PX: float = 240.0
+## 《死循环 · 赛博黑洞表格》（S07）Lv.1–Lv.5 冷却、撕裂伤害与坍缩爆发伤害表。
+const _BLACK_HOLE_COOLDOWNS: Array[float] = [8.2, 7.4, 6.6, 5.8, 5.0]
+const _BLACK_HOLE_TICK_DAMAGES: Array[float] = [18.0, 25.0, 33.0, 42.0, 52.0]
+const _BLACK_HOLE_COLLAPSE_DAMAGES: Array[float] = [72.0, 98.0, 126.0, 156.0, 188.0]
+## 《天基卫星炮 · 需求核爆》（S08）Lv.1–Lv.5 冷却、单段离子伤害与齐射光柱数量表。
+const _ORBITAL_BEAM_COOLDOWNS: Array[float] = [7.5, 6.7, 6.0, 5.2, 4.5]
+const _ORBITAL_BEAM_TICK_DAMAGES: Array[float] = [36.0, 48.0, 62.0, 78.0, 96.0]
+const _ORBITAL_BEAM_COUNTS: Array[int] = [1, 1, 2, 2, 3]
+## 《满格 5G · 激光棱镜阵》（S09）Lv.1–Lv.5 冷却、高频切割伤害与部署棱镜数表。
+const _TESLA_PRISM_COOLDOWNS: Array[float] = [9.0, 8.1, 7.2, 6.4, 5.6]
+const _TESLA_PRISM_TICK_DAMAGES: Array[float] = [20.0, 28.0, 38.0, 48.0, 60.0]
+const _TESLA_PRISM_TOWER_COUNTS: Array[int] = [2, 2, 3, 3, 3]
+## 《赛博锦鲤龙魂 · 游龙斩》（S10）Lv.1–Lv.5 冷却、游龙撕咬伤害与龙魂数量表。
+const _CYBER_DRAGON_COOLDOWNS: Array[float] = [8.0, 7.2, 6.4, 5.6, 4.8]
+const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 86.0, 108.0]
+const _CYBER_DRAGON_COUNTS: Array[int] = [1, 1, 1, 2, 2]
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO
@@ -130,6 +146,14 @@ signal hupowang_thrown(projectile: MemeThrowProjectile)
 signal super_pie_dropped(decoy: MemePieDecoy)
 ## 《拉群开会 · 全员对齐》触发聚怪易伤时发出的信号。
 signal meeting_pull_cast(center: Vector2, pulled_count: int)
+## 《死循环 · 赛博黑洞表格》（S07）开启重力奇点时发出的信号。
+signal black_hole_spawned(entity: SkillBlackHoleEntity)
+## 《天基卫星炮 · 需求核爆》（S08）锁定时发出的信号。
+signal orbital_beams_spawned(beams: Array[SkillOrbitalBeamEntity])
+## 《满格 5G · 激光棱镜阵》（S09）部署棱镜激光阵时发出的信号。
+signal tesla_prism_spawned(array_entity: SkillTeslaPrismArray)
+## 《赛博锦鲤龙魂 · 游龙斩》（S10）召唤游龙时发出的信号。
+signal cyber_dragons_spawned(dragons: Array[SkillCyberDragonEntity])
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -158,6 +182,14 @@ var _super_pie_level: int = 0
 var _super_pie_cooldown: float = 0.0
 var _meeting_pull_level: int = 0
 var _meeting_pull_cooldown: float = 0.0
+var _black_hole_level: int = 0
+var _black_hole_cooldown: float = 0.0
+var _orbital_beam_level: int = 0
+var _orbital_beam_cooldown: float = 0.0
+var _tesla_prism_level: int = 0
+var _tesla_prism_cooldown: float = 0.0
+var _cyber_dragon_level: int = 0
+var _cyber_dragon_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -360,6 +392,14 @@ func reset_progression() -> void:
 	_super_pie_cooldown = 0.0
 	_meeting_pull_level = 0
 	_meeting_pull_cooldown = 0.0
+	_black_hole_level = 0
+	_black_hole_cooldown = 0.0
+	_orbital_beam_level = 0
+	_orbital_beam_cooldown = 0.0
+	_tesla_prism_level = 0
+	_tesla_prism_cooldown = 0.0
+	_cyber_dragon_level = 0
+	_cyber_dragon_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -590,6 +630,261 @@ func trigger_meeting_pull(center_override: Vector2 = Vector2.INF, candidate_enem
 	meeting_pull_cast.emit(focal, pulled_count)
 	return pulled_count
 
+## 设置《死循环 · 赛博黑洞表格》（S07）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_black_hole_level(lv: int) -> void:
+	var prev: int = _black_hole_level
+	_black_hole_level = clampi(lv, 0, _BLACK_HOLE_COOLDOWNS.size())
+	if _black_hole_level > 0 and prev <= 0:
+		_black_hole_cooldown = 0.25
+	elif _black_hole_level > 0:
+		_black_hole_cooldown = minf(_black_hole_cooldown, get_black_hole_cooldown())
+
+func get_black_hole_level() -> int:
+	return _black_hole_level
+
+func get_black_hole_cooldown() -> float:
+	if _black_hole_level <= 0:
+		return 0.0
+	var idx: int = clampi(_black_hole_level - 1, 0, _BLACK_HOLE_COOLDOWNS.size() - 1)
+	return maxf(_BLACK_HOLE_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.2)
+
+func get_black_hole_tick_damage() -> float:
+	if _black_hole_level <= 0:
+		return 0.0
+	var idx: int = clampi(_black_hole_level - 1, 0, _BLACK_HOLE_TICK_DAMAGES.size() - 1)
+	return _BLACK_HOLE_TICK_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_black_hole_collapse_damage() -> float:
+	if _black_hole_level <= 0:
+		return 0.0
+	var idx: int = clampi(_black_hole_level - 1, 0, _BLACK_HOLE_COLLAPSE_DAMAGES.size() - 1)
+	return _BLACK_HOLE_COLLAPSE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+## 立即在怪群密集处撕开一座《死循环 · 赛博黑洞表格》重力奇点（供自动循环与测试调用）。
+func trigger_black_hole_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillBlackHoleEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _black_hole_level <= 0:
+		return null
+	var focal: Vector2 = center_override
+	if not focal.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		focal = _pick_hupowang_target(enemies)
+	var bh: SkillBlackHoleEntity = SkillBlackHoleEntity.new()
+	var pull_r: float = (250.0 + float(_black_hole_level - 1) * 18.0) * maxf(bonus_range_multiplier, 0.6)
+	bh.configure(
+		focal,
+		get_black_hole_tick_damage(),
+		get_black_hole_collapse_damage(),
+		pull_r,
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(bh)
+	_black_hole_cooldown = get_black_hole_cooldown()
+	black_hole_spawned.emit(bh)
+	return bh
+
+## 设置《天基卫星炮 · 需求核爆》（S08）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_orbital_beam_level(lv: int) -> void:
+	var prev: int = _orbital_beam_level
+	_orbital_beam_level = clampi(lv, 0, _ORBITAL_BEAM_COOLDOWNS.size())
+	if _orbital_beam_level > 0 and prev <= 0:
+		_orbital_beam_cooldown = 0.25
+	elif _orbital_beam_level > 0:
+		_orbital_beam_cooldown = minf(_orbital_beam_cooldown, get_orbital_beam_cooldown())
+
+func get_orbital_beam_level() -> int:
+	return _orbital_beam_level
+
+func get_orbital_beam_cooldown() -> float:
+	if _orbital_beam_level <= 0:
+		return 0.0
+	var idx: int = clampi(_orbital_beam_level - 1, 0, _ORBITAL_BEAM_COOLDOWNS.size() - 1)
+	return maxf(_ORBITAL_BEAM_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 1.8)
+
+func get_orbital_beam_tick_damage() -> float:
+	if _orbital_beam_level <= 0:
+		return 0.0
+	var idx: int = clampi(_orbital_beam_level - 1, 0, _ORBITAL_BEAM_TICK_DAMAGES.size() - 1)
+	return _ORBITAL_BEAM_TICK_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_orbital_beam_count() -> int:
+	if _orbital_beam_level <= 0:
+		return 0
+	var idx: int = clampi(_orbital_beam_level - 1, 0, _ORBITAL_BEAM_COUNTS.size() - 1)
+	return _ORBITAL_BEAM_COUNTS[idx]
+
+## 立即呼叫天基卫星离子炮轰击（优先锁定 Boss 与最高血量敌人；Lv.3=2 道，Lv.5=3 道）。
+func trigger_orbital_beam_cast(target_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> Array[SkillOrbitalBeamEntity]:
+	var spawned: Array[SkillOrbitalBeamEntity] = []
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _orbital_beam_level <= 0:
+		return spawned
+	var beam_count: int = get_orbital_beam_count()
+	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	var radius: float = (122.0 + float(_orbital_beam_level - 1) * 10.0) * maxf(bonus_range_multiplier, 0.65)
+	var tick_dmg: float = get_orbital_beam_tick_damage()
+	var crit_c: float = _player.get_base_crit_chance()
+
+	if target_override.is_finite():
+		for i: int in range(beam_count):
+			var offset: Vector2 = Vector2.ZERO if i == 0 else Vector2.from_angle(TAU * float(i) / float(maxi(beam_count, 1))) * 155.0
+			var beam: SkillOrbitalBeamEntity = SkillOrbitalBeamEntity.new()
+			beam.configure(target_override + offset, tick_dmg, radius, crit_c, null)
+			host.add_child(beam)
+			spawned.append(beam)
+	else:
+		var targets: Array[Node2D] = _pick_orbital_beam_targets(beam_count, enemies)
+		for i: int in range(beam_count):
+			var t_node: Node2D = targets[i] if i < targets.size() else null
+			var pos: Vector2 = t_node.global_position if t_node != null else (_player.global_position + Vector2.from_angle(float(i) * 2.1 + _player.aim_direction.angle()) * 210.0)
+			var beam: SkillOrbitalBeamEntity = SkillOrbitalBeamEntity.new()
+			beam.configure(pos, tick_dmg, radius, crit_c, t_node)
+			host.add_child(beam)
+			spawned.append(beam)
+
+	_orbital_beam_cooldown = get_orbital_beam_cooldown()
+	orbital_beams_spawned.emit(spawned)
+	return spawned
+
+## 设置《满格 5G · 激光棱镜阵》（S09）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_tesla_prism_level(lv: int) -> void:
+	var prev: int = _tesla_prism_level
+	_tesla_prism_level = clampi(lv, 0, _TESLA_PRISM_COOLDOWNS.size())
+	if _tesla_prism_level > 0 and prev <= 0:
+		_tesla_prism_cooldown = 0.25
+	elif _tesla_prism_level > 0:
+		_tesla_prism_cooldown = minf(_tesla_prism_cooldown, get_tesla_prism_cooldown())
+
+func get_tesla_prism_level() -> int:
+	return _tesla_prism_level
+
+func get_tesla_prism_cooldown() -> float:
+	if _tesla_prism_level <= 0:
+		return 0.0
+	var idx: int = clampi(_tesla_prism_level - 1, 0, _TESLA_PRISM_COOLDOWNS.size() - 1)
+	return maxf(_TESLA_PRISM_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.4)
+
+func get_tesla_prism_tick_damage() -> float:
+	if _tesla_prism_level <= 0:
+		return 0.0
+	var idx: int = clampi(_tesla_prism_level - 1, 0, _TESLA_PRISM_TICK_DAMAGES.size() - 1)
+	return _TESLA_PRISM_TICK_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_tesla_prism_tower_count() -> int:
+	if _tesla_prism_level <= 0:
+		return 0
+	var idx: int = clampi(_tesla_prism_level - 1, 0, _TESLA_PRISM_TOWER_COUNTS.size() - 1)
+	return _TESLA_PRISM_TOWER_COUNTS[idx]
+
+## 立即在战场部署一座《满格 5G · 激光棱镜阵》（2 塔激光墙，Lv.3+ 自动升级为 3 塔三角绞杀区！）。
+func trigger_tesla_prism_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillTeslaPrismArray:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _tesla_prism_level <= 0:
+		return null
+	var center: Vector2 = center_override
+	if not center.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		if enemies.is_empty():
+			center = _player.global_position
+		else:
+			center = _player.global_position.lerp(_pick_hupowang_target(enemies), 0.55)
+	var tower_count: int = get_tesla_prism_tower_count()
+	var span_r: float = (175.0 + float(_tesla_prism_level - 1) * 14.0) * maxf(bonus_range_multiplier, 0.65)
+	var base_ang: float = _player.aim_direction.angle() + PI * 0.5
+	var positions: Array[Vector2] = []
+	for i: int in range(tower_count):
+		var ang: float = base_ang + TAU * float(i) / float(tower_count)
+		positions.append(center + Vector2.from_angle(ang) * span_r)
+
+	var arr: SkillTeslaPrismArray = SkillTeslaPrismArray.new()
+	arr.configure(positions, get_tesla_prism_tick_damage(), _player.get_base_crit_chance())
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(arr)
+	_tesla_prism_cooldown = get_tesla_prism_cooldown()
+	tesla_prism_spawned.emit(arr)
+	return arr
+
+## 设置《赛博锦鲤龙魂 · 游龙斩》（S10）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_cyber_dragon_level(lv: int) -> void:
+	var prev: int = _cyber_dragon_level
+	_cyber_dragon_level = clampi(lv, 0, _CYBER_DRAGON_COOLDOWNS.size())
+	if _cyber_dragon_level > 0 and prev <= 0:
+		_cyber_dragon_cooldown = 0.25
+	elif _cyber_dragon_level > 0:
+		_cyber_dragon_cooldown = minf(_cyber_dragon_cooldown, get_cyber_dragon_cooldown())
+
+func get_cyber_dragon_level() -> int:
+	return _cyber_dragon_level
+
+func get_cyber_dragon_cooldown() -> float:
+	if _cyber_dragon_level <= 0:
+		return 0.0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_COOLDOWNS.size() - 1)
+	return maxf(_CYBER_DRAGON_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.2)
+
+func get_cyber_dragon_bite_damage() -> float:
+	if _cyber_dragon_level <= 0:
+		return 0.0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_BITE_DAMAGES.size() - 1)
+	return _CYBER_DRAGON_BITE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_cyber_dragon_count() -> int:
+	if _cyber_dragon_level <= 0:
+		return 0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_COUNTS.size() - 1)
+	return _CYBER_DRAGON_COUNTS[idx]
+
+## 立即召唤赛博锦鲤龙魂穿梭猎敌（Lv.4+ 召唤金红 + 青紫双生龙魂！）。
+func trigger_cyber_dragon_cast(dir_override: Vector2 = Vector2.ZERO) -> Array[SkillCyberDragonEntity]:
+	var dragons: Array[SkillCyberDragonEntity] = []
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _cyber_dragon_level <= 0:
+		return dragons
+	var count: int = get_cyber_dragon_count()
+	var base_dir: Vector2 = dir_override.normalized() if dir_override.length_squared() > 0.001 else _player.aim_direction
+	if base_dir.length_squared() <= 0.001:
+		base_dir = Vector2.RIGHT
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	var bite_dmg: float = get_cyber_dragon_bite_damage()
+	var crit_c: float = _player.get_base_crit_chance()
+
+	for i: int in range(count):
+		var launch_dir: Vector2 = base_dir.rotated(0.55 if i == 0 else -0.55) if count >= 2 else base_dir
+		var dragon: SkillCyberDragonEntity = SkillCyberDragonEntity.new()
+		dragon.configure(_player.global_position + launch_dir * 26.0, launch_dir, bite_dmg, crit_c, i)
+		host.add_child(dragon)
+		dragons.append(dragon)
+
+	_cyber_dragon_cooldown = get_cyber_dragon_cooldown()
+	cyber_dragons_spawned.emit(dragons)
+	return dragons
+
+func _pick_orbital_beam_targets(count: int, enemies: Array[Node2D]) -> Array[Node2D]:
+	var scored: Array[Dictionary] = []
+	var max_r_sq: float = 760.0 * 760.0
+	for e: Node2D in enemies:
+		if e == null or not is_instance_valid(e):
+			continue
+		if e is EnemyBase and not (e as EnemyBase).is_alive():
+			continue
+		var d2: float = _player.global_position.distance_squared_to(e.global_position)
+		if d2 > max_r_sq:
+			continue
+		var score: float = 100.0
+		if e is EnemyBase:
+			var eb: EnemyBase = e as EnemyBase
+			score = eb.current_hp
+			if eb.is_boss_enemy:
+				score += 100000.0
+			elif eb.enemy_data != null and eb.enemy_data.is_elite:
+				score += 20000.0
+		scored.append({"node": e, "score": score})
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["score"]) > float(b["score"]))
+	var picked: Array[Node2D] = []
+	for entry: Dictionary in scored:
+		if picked.size() >= count:
+			break
+		picked.append(entry["node"] as Node2D)
+	return picked
+
 ## 按战斗逻辑时间步长推进武器冷却并自动循环触发射程内攻击（手动瞄准时支持空挥/连射）。
 func step_weapons(
 	combat_delta: float,
@@ -634,6 +929,34 @@ func step_weapons(
 			_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
 		if _meeting_pull_cooldown <= 0.00001 and not enemies.is_empty():
 			if trigger_meeting_pull(Vector2.INF, enemies, true) > 0:
+				fired_count += 1
+
+	if _black_hole_level > 0:
+		if _black_hole_cooldown > 0.0:
+			_black_hole_cooldown = maxf(_black_hole_cooldown - dt, 0.0)
+		if _black_hole_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_black_hole_cast(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _orbital_beam_level > 0:
+		if _orbital_beam_cooldown > 0.0:
+			_orbital_beam_cooldown = maxf(_orbital_beam_cooldown - dt, 0.0)
+		if _orbital_beam_cooldown <= 0.00001 and not enemies.is_empty():
+			if not trigger_orbital_beam_cast(Vector2.INF, enemies, true).is_empty():
+				fired_count += 1
+
+	if _tesla_prism_level > 0:
+		if _tesla_prism_cooldown > 0.0:
+			_tesla_prism_cooldown = maxf(_tesla_prism_cooldown - dt, 0.0)
+		if _tesla_prism_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_tesla_prism_cast(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _cyber_dragon_level > 0:
+		if _cyber_dragon_cooldown > 0.0:
+			_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
+		if _cyber_dragon_cooldown <= 0.00001 and not enemies.is_empty():
+			if not trigger_cyber_dragon_cast().is_empty():
 				fired_count += 1
 	return fired_count
 

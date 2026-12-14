@@ -39,6 +39,10 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s04_hupowang.tres",
 	"res://data/relics/res_relic_s05_super_pie.tres",
 	"res://data/relics/res_relic_s06_meeting_pull.tres",
+	"res://data/relics/res_relic_s07_black_hole.tres",
+	"res://data/relics/res_relic_s08_orbital_beam.tres",
+	"res://data/relics/res_relic_s09_tesla_prism.tres",
+	"res://data/relics/res_relic_s10_cyber_dragon.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -598,6 +602,18 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S06_MEETING_PULL":
 			if _weapon_controller != null:
 				_weapon_controller.set_meeting_pull_level(get_relic_stacks(&"S06_MEETING_PULL"))
+		&"S07_BLACK_HOLE_EXCEL":
+			if _weapon_controller != null:
+				_weapon_controller.set_black_hole_level(get_relic_stacks(&"S07_BLACK_HOLE_EXCEL"))
+		&"S08_ORBITAL_PPT_BEAM":
+			if _weapon_controller != null:
+				_weapon_controller.set_orbital_beam_level(get_relic_stacks(&"S08_ORBITAL_PPT_BEAM"))
+		&"S09_WIFI_TESLA_PRISM":
+			if _weapon_controller != null:
+				_weapon_controller.set_tesla_prism_level(get_relic_stacks(&"S09_WIFI_TESLA_PRISM"))
+		&"S10_DRAGON_DANMAKU_CARP":
+			if _weapon_controller != null:
+				_weapon_controller.set_cyber_dragon_level(get_relic_stacks(&"S10_DRAGON_DANMAKU_CARP"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -704,6 +720,9 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
+	elif relic.id == &"S07_BLACK_HOLE_EXCEL" or relic.id == &"S08_ORBITAL_PPT_BEAM" or relic.id == &"S09_WIFI_TESLA_PRISM" or relic.id == &"S10_DRAGON_DANMAKU_CARP":
+		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
+		card.category_label = "炫酷绝技"
 	else:
 		card.badge_text = "×%d" % current_stacks
 		card.category_label = "遗物"
