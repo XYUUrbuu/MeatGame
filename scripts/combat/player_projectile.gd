@@ -224,6 +224,7 @@ func _ensure_collision_shape() -> void:
 	add_child(_collision_shape)
 
 func _draw() -> void:
+	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
 	var count: int = _trail_world_points.size()
 	if mode == Mode.KEYCAP:
 		var kscale: float = maxf(hit_radius_px / 9.0, 0.6)
@@ -232,15 +233,21 @@ func _draw() -> void:
 				var p0: Vector2 = to_local(_trail_world_points[i - 1])
 				var p1: Vector2 = to_local(_trail_world_points[i])
 				var t: float = float(i) / float(count - 1)
-				var col: Color = Color(accent_color.r, accent_color.g, accent_color.b, t * 0.52)
-				draw_line(p0, p1, col, lerpf(2.5, 9.0, t) * kscale, true)
-		# 赛博机械发光键帽轮廓（按 hit_radius_px 等比缩放，支持哆啦放大灯巨型键帽视觉表现）
-		draw_rect(Rect2(-9.0 * kscale, -7.0 * kscale, 18.0 * kscale, 14.0 * kscale), Color(0.06, 0.08, 0.13, 1.0), true)
-		draw_rect(Rect2(-7.5 * kscale, -5.5 * kscale, 15.0 * kscale, 11.0 * kscale), accent_color, true)
-		draw_rect(Rect2(-4.5 * kscale, -3.5 * kscale, 9.0 * kscale, 6.0 * kscale), Color(1.55, 1.72, 1.85, 0.95), true)
+				var outer_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, t * 0.28 * op)
+				var col: Color = Color(accent_color.r, accent_color.g, accent_color.b, t * 0.68 * op)
+				draw_line(p0, p1, outer_col, lerpf(6.0, 16.0, t) * kscale, true)
+				draw_line(p0, p1, col, lerpf(2.5, 8.5, t) * kscale, true)
+				draw_line(p0, p1, Color(1.75, 1.95, 2.10, t * 0.52 * op), lerpf(1.0, 3.2, t) * kscale, true)
+		# 外围等离子柔光晕 + 赛博机械发光键帽轮廓（按 hit_radius_px 等比缩放）
+		draw_circle(Vector2.ZERO, 13.5 * kscale, Color(accent_color.r, accent_color.g, accent_color.b, 0.24 * op))
+		draw_rect(Rect2(-9.5 * kscale, -7.5 * kscale, 19.0 * kscale, 15.0 * kscale), Color(0.05, 0.06, 0.12, 0.96 * op), true)
+		draw_rect(Rect2(-7.8 * kscale, -5.8 * kscale, 15.6 * kscale, 11.6 * kscale), Color(accent_color.r, accent_color.g, accent_color.b, 0.98 * op), true)
+		draw_rect(Rect2(-4.5 * kscale, -3.5 * kscale, 9.0 * kscale, 6.2 * kscale), Color(1.65, 1.85, 1.98, 0.96 * op), true)
+		# 前端推进尖端星芒
+		draw_circle(Vector2(9.5 * kscale, 0.0), 3.4 * kscale, Color(1.85, 2.15, 2.25, 0.92 * op))
 	elif mode == Mode.TRUCK:
-		# W04 次元裂隙发光大运卡车（Z=20，中心半透明防遮挡，带车灯远光与霓虹拖尾）
-		var fade_t: float = 1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)
+		# W04 次元裂隙发光大运卡车（Z=20，新增超音速马赫激波锥 + 音爆光环 + 双排离子尾焰）
+		var fade_t: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)) * op
 		var half_w: float = hit_radius_px
 		var cargo_len: float = half_w * 2.15
 		var cab_len: float = half_w * 0.92
@@ -250,21 +257,45 @@ func _draw() -> void:
 			for i: int in range(1, count):
 				var p_local: Vector2 = to_local(_trail_world_points[i - 1])
 				var ratio: float = float(i) / float(count)
-				var wake_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, ratio * 0.24 * fade_t)
+				var wake_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, ratio * 0.26 * fade_t)
 				draw_rect(Rect2(p_local.x - cargo_len * 0.65, p_local.y - half_w * 0.86, cargo_len * 0.5, half_w * 1.72), wake_col, true)
-		# 双前照灯高能光束
-		var beam_col: Color = Color(0.52, 2.05, 2.35, 0.24 * fade_t)
-		var beam_len: float = half_w * 2.2
+		# 双排高速喷射等离子尾焰（两个独立 3 顶点凸三角形）
+		var flame_len: float = half_w * (1.35 + 0.35 * sin(_traveled_px * 0.08))
+		for fy_sgn: float in [-1.0, 1.0]:
+			var fy: float = fy_sgn * half_w * 0.52
+			var f_top: Vector2 = Vector2(total_back, fy - half_w * 0.22)
+			var f_bot: Vector2 = Vector2(total_back, fy + half_w * 0.22)
+			var f_tip: Vector2 = Vector2(total_back - flame_len, fy)
+			draw_colored_polygon(PackedVector2Array([f_top, f_bot, f_tip]), Color(0.32, 1.65, 2.15, 0.62 * fade_t))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(total_back, fy - half_w * 0.10),
+				Vector2(total_back, fy + half_w * 0.10),
+				Vector2(total_back - flame_len * 0.62, fy),
+			]), Color(1.95, 1.65, 0.42, 0.90 * fade_t))
+		# 双前照灯高能光束（严格凸梯形）
+		var beam_col: Color = Color(0.52, 1.85, 2.15, 0.24 * fade_t)
+		var beam_len: float = half_w * 2.35
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(total_front, -half_w * 0.72),
-			Vector2(total_front + beam_len, -half_w * 1.18),
-			Vector2(total_front + beam_len, half_w * 1.18),
+			Vector2(total_front + beam_len, -half_w * 1.24),
+			Vector2(total_front + beam_len, half_w * 1.24),
 			Vector2(total_front, half_w * 0.72),
 		]), beam_col)
+		# 车头超音速空间撕裂马赫激波（V 形双线 + 垂直音爆椭圆环）
+		var mach_tip: Vector2 = Vector2(total_front + half_w * 0.48, 0.0)
+		var mach_u: Vector2 = Vector2(total_back * 0.35, -half_w * 1.68)
+		var mach_d: Vector2 = Vector2(total_back * 0.35, half_w * 1.68)
+		draw_line(mach_tip, mach_u, Color(0.35, 1.85, 2.25, 0.84 * fade_t), 4.2, true)
+		draw_line(mach_tip, mach_d, Color(0.35, 1.85, 2.25, 0.84 * fade_t), 4.2, true)
+		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_u + Vector2(-14.0, -8.0), Color(1.85, 0.34, 1.75, 0.58 * fade_t), 2.6, true)
+		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_d + Vector2(-14.0, 8.0), Color(1.85, 0.34, 1.75, 0.58 * fade_t), 2.6, true)
+		draw_set_transform(Vector2(total_front * 0.4, 0.0), 0.0, Vector2(0.32, 1.0))
+		draw_arc(Vector2.ZERO, half_w * 1.42, 0.0, TAU, 32, Color(1.65, 2.15, 2.35, 0.76 * fade_t), 3.6, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# 半透明发光货箱主体（遵守 GDD 中心 Alpha 节制避免盖住预警）
 		var body_fill: Color = Color(0.18, 0.66, 0.88, 0.34 * fade_t)
 		var rim_col_t: Color = Color(accent_color.r, accent_color.g, accent_color.b, 0.95 * fade_t)
-		var gold_col: Color = Color(1.92, 1.56, 0.34, 0.86 * fade_t)
+		var gold_col: Color = Color(1.85, 1.50, 0.32, 0.88 * fade_t)
 		var cargo_rect: Rect2 = Rect2(total_back, -half_w * 0.92, cargo_len - 4.0, half_w * 1.84)
 		draw_rect(cargo_rect, body_fill, true)
 		draw_rect(cargo_rect, rim_col_t, false, 4.0)
@@ -273,21 +304,34 @@ func _draw() -> void:
 		# 驾驶室与高亮保险杠
 		var cab_rect: Rect2 = Rect2(0.0, -half_w * 0.84, cab_len, half_w * 1.68)
 		draw_rect(cab_rect, Color(0.75, 0.94, 1.0, 0.42 * fade_t), true)
-		draw_rect(cab_rect, Color(1.65, 2.35, 2.65, 0.96 * fade_t), false, 3.8)
+		draw_rect(cab_rect, Color(1.65, 2.15, 2.45, 0.96 * fade_t), false, 3.8)
 		draw_rect(Rect2(cab_len * 0.44, -half_w * 0.66, cab_len * 0.34, half_w * 1.32), Color(0.28, 1.55, 1.95, 0.58 * fade_t), true)
 		draw_circle(Vector2(total_front - 3.0, -half_w * 0.58), 6.0, gold_col)
 		draw_circle(Vector2(total_front - 3.0, half_w * 0.58), 6.0, gold_col)
 	else:
-		# W01 暴击穿透新月剑气（高燃青白 HDR 月牙 + 残影拖尾）
-		var fade: float = 1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.68) / 0.32, 0.0, 1.0)
+		# W01 暴击穿透新月剑气（3 层交错新月残影 + 锯齿电弧附刃 + 刃尖星芒）
+		var fade: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.68) / 0.32, 0.0, 1.0)) * op
 		if count >= 2:
 			for i: int in range(1, count):
 				var p_local: Vector2 = to_local(_trail_world_points[i - 1])
 				var t: float = float(i) / float(count)
-				var ghost_col: Color = Color(0.32, 1.75, 2.25, t * 0.38 * fade)
-				draw_arc(p_local + Vector2(-12.0, 0.0), hit_radius_px * 0.96, -1.08, 1.08, 20, ghost_col, 7.0 * t, true)
+				var ghost_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, t * 0.36 * fade)
+				draw_arc(p_local + Vector2(-12.0, 0.0), hit_radius_px * 0.96, -1.14, 1.14, 22, ghost_col, 8.5 * t, true)
 		var wscale: float = clampf(hit_radius_px / 30.0, 0.85, 2.4)
 		var rim_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, 0.92 * fade)
-		var core_col: Color = Color(1.95, 2.55, 2.85, fade)
-		draw_arc(Vector2(-12.0, 0.0), hit_radius_px, -1.16, 1.16, 24, rim_col, 11.0 * wscale, true)
-		draw_arc(Vector2(-10.0, 0.0), hit_radius_px * 0.98, -1.02, 1.02, 24, core_col, 5.2 * wscale, true)
+		var magenta_rim: Color = Color(1.85, 0.28, 0.92, 0.62 * fade)
+		var core_col: Color = Color(1.88, 2.25, 2.45, fade)
+		draw_arc(Vector2(-15.0, 0.0), hit_radius_px * 1.06, -1.22, 1.22, 24, magenta_rim, 14.0 * wscale, true)
+		draw_arc(Vector2(-12.0, 0.0), hit_radius_px, -1.18, 1.18, 24, rim_col, 11.0 * wscale, true)
+		draw_arc(Vector2(-10.0, 0.0), hit_radius_px * 0.98, -1.04, 1.04, 24, core_col, 5.2 * wscale, true)
+		# 剑气弧顶锯齿高压电丝
+		var arc_bolt: PackedVector2Array = PackedVector2Array()
+		for b: int in range(9):
+			var ba: float = lerpf(-1.05, 1.05, float(b) / 8.0)
+			var jit: float = sin(_traveled_px * 0.15 + float(b) * 2.8) * (4.5 * wscale)
+			arc_bolt.append(Vector2(-10.0, 0.0) + Vector2.from_angle(ba) * (hit_radius_px + jit))
+		draw_polyline(arc_bolt, Color(1.95, 1.72, 0.38, 0.92 * fade), 2.4 * wscale, true)
+		# 剑锋前端星芒闪光
+		var tip_pos: Vector2 = Vector2(-10.0 + hit_radius_px, 0.0)
+		draw_line(tip_pos + Vector2(-10.0, 0.0), tip_pos + Vector2(12.0, 0.0), core_col, 2.8 * wscale, true)
+		draw_line(tip_pos + Vector2(0.0, -10.0), tip_pos + Vector2(0.0, 10.0), core_col, 2.8 * wscale, true)

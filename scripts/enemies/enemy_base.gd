@@ -179,6 +179,10 @@ func add_stagger_damage(amount: float) -> bool:
 		if is_inside_tree():
 			VFXManager.spawn_hit_spark(global_position, Color(2.35, 1.90, 0.28, 1.0), 1.55)
 			VFXManager.spawn_aura_pulse(global_position, hit_radius_px * 2.8, Color(2.35, 1.88, 0.24, 0.96), Color(0.32, 2.1, 2.4, 0.88), 0.42)
+			VFXManager.spawn_impact_cross_flare(global_position, Color(2.15, 1.72, 0.26, 1.0), 1.75, true)
+			VFXManager.trigger_screen_shockwave(global_position, 0.058, 0.38, Color(2.05, 1.65, 0.28, 1.0))
+			VFXManager.trigger_chromatic_pulse(0.018, 0.20)
+			VFXManager.trigger_screen_flash(0.20, 0.09, Color(1.0, 0.96, 0.80, 1.0))
 			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -56.0), "破防!!", Color(1.0, 0.90, 0.24, 1.0), 34)
 			VFXManager.add_camera_trauma(0.38)
 			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)

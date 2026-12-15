@@ -110,6 +110,8 @@ func _enter_firing_phase() -> void:
 	_hits_dispatched = 0
 	if is_inside_tree():
 		VFXManager.add_camera_trauma(0.42)
+		VFXManager.trigger_screen_shockwave(global_position, 0.052, 0.36, Color(0.36, 1.95, 2.35, 1.0))
+		VFXManager.trigger_chromatic_pulse(0.014, 0.18)
 		VFXManager.spawn_aura_pulse(global_position, beam_radius * 1.45, Color(0.36, 2.35, 2.55, 0.98), Color(1.0, 0.88, 0.28, 0.95), 0.44)
 		VFXManager.spawn_hit_spark(global_position, Color(0.48, 2.25, 2.55, 1.0), 1.65)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -76.0), "天基需求核爆!", Color(0.42, 2.25, 2.55, 1.0), 32)

@@ -168,6 +168,7 @@ func _on_cutin_finished() -> void:
 					DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
 					hit_count += 1
 
+	VFXManager.spawn_ultimate_slash_storm(origin, ULT_RADIUS_PX * 0.78)
 	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)
 	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "绝命截稿 · 全屏清算!", Color(1.0, 0.92, 0.36, 1.0), 40)
 	VFXManager.add_camera_trauma(0.55)

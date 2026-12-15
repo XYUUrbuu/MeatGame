@@ -191,6 +191,9 @@ func _detonate_collapse() -> void:
 					if e.stagger_enabled:
 						e.add_stagger_damage(52.0)
 		VFXManager.spawn_aura_pulse(global_position, collapse_radius * 1.15, Color(0.74, 0.34, 2.40, 0.98), Color(0.32, 2.25, 2.45, 0.96), 0.42)
+		VFXManager.spawn_impact_cross_flare(global_position, Color(1.55, 0.42, 2.35, 1.0), 1.65, true)
+		VFXManager.trigger_screen_shockwave(global_position, 0.062, 0.42, Color(0.84, 0.38, 2.35, 1.0))
+		VFXManager.trigger_chromatic_pulse(0.016, 0.18)
 		VFXManager.spawn_hit_spark(global_position, Color(1.95, 0.68, 2.45, 1.0), 1.45)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -52.0), "#REF! 坍缩!", Color(0.86, 0.56, 2.45, 1.0), 30)
 		VFXManager.add_camera_trauma(0.30)

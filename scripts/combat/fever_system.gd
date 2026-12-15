@@ -120,6 +120,9 @@ func _start_fever() -> void:
 	total_fevers_triggered += 1
 	_apply_fever_modifiers()
 	if _player != null and is_instance_valid(_player) and is_inside_tree():
+		VFXManager.set_fever_glow_active(true)
+		VFXManager.trigger_screen_shockwave(_player.global_position, 0.048, 0.36, Color(1.95, 1.55, 0.28, 1.0))
+		VFXManager.trigger_chromatic_pulse(0.014, 0.18)
 		VFXManager.spawn_aura_pulse(_player.global_position, 190.0, Color(2.35, 1.82, 0.24, 0.96), Color(2.25, 0.30, 0.78, 0.92), 0.44)
 		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -58.0), "FEVER TIME!!", Color(1.0, 0.90, 0.24, 1.0), 36)
 		VFXManager.flash_speedlines(0.35, 0.80, Color(1.85, 1.45, 0.32, 1.0))
@@ -147,6 +150,8 @@ func _apply_fever_modifiers() -> void:
 		_applied_gold_boost = true
 
 func _remove_fever_modifiers() -> void:
+	if VFXManager != null:
+		VFXManager.set_fever_glow_active(false)
 	if _weapon_controller != null and is_instance_valid(_weapon_controller):
 		_weapon_controller.fever_cooldown_multiplier = 1.0
 	if _player != null and is_instance_valid(_player):

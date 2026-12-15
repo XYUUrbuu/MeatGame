@@ -10,6 +10,7 @@ extends Node
 
 const _SPEEDLINES_SHADER: Shader = preload("res://assets/vfx/shaders/shd_screen_speedlines.gdshader")
 const _SLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_slash_dissolve.gdshader")
+const _IMPACT_SHADER: Shader = preload("res://assets/vfx/shaders/shd_screen_impact.gdshader")
 
 ## 默认受击闪白持续时长（秒，对齐 GDD 9.1）。
 const HIT_FLASH_DURATION_SEC: float = 0.07
@@ -30,21 +31,33 @@ const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.20
 const TRAUMA_ENEMY_KILL: float = 0.14
 
 const _Z_AURA_PULSE: int = 22
+const _Z_KILL_SHATTER: int = 76
 const _Z_SLASH_ARC: int = 88
 const _Z_HIT_SPARK: int = 92
 const _Z_GRAZE_RING: int = 94
+const _Z_CROSS_FLARE: int = 96
+const _Z_ULT_STORM: int = 102
 const _Z_DAMAGE_NUMBER: int = 140
 const _Z_COMIC_POP: int = 148
 const _SPEEDLINES_LAYER: int = 40
+const _IMPACT_LAYER: int = 42
 const _KEY_AURA_PULSE: StringName = &"aura_pulse"
+const _KEY_CROSS_FLARE: StringName = &"impact_cross_flare"
+const _KEY_KILL_SHATTER: StringName = &"kill_shatter"
+const _KEY_ULT_STORM: StringName = &"ult_slash_storm"
 const _MAX_AURA_PULSES: int = 20
+const _MAX_CROSS_FLARES: int = 28
+const _MAX_KILL_SHATTERS: int = 36
+const _MAX_ULT_STORMS: int = 4
 
-## 冲刺青蓝残影池节点。
+## 冲刺霓虹光谱残影池节点（青蓝 → 电光紫 → 赛博品红渐变消散）。
 class _GhostTrailNode extends Sprite2D:
 	var age: float = 0.0
 	var duration: float = GHOST_TRAIL_DURATION_SEC
-	var start_color: Color = Color(0.42, 1.85, 2.45, 0.76)
-	var end_color: Color = Color(0.16, 0.45, 1.55, 0.0)
+	var start_color: Color = Color(0.36, 1.75, 2.35, 0.80)
+	var mid_color: Color = Color(1.32, 0.42, 2.25, 0.48)
+	var end_color: Color = Color(1.95, 0.24, 0.92, 0.0)
+	var base_scale: Vector2 = Vector2.ONE
 
 	func activate(
 		tex: Texture2D,
@@ -59,6 +72,7 @@ class _GhostTrailNode extends Sprite2D:
 		global_position = world_pos
 		offset = sprite_offset
 		flip_h = is_flipped_h
+		base_scale = sprite_scale
 		scale = sprite_scale
 		z_index = target_z
 		age = 0.0
@@ -71,9 +85,10 @@ class _GhostTrailNode extends Sprite2D:
 		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
 		age += dt
 		var t: float = clampf(age / duration, 0.0, 1.0)
-		var c: Color = start_color.lerp(end_color, t * t)
+		var c: Color = start_color.lerp(mid_color, clampf(t * 2.0, 0.0, 1.0)) if t < 0.5 else mid_color.lerp(end_color, clampf((t - 0.5) * 2.0, 0.0, 1.0))
 		c.a *= VFXManager.player_vfx_opacity
 		modulate = c
+		scale = base_scale * lerpf(1.0, 1.12, t)
 		if t >= 1.0:
 			PoolManager.release_node(self)
 
@@ -309,9 +324,16 @@ class _GrazeRingNode extends Node2D:
 		var r: float = lerpf(start_radius, end_radius, eased)
 		var alpha: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
 		var col: Color = Color(ring_color.r, ring_color.g, ring_color.b, alpha)
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, col, lerpf(6.5, 1.2, eased), true)
-		var inner_col: Color = Color(1.9, 2.4, 2.6, alpha * 0.55)
-		draw_arc(Vector2.ZERO, r * 0.80, 0.0, TAU, 36, inner_col, lerpf(2.8, 0.6, eased), true)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 48, col, lerpf(7.0, 1.2, eased), true)
+		var inner_col: Color = Color(1.85, 2.25, 2.45, alpha * 0.65)
+		draw_arc(Vector2.ZERO, r * 0.78, t * 4.5, t * 4.5 + PI * 1.45, 36, inner_col, lerpf(3.2, 0.8, eased), true)
+		draw_arc(Vector2.ZERO, r * 0.56, -t * 5.8, -t * 5.8 + PI * 1.30, 28, Color(1.85, 1.52, 0.34, alpha * 0.78), lerpf(2.6, 0.6, eased), true)
+		# 8 道时间裂切放射星芒刻度针
+		for k: int in range(8):
+			var ang: float = float(k) * (TAU / 8.0) + t * 1.25
+			var dir: Vector2 = Vector2.from_angle(ang)
+			var tick_len: float = (22.0 if k % 2 == 0 else 12.0) * (1.0 - t * 0.45)
+			draw_line(dir * (r * 0.76), dir * (r + tick_len), Color(1.65, 2.15, 2.45, alpha * 0.86), 2.4 if k % 2 == 0 else 1.5, true)
 
 ## 动态弹性缩放漫画拟声词池节点（如擦弹“唰！”与木鱼“功德+1”）。
 class _ComicPopNode extends Node2D:
@@ -410,15 +432,246 @@ class _AuraPulseNode extends Node2D:
 		var eased: float = 1.0 - pow(1.0 - t, 3.0)
 		var r: float = lerpf(max_radius * 0.16, max_radius, eased)
 		var alpha: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
-		draw_circle(Vector2.ZERO, r, Color(secondary_color.r * 0.45, secondary_color.g * 0.45, secondary_color.b * 0.45, alpha * 0.22))
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.94), lerpf(8.5, 1.8, eased), true)
-		draw_arc(Vector2.ZERO, r * 0.84, 0.0, TAU, 48, Color(secondary_color.r, secondary_color.g, secondary_color.b, alpha * 0.72), lerpf(4.0, 0.9, eased), true)
-		var rot: float = t * 1.15
-		var hex_pts: PackedVector2Array = PackedVector2Array()
-		for k: int in range(7):
-			var ang: float = rot + float(k) * TAU / 6.0
-			hex_pts.append(Vector2.from_angle(ang) * (r * 0.68))
-		draw_polyline(hex_pts, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.48), 2.0, true)
+		draw_circle(Vector2.ZERO, r, Color(secondary_color.r * 0.42, secondary_color.g * 0.42, secondary_color.b * 0.42, alpha * 0.18))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 56, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.94), lerpf(9.0, 1.8, eased), true)
+		draw_arc(Vector2.ZERO, r * 0.86, t * 2.2, t * 2.2 + TAU * 0.82, 48, Color(secondary_color.r, secondary_color.g, secondary_color.b, alpha * 0.78), lerpf(4.4, 0.9, eased), true)
+		# 双层反向旋转六芒星法阵（两个独立闭合三角形 + 12 道外放射线）
+		var rot_a: float = t * 1.45
+		var rot_b: float = -t * 1.45 + PI / 3.0
+		var tri_a: PackedVector2Array = PackedVector2Array()
+		var tri_b: PackedVector2Array = PackedVector2Array()
+		for k: int in range(4):
+			var ang_a: float = rot_a + float(k) * (TAU / 3.0)
+			var ang_b: float = rot_b + float(k) * (TAU / 3.0)
+			tri_a.append(Vector2.from_angle(ang_a) * (r * 0.72))
+			tri_b.append(Vector2.from_angle(ang_b) * (r * 0.72))
+		draw_polyline(tri_a, Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.56), 2.4, true)
+		draw_polyline(tri_b, Color(secondary_color.r, secondary_color.g, secondary_color.b, alpha * 0.52), 2.0, true)
+		for s: int in range(12):
+			var sa: float = float(s) * (TAU / 12.0) + rot_a * 0.5
+			var dir: Vector2 = Vector2.from_angle(sa)
+			var inner_f: float = 0.74 if s % 2 == 0 else 0.84
+			draw_line(dir * (r * inner_f), dir * (r * 1.04), Color(primary_color.r, primary_color.g, primary_color.b, alpha * 0.68), 2.2 if s % 2 == 0 else 1.4, true)
+
+## 暴击 / 超暴击 / 处决高燃十字星芒耀斑与空间裂斩痕池节点。
+class _ImpactCrossFlareNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.24
+	var flare_color: Color = Color(1.95, 1.55, 0.32, 1.0)
+	var flare_scale: float = 1.0
+	var tilt_rad: float = 0.35
+	var with_slash_scar: bool = false
+
+	func _init() -> void:
+		z_index = _Z_CROSS_FLARE
+
+	func activate(world_pos: Vector2, p_color: Color, p_scale: float, p_slash_scar: bool, p_tilt: float) -> void:
+		global_position = world_pos
+		flare_color = p_color
+		flare_scale = maxf(p_scale, 0.4)
+		with_slash_scar = p_slash_scar
+		tilt_rad = p_tilt
+		age = 0.0
+		duration = 0.30 if p_slash_scar else 0.22
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var pop: float = sin(minf(t * 2.2, 1.0) * PI * 0.5)
+		var fade: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
+		if fade <= 0.01:
+			return
+		var main_len: float = (84.0 if with_slash_scar else 56.0) * flare_scale * (0.45 + 0.72 * pop)
+		var sub_len: float = main_len * 0.55
+		var thick: float = (10.0 if with_slash_scar else 7.0) * flare_scale * (1.0 - t * 0.65)
+		var d1: Vector2 = Vector2.from_angle(tilt_rad)
+		var d2: Vector2 = Vector2(-d1.y, d1.x)
+
+		# 主星芒 4 个凸三角形芒刺（绝对不自交，Vulkan 100% 安全）
+		var tip_col: Color = Color(flare_color.r, flare_color.g, flare_color.b, 0.92 * fade)
+		var core_col: Color = Color(1.95, 2.05, 2.15, 0.98 * fade)
+		for axis_pair: Array in [[d1, d2, main_len], [d2, d1, sub_len]]:
+			var ax: Vector2 = axis_pair[0] as Vector2
+			var perp: Vector2 = axis_pair[1] as Vector2
+			var half_l: float = float(axis_pair[2])
+			draw_colored_polygon(PackedVector2Array([ax * half_l, perp * thick, -perp * thick]), tip_col)
+			draw_colored_polygon(PackedVector2Array([-ax * half_l, -perp * thick, perp * thick]), tip_col)
+			draw_line(-ax * (half_l * 0.82), ax * (half_l * 0.82), core_col, maxf(thick * 0.42, 1.6), true)
+
+		# 菱形冲击波框
+		var dia_r: float = lerpf(12.0, 52.0 * flare_scale, 1.0 - pow(1.0 - t, 3.0))
+		var dia_pts: PackedVector2Array = PackedVector2Array([
+			d1 * dia_r, d2 * dia_r, -d1 * dia_r, -d2 * dia_r, d1 * dia_r,
+		])
+		draw_polyline(dia_pts, Color(flare_color.r, flare_color.g, flare_color.b, 0.80 * fade), 2.6 * (1.0 - t * 0.5), true)
+
+		# 超暴击 / 处决专属斜贯空间裂斩痕
+		if with_slash_scar:
+			var scar_dir: Vector2 = Vector2.from_angle(tilt_rad - 0.52)
+			var scar_len: float = 175.0 * flare_scale * (0.55 + 0.55 * pop)
+			draw_line(-scar_dir * scar_len, scar_dir * scar_len, Color(0.05, 0.02, 0.10, 0.88 * fade), 9.0 * (1.0 - t * 0.6), true)
+			draw_line(-scar_dir * scar_len, scar_dir * scar_len, Color(1.95, 0.38, 0.72, 0.92 * fade), 5.6 * (1.0 - t * 0.55), true)
+			draw_line(-scar_dir * (scar_len * 0.92), scar_dir * (scar_len * 0.92), core_col, 2.4 * (1.0 - t * 0.5), true)
+		draw_circle(Vector2.ZERO, 13.0 * flare_scale * (1.0 - t * 0.55), core_col)
+
+## 敌人击杀几何霓虹碎片爆散 + 灵魂扩散冲击环（精英/Boss 附带升华金光柱）。
+class _KillShatterNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.44
+	var base_color: Color = Color(0.36, 1.85, 2.25, 1.0)
+	var is_major: bool = false
+	var shards: Array[Dictionary] = []
+
+	func _init() -> void:
+		z_index = _Z_KILL_SHATTER
+
+	func activate(world_pos: Vector2, p_color: Color, p_major: bool, seed_val: int) -> void:
+		global_position = world_pos
+		base_color = p_color
+		is_major = p_major
+		age = 0.0
+		duration = 0.62 if p_major else 0.40
+		shards.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var count: int = 14 if p_major else 9
+		for i: int in range(count):
+			var ang: float = (TAU * float(i) / float(count)) + rng.randf_range(-0.24, 0.24)
+			var spd: float = rng.randf_range(160.0, 390.0) * (1.35 if p_major else 1.0)
+			shards.append({
+				"vel": Vector2.from_angle(ang) * spd,
+				"rot": rng.randf_range(0.0, TAU),
+				"spin": rng.randf_range(-11.0, 11.0),
+				"size": rng.randf_range(7.0, 14.0) * (1.35 if p_major else 1.0),
+				"alt": (i % 2 == 1),
+			})
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var eased: float = 1.0 - pow(1.0 - t, 3.0)
+		var fade: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
+		if fade <= 0.01:
+			return
+
+		# 1. 地面灵魂爆裂扩散环
+		var ring_r: float = lerpf(14.0, 96.0 if is_major else 58.0, eased)
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, Color(base_color.r, base_color.g, base_color.b, 0.85 * fade), lerpf(4.8, 1.0, eased), true)
+
+		# 2. 精英 / Boss 专属冲天金色升华光柱
+		if is_major:
+			var pw: float = lerpf(34.0, 4.0, t)
+			var ph: float = lerpf(160.0, 520.0, eased)
+			draw_rect(Rect2(-pw * 1.4, -ph, pw * 2.8, ph), Color(1.65, 1.25, 0.26, 0.30 * fade), true)
+			draw_rect(Rect2(-pw * 0.55, -ph, pw * 1.1, ph), Color(1.95, 1.92, 1.65, 0.78 * fade), true)
+
+		# 3. 旋转飞散的赛博几何霓虹碎片（全部为 3 顶点凸三角形 + 粗黑漫画描边）
+		var alt_col: Color = Color(1.85, 1.52, 0.30, 1.0) if not is_major else Color(1.95, 0.36, 0.85, 1.0)
+		for sh: Dictionary in shards:
+			var vel: Vector2 = sh["vel"] as Vector2
+			var pos: Vector2 = vel * (eased * duration * 0.58)
+			var rot: float = float(sh["rot"]) + float(sh["spin"]) * age
+			var sz: float = float(sh["size"]) * (1.0 - t * 0.72)
+			if sz <= 1.2:
+				continue
+			var p0: Vector2 = pos + Vector2.from_angle(rot) * (sz * 1.35)
+			var p1: Vector2 = pos + Vector2.from_angle(rot + 2.25) * sz
+			var p2: Vector2 = pos + Vector2.from_angle(rot - 2.25) * sz
+			var c_src: Color = alt_col if bool(sh["alt"]) else base_color
+			var tri: PackedVector2Array = PackedVector2Array([p0, p1, p2])
+			draw_colored_polygon(tri, Color(c_src.r, c_src.g, c_src.b, 0.94 * fade))
+			draw_polyline(PackedVector2Array([p0, p1, p2, p0]), Color(0.05, 0.04, 0.10, 0.88 * fade), 1.8, true)
+
+## 觉醒奥义终结《次元万剑斩裂阵》全屏空间裂斩风暴节点。
+class _DimensionSlashStormNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.56
+	var storm_radius: float = 680.0
+	var slashes: Array[Dictionary] = []
+
+	func _init() -> void:
+		z_index = _Z_ULT_STORM
+
+	func activate(origin: Vector2, radius_px: float, seed_val: int) -> void:
+		global_position = origin
+		storm_radius = maxf(radius_px, 260.0)
+		age = 0.0
+		slashes.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = seed_val
+		for i: int in range(14):
+			var ang: float = (TAU * float(i) / 14.0) + rng.randf_range(-0.18, 0.18)
+			var off_r: float = rng.randf_range(0.0, storm_radius * 0.42)
+			var off_a: float = rng.randf_range(0.0, TAU)
+			slashes.append({
+				"center": Vector2.from_angle(off_a) * off_r,
+				"dir": Vector2.from_angle(ang),
+				"half_len": rng.randf_range(storm_radius * 0.48, storm_radius * 0.92),
+				"delay": float(i) * 0.015,
+				"palette": i % 3,
+			})
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var op: float = VFXManager.player_vfx_opacity
+		var env_fade: float = (1.0 - pow(t, 1.8)) * op
+		if env_fade <= 0.01:
+			return
+
+		# 1. 中心八芒星觉醒爆发光轮
+		var star_r: float = lerpf(80.0, storm_radius * 0.52, 1.0 - pow(1.0 - t, 3.0))
+		draw_arc(Vector2.ZERO, star_r, 0.0, TAU, 64, Color(0.36, 1.85, 2.25, 0.85 * env_fade), lerpf(10.0, 1.8, t), true)
+		draw_arc(Vector2.ZERO, star_r * 0.72, t * 3.0, t * 3.0 + PI * 1.6, 48, Color(1.95, 1.55, 0.30, 0.90 * env_fade), lerpf(6.0, 1.2, t), true)
+
+		# 2. 14 道贯穿全屏的日漫空间斩裂光痕（错峰爆斩）
+		for sl: Dictionary in slashes:
+			var delay: float = float(sl["delay"])
+			if age < delay:
+				continue
+			var lt: float = clampf((age - delay) / maxf(duration - delay, 0.15), 0.0, 1.0)
+			var pop: float = 1.0 - pow(1.0 - minf(lt * 4.5, 1.0), 3.0)
+			var lf: float = (1.0 - lt * lt) * op
+			var c_pt: Vector2 = sl["center"] as Vector2
+			var d: Vector2 = sl["dir"] as Vector2
+			var hl: float = float(sl["half_len"]) * pop
+			var a: Vector2 = c_pt - d * hl
+			var b: Vector2 = c_pt + d * hl
+			var pal: int = int(sl["palette"])
+			var edge_c: Color = Color(0.32, 1.82, 2.28, 0.92 * lf) if pal == 0 else (Color(1.92, 0.32, 0.96, 0.90 * lf) if pal == 1 else Color(1.95, 1.58, 0.28, 0.92 * lf))
+			draw_line(a, b, Color(0.04, 0.02, 0.09, 0.86 * lf), 13.0 * (1.0 - lt * 0.55), true)
+			draw_line(a, b, edge_c, 7.6 * (1.0 - lt * 0.52), true)
+			draw_line(c_pt - d * (hl * 0.92), c_pt + d * (hl * 0.92), Color(1.98, 2.15, 2.28, 0.98 * lf), 2.8 * (1.0 - lt * 0.45), true)
 
 class _FlashEntry extends RefCounted:
 	var material: ShaderMaterial = null
@@ -436,6 +689,20 @@ var _speedlines_material: ShaderMaterial = null
 var _speedlines_remaining: float = 0.0
 var _speedlines_duration: float = SPEEDLINES_DURATION_SEC
 var _speedlines_peak: float = 0.0
+var _impact_layer: CanvasLayer = null
+var _impact_rect: ColorRect = null
+var _impact_material: ShaderMaterial = null
+var _chroma_remaining: float = 0.0
+var _chroma_duration: float = 0.16
+var _chroma_peak: float = 0.0
+var _shockwave_remaining: float = 0.0
+var _shockwave_duration: float = 0.34
+var _shockwave_peak_strength: float = 0.0
+var _flash_remaining: float = 0.0
+var _flash_duration: float = 0.12
+var _flash_peak: float = 0.0
+var _fever_glow_target: float = 0.0
+var _fever_glow_current: float = 0.0
 var _active_flashes: Dictionary = {}
 var _attack_vfx_map: Dictionary = {}
 var _last_damage_label_by_attack: Dictionary = {}
@@ -446,6 +713,7 @@ func _ready() -> void:
 	_spread_rng.randomize()
 	_build_shared_spark_material()
 	_build_speedlines_overlay()
+	_build_impact_overlay()
 	_ensure_pools_registered()
 	_connect_event_bus()
 
@@ -491,6 +759,39 @@ func step_vfx(real_delta: float) -> void:
 			_speedlines_peak = 0.0
 			_speedlines_material.set_shader_parameter(&"intensity", 0.0)
 
+	if _impact_material != null:
+		if _chroma_remaining > 0.0:
+			_chroma_remaining = maxf(_chroma_remaining - dt, 0.0)
+			var ct: float = 1.0 - clampf(_chroma_remaining / maxf(_chroma_duration, 0.001), 0.0, 1.0)
+			var cur_ca: float = _chroma_peak * pow(1.0 - ct, 1.8) * player_vfx_opacity
+			_impact_material.set_shader_parameter(&"chroma_strength", cur_ca)
+			if _chroma_remaining <= 0.00001:
+				_chroma_peak = 0.0
+				_impact_material.set_shader_parameter(&"chroma_strength", 0.0)
+		if _shockwave_remaining > 0.0:
+			_shockwave_remaining = maxf(_shockwave_remaining - dt, 0.0)
+			var st: float = 1.0 - clampf(_shockwave_remaining / maxf(_shockwave_duration, 0.001), 0.0, 1.0)
+			var eased_s: float = 1.0 - pow(1.0 - st, 2.4)
+			_impact_material.set_shader_parameter(&"shockwave_radius", lerpf(0.04, 1.25, eased_s))
+			_impact_material.set_shader_parameter(&"shockwave_alpha", (1.0 - st * st) * player_vfx_opacity)
+			_impact_material.set_shader_parameter(&"shockwave_strength", _shockwave_peak_strength * (1.0 - st))
+			if _shockwave_remaining <= 0.00001:
+				_shockwave_peak_strength = 0.0
+				_impact_material.set_shader_parameter(&"shockwave_alpha", 0.0)
+				_impact_material.set_shader_parameter(&"shockwave_strength", 0.0)
+		if _flash_remaining > 0.0:
+			_flash_remaining = maxf(_flash_remaining - dt, 0.0)
+			var ft: float = 1.0 - clampf(_flash_remaining / maxf(_flash_duration, 0.001), 0.0, 1.0)
+			_impact_material.set_shader_parameter(&"flash_alpha", _flash_peak * pow(1.0 - ft, 2.0) * player_vfx_opacity)
+			if _flash_remaining <= 0.00001:
+				_flash_peak = 0.0
+				_impact_material.set_shader_parameter(&"flash_alpha", 0.0)
+		var next_fever: float = move_toward(_fever_glow_current, _fever_glow_target * player_vfx_opacity, dt * 3.5)
+		if not is_equal_approx(next_fever, _fever_glow_current):
+			_fever_glow_current = next_fever
+			_impact_material.set_shader_parameter(&"fever_glow", _fever_glow_current)
+		_sync_impact_rect_visibility()
+
 ## 绑定当前场景的 Trauma 摄像机以接收命中、击杀与武器/技能震屏。
 func register_camera(camera: CameraController) -> void:
 	_camera = camera
@@ -534,6 +835,70 @@ func get_speedlines_intensity() -> float:
 	if _speedlines_material == null:
 		return 0.0
 	return float(_speedlines_material.get_shader_parameter(&"intensity"))
+
+## 查询全屏色差冲击脉冲当前强度（供自动化测试校验）。
+func get_chroma_strength() -> float:
+	if _impact_material == null:
+		return 0.0
+	return float(_impact_material.get_shader_parameter(&"chroma_strength"))
+
+## 查询全屏空间冲击波当前透明度（供自动化测试校验）。
+func get_shockwave_alpha() -> float:
+	if _impact_material == null:
+		return 0.0
+	return float(_impact_material.get_shader_parameter(&"shockwave_alpha"))
+
+## 查询 Fever Time 全屏燃边当前强度。
+func get_fever_glow() -> float:
+	return _fever_glow_current
+
+## 触发瞬时 RGB 色差分离脉冲（暴击/擦弹/奥义/Boss破防）。
+func trigger_chromatic_pulse(strength: float = 0.012, duration: float = 0.16) -> void:
+	if _impact_material == null or strength <= 0.0 or duration <= 0.0:
+		return
+	_chroma_peak = maxf(_chroma_peak, clampf(strength, 0.0, 0.032))
+	_chroma_duration = maxf(_chroma_duration, duration)
+	_chroma_remaining = maxf(_chroma_remaining, duration)
+	_impact_material.set_shader_parameter(&"chroma_strength", _chroma_peak * player_vfx_opacity)
+	_sync_impact_rect_visibility()
+
+## 触发真实折射屏幕像素的径向空间冲击波扩散环（自动将世界坐标映射至屏幕 UV）。
+func trigger_screen_shockwave(
+	world_pos: Vector2,
+	strength: float = 0.042,
+	duration: float = 0.34,
+	color: Color = Color(0.35, 1.85, 2.35, 1.0)
+) -> void:
+	if _impact_material == null or strength <= 0.0 or duration <= 0.0:
+		return
+	var uv_center: Vector2 = _world_to_screen_uv(world_pos)
+	_shockwave_peak_strength = clampf(strength, 0.0, 0.10)
+	_shockwave_duration = maxf(duration, 0.08)
+	_shockwave_remaining = _shockwave_duration
+	_impact_material.set_shader_parameter(&"shockwave_center", uv_center)
+	_impact_material.set_shader_parameter(&"shockwave_radius", 0.04)
+	_impact_material.set_shader_parameter(&"shockwave_color", color)
+	_impact_material.set_shader_parameter(&"shockwave_strength", _shockwave_peak_strength)
+	_impact_material.set_shader_parameter(&"shockwave_alpha", player_vfx_opacity)
+	_sync_impact_rect_visibility()
+
+## 触发瞬时打击高光闪帧（严格限制上限，避免刺眼）。
+func trigger_screen_flash(alpha: float = 0.20, duration: float = 0.10, color: Color = Color(1.0, 0.98, 0.94, 1.0)) -> void:
+	if _impact_material == null or alpha <= 0.0 or duration <= 0.0:
+		return
+	_flash_peak = maxf(_flash_peak, clampf(alpha, 0.0, 0.42))
+	_flash_duration = maxf(duration, 0.04)
+	_flash_remaining = maxf(_flash_remaining, duration)
+	_impact_material.set_shader_parameter(&"flash_color", color)
+	_impact_material.set_shader_parameter(&"flash_alpha", _flash_peak * player_vfx_opacity)
+	_sync_impact_rect_visibility()
+
+## 开关 Fever Time 全屏四角霓虹燃边辉光。
+func set_fever_glow_active(active: bool) -> void:
+	_fever_glow_target = 1.0 if active else 0.0
+	if not active and _impact_material != null and _fever_glow_current <= 0.01:
+		_impact_material.set_shader_parameter(&"fever_glow", 0.0)
+	_sync_impact_rect_visibility()
 
 ## 闪现全屏中心挖空极坐标速度线（冲刺/擦弹共用）。
 func flash_speedlines(
@@ -653,6 +1018,43 @@ func spawn_aura_pulse(
 		(node as _AuraPulseNode).activate(origin, max_radius, primary_color, secondary_color, duration)
 	return node
 
+## 从对象池生成暴击/超暴击十字星芒耀斑与可选空间裂斩痕。
+func spawn_impact_cross_flare(
+	world_pos: Vector2,
+	color: Color = Color(1.95, 1.55, 0.32, 1.0),
+	scale_mult: float = 1.0,
+	with_slash_scar: bool = false
+) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_CROSS_FLARE)
+	if node is _ImpactCrossFlareNode:
+		var tilt: float = _spread_rng.randf_range(-0.65, 0.65)
+		(node as _ImpactCrossFlareNode).activate(world_pos, color, scale_mult, with_slash_scar, tilt)
+	return node
+
+## 从对象池生成敌人击杀几何霓虹碎片爆散（精英/Boss 附带升华金光柱）。
+func spawn_kill_shatter(
+	world_pos: Vector2,
+	primary_color: Color = Color(0.36, 1.85, 2.25, 1.0),
+	is_major: bool = false
+) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_KILL_SHATTER)
+	if node is _KillShatterNode:
+		(node as _KillShatterNode).activate(world_pos, primary_color, is_major, _spread_rng.randi())
+	return node
+
+## 从对象池生成觉醒奥义全屏《次元万剑斩裂阵》+ 空间冲击波与色差脉冲。
+func spawn_ultimate_slash_storm(origin: Vector2, radius_px: float = 680.0) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_ULT_STORM)
+	if node is _DimensionSlashStormNode:
+		(node as _DimensionSlashStormNode).activate(origin, radius_px, _spread_rng.randi())
+	trigger_screen_shockwave(origin, 0.068, 0.44, Color(1.95, 1.55, 0.32, 1.0))
+	trigger_chromatic_pulse(0.020, 0.24)
+	trigger_screen_flash(0.28, 0.14, Color(0.92, 0.98, 1.0, 1.0))
+	return node
+
 ## 清空活跃闪白、速度线与全部 VFX 池内活跃节点（用于场景复位或单元测试隔离）。
 func reset() -> void:
 	for key_var: Variant in _active_flashes.keys():
@@ -666,6 +1068,21 @@ func reset() -> void:
 	_speedlines_peak = 0.0
 	if _speedlines_material != null:
 		_speedlines_material.set_shader_parameter(&"intensity", 0.0)
+	_chroma_remaining = 0.0
+	_chroma_peak = 0.0
+	_shockwave_remaining = 0.0
+	_shockwave_peak_strength = 0.0
+	_flash_remaining = 0.0
+	_flash_peak = 0.0
+	_fever_glow_target = 0.0
+	_fever_glow_current = 0.0
+	if _impact_material != null:
+		_impact_material.set_shader_parameter(&"chroma_strength", 0.0)
+		_impact_material.set_shader_parameter(&"shockwave_alpha", 0.0)
+		_impact_material.set_shader_parameter(&"shockwave_strength", 0.0)
+		_impact_material.set_shader_parameter(&"flash_alpha", 0.0)
+		_impact_material.set_shader_parameter(&"fever_glow", 0.0)
+	_sync_impact_rect_visibility()
 	for key: StringName in [
 		PoolManager.KEY_DAMAGE_NUMBER,
 		PoolManager.KEY_GHOST_TRAIL,
@@ -674,6 +1091,9 @@ func reset() -> void:
 		PoolManager.KEY_GRAZE_RING,
 		PoolManager.KEY_COMIC_TEXT,
 		_KEY_AURA_PULSE,
+		_KEY_CROSS_FLARE,
+		_KEY_KILL_SHATTER,
+		_KEY_ULT_STORM,
 	]:
 		PoolManager.release_all(key)
 
@@ -727,6 +1147,27 @@ func _ensure_pools_registered() -> void:
 		6,
 		true
 	)
+	PoolManager.register_factory_pool(
+		_KEY_CROSS_FLARE,
+		func() -> Node: return _ImpactCrossFlareNode.new(),
+		_MAX_CROSS_FLARES,
+		8,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_KILL_SHATTER,
+		func() -> Node: return _KillShatterNode.new(),
+		_MAX_KILL_SHATTERS,
+		10,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_ULT_STORM,
+		func() -> Node: return _DimensionSlashStormNode.new(),
+		_MAX_ULT_STORMS,
+		1,
+		true
+	)
 
 func _build_shared_spark_material() -> void:
 	var mat: ParticleProcessMaterial = ParticleProcessMaterial.new()
@@ -760,6 +1201,49 @@ func _build_speedlines_overlay() -> void:
 	_speedlines_material.set_shader_parameter(&"intensity", 0.0)
 	_speedlines_rect.material = _speedlines_material
 	_speedlines_layer.add_child(_speedlines_rect)
+
+func _build_impact_overlay() -> void:
+	_impact_layer = CanvasLayer.new()
+	_impact_layer.name = "ImpactPostLayer"
+	_impact_layer.layer = _IMPACT_LAYER
+	_impact_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_impact_layer)
+
+	_impact_rect = ColorRect.new()
+	_impact_rect.name = "ImpactPostRect"
+	_impact_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_impact_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_impact_rect.color = Color.WHITE
+	_impact_material = ShaderMaterial.new()
+	_impact_material.shader = _IMPACT_SHADER
+	_impact_rect.material = _impact_material
+	_impact_rect.visible = false
+	_impact_layer.add_child(_impact_rect)
+
+func _sync_impact_rect_visibility() -> void:
+	if _impact_rect == null:
+		return
+	var active: bool = (
+		_chroma_remaining > 0.0001
+		or _shockwave_remaining > 0.0001
+		or _flash_remaining > 0.0001
+		or _fever_glow_current > 0.001
+		or _fever_glow_target > 0.001
+	)
+	_impact_rect.visible = active
+
+func _world_to_screen_uv(world_pos: Vector2) -> Vector2:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return Vector2(0.5, 0.5)
+	var vis_size: Vector2 = vp.get_visible_rect().size
+	if vis_size.x <= 1.0 or vis_size.y <= 1.0:
+		return Vector2(0.5, 0.5)
+	var screen_pt: Vector2 = vp.get_canvas_transform() * world_pos
+	return Vector2(
+		clampf(screen_pt.x / vis_size.x, 0.05, 0.95),
+		clampf(screen_pt.y / vis_size.y, 0.05, 0.95)
+	)
 
 func _connect_event_bus() -> void:
 	if not EventBus.enemy_hit.is_connected(_on_enemy_hit):
@@ -816,6 +1300,11 @@ func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool)
 	_apply_hitstop_to_attack_vfx(ctx.attack_id, stop_sec)
 	if is_super_crit:
 		spawn_hit_spark(target.global_position, Color(2.35, 0.45, 0.25, 1.0), 1.0)
+		spawn_impact_cross_flare(target.global_position, Color(2.15, 0.45, 0.30, 1.0), 1.38, true)
+		trigger_chromatic_pulse(0.013, 0.16)
+		trigger_screen_flash(0.14, 0.08, Color(1.0, 0.90, 0.72, 1.0))
+	else:
+		spawn_impact_cross_flare(target.global_position, Color(1.95, 1.58, 0.34, 1.0), 0.92, false)
 	if _camera != null and is_instance_valid(_camera):
 		_camera.add_trauma(TRAUMA_HIT_SUPER_CRIT_BONUS if is_super_crit else TRAUMA_HIT_CRIT_BONUS)
 
@@ -823,9 +1312,20 @@ func _on_graze_success(_hazard_id: int, _is_boss: bool, _energy_gained: float, w
 	flash_speedlines(SPEEDLINES_DURATION_SEC, 0.95, Color(1.40, 2.15, 2.55, 1.0))
 	spawn_graze_ring(world_pos)
 	spawn_comic_pop(world_pos + Vector2(28.0, -34.0), "唰！", Color(1.55, 2.35, 2.65, 1.0))
+	trigger_chromatic_pulse(0.011, 0.14)
+	trigger_screen_shockwave(world_pos, 0.032, 0.26, Color(0.45, 2.15, 2.45, 1.0))
 
-func _on_enemy_killed(_enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
+func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
 	spawn_hit_spark(world_pos, Color(2.15, 1.68, 0.42, 1.0), 1.0)
+	var is_major: bool = false
+	if enemy is EnemyBase:
+		var eb: EnemyBase = enemy as EnemyBase
+		is_major = eb.is_boss_enemy or (eb.enemy_data != null and eb.enemy_data.is_elite)
+	var shatter_col: Color = Color(1.95, 1.55, 0.30, 1.0) if is_major else Color(0.36, 1.85, 2.25, 1.0)
+	spawn_kill_shatter(world_pos, shatter_col, is_major)
+	if is_major:
+		trigger_screen_shockwave(world_pos, 0.056, 0.38, Color(1.95, 1.55, 0.30, 1.0))
+		trigger_chromatic_pulse(0.016, 0.20)
 	if _camera != null and is_instance_valid(_camera):
 		_camera.add_trauma(TRAUMA_ENEMY_KILL)
 

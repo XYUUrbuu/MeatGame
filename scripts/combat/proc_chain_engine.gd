@@ -57,8 +57,21 @@ class _LightningArcVFX extends Node2D:
 		var local_pts: PackedVector2Array = PackedVector2Array()
 		for p: Vector2 in points:
 			local_pts.append(p - global_position)
-		draw_polyline(local_pts, Color(0.26, 0.92, 1.0, 0.42 * u * op), 7.0, true)
-		draw_polyline(local_pts, Color(1.0, 0.96, 0.56, 0.96 * u * op), 2.6, true)
+		# 外层宽电浆辉光 + 主电弧 + 炽白核心
+		draw_polyline(local_pts, Color(0.24, 1.25, 2.05, 0.34 * u * op), 12.0, true)
+		draw_polyline(local_pts, Color(0.42, 1.85, 2.35, 0.86 * u * op), 5.2, true)
+		draw_polyline(local_pts, Color(1.95, 1.92, 1.35, 0.98 * u * op), 2.4, true)
+		# 分叉次级闪电支脉（Forked Branches）+ 端点电击爆裂环
+		for i: int in range(1, local_pts.size() - 1):
+			var pt: Vector2 = local_pts[i]
+			var seg_d: Vector2 = (local_pts[i + 1] - local_pts[i - 1]).normalized()
+			var br_dir: Vector2 = Vector2(-seg_d.y, seg_d.x) * (1.0 if (i % 2 == 0) else -1.0)
+			var br_mid: Vector2 = pt + (br_dir + seg_d * 0.4).normalized() * 20.0
+			var br_tip: Vector2 = br_mid + (br_dir * 0.8 - seg_d * 0.3).normalized() * 16.0
+			draw_polyline(PackedVector2Array([pt, br_mid, br_tip]), Color(0.36, 1.75, 2.25, 0.78 * u * op), 2.4, true)
+		var end_pt: Vector2 = local_pts[local_pts.size() - 1]
+		draw_arc(end_pt, lerpf(10.0, 32.0, 1.0 - u), 0.0, TAU, 24, Color(0.45, 2.05, 2.45, 0.88 * u * op), 2.8 * u, true)
+		draw_circle(end_pt, 8.0 * u, Color(1.95, 1.95, 1.65, 0.92 * u * op))
 
 ## 极限擦弹「已读不回」青金追踪反击弹。
 class _ReflectedCounterBolt extends Node2D:
@@ -119,10 +132,14 @@ class _ReflectedCounterBolt extends Node2D:
 		for i: int in range(_trail.size()):
 			var t_u: float = float(i + 1) / float(_trail.size())
 			var lp: Vector2 = _trail[i] - global_position
-			draw_circle(lp, 9.0 * t_u, Color(0.28, 0.94, 1.0, 0.34 * t_u * op))
-		draw_circle(Vector2.ZERO, 13.0, Color(0.28, 0.94, 1.0, 0.45 * op))
-		draw_circle(Vector2.ZERO, 7.5, Color(1.0, 0.94, 0.42, 0.98 * op))
-		draw_arc(Vector2.ZERO, 11.0, 0.0, TAU, 20, Color(1.0, 1.0, 1.0, 0.92 * op), 2.0, true)
+			draw_circle(lp, 11.5 * t_u, Color(0.28, 1.55, 2.15, 0.34 * t_u * op))
+			draw_circle(lp, 5.2 * t_u, Color(1.95, 1.68, 0.36, 0.58 * t_u * op))
+		draw_circle(Vector2.ZERO, 16.0, Color(0.28, 1.65, 2.25, 0.42 * op))
+		draw_circle(Vector2.ZERO, 8.0, Color(1.95, 1.85, 0.56, 0.98 * op))
+		draw_arc(Vector2.ZERO, 12.5, 0.0, TAU, 20, Color(1.95, 2.15, 2.25, 0.94 * op), 2.2, true)
+		# 彗星十字星芒头
+		draw_line(Vector2(-18.0, 0.0), Vector2(18.0, 0.0), Color(1.95, 2.15, 2.25, 0.92 * op), 2.6, true)
+		draw_line(Vector2(0.0, -18.0), Vector2(0.0, 18.0), Color(0.42, 2.05, 2.35, 0.92 * op), 2.6, true)
 
 ## 单元测试可开启确定性触发（100% 触发感电连锁与尸爆），默认关闭使用正常构筑概率。
 var force_deterministic_procs: bool = false
@@ -208,6 +225,8 @@ func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool)
 				if exec_dispatch.allowed and exec_dispatch.context != null:
 					DamagePipeline.process_damage(exec_dispatch.context, eb, 0.99, 0.99)
 					executes_triggered += 1
+					VFXManager.spawn_impact_cross_flare(eb.global_position, Color(2.15, 0.34, 0.58, 1.0), 1.42, true)
+					VFXManager.trigger_chromatic_pulse(0.012, 0.14)
 					VFXManager.spawn_comic_pop(eb.global_position + Vector2(0.0, -34.0), "优化！", Color(1.0, 0.32, 0.42, 1.0), 26)
 
 	# 2. 暴击感电连锁（经 DamagePipeline 规则 5/6/7/8/9/10/11 严密保护）
@@ -298,6 +317,8 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 	if hit_any:
 		corpse_explosions_triggered += 1
 		VFXManager.spawn_aura_pulse(world_pos, CORPSE_POP_RADIUS_PX, Color(1.0, 0.42, 0.18, 0.90), Color(1.0, 0.84, 0.24, 0.92), 0.28)
+		VFXManager.spawn_impact_cross_flare(world_pos, Color(1.95, 0.78, 0.24, 1.0), 1.12, false)
+		VFXManager.trigger_screen_shockwave(world_pos, 0.028, 0.24, Color(1.95, 0.85, 0.26, 1.0))
 		VFXManager.spawn_hit_spark(world_pos, Color(1.85, 0.72, 0.22, 1.0), 0.85)
 
 func _on_graze_success(hazard_id: int, is_boss_hazard: bool, _energy_gained: float, world_pos: Vector2) -> void:
