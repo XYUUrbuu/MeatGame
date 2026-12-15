@@ -47,6 +47,7 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s08_orbital_beam.tres",
 	"res://data/relics/res_relic_s09_tesla_prism.tres",
 	"res://data/relics/res_relic_s10_cyber_dragon.tres",
+	"res://data/relics/res_relic_s11_come_here.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -642,6 +643,9 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S10_DRAGON_DANMAKU_CARP":
 			if _weapon_controller != null:
 				_weapon_controller.set_cyber_dragon_level(get_relic_stacks(&"S10_DRAGON_DANMAKU_CARP"))
+		&"S11_COME_HERE":
+			if _weapon_controller != null:
+				_weapon_controller.set_come_here_level(get_relic_stacks(&"S11_COME_HERE"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -745,7 +749,7 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	if relic.id == &"S03_DEATH_DEFY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "保命秘技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S07_BLACK_HOLE_EXCEL" or relic.id == &"S08_ORBITAL_PPT_BEAM" or relic.id == &"S09_WIFI_TESLA_PRISM" or relic.id == &"S10_DRAGON_DANMAKU_CARP":

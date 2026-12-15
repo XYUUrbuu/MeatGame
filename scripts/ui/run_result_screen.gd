@@ -448,6 +448,8 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "满格5G·激光棱镜阵"
 		&"S10_DRAGON_DANMAKU_CARP":
 			return "赛博锦鲤龙魂"
+		&"S11_COME_HERE":
+			return "你过来啊！"
 		&"S03_REVIVE_FUSION":
 			return "复活甲·彻底疯狂"
 		&"proc_chain_lightning":

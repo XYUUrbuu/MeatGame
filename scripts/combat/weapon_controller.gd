@@ -89,6 +89,12 @@ const _TESLA_PRISM_TOWER_COUNTS: Array[int] = [2, 2, 3, 3, 3]
 const _CYBER_DRAGON_COOLDOWNS: Array[float] = [8.0, 7.2, 6.4, 5.6, 4.8]
 const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 86.0, 108.0]
 const _CYBER_DRAGON_COUNTS: Array[int] = [1, 1, 1, 2, 2]
+## 《你过来啊！》（S11）Lv.1–Lv.5 冷却、收割震爆伤害、远距锁定范围、拖拽速度与震爆半径表。
+const _COME_HERE_COOLDOWNS: Array[float] = [8.2, 7.2, 6.2, 5.2, 4.3]
+const _COME_HERE_DAMAGES: Array[float] = [52.0, 74.0, 102.0, 136.0, 178.0]
+const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
+const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
+const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO
@@ -154,6 +160,8 @@ signal orbital_beams_spawned(beams: Array[SkillOrbitalBeamEntity])
 signal tesla_prism_spawned(array_entity: SkillTeslaPrismArray)
 ## 《赛博锦鲤龙魂 · 游龙斩》（S10）召唤游龙时发出的信号。
 signal cyber_dragons_spawned(dragons: Array[SkillCyberDragonEntity])
+## 《你过来啊！》（S11）发动远距嘲讽极速拽怪时发出的信号。
+signal come_here_spawned(entity: SkillComeHereEntity)
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -190,6 +198,8 @@ var _tesla_prism_level: int = 0
 var _tesla_prism_cooldown: float = 0.0
 var _cyber_dragon_level: int = 0
 var _cyber_dragon_cooldown: float = 0.0
+var _come_here_level: int = 0
+var _come_here_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -400,6 +410,8 @@ func reset_progression() -> void:
 	_tesla_prism_cooldown = 0.0
 	_cyber_dragon_level = 0
 	_cyber_dragon_cooldown = 0.0
+	_come_here_level = 0
+	_come_here_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -857,6 +869,70 @@ func trigger_cyber_dragon_cast(dir_override: Vector2 = Vector2.ZERO) -> Array[Sk
 	cyber_dragons_spawned.emit(dragons)
 	return dragons
 
+## 设置《你过来啊！》（S11）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_come_here_level(lv: int) -> void:
+	var prev: int = _come_here_level
+	_come_here_level = clampi(lv, 0, _COME_HERE_COOLDOWNS.size())
+	if _come_here_level > 0 and prev <= 0:
+		_come_here_cooldown = 0.28
+	elif _come_here_level > 0:
+		_come_here_cooldown = minf(_come_here_cooldown, get_come_here_cooldown())
+
+func get_come_here_level() -> int:
+	return _come_here_level
+
+func get_come_here_cooldown() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_COOLDOWNS.size() - 1)
+	return maxf(_COME_HERE_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.0)
+
+func get_come_here_damage() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_DAMAGES.size() - 1)
+	return _COME_HERE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_come_here_range() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_RANGES.size() - 1)
+	return _COME_HERE_RANGES[idx] * maxf(bonus_range_multiplier, 0.7)
+
+func get_come_here_pull_speed() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_PULL_SPEEDS.size() - 1)
+	return _COME_HERE_PULL_SPEEDS[idx]
+
+func get_come_here_blast_radius() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_BLAST_RADII.size() - 1)
+	return _COME_HERE_BLAST_RADII[idx] * maxf(bonus_range_multiplier, 0.7)
+
+## 立即发动《你过来啊！》：超远距锁定游击敌军，极速拖拽至主角身周安全收割圈并引爆震魂冲击波。
+func trigger_come_here_cast(candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillComeHereEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _come_here_level <= 0:
+		return null
+	var entity: SkillComeHereEntity = SkillComeHereEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_come_here_damage(),
+		get_come_here_range(),
+		get_come_here_pull_speed(),
+		get_come_here_blast_radius(),
+		_player.get_base_crit_chance(),
+		candidate_enemies,
+		use_override_enemies
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_come_here_cooldown = get_come_here_cooldown()
+	come_here_spawned.emit(entity)
+	return entity
+
 func _pick_orbital_beam_targets(count: int, enemies: Array[Node2D]) -> Array[Node2D]:
 	var scored: Array[Dictionary] = []
 	var max_r_sq: float = 760.0 * 760.0
@@ -957,6 +1033,13 @@ func step_weapons(
 			_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
 		if _cyber_dragon_cooldown <= 0.00001 and not enemies.is_empty():
 			if not trigger_cyber_dragon_cast().is_empty():
+				fired_count += 1
+
+	if _come_here_level > 0:
+		if _come_here_cooldown > 0.0:
+			_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
+		if _come_here_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_come_here_cast(enemies, true) != null:
 				fired_count += 1
 	return fired_count
 

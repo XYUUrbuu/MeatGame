@@ -6,6 +6,7 @@ extends Node
 ## 4. 校验 CodexScreen 与 4 选 1 LevelUpScreen 票据卡完整渲染（支持 MEATGAME_CAPTURE_DIR 实机 Vulkan 截图核验）。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
 const _LEVEL_UP_SCENE: PackedScene = preload("res://scenes/ui/level_up_screen.tscn")
 const _TMP_SAVE_PATH: String = "user://test_meme_pack_2026.json"
@@ -27,6 +28,7 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S08_ORBITAL_PPT_BEAM",
 	&"S09_WIFI_TESLA_PRISM",
 	&"S10_DRAGON_DANMAKU_CARP",
+	&"S11_COME_HERE",
 	&"R23",
 	&"R24",
 	&"R25",
@@ -53,9 +55,10 @@ func _ready() -> void:
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("Web_Card_Art_All_19_Loaded", _test_all_19_cards_loaded)
+	await _run_case("Web_Card_Art_All_20_Loaded", _test_all_19_cards_loaded)
 	await _run_case("Relic_R23_R26_Catalog_And_Codex", _test_r23_r26_catalog_and_codex)
 	await _run_case("Relic_R23_R26_Combat_Stats_Apply", _test_r23_r26_combat_stats)
+	await _run_case("S11_ComeHere_Far_Pull_And_Shockwave", _test_s11_come_here_skill)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
 	RunConfig.selected_character = prev_char
@@ -142,8 +145,105 @@ func _test_r23_r26_catalog_and_codex() -> String:
 	await get_tree().process_frame
 	var count: int = codex.get_relic_catalog_count()
 	await _dispose_node(codex)
-	if count < 27:
-		return "CodexScreen 遗物图鉴条目数预期 >= 27，实际 %d" % count
+	if count < 28:
+		return "CodexScreen 遗物图鉴条目数预期 >= 28，实际 %d" % count
+	return ""
+
+func _test_s11_come_here_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+
+	if not lum.grant_relic_by_id(&"S11_COME_HERE") or wc.get_come_here_level() != 1:
+		await _dispose_node(arena)
+		return "授予 S11_COME_HERE 失败（lv=%d）" % wc.get_come_here_level()
+	var dmg_lv1: float = wc.get_come_here_damage()
+	var rng_lv1: float = wc.get_come_here_range()
+	lum.grant_relic_by_id(&"S11_COME_HERE")
+	lum.grant_relic_by_id(&"S11_COME_HERE")
+	if wc.get_come_here_level() != 3 or wc.get_come_here_damage() <= dmg_lv1 or wc.get_come_here_range() <= rng_lv1:
+		await _dispose_node(arena)
+		return "S11_COME_HERE 升阶数值未正确增长（lv=%d dmg=%.1f->%.1f range=%.1f->%.1f）" % [wc.get_come_here_level(), dmg_lv1, wc.get_come_here_damage(), rng_lv1, wc.get_come_here_range()]
+
+	# 在主角远距离 680~860px 放置 3 只高血量测试怪，另在近身 75px 放 1 只验证防贴脸安全停驻
+	var far_offsets: Array[Vector2] = [
+		Vector2(720.0, -90.0),
+		Vector2(-780.0, 140.0),
+		Vector2(180.0, -840.0),
+	]
+	var far_enemies: Array[EnemyBase] = []
+	for off: Vector2 in far_offsets:
+		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e.position = player.global_position + off
+		e.set_target(player)
+		enemies_root.add_child(e)
+		e.max_hp = 1200.0
+		e.current_hp = 1200.0
+		far_enemies.append(e)
+
+	var close_enemy: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	close_enemy.position = player.global_position + Vector2(75.0, 0.0)
+	close_enemy.set_target(player)
+	enemies_root.add_child(close_enemy)
+	close_enemy.max_hp = 1200.0
+	close_enemy.current_hp = 1200.0
+
+	var entity: SkillComeHereEntity = wc.trigger_come_here_cast()
+	if entity == null:
+		await _dispose_node(arena)
+		return "trigger_come_here_cast 返回 null"
+	if entity.get_locked_count() < 4:
+		await _dispose_node(arena)
+		return "S11 锁定目标不足（locked=%d）" % entity.get_locked_count()
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	var captured_mid: bool = false
+	var detonated_flag: bool = false
+	for step_i: int in range(28):
+		if entity.step_come_here(0.05):
+			detonated_flag = true
+		if step_i == 9 and not captured_mid and not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+			captured_mid = true
+			await get_tree().process_frame
+			DirAccess.make_dir_recursive_absolute(capture_dir)
+			var tex_s11: Texture2D = get_viewport().get_texture()
+			if tex_s11 != null:
+				var img_s11: Image = tex_s11.get_image()
+				if img_s11 != null:
+					img_s11.save_png(capture_dir.path_join("s11_come_here_vfx.png"))
+		# 检查在拽怪过程中，所有被拽远怪不会被硬塞进玩家贴脸 hurtbox（距离保持 >= 100px）
+		if not detonated_flag:
+			for fe: EnemyBase in far_enemies:
+				if fe.global_position.distance_to(player.global_position) < 98.0:
+					await _dispose_node(arena)
+					return "远距敌人被过度拽入玩家贴脸安全区（dist=%.1f）" % fe.global_position.distance_to(player.global_position)
+		if detonated_flag:
+			break
+
+	if not detonated_flag or not entity.is_detonated():
+		await _dispose_node(arena)
+		return "S11 未在预期时间内触发震魂收割爆破"
+	if entity.get_pulled_count() < 3:
+		await _dispose_node(arena)
+		return "S11 实际拖拽移动的远距敌人数量不足 3（pulled=%d）" % entity.get_pulled_count()
+	for fe: EnemyBase in far_enemies:
+		var end_dist: float = fe.global_position.distance_to(player.global_position)
+		if end_dist > 260.0:
+			await _dispose_node(arena)
+			return "远距敌人未被快速拽到主角近身收割圈内（end_dist=%.1f）" % end_dist
+		if fe.current_hp >= 1200.0:
+			await _dispose_node(arena)
+			return "被拽过来的敌人未受到终局震魂冲击波伤害"
+	if float(rs.damage_by_source.get(&"S11_COME_HERE", 0.0)) <= 0.0:
+		await _dispose_node(arena)
+		return "RunState.damage_by_source 未记录 S11_COME_HERE 输出伤害"
+
+	await _dispose_node(arena)
 	return ""
 
 func _test_r23_r26_combat_stats() -> String:
