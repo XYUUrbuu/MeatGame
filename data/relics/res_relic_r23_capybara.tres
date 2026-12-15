@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R23"
+rarity = 1
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"survival", &"meme"])
+display_name = "卡皮巴拉 · 情绪稳定"
+description_bbcode = "天塌下来先顶颗橘子泡温泉：每层最大生命 [color=#4dff88]+30[/color] 并回复 [color=#4dff88]25 HP[/color]，击杀回血 [color=#4dff88]+1.5 HP[/color]，经验磁吸半径 [color=#4dff88]+20px[/color]。"
+evolution_preview = "佛系稳态叠满 3 层可额外撑起 +90 HP 与 +4.5/击杀续航，弹幕再密也波澜不惊。"

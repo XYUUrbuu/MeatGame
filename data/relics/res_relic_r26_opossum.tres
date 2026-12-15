@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R26"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"crit", &"economy", &"meme"])
+display_name = "别吵 · 我在赚大钱"
+description_bbcode = "深夜被窝盯屏暴富玄学：每层暴击率 [color=#4dff88]+16%[/color]，经验与金币获取倍率各 [color=#4dff88]+25%[/color]，所有投射物体积 [color=#4dff88]+15%[/color]。"
+evolution_preview = "叠满 3 层直接暴富起飞：暴击 +48%、收益 +75%，金光暴击数字刷满全屏！"

@@ -1,0 +1,271 @@
+extends Node
+## 2026 潮流梗图与武器视觉素材包自动化验收套件（4 组用例）：
+## 1. 校验 19 张全新联网下载并规范裁切（512×268）的武器/绝技/梗图遗物卡面零回退热加载及 HUD 方图自动裁切；
+## 2. 校验 4 件全新近几年爆梗遗物（R23 卡皮巴拉 / R24 打工人吗喽 / R25 曼波 / R26 赚大钱负鼠）资源注册与图鉴收录；
+## 3. 校验 R23–R26 局内授予后真实改变主角/武器/经济数值并同步写入图鉴发现记录；
+## 4. 校验 CodexScreen 与 4 选 1 LevelUpScreen 票据卡完整渲染（支持 MEATGAME_CAPTURE_DIR 实机 Vulkan 截图核验）。
+
+const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
+const _LEVEL_UP_SCENE: PackedScene = preload("res://scenes/ui/level_up_screen.tscn")
+const _TMP_SAVE_PATH: String = "user://test_meme_pack_2026.json"
+const _LOG_MODULE: String = "TestMemePack2026"
+
+const _EXPECTED_19_CARD_IDS: Array[StringName] = [
+	&"W01",
+	&"W01_EVO",
+	&"W02",
+	&"W02_EVO",
+	&"W03",
+	&"W04",
+	&"W04_EVO",
+	&"S01",
+	&"R01",
+	&"S05_SUPER_PIE",
+	&"S06_MEETING_PULL",
+	&"S07_BLACK_HOLE_EXCEL",
+	&"S08_ORBITAL_PPT_BEAM",
+	&"S09_WIFI_TESLA_PRISM",
+	&"S10_DRAGON_DANMAKU_CARP",
+	&"R23",
+	&"R24",
+	&"R25",
+	&"R26",
+]
+
+const _NEW_RELIC_IDS: Array[StringName] = [
+	&"R23",
+	&"R24",
+	&"R25",
+	&"R26",
+]
+
+var _passed: int = 0
+var _failed: int = 0
+
+func _ready() -> void:
+	Log.info(_LOG_MODULE, "========== 开始执行 2026 潮流梗图与武器素材包自动化验收 ==========")
+	var prev_path: String = SaveManager.get_save_path()
+	var prev_char: RunConfig.CharacterId = RunConfig.selected_character
+	var prev_stage: RunConfig.StageId = RunConfig.selected_stage
+	var prev_mode: RunConfig.StageMode = RunConfig.selected_mode
+
+	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
+	SaveManager.reset_save(true)
+
+	await _run_case("Web_Card_Art_All_19_Loaded", _test_all_19_cards_loaded)
+	await _run_case("Relic_R23_R26_Catalog_And_Codex", _test_r23_r26_catalog_and_codex)
+	await _run_case("Relic_R23_R26_Combat_Stats_Apply", _test_r23_r26_combat_stats)
+	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
+
+	RunConfig.selected_character = prev_char
+	RunConfig.selected_stage = prev_stage
+	RunConfig.selected_mode = prev_mode
+	_cleanup_tmp_file()
+	SaveManager.set_save_path(prev_path, true)
+	AudioManager.set_boss_bgm_mode(false)
+	TimeManager.reset()
+	DamagePipeline.reset()
+	Log.info(_LOG_MODULE, "========== 验收汇总: %d 通过 / %d 失败 ==========" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)
+
+func _run_case(label: String, fn: Callable) -> void:
+	SaveManager.reset_save(true)
+	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	RunConfig.selected_mode = RunConfig.StageMode.QUICK_3M
+	RunConfig.clear_heat_affixes()
+	TimeManager.reset()
+	DamagePipeline.reset()
+	var t0: int = Time.get_ticks_usec()
+	var err: String = String(await fn.call())
+	var elapsed_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	if err.is_empty():
+		_passed += 1
+		Log.info(_LOG_MODULE, "[PASS] %s (%.1f ms)" % [label, elapsed_ms])
+	else:
+		_failed += 1
+		Log.error(_LOG_MODULE, "[FAIL] %s -> %s (%.1f ms)" % [label, err, elapsed_ms])
+
+func _cleanup_tmp_file() -> void:
+	var abs_p: String = ProjectSettings.globalize_path(_TMP_SAVE_PATH)
+	if FileAccess.file_exists(abs_p):
+		DirAccess.remove_absolute(abs_p)
+
+func _dispose_node(node: Node) -> void:
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _test_all_19_cards_loaded() -> String:
+	PlaceholderArt.clear_drop_in_cache()
+	for cid: StringName in _EXPECTED_19_CARD_IDS:
+		var found_path: String = PlaceholderArt.find_drop_in_card_path(cid)
+		if found_path.is_empty():
+			return "未在 assets/art/cards/ 中找到素材卡: %s" % String(cid)
+		var card_tex: Texture2D = PlaceholderArt.resolve_card_art(cid, 2, null, null)
+		if card_tex == null:
+			return "resolve_card_art 返回 null: %s" % String(cid)
+		var csize: Vector2i = Vector2i(int(card_tex.get_width()), int(card_tex.get_height()))
+		if csize != Vector2i(512, 268):
+			return "卡面 %s 尺寸预期 512x268，实际为 %dx%d（可能退回程序占位图）" % [String(cid), csize.x, csize.y]
+		var icon_tex: Texture2D = PlaceholderArt.resolve_item_icon(cid, 2, null)
+		if icon_tex == null:
+			return "resolve_item_icon 返回 null: %s" % String(cid)
+		if icon_tex.get_width() < 48 or icon_tex.get_height() < 48:
+			return "HUD 复用图标 %s 尺寸异常: %dx%d" % [String(cid), icon_tex.get_width(), icon_tex.get_height()]
+	return ""
+
+func _test_r23_r26_catalog_and_codex() -> String:
+	var expected_paths: Dictionary = {
+		&"R23": "res://data/relics/res_relic_r23_capybara.tres",
+		&"R24": "res://data/relics/res_relic_r24_malou.tres",
+		&"R25": "res://data/relics/res_relic_r25_mambo.tres",
+		&"R26": "res://data/relics/res_relic_r26_opossum.tres",
+	}
+	for rid: StringName in _NEW_RELIC_IDS:
+		var p: String = String(expected_paths[rid])
+		if not LevelUpManager.DEFAULT_RELIC_PATHS.has(p):
+			return "LevelUpManager.DEFAULT_RELIC_PATHS 缺少 %s" % p
+		if not ResourceLoader.exists(p):
+			return "资源文件不存在: %s" % p
+		var res: Resource = ResourceLoader.load(p)
+		if not (res is RelicData):
+			return "资源不是 RelicData: %s" % p
+		var rd: RelicData = res as RelicData
+		if rd.id != rid or rd.display_name.is_empty() or rd.description_bbcode.is_empty() or rd.evolution_preview.is_empty():
+			return "RelicData 字段缺失: %s" % String(rid)
+
+	var codex: CodexScreen = _CODEX_SCENE.instantiate() as CodexScreen
+	add_child(codex)
+	await get_tree().process_frame
+	var count: int = codex.get_relic_catalog_count()
+	await _dispose_node(codex)
+	if count < 27:
+		return "CodexScreen 遗物图鉴条目数预期 >= 27，实际 %d" % count
+	return ""
+
+func _test_r23_r26_combat_stats() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+
+	var hp0: float = player.max_hp
+	var kh0: float = lum.kill_heal_per_enemy
+	var pr0: float = player.get_pickup_radius_px()
+	if not lum.grant_relic_by_id(&"R23"):
+		await _dispose_node(arena)
+		return "grant_relic_by_id(R23) 失败"
+	if player.max_hp < hp0 + 29.5 or lum.kill_heal_per_enemy < kh0 + 1.45 or player.get_pickup_radius_px() < pr0 + 19.5:
+		await _dispose_node(arena)
+		return "R23 属性未生效（hp=%.1f->%.1f, kill_heal=%.1f->%.1f, pickup=%.1f->%.1f）" % [hp0, player.max_hp, kh0, lum.kill_heal_per_enemy, pr0, player.get_pickup_radius_px()]
+
+	var dmg0: float = wc.bonus_damage_multiplier
+	var dash_cd0: float = player.get_effective_dash_cooldown()
+	var gold0: float = lum.gold_gain_multiplier
+	if not lum.grant_relic_by_id(&"R24"):
+		await _dispose_node(arena)
+		return "grant_relic_by_id(R24) 失败"
+	if wc.bonus_damage_multiplier < dmg0 + 0.155 or player.get_effective_dash_cooldown() >= dash_cd0 - 0.01 or lum.gold_gain_multiplier < gold0 + 0.195:
+		await _dispose_node(arena)
+		return "R24 属性未生效（dmg=%.2f->%.2f, dash_cd=%.2f->%.2f, gold=%.2f->%.2f）" % [dmg0, wc.bonus_damage_multiplier, dash_cd0, player.get_effective_dash_cooldown(), gold0, lum.gold_gain_multiplier]
+
+	var spd0: float = player.get_effective_move_speed()
+	var cd0: float = wc.bonus_cooldown_multiplier
+	var pr1: float = player.get_pickup_radius_px()
+	if not lum.grant_relic_by_id(&"R25"):
+		await _dispose_node(arena)
+		return "grant_relic_by_id(R25) 失败"
+	if player.get_effective_move_speed() < spd0 + 27.0 or wc.bonus_cooldown_multiplier >= cd0 - 0.01 or player.get_pickup_radius_px() < pr1 + 44.0:
+		await _dispose_node(arena)
+		return "R25 属性未生效（spd=%.1f->%.1f, cd_mult=%.3f->%.3f, pickup=%.1f->%.1f）" % [spd0, player.get_effective_move_speed(), cd0, wc.bonus_cooldown_multiplier, pr1, player.get_pickup_radius_px()]
+
+	var crit0: float = player.get_base_crit_chance()
+	var xp0: float = lum.xp_gain_multiplier
+	var gold1: float = lum.gold_gain_multiplier
+	var psize0: float = wc.bonus_projectile_size_multiplier
+	if not lum.grant_relic_by_id(&"R26"):
+		await _dispose_node(arena)
+		return "grant_relic_by_id(R26) 失败"
+	if player.get_base_crit_chance() < crit0 + 0.155 or lum.xp_gain_multiplier < xp0 + 0.245 or lum.gold_gain_multiplier < gold1 + 0.245 or wc.bonus_projectile_size_multiplier < psize0 + 0.145:
+		await _dispose_node(arena)
+		return "R26 属性未生效（crit=%.2f->%.2f, xp=%.2f->%.2f, gold=%.2f->%.2f, size=%.2f->%.2f）" % [crit0, player.get_base_crit_chance(), xp0, lum.xp_gain_multiplier, gold1, lum.gold_gain_multiplier, psize0, wc.bonus_projectile_size_multiplier]
+
+	for rid: StringName in _NEW_RELIC_IDS:
+		if not SaveManager.is_relic_discovered(rid):
+			await _dispose_node(arena)
+			return "授予遗物 %s 后未自动登记至 SaveManager 图鉴" % String(rid)
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_ui_render_and_capture() -> String:
+	# 标记全部武器与新遗物已发现，便于检验 CodexScreen 与 4 选 1 票据卡高亮展示
+	for cid: StringName in _EXPECTED_19_CARD_IDS:
+		var s: String = String(cid)
+		if s.begins_with("W"):
+			SaveManager.record_discovered_weapon(cid, false)
+		else:
+			SaveManager.record_discovered_relic(cid, false)
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+
+	var codex: CodexScreen = _CODEX_SCENE.instantiate() as CodexScreen
+	add_child(codex)
+	codex.show_codex(CodexScreen.TabKind.WEAPONS)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if codex.get_displayed_entry_count() < 7:
+		await _dispose_node(codex)
+		return "CodexScreen 武器页签条目不足 7"
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_w: Texture2D = get_viewport().get_texture()
+		if tex_w != null:
+			var img_w: Image = tex_w.get_image()
+			if img_w != null:
+				img_w.save_png(capture_dir.path_join("codex_weapons_web_art.png"))
+	await _dispose_node(codex)
+
+	var screen: LevelUpScreen = _LEVEL_UP_SCENE.instantiate() as LevelUpScreen
+	add_child(screen)
+	var cards: Array[LevelUpManager.DraftCard] = []
+	var paths: Array[String] = [
+		"res://data/relics/res_relic_r23_capybara.tres",
+		"res://data/relics/res_relic_r24_malou.tres",
+		"res://data/relics/res_relic_r25_mambo.tres",
+		"res://data/relics/res_relic_r26_opossum.tres",
+	]
+	for p: String in paths:
+		var rd: RelicData = ResourceLoader.load(p) as RelicData
+		var c: LevelUpManager.DraftCard = LevelUpManager.DraftCard.new()
+		c.id = rd.id
+		c.kind = LevelUpManager.CardKind.RELIC
+		c.rarity = rd.rarity
+		c.display_name = rd.display_name
+		c.badge_text = "×0"
+		c.category_label = "遗物"
+		c.description_bbcode = rd.description_bbcode
+		c.evolution_preview = rd.evolution_preview
+		c.icon = PlaceholderArt.resolve_item_icon(rd.id, rd.rarity, rd.icon)
+		c.card_art = PlaceholderArt.resolve_card_art(rd.id, rd.rarity, rd.card_art, rd.icon)
+		c.relic_data = rd
+		cards.append(c)
+	screen.show_draft(5, cards, 0)
+	for _i: int in range(24):
+		await get_tree().process_frame
+	if not screen.is_open():
+		await _dispose_node(screen)
+		return "LevelUpScreen 打开失败"
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var tex_l: Texture2D = get_viewport().get_texture()
+		if tex_l != null:
+			var img_l: Image = tex_l.get_image()
+			if img_l != null:
+				img_l.save_png(capture_dir.path_join("levelup_r23_r26_memes.png"))
+	await _dispose_node(screen)
+	return ""

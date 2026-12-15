@@ -35,6 +35,10 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r20_nailong_stare.tres",
 	"res://data/relics/res_relic_r21_shadow_clone.tres",
 	"res://data/relics/res_relic_r22_big_light.tres",
+	"res://data/relics/res_relic_r23_capybara.tres",
+	"res://data/relics/res_relic_r24_malou.tres",
+	"res://data/relics/res_relic_r25_mambo.tres",
+	"res://data/relics/res_relic_r26_opossum.tres",
 	"res://data/relics/res_relic_s03_death_defy.tres",
 	"res://data/relics/res_relic_s04_hupowang.tres",
 	"res://data/relics/res_relic_s05_super_pie.tres",
@@ -589,6 +593,30 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"R22":
 			if _weapon_controller != null:
 				_weapon_controller.add_projectile_size_bonus(0.35)
+		&"R23":
+			if _player != null:
+				_player.add_max_hp(30.0, 25.0)
+				_player.add_pickup_radius_bonus(20.0)
+			kill_heal_per_enemy += 1.5
+		&"R24":
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.16)
+			if _player != null:
+				_player.add_dash_cooldown_reduction_ratio(0.12)
+			gold_gain_multiplier += 0.20
+		&"R25":
+			if _player != null:
+				_player.add_move_speed_delta(28.0)
+				_player.add_pickup_radius_bonus(45.0)
+			if _weapon_controller != null:
+				_weapon_controller.add_cooldown_reduction_ratio(0.12)
+		&"R26":
+			if _player != null:
+				_player.add_crit_chance_bonus(0.16)
+			xp_gain_multiplier += 0.25
+			gold_gain_multiplier += 0.25
+			if _weapon_controller != null:
+				_weapon_controller.add_projectile_size_bonus(0.15)
 		&"S03_DEATH_DEFY":
 			if _player != null:
 				_player.set_death_defy_level(get_relic_stacks(&"S03_DEATH_DEFY"))

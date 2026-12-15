@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"R25"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"mobility", &"haste", &"meme"])
+display_name = "曼波 · 魔性加速舞"
+description_bbcode = "哈基米哦南北绿豆～魔性节拍全员起飞：每层基础移速 [color=#4dff88]+28 px/s[/color]，所有武器冷却 [color=#4dff88]-12%[/color]，经验磁吸半径 [color=#4dff88]+45px[/color]。"
+evolution_preview = "叠满 3 层开启鬼畜加速模式，走位如风、技能狂倾泻，全图经验一键收割。"

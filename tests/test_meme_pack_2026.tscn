@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_meme_pack_2026.gd" id="1_test"]
+
+[node name="TestMemePack2026" type="Node"]
+script = ExtResource("1_test")
