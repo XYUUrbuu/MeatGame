@@ -79,6 +79,8 @@ var _bg_shader_mat: ShaderMaterial = null
 var _pose_preview_row: HBoxContainer = null
 var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
+var _gemini_forge_button: Button = null
+var _gemini_forge_modal: GeminiForgeModal = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -104,6 +106,7 @@ func _ready() -> void:
 		SaveManager.data_changed.connect(refresh_view)
 
 	_build_pose_preview_bar()
+	_build_gemini_forge_entry()
 	_build_character_slots()
 	_build_stage_posters()
 	_build_heat_chips()
@@ -144,6 +147,8 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not _is_open:
+		return
+	if _gemini_forge_modal != null and _gemini_forge_modal.is_open():
 		return
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
@@ -226,12 +231,60 @@ func refresh_view() -> void:
 	if gold_label == null:
 		return
 	gold_label.text = "💰 金币余额：%d" % SaveManager.total_gold
+	_refresh_gemini_forge_button()
 	_refresh_focus_stage()
 	_refresh_character_slots()
 	_refresh_stage_posters()
 	_refresh_mode_segments()
 	_refresh_heat_chips()
 	_refresh_brief_summary()
+
+## 返回选人界面的 AI 契约工坊弹窗引用（供自动化测试调用）。
+func get_gemini_forge_modal() -> GeminiForgeModal:
+	return _gemini_forge_modal
+
+func _build_gemini_forge_entry() -> void:
+	var top_bar: HBoxContainer = gold_pill.get_parent() as HBoxContainer
+	if top_bar == null:
+		return
+	_gemini_forge_button = Button.new()
+	_gemini_forge_button.name = "GeminiForgeButton"
+	_gemini_forge_button.custom_minimum_size = Vector2(236.0, 50.0)
+	_gemini_forge_button.add_theme_font_size_override(&"font_size", 16)
+	_gemini_forge_button.text = "✨ AI 契约工坊 (Gemini)"
+	CyberUITheme.apply_secondary_button(_gemini_forge_button, CyberUITheme.VIOLET_NEON)
+	_gemini_forge_button.pressed.connect(_on_gemini_forge_pressed)
+	top_bar.add_child(_gemini_forge_button)
+	top_bar.move_child(_gemini_forge_button, gold_pill.get_index())
+
+	_gemini_forge_modal = GeminiForgeModal.new()
+	_gemini_forge_modal.name = "GeminiForgeModal"
+	add_child(_gemini_forge_modal)
+	_gemini_forge_modal.contract_changed.connect(refresh_view)
+	_gemini_forge_modal.closed.connect(_on_gemini_forge_closed)
+
+func _refresh_gemini_forge_button() -> void:
+	if _gemini_forge_button == null:
+		return
+	if RunConfig.has_gemini_contract():
+		var cname: String = String(RunConfig.active_gemini_contract.get("contract_name", "AI契约"))
+		_gemini_forge_button.text = "✨ 契约：%s" % cname.left(12)
+		_gemini_forge_button.tooltip_text = RunConfig.format_contract_modifiers(RunConfig.active_gemini_contract)
+		CyberUITheme.apply_primary_button(_gemini_forge_button, Color(0.42, 0.14, 0.72, 1.0), CyberUITheme.GOLD_NEON)
+	else:
+		_gemini_forge_button.text = "✨ AI 契约工坊 (Gemini)"
+		_gemini_forge_button.tooltip_text = "用 Gemini AI 输入任意梗词锻造专属单局玩法契约与 Boss 垃圾话"
+		CyberUITheme.apply_secondary_button(_gemini_forge_button, CyberUITheme.VIOLET_NEON)
+
+func _on_gemini_forge_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if _gemini_forge_modal != null:
+		_gemini_forge_modal.show_forge()
+
+func _on_gemini_forge_closed() -> void:
+	refresh_view()
+	if _is_open and launch_button != null:
+		launch_button.grab_focus()
 
 func _apply_static_theme() -> void:
 	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)

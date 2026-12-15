@@ -159,6 +159,7 @@ func _ready() -> void:
 	level_up_manager.setup(player, weapon_controller, _run_state, xp_orbs_container, true)
 	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_apply_gemini_contract()
 	_base_gold_multiplier = level_up_manager.gold_gain_multiplier
 	_init_stage_hazards()
 	level_up_screen.bind_manager(level_up_manager)
@@ -232,6 +233,10 @@ func _ready() -> void:
 	combat_hud.bind_wave_director(wave_director)
 	combat_hud.bind_event_director(arena_event_director)
 	combat_hud.bind_fever_system(fever_system)
+	if RunConfig.has_gemini_contract():
+		var c_name: String = String(RunConfig.active_gemini_contract.get("contract_name", "AI契约"))
+		var c_mod: String = RunConfig.format_contract_modifiers(RunConfig.active_gemini_contract)
+		combat_hud.show_banner("✨ AI 契约生效：%s（%s）" % [c_name, c_mod], Color(0.84, 0.46, 1.0, 1.0))
 	if not combat_hud.pause_button_pressed.is_connected(_toggle_pause):
 		combat_hud.pause_button_pressed.connect(_toggle_pause)
 
@@ -617,6 +622,7 @@ func _reset_arena() -> void:
 	weapon_controller.reset_progression()
 	_apply_character_loadout()
 	_apply_meta_bonuses()
+	_apply_gemini_contract()
 	_base_gold_multiplier = level_up_manager.gold_gain_multiplier
 	_gold_credited_this_run = 0
 	_init_stage_hazards()
@@ -1283,6 +1289,42 @@ func _apply_meta_bonuses() -> void:
 	if gold_ratio > 0.0:
 		level_up_manager.gold_gain_multiplier += gold_ratio
 
+## 若玩家在出击前通过 Gemini 契约工坊装备了单局契约，将其数值修正应用到主角、武器与金币倍率。
+func _apply_gemini_contract() -> void:
+	if not RunConfig.has_gemini_contract():
+		return
+	var c: Dictionary = GeminiDirector.sanitize_and_clamp_contract(
+		RunConfig.active_gemini_contract,
+		String(RunConfig.active_gemini_contract.get("source_prompt", ""))
+	)
+	var hp_d: float = float(c.get("max_hp_delta", 0.0))
+	if not is_zero_approx(hp_d):
+		player.add_max_hp(hp_d, maxf(hp_d, 0.0))
+	var spd_m: float = float(c.get("move_speed_mult", 1.0))
+	if not is_equal_approx(spd_m, 1.0):
+		player.add_move_speed_delta(player.move_speed * (spd_m - 1.0))
+	var dmg_m: float = float(c.get("damage_mult", 1.0))
+	if not is_equal_approx(dmg_m, 1.0):
+		weapon_controller.add_damage_multiplier_bonus(dmg_m - 1.0)
+	var cd_m: float = float(c.get("cooldown_mult", 1.0))
+	if not is_equal_approx(cd_m, 1.0):
+		weapon_controller.bonus_cooldown_multiplier = clampf(weapon_controller.bonus_cooldown_multiplier * cd_m, 0.35, 1.8)
+	var crit_b: float = float(c.get("crit_bonus", 0.0))
+	if not is_zero_approx(crit_b):
+		player.add_crit_chance_bonus(crit_b)
+	var pick_b: float = float(c.get("pickup_radius_bonus", 0.0))
+	if not is_zero_approx(pick_b):
+		player.add_pickup_radius_bonus(pick_b)
+	var gold_m: float = float(c.get("gold_mult", 1.0))
+	if not is_equal_approx(gold_m, 1.0):
+		level_up_manager.gold_gain_multiplier = maxf(level_up_manager.gold_gain_multiplier * gold_m, 0.1)
+
+## 返回当前契约附带的 Boss 登场专属放话台词（供测试断言）。
+func get_active_contract_boss_taunt() -> String:
+	if not RunConfig.has_gemini_contract():
+		return ""
+	return String(RunConfig.active_gemini_contract.get("boss_taunt_line", ""))
+
 func _go_to_main_menu() -> void:
 	if _pause_handle >= 0:
 		TimeManager.release_request(_pause_handle)
@@ -1316,7 +1358,11 @@ func _on_boss_spawned(boss: EnemyBase) -> void:
 		_play_boss_warning_banner(bname)
 	if combat_hud != null:
 		combat_hud.set_active_boss(boss)
-		combat_hud.show_banner("👑 终局 Boss 降临：%s！" % bname, Color(1.0, 0.24, 0.62, 1.0))
+		var custom_taunt: String = get_active_contract_boss_taunt()
+		if not custom_taunt.is_empty():
+			combat_hud.show_banner("👑 %s 降临！「%s」" % [bname, custom_taunt], Color(1.0, 0.24, 0.62, 1.0))
+		else:
+			combat_hud.show_banner("👑 终局 Boss 降临：%s！" % bname, Color(1.0, 0.24, 0.62, 1.0))
 	if boss != null and is_instance_valid(boss):
 		if boss.has_signal(&"phase_changed") and not boss.is_connected(&"phase_changed", _on_boss_phase_changed):
 			boss.connect(&"phase_changed", _on_boss_phase_changed)

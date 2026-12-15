@@ -30,6 +30,10 @@ var _pause_handle: int = -1
 var _last_is_victory: bool = false
 var _last_recorded_summary: Dictionary = {}
 var _displayed_dps_rows: int = 0
+var _last_review_telemetry: Dictionary = {}
+var _ai_review_rtl: RichTextLabel = null
+var _ai_status_label: Label = null
+var _ai_reroll_button: Button = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -39,6 +43,9 @@ func _ready() -> void:
 	CyberUITheme.apply_primary_button(endless_button, Color(0.68, 0.16, 0.86, 1.0), CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_primary_button(restart_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_secondary_button(main_menu_button, CyberUITheme.CYAN_NEON)
+	_build_gemini_review_panel()
+	if not GeminiDirector.run_review_completed.is_connected(_on_gemini_review_completed):
+		GeminiDirector.run_review_completed.connect(_on_gemini_review_completed)
 	if not endless_button.pressed.is_connected(_on_endless_pressed):
 		endless_button.pressed.connect(_on_endless_pressed)
 	if not restart_button.pressed.is_connected(_on_restart_pressed):
@@ -47,6 +54,8 @@ func _ready() -> void:
 		main_menu_button.pressed.connect(_on_main_menu_pressed)
 
 func _exit_tree() -> void:
+	if GeminiDirector.run_review_completed.is_connected(_on_gemini_review_completed):
+		GeminiDirector.run_review_completed.disconnect(_on_gemini_review_completed)
 	_release_pause()
 
 func _input(event: InputEvent) -> void:
@@ -173,6 +182,7 @@ func show_result(
 	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, credit_gold, total_balance, unlock_note, death_recap_line, wpn_line, relic_line]
 
 	_render_dps_report(run_state)
+	_trigger_gemini_run_review(is_victory, boss_defeated, run_state, kill_count, graze_cnt, heat_level, stage_cfg)
 
 	root_control.visible = true
 	if can_enter_endless:
@@ -278,6 +288,133 @@ func _build_death_recap_bbcode(is_victory: bool, run_state: RunState) -> String:
 ## 返回结算面板当前统计富文本（供致死复盘等自动化测试断言）。
 func get_stats_text() -> String:
 	return stats_label.text if stats_label != null else ""
+
+## 返回当前「Gemini AI 毒舌绩效评审」卡片文本（供自动化测试断言）。
+func get_ai_review_text() -> String:
+	return _ai_review_rtl.text if _ai_review_rtl != null else ""
+
+func _build_gemini_review_panel() -> void:
+	var vbox: VBoxContainer = stats_label.get_parent() as VBoxContainer
+	var btns: Node = endless_button.get_parent()
+	if vbox == null or btns == null:
+		return
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "GeminiReviewPanel"
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.04, 0.12, 0.94)
+	sb.border_color = Color(0.84, 0.34, 1.0, 0.78)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 16.0
+	sb.content_margin_right = 16.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 10.0
+	panel.add_theme_stylebox_override(&"panel", sb)
+	vbox.add_child(panel)
+	vbox.move_child(panel, btns.get_index())
+
+	var rvbox: VBoxContainer = VBoxContainer.new()
+	rvbox.add_theme_constant_override(&"separation", 6)
+	panel.add_child(rvbox)
+
+	var head: HBoxContainer = HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", 10)
+	rvbox.add_child(head)
+
+	var h_title: Label = Label.new()
+	h_title.text = "🤖 GEMINI AI 毒舌绩效评审"
+	h_title.add_theme_font_size_override(&"font_size", 15)
+	h_title.add_theme_color_override(&"font_color", Color(0.88, 0.56, 1.0, 1.0))
+	head.add_child(h_title)
+
+	_ai_status_label = Label.new()
+	_ai_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ai_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ai_status_label.add_theme_font_size_override(&"font_size", 12)
+	_ai_status_label.add_theme_color_override(&"font_color", Color(0.58, 0.78, 0.96, 0.92))
+	head.add_child(_ai_status_label)
+
+	_ai_reroll_button = Button.new()
+	_ai_reroll_button.custom_minimum_size = Vector2(118.0, 26.0)
+	_ai_reroll_button.text = "🔄 换个角度锐评"
+	_ai_reroll_button.add_theme_font_size_override(&"font_size", 12)
+	CyberUITheme.apply_secondary_button(_ai_reroll_button, CyberUITheme.VIOLET_NEON)
+	_ai_reroll_button.pressed.connect(_on_ai_reroll_pressed)
+	head.add_child(_ai_reroll_button)
+
+	_ai_review_rtl = RichTextLabel.new()
+	_ai_review_rtl.bbcode_enabled = true
+	_ai_review_rtl.scroll_active = false
+	_ai_review_rtl.fit_content = true
+	_ai_review_rtl.custom_minimum_size = Vector2(0.0, 74.0)
+	_ai_review_rtl.add_theme_font_size_override(&"normal_font_size", 14)
+	rvbox.add_child(_ai_review_rtl)
+
+func _trigger_gemini_run_review(
+	is_victory: bool,
+	boss_defeated: bool,
+	run_state: RunState,
+	kill_count: int,
+	graze_cnt: int,
+	heat_level: int,
+	stage_cfg: Dictionary
+) -> void:
+	if _ai_review_rtl == null:
+		return
+	var char_cfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
+	var top_sources: Array[Dictionary] = run_state.get_top_damage_sources(1) if run_state != null else []
+	var top_dps_name: String = "基础武装"
+	if not top_sources.is_empty():
+		var sid: StringName = top_sources[0].get("source_id", &"unknown") as StringName
+		top_dps_name = _resolve_source_display_name(sid)
+	var fatal_name: String = ""
+	if not is_victory and run_state != null:
+		var fatal: Dictionary = run_state.get_fatal_hit()
+		if not fatal.is_empty():
+			fatal_name = _resolve_source_display_name(fatal.get("source_id", &"unknown") as StringName)
+
+	_last_review_telemetry = {
+		"character": String(char_cfg.get("name", "林加班")),
+		"stage": String(stage_cfg.get("name", "赛博写字楼")),
+		"is_victory": is_victory,
+		"boss_defeated": boss_defeated,
+		"elapsed_sec": int(roundf(run_state.elapsed_sec)) if run_state != null else 0,
+		"level": run_state.level if run_state != null else 1,
+		"kills": kill_count,
+		"graze_count": graze_cnt,
+		"heat_level": heat_level,
+		"top_dps_source": top_dps_name,
+		"fatal_source": fatal_name,
+		"active_contract": String(RunConfig.active_gemini_contract.get("contract_name", "")),
+	}
+	if _ai_status_label != null:
+		_ai_status_label.text = "⚡ Gemini 审阅战报中..."
+	_ai_review_rtl.text = "[color=#7fd8ff]⚡ 正在连接 Gemini AI 毒舌评审官审阅你的本局表现...[/color]"
+	GeminiDirector.request_run_review(_last_review_telemetry)
+
+func _on_ai_reroll_pressed() -> void:
+	if _last_review_telemetry.is_empty():
+		return
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if _ai_status_label != null:
+		_ai_status_label.text = "⚡ 正在换个角度锐评..."
+	GeminiDirector.request_run_review(_last_review_telemetry)
+
+func _on_gemini_review_completed(review: Dictionary, from_ai: bool, status_note: String) -> void:
+	if _ai_review_rtl == null:
+		return
+	var grade: String = String(review.get("grade", "A"))
+	var meme_title: String = String(review.get("meme_title", "《赛博打工人》"))
+	var roast: String = String(review.get("roast_comment", ""))
+	var advice: String = String(review.get("build_advice", ""))
+	var grade_col: String = "#ffd859" if (grade.begins_with("S")) else ("#4dff88" if grade == "A" else "#ff5c7c")
+	_ai_review_rtl.text = (
+		"[color=%s][b]【绩效评级：%s】[/b][/color]  [color=#ffffff][b]%s[/b][/color]\n"
+		+ "[color=#dce8ff]%s[/color]\n"
+		+ "[color=#52f0ff]💡 构筑建议：%s[/color]"
+	) % [grade_col, grade, meme_title, roast, advice]
+	if _ai_status_label != null:
+		_ai_status_label.text = ("⚡ " if from_ai else "ℹ ") + status_note
 
 func _resolve_source_display_name(sid: StringName) -> String:
 	match sid:

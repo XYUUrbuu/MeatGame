@@ -17,6 +17,11 @@ signal closed()
 
 var _is_open: bool = false
 var _syncing_ui: bool = false
+var _gemini_status_label: Label = null
+var _gemini_key_input: LineEdit = null
+var _gemini_model_option: OptionButton = null
+var _gemini_test_button: Button = null
+var _gemini_test_result_label: Label = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -29,7 +34,18 @@ func _ready() -> void:
 	mute_toggle.toggled.connect(_on_mute_toggled)
 	fullscreen_toggle.toggled.connect(_on_fullscreen_toggled)
 	close_button.pressed.connect(hide_settings)
+	_build_gemini_settings_section()
+	if not GeminiDirector.config_changed.is_connected(_sync_gemini_ui):
+		GeminiDirector.config_changed.connect(_sync_gemini_ui)
+	if not GeminiDirector.connection_tested.is_connected(_on_gemini_connection_tested):
+		GeminiDirector.connection_tested.connect(_on_gemini_connection_tested)
 	_sync_from_save()
+
+func _exit_tree() -> void:
+	if GeminiDirector.config_changed.is_connected(_sync_gemini_ui):
+		GeminiDirector.config_changed.disconnect(_sync_gemini_ui)
+	if GeminiDirector.connection_tested.is_connected(_on_gemini_connection_tested):
+		GeminiDirector.connection_tested.disconnect(_on_gemini_connection_tested)
 
 func _input(event: InputEvent) -> void:
 	if not _is_open:
@@ -73,7 +89,146 @@ func _sync_from_save() -> void:
 	mute_toggle.text = "已静音" if SaveManager.muted else "已开启"
 	fullscreen_toggle.button_pressed = SaveManager.fullscreen
 	fullscreen_toggle.text = "全屏" if SaveManager.fullscreen else "窗口化"
+	_sync_gemini_ui()
 	_syncing_ui = false
+
+func _build_gemini_settings_section() -> void:
+	var vbox: VBoxContainer = close_button.get_parent() as VBoxContainer
+	if vbox == null:
+		return
+	var sep: HSeparator = HSeparator.new()
+	vbox.add_child(sep)
+	vbox.move_child(sep, close_button.get_index())
+
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = "GeminiSection"
+	box.add_theme_constant_override(&"separation", 8)
+	vbox.add_child(box)
+	vbox.move_child(box, close_button.get_index())
+
+	var head_row: HBoxContainer = HBoxContainer.new()
+	head_row.add_theme_constant_override(&"separation", 10)
+	box.add_child(head_row)
+
+	var sec_title: Label = Label.new()
+	sec_title.text = "🤖 Gemini AI 引擎"
+	sec_title.add_theme_font_size_override(&"font_size", 17)
+	sec_title.add_theme_color_override(&"font_color", CyberUITheme.CYAN_NEON)
+	head_row.add_child(sec_title)
+
+	_gemini_status_label = Label.new()
+	_gemini_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gemini_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gemini_status_label.add_theme_font_size_override(&"font_size", 12)
+	_gemini_status_label.add_theme_color_override(&"font_color", Color(0.76, 0.88, 1.0, 0.92))
+	head_row.add_child(_gemini_status_label)
+
+	var key_row: HBoxContainer = HBoxContainer.new()
+	key_row.add_theme_constant_override(&"separation", 8)
+	box.add_child(key_row)
+
+	_gemini_key_input = LineEdit.new()
+	_gemini_key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gemini_key_input.secret = true
+	_gemini_key_input.placeholder_text = "输入 GEMINI_API_KEY（仅存本地 user://）"
+	_gemini_key_input.add_theme_font_size_override(&"font_size", 14)
+	key_row.add_child(_gemini_key_input)
+
+	var save_btn: Button = Button.new()
+	save_btn.custom_minimum_size = Vector2(70.0, 34.0)
+	save_btn.text = "保存"
+	save_btn.add_theme_font_size_override(&"font_size", 14)
+	save_btn.pressed.connect(_on_gemini_save_key_pressed)
+	key_row.add_child(save_btn)
+
+	var clear_btn: Button = Button.new()
+	clear_btn.custom_minimum_size = Vector2(64.0, 34.0)
+	clear_btn.text = "清除"
+	clear_btn.add_theme_font_size_override(&"font_size", 14)
+	clear_btn.pressed.connect(_on_gemini_clear_key_pressed)
+	key_row.add_child(clear_btn)
+
+	var model_row: HBoxContainer = HBoxContainer.new()
+	model_row.add_theme_constant_override(&"separation", 10)
+	box.add_child(model_row)
+
+	var m_lbl: Label = Label.new()
+	m_lbl.text = "模型选择"
+	m_lbl.add_theme_font_size_override(&"font_size", 14)
+	m_lbl.add_theme_color_override(&"font_color", Color(0.84, 0.90, 1.0, 1.0))
+	model_row.add_child(m_lbl)
+
+	_gemini_model_option = OptionButton.new()
+	_gemini_model_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for m_name: String in GeminiDirector.AVAILABLE_MODELS:
+		_gemini_model_option.add_item(m_name)
+	_gemini_model_option.item_selected.connect(_on_gemini_model_selected)
+	model_row.add_child(_gemini_model_option)
+
+	_gemini_test_button = Button.new()
+	_gemini_test_button.custom_minimum_size = Vector2(116.0, 34.0)
+	_gemini_test_button.text = "🔗 测试连通性"
+	_gemini_test_button.add_theme_font_size_override(&"font_size", 13)
+	_gemini_test_button.pressed.connect(_on_gemini_test_pressed)
+	model_row.add_child(_gemini_test_button)
+
+	_gemini_test_result_label = Label.new()
+	_gemini_test_result_label.add_theme_font_size_override(&"font_size", 12)
+	_gemini_test_result_label.add_theme_color_override(&"font_color", Color(0.68, 0.78, 0.94, 0.9))
+	_gemini_test_result_label.text = "提示：配置后将自动启用赛后毒舌锐评与实时 AI 梗王契约锻造。"
+	box.add_child(_gemini_test_result_label)
+
+func _sync_gemini_ui() -> void:
+	if _gemini_status_label != null:
+		_gemini_status_label.text = GeminiDirector.get_status_label_text()
+	if _gemini_key_input != null and not _gemini_key_input.has_focus():
+		_gemini_key_input.text = GeminiDirector.get_local_api_key()
+	if _gemini_model_option != null:
+		var idx: int = GeminiDirector.AVAILABLE_MODELS.find(GeminiDirector.get_model())
+		if idx >= 0:
+			_gemini_model_option.select(idx)
+
+func _on_gemini_save_key_pressed() -> void:
+	if _gemini_key_input == null:
+		return
+	GeminiDirector.set_local_api_key(_gemini_key_input.text, true)
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if _gemini_test_result_label != null:
+		_gemini_test_result_label.text = "已保存到本地用户配置（user://gemini_local.cfg），点击「测试连通性」验证。"
+		_gemini_test_result_label.add_theme_color_override(&"font_color", Color(0.42, 0.98, 0.68, 1.0))
+
+func _on_gemini_clear_key_pressed() -> void:
+	GeminiDirector.clear_local_api_key(true)
+	if _gemini_key_input != null:
+		_gemini_key_input.text = ""
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if _gemini_test_result_label != null:
+		_gemini_test_result_label.text = "已清除本地保存的 API Key。"
+		_gemini_test_result_label.add_theme_color_override(&"font_color", Color(0.96, 0.78, 0.36, 1.0))
+
+func _on_gemini_model_selected(index: int) -> void:
+	if _syncing_ui or index < 0 or index >= GeminiDirector.AVAILABLE_MODELS.size():
+		return
+	GeminiDirector.set_model(GeminiDirector.AVAILABLE_MODELS[index], true)
+
+func _on_gemini_test_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	if _gemini_test_button != null:
+		_gemini_test_button.disabled = true
+	if _gemini_test_result_label != null:
+		_gemini_test_result_label.text = "正在向 Gemini Interactions API v1 发送测试握手..."
+		_gemini_test_result_label.add_theme_color_override(&"font_color", CyberUITheme.CYAN_NEON)
+	GeminiDirector.test_connection()
+
+func _on_gemini_connection_tested(ok: bool, message: String) -> void:
+	if _gemini_test_button != null:
+		_gemini_test_button.disabled = false
+	if _gemini_test_result_label != null:
+		_gemini_test_result_label.text = ("✅ " if ok else "⚠ ") + message
+		_gemini_test_result_label.add_theme_color_override(
+			&"font_color",
+			Color(0.38, 0.98, 0.66, 1.0) if ok else Color(1.0, 0.56, 0.44, 1.0)
+		)
 
 func _on_bgm_changed(value: float) -> void:
 	bgm_value_label.text = "%d%%" % int(roundf(value))
