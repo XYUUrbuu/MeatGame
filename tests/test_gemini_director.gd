@@ -248,9 +248,9 @@ func _test_result_review_and_settings() -> String:
 	rs.gold = 88
 	rs.telemetry["graze_count"] = 12
 	rs.telemetry["dash_count"] = 20
-	rs.record_damage(&"S08_ORBITAL_PPT_BEAM", 1280.0)
-	rs.record_damage(&"S10_DRAGON_DANMAKU_CARP", 840.0)
-	rs.record_damage(&"S07_BLACK_HOLE_EXCEL", 560.0)
+	rs.record_damage(&"S10_DRAGON_DANMAKU_CARP", 1280.0)
+	rs.record_damage(&"S11_COME_HERE", 840.0)
+	rs.record_damage(&"S13_TIME_ALMOST_UP", 560.0)
 	var result_ui: RunResultScreen = arena.get_node("RunResultScreen") as RunResultScreen
 	result_ui.show_result(true, rs, 186, 3, "终局决战", true, 100.0, false)
 	await get_tree().process_frame
@@ -268,6 +268,6 @@ func _test_result_review_and_settings() -> String:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	if not review_text.contains("绩效评级") or not review_text.contains("天基卫星炮") or not review_text.contains("构筑建议"):
+	if not review_text.contains("绩效评级") or not review_text.contains("赛博锦鲤龙魂") or not review_text.contains("构筑建议"):
 		return "RunResultScreen 未正确展示基于单局遥测的 Gemini AI 毒舌绩效评审: %s" % review_text
 	return ""

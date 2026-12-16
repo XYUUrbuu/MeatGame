@@ -424,8 +424,6 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "终焉加班刃"
 		&"W02":
 			return "键帽冲锋枪"
-		&"W02_EVO":
-			return "雷神加特林"
 		&"W03":
 			return "物理超度木鱼"
 		&"W04":
@@ -440,12 +438,6 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "画个超级大饼"
 		&"S06_MEETING_PULL":
 			return "拉群开会·全员对齐"
-		&"S07_BLACK_HOLE_EXCEL":
-			return "赛博黑洞表格"
-		&"S08_ORBITAL_PPT_BEAM":
-			return "天基卫星炮·需求核爆"
-		&"S09_WIFI_TESLA_PRISM":
-			return "满格5G·激光棱镜阵"
 		&"S10_DRAGON_DANMAKU_CARP":
 			return "赛博锦鲤龙魂"
 		&"S11_COME_HERE":

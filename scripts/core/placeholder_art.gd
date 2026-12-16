@@ -1171,50 +1171,6 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 			_fill_ellipse(img, 120.0, 68.0, 24.0, 24.0, OUTLINE_COLOR)
 			_fill_ellipse(img, 120.0, 68.0, 18.0, 18.0, Color(1.0, 0.86, 0.24))
 			_fill_ellipse(img, 120.0, 68.0, 8.0, 8.0, Color(1.0, 0.24, 0.48))
-		&"S07_BLACK_HOLE_EXCEL":
-			# 死循环·赛博黑洞表格：深紫爱因斯坦漩涡 + 环绕霓虹绿单元格碎片
-			_fill_ellipse(img, 120.0, 68.0, 74.0, 56.0, Color(0.54, 0.14, 0.96, 0.44))
-			_fill_ellipse(img, 120.0, 68.0, 54.0, 38.0, Color(0.24, 0.92, 1.0, 0.42))
-			for arm: int in range(6):
-				var ba: float = float(arm) * (TAU / 6.0)
-				var p0: Vector2 = Vector2(120.0, 68.0) + Vector2.from_angle(ba) * 26.0
-				var p1: Vector2 = Vector2(120.0, 68.0) + Vector2.from_angle(ba + 0.65) * 62.0
-				_draw_segment(img, p0, p1, 4.5, Color(0.84, 0.34, 1.0, 0.85) if arm % 2 == 0 else Color(0.32, 0.96, 1.0, 0.85))
-			for cell_p: Vector2 in [Vector2(54.0, 34.0), Vector2(182.0, 38.0), Vector2(46.0, 98.0), Vector2(190.0, 94.0)]:
-				_fill_rect(img, int(cell_p.x) - 13, int(cell_p.y) - 8, 26, 16, OUTLINE_COLOR)
-				_fill_rect(img, int(cell_p.x) - 10, int(cell_p.y) - 5, 20, 10, Color(0.24, 0.92, 0.60))
-			_fill_ellipse(img, 120.0, 68.0, 30.0, 30.0, Color(0.92, 0.34, 1.0))
-			_fill_ellipse(img, 120.0, 68.0, 24.0, 24.0, Color(0.02, 0.01, 0.06))
-			_draw_segment(img, Vector2(68.0, 68.0), Vector2(172.0, 68.0), 3.6, Color(0.45, 0.98, 1.0, 0.90))
-		&"S08_ORBITAL_PPT_BEAM":
-			# 天基卫星炮·需求核爆：贯穿天际的三层离子光柱 + 地面炽热冲击环
-			_fill_ellipse(img, 120.0, 108.0, 84.0, 26.0, Color(0.22, 0.88, 1.0, 0.45))
-			_fill_ellipse(img, 120.0, 108.0, 56.0, 18.0, Color(1.0, 0.88, 0.28, 0.65))
-			_fill_rect(img, 82, 0, 76, 112, Color(0.18, 0.78, 1.0, 0.46))
-			_fill_rect(img, 96, 0, 48, 112, Color(0.42, 0.96, 1.0, 0.90))
-			_fill_rect(img, 108, 0, 24, 112, Color(0.96, 1.0, 1.0))
-			_draw_segment(img, Vector2(82.0, 16.0), Vector2(158.0, 44.0), 4.2, Color(1.0, 0.88, 0.28))
-			_draw_segment(img, Vector2(158.0, 44.0), Vector2(82.0, 72.0), 4.2, Color(1.0, 0.32, 0.74))
-			_draw_segment(img, Vector2(82.0, 72.0), Vector2(158.0, 100.0), 4.2, Color(1.0, 0.88, 0.28))
-			_fill_ellipse(img, 120.0, 108.0, 26.0, 10.0, Color.WHITE)
-		&"S09_WIFI_TESLA_PRISM":
-			# 满格 5G·激光棱镜阵：三座霓虹晶体塔 + 三角高压电浆射线
-			var t0: Vector2 = Vector2(120.0, 26.0)
-			var t1: Vector2 = Vector2(52.0, 104.0)
-			var t2: Vector2 = Vector2(188.0, 104.0)
-			_draw_segment(img, t0, t1, 10.0, Color(0.24, 0.92, 1.0, 0.42))
-			_draw_segment(img, t1, t2, 10.0, Color(0.24, 0.92, 1.0, 0.42))
-			_draw_segment(img, t2, t0, 10.0, Color(0.24, 0.92, 1.0, 0.42))
-			_draw_segment(img, t0, t1, 4.2, Color(0.96, 0.38, 1.0))
-			_draw_segment(img, t1, t2, 4.2, Color(0.36, 0.98, 1.0))
-			_draw_segment(img, t2, t0, 4.2, Color(0.96, 0.38, 1.0))
-			_draw_segment(img, t0, t1, 2.0, Color.WHITE)
-			_draw_segment(img, t1, t2, 2.0, Color.WHITE)
-			_draw_segment(img, t2, t0, 2.0, Color.WHITE)
-			for tp: Vector2 in [t0, t1, t2]:
-				_fill_ellipse(img, tp.x, tp.y, 16.0, 20.0, OUTLINE_COLOR)
-				_fill_ellipse(img, tp.x, tp.y, 11.0, 15.0, Color(0.34, 0.96, 1.0))
-				_fill_ellipse(img, tp.x, tp.y, 5.0, 5.0, Color.WHITE)
 		&"S10_DRAGON_DANMAKU_CARP":
 			# 赛博锦鲤龙魂·游龙斩：S 形盘旋炽金红霓虹游龙 + 电光龙须
 			var d_pts: Array[Vector2] = [

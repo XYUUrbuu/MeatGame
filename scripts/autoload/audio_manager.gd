@@ -274,7 +274,7 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 	match weapon_id:
 		&"W01", &"W01_EVO":
 			play_sfx(&"sfx_wpn_katana", 0.08, -2.0, 0.06)
-		&"W02", &"W02_EVO":
+		&"W02":
 			play_sfx(&"sfx_wpn_keycap", 0.12, -5.0, 0.05)
 		&"W03":
 			play_sfx(&"sfx_wpn_muyu", 0.04, -1.0, 0.08)
