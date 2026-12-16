@@ -65,6 +65,7 @@ func _ready() -> void:
 	await _run_case("S14_RunAwayBro_Escape_Speed_And_TailMines", _test_s14_run_away_skill)
 	await _run_case("S15_NahIdWin_OneTime_Split_And_RunawayLegs", _test_s15_nah_id_win_skill)
 	await _run_case("S16_WinterIsComing_SnowKing_Damage_And_Slow", _test_s16_winter_domain_skill)
+	await _run_case("W04_Dayun_Doro_Truck_Cutout_VFX", _test_w04_dayun_truck_vfx)
 	await _run_case("R19_GrinCat_Crit_Meme_Pop_And_Splash", _test_r19_grin_cat_vfx)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
@@ -77,6 +78,7 @@ func _ready() -> void:
 	TimeManager.reset()
 	DamagePipeline.reset()
 	VFXManager.reset()
+	PoolManager.release_all_pools()
 	Log.info(_LOG_MODULE, "========== 验收汇总: %d 通过 / %d 失败 ==========" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -89,6 +91,7 @@ func _run_case(label: String, fn: Callable) -> void:
 	TimeManager.reset()
 	DamagePipeline.reset()
 	VFXManager.reset()
+	PoolManager.release_all_pools()
 	var t0: int = Time.get_ticks_usec()
 	var err: String = String(await fn.call())
 	var elapsed_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -712,6 +715,58 @@ func _test_s16_winter_domain_skill() -> String:
 		await _dispose_node(arena)
 		return "S16 范围外敌人不应被误伤或减速（out_hp=%.1f, out_slowed=%s）" % [out_hp, str(out_slowed)]
 
+	await _dispose_node(arena)
+	return ""
+
+func _test_w04_dayun_truck_vfx() -> String:
+	var tex: Texture2D = PlayerProjectile.get_truck_vfx_texture()
+	if tex == null or tex.get_width() != 384 or tex.get_height() != 216:
+		return "W04 大运卡车未加载 384x216 透明抠图 vfx_w04_dayun_truck.png"
+	var img: Image = tex.get_image()
+	if img == null or img.get_pixel(2, 2).a > 0.1 or img.get_pixel(192, 108).a < 0.9:
+		return "W04 大运卡车抠图透明通道异常"
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var w04_data: WeaponData = ResourceLoader.load("res://data/weapons/res_wpn_w04_truck.tres") as WeaponData
+	wc.upgrade_or_add_weapon(w04_data)
+
+	var target_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	target_e.position = player.global_position + Vector2(180.0, 15.0)
+	target_e.set_target(player)
+	enemies_root.add_child(target_e)
+	target_e.max_hp = 1200.0
+	target_e.current_hp = 1200.0
+
+	var trucks: Array[PlayerProjectile] = []
+	wc.truck_spawned.connect(func(p: PlayerProjectile, _c: AttackContext) -> void: trucks.append(p))
+	wc.fire_weapon_now(&"W04", 0.99, 0.99)
+	if trucks.is_empty():
+		await _dispose_node(arena)
+		return "W04 未能召唤大运卡车投射物"
+	var truck: PlayerProjectile = trucks[0]
+	# 推进卡车驶入主角前方画面中央并碾压史莱姆
+	for _i: int in range(18):
+		truck.step_projectile(0.035)
+	var e_hp_after: float = target_e.current_hp if is_instance_valid(target_e) else 0.0
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_w04: Texture2D = get_viewport().get_texture()
+		if tex_w04 != null:
+			var img_w04: Image = tex_w04.get_image()
+			if img_w04 != null:
+				img_w04.save_png(capture_dir.path_join("w04_dayun_truck_vfx.png"))
+
+	if e_hp_after >= 1200.0:
+		await _dispose_node(arena)
+		return "W04 大运卡车未命中前方目标敌人（hp=%.1f）" % e_hp_after
 	await _dispose_node(arena)
 	return ""
 

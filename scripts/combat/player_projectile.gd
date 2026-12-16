@@ -11,8 +11,12 @@ const LAYER_ENEMY_BODY: int = 1 << 1
 ## 渲染层级（GDD 9.4：玩家投射物与刀光独占 80–95；巨型卡车固定 Z=20 低于敌方弹幕）。
 const PROJECTILE_Z_INDEX: int = 86
 const TRUCK_Z_INDEX: int = 20
+## W04 大运卡车实图透明抠图路径（提取自 W04.png 大运车头 + 双 Doro）。
+const TRUCK_VFX_TEXTURE_PATH: String = "res://assets/art/vfx_w04_dayun_truck.png"
 
 const _MAX_TRAIL_POINTS: int = 6
+
+static var _cached_truck_tex: Texture2D = null
 
 ## 投射物视觉与行为原型。
 enum Mode {
@@ -67,6 +71,24 @@ func _physics_process(delta: float) -> void:
 	if entity_delta <= 0.0:
 		return
 	step_projectile(entity_delta)
+
+## 返回 W04 大运卡车实图抠图纹理（优先加载 vfx_w04_dayun_truck.png，缺失时回退 W04 卡面）。
+static func get_truck_vfx_texture() -> Texture2D:
+	if _cached_truck_tex != null:
+		return _cached_truck_tex
+	if ResourceLoader.exists(TRUCK_VFX_TEXTURE_PATH):
+		var loaded: Resource = ResourceLoader.load(TRUCK_VFX_TEXTURE_PATH)
+		if loaded is Texture2D:
+			_cached_truck_tex = loaded as Texture2D
+			return _cached_truck_tex
+	var abs_p: String = ProjectSettings.globalize_path(TRUCK_VFX_TEXTURE_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_truck_tex = ImageTexture.create_from_image(img)
+			return _cached_truck_tex
+	_cached_truck_tex = PlaceholderArt.resolve_card_art(&"W04", 1, null, null)
+	return _cached_truck_tex
 
 ## 配置投射物运行参数并激活飞行与尾迹采样。
 func launch(
@@ -246,68 +268,79 @@ func _draw() -> void:
 		# 前端推进尖端星芒
 		draw_circle(Vector2(9.5 * kscale, 0.0), 3.4 * kscale, Color(1.85, 2.15, 2.25, 0.92 * op))
 	elif mode == Mode.TRUCK:
-		# W04 次元裂隙发光大运卡车（Z=20，新增超音速马赫激波锥 + 音爆光环 + 双排离子尾焰）
+		# W04 次元裂隙大运卡车（Z=20：使用 W04.png 抠出的实图大运车头 + 双 Doro，叠加超音速马赫激波与等离子尾焰）
 		var fade_t: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)) * op
 		var half_w: float = hit_radius_px
-		var cargo_len: float = half_w * 2.15
-		var cab_len: float = half_w * 0.92
-		var total_front: float = cab_len
-		var total_back: float = -cargo_len
+		var truck_w: float = half_w * 4.10
+		var truck_tex: Texture2D = get_truck_vfx_texture()
+		var tex_aspect: float = 216.0 / 384.0
+		if truck_tex != null and truck_tex.get_width() > 0:
+			tex_aspect = float(truck_tex.get_height()) / float(truck_tex.get_width())
+		var truck_h: float = truck_w * tex_aspect
+		var total_front: float = truck_w * 0.48
+		var total_back: float = -truck_w * 0.48
 		if count >= 2:
 			for i: int in range(1, count):
 				var p_local: Vector2 = to_local(_trail_world_points[i - 1])
 				var ratio: float = float(i) / float(count)
-				var wake_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, ratio * 0.26 * fade_t)
-				draw_rect(Rect2(p_local.x - cargo_len * 0.65, p_local.y - half_w * 0.86, cargo_len * 0.5, half_w * 1.72), wake_col, true)
+				var wake_col: Color = Color(accent_color.r, accent_color.g, accent_color.b, ratio * 0.22 * fade_t)
+				draw_rect(Rect2(p_local.x - truck_w * 0.45, p_local.y - half_w * 0.90, truck_w * 0.42, half_w * 1.80), wake_col, true)
 		# 双排高速喷射等离子尾焰（两个独立 3 顶点凸三角形）
-		var flame_len: float = half_w * (1.35 + 0.35 * sin(_traveled_px * 0.08))
+		var flame_len: float = half_w * (1.55 + 0.35 * sin(_traveled_px * 0.08))
 		for fy_sgn: float in [-1.0, 1.0]:
-			var fy: float = fy_sgn * half_w * 0.52
-			var f_top: Vector2 = Vector2(total_back, fy - half_w * 0.22)
-			var f_bot: Vector2 = Vector2(total_back, fy + half_w * 0.22)
+			var fy: float = fy_sgn * half_w * 0.56
+			var f_top: Vector2 = Vector2(total_back, fy - half_w * 0.24)
+			var f_bot: Vector2 = Vector2(total_back, fy + half_w * 0.24)
 			var f_tip: Vector2 = Vector2(total_back - flame_len, fy)
-			draw_colored_polygon(PackedVector2Array([f_top, f_bot, f_tip]), Color(0.32, 1.65, 2.15, 0.62 * fade_t))
+			draw_colored_polygon(PackedVector2Array([f_top, f_bot, f_tip]), Color(0.32, 1.65, 2.15, 0.58 * fade_t))
 			draw_colored_polygon(PackedVector2Array([
-				Vector2(total_back, fy - half_w * 0.10),
-				Vector2(total_back, fy + half_w * 0.10),
+				Vector2(total_back, fy - half_w * 0.11),
+				Vector2(total_back, fy + half_w * 0.11),
 				Vector2(total_back - flame_len * 0.62, fy),
-			]), Color(1.95, 1.65, 0.42, 0.90 * fade_t))
-		# 双前照灯高能光束（严格凸梯形）
-		var beam_col: Color = Color(0.52, 1.85, 2.15, 0.24 * fade_t)
-		var beam_len: float = half_w * 2.35
+			]), Color(1.95, 1.65, 0.42, 0.88 * fade_t))
+		# 双前照灯高能光束（严格凸梯形，沿推进方向照亮前方）
+		var beam_col: Color = Color(1.0, 0.92, 0.56, 0.20 * fade_t)
+		var beam_len: float = half_w * 2.55
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(total_front, -half_w * 0.72),
-			Vector2(total_front + beam_len, -half_w * 1.24),
-			Vector2(total_front + beam_len, half_w * 1.24),
-			Vector2(total_front, half_w * 0.72),
+			Vector2(total_front * 0.85, -half_w * 0.82),
+			Vector2(total_front + beam_len, -half_w * 1.42),
+			Vector2(total_front + beam_len, half_w * 1.42),
+			Vector2(total_front * 0.85, half_w * 0.82),
 		]), beam_col)
-		# 车头超音速空间撕裂马赫激波（V 形双线 + 垂直音爆椭圆环）
-		var mach_tip: Vector2 = Vector2(total_front + half_w * 0.48, 0.0)
-		var mach_u: Vector2 = Vector2(total_back * 0.35, -half_w * 1.68)
-		var mach_d: Vector2 = Vector2(total_back * 0.35, half_w * 1.68)
-		draw_line(mach_tip, mach_u, Color(0.35, 1.85, 2.25, 0.84 * fade_t), 4.2, true)
-		draw_line(mach_tip, mach_d, Color(0.35, 1.85, 2.25, 0.84 * fade_t), 4.2, true)
-		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_u + Vector2(-14.0, -8.0), Color(1.85, 0.34, 1.75, 0.58 * fade_t), 2.6, true)
-		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_d + Vector2(-14.0, 8.0), Color(1.85, 0.34, 1.75, 0.58 * fade_t), 2.6, true)
-		draw_set_transform(Vector2(total_front * 0.4, 0.0), 0.0, Vector2(0.32, 1.0))
-		draw_arc(Vector2.ZERO, half_w * 1.42, 0.0, TAU, 32, Color(1.65, 2.15, 2.35, 0.76 * fade_t), 3.6, true)
+		# 车头超音速空间撕裂马赫激波（置于车头外围，不遮挡挡风玻璃里的双 Doro）
+		var mach_tip: Vector2 = Vector2(total_front + half_w * 0.55, 0.0)
+		var mach_u: Vector2 = Vector2(total_back * 0.35, -half_w * 1.95)
+		var mach_d: Vector2 = Vector2(total_back * 0.35, half_w * 1.95)
+		draw_line(mach_tip, mach_u, Color(0.35, 1.85, 2.25, 0.78 * fade_t), 3.8, true)
+		draw_line(mach_tip, mach_d, Color(0.35, 1.85, 2.25, 0.78 * fade_t), 3.8, true)
+		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_u + Vector2(-14.0, -8.0), Color(1.85, 0.34, 1.75, 0.52 * fade_t), 2.4, true)
+		draw_line(mach_tip + Vector2(-10.0, 0.0), mach_d + Vector2(-14.0, 8.0), Color(1.85, 0.34, 1.75, 0.52 * fade_t), 2.4, true)
+		draw_set_transform(Vector2(total_front * 0.92, 0.0), 0.0, Vector2(0.28, 1.0))
+		draw_arc(Vector2.ZERO, half_w * 1.58, 0.0, TAU, 32, Color(1.45, 2.05, 2.35, 0.58 * fade_t), 3.0, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# 半透明发光货箱主体（遵守 GDD 中心 Alpha 节制避免盖住预警）
-		var body_fill: Color = Color(0.18, 0.66, 0.88, 0.34 * fade_t)
-		var rim_col_t: Color = Color(accent_color.r, accent_color.g, accent_color.b, 0.95 * fade_t)
-		var gold_col: Color = Color(1.85, 1.50, 0.32, 0.88 * fade_t)
-		var cargo_rect: Rect2 = Rect2(total_back, -half_w * 0.92, cargo_len - 4.0, half_w * 1.84)
-		draw_rect(cargo_rect, body_fill, true)
-		draw_rect(cargo_rect, rim_col_t, false, 4.0)
-		draw_line(Vector2(total_back + 12.0, -half_w * 0.56), Vector2(-12.0, -half_w * 0.56), gold_col, 3.0)
-		draw_line(Vector2(total_back + 12.0, half_w * 0.56), Vector2(-12.0, half_w * 0.56), gold_col, 3.0)
-		# 驾驶室与高亮保险杠
-		var cab_rect: Rect2 = Rect2(0.0, -half_w * 0.84, cab_len, half_w * 1.68)
-		draw_rect(cab_rect, Color(0.75, 0.94, 1.0, 0.42 * fade_t), true)
-		draw_rect(cab_rect, Color(1.65, 2.15, 2.45, 0.96 * fade_t), false, 3.8)
-		draw_rect(Rect2(cab_len * 0.44, -half_w * 0.66, cab_len * 0.34, half_w * 1.32), Color(0.28, 1.55, 1.95, 0.58 * fade_t), true)
-		draw_circle(Vector2(total_front - 3.0, -half_w * 0.58), 6.0, gold_col)
-		draw_circle(Vector2(total_front - 3.0, half_w * 0.58), 6.0, gold_col)
+
+		# 逆旋转保持大运车头与双 Doro 始终正向朝上（左行自动镜像，带竖直疾驰颠簸与冲锋倾角）
+		var flip_x: float = -1.0 if direction.x < -0.15 else 1.0
+		var drift_tilt: float = clampf(direction.y * 0.12, -0.12, 0.12) + (0.06 if direction.x >= 0.0 else -0.06)
+		var rumble_y: float = sin(_traveled_px * 0.11) * 3.2
+		var screen_down_local: Vector2 = Vector2(0.0, 1.0).rotated(-rotation)
+		# 车底接地重压阴影（始终位于车头正下方）
+		draw_set_transform(screen_down_local * (truck_h * 0.44 + rumble_y), -rotation, Vector2(1.0, 0.34))
+		draw_circle(Vector2.ZERO, truck_w * 0.46, Color(0.02, 0.03, 0.06, 0.52 * fade_t))
+		# 绘制实图抠出的大运卡车头 + 赛博金青发光轮廓 + 闪烁大灯
+		draw_set_transform(screen_down_local * rumble_y, -rotation + drift_tilt, Vector2(flip_x, 1.0))
+		var dst: Rect2 = Rect2(-truck_w * 0.5, -truck_h * 0.5, truck_w, truck_h)
+		if truck_tex != null:
+			draw_texture_rect(truck_tex, dst.grow(4.0), false, Color(0.55, 1.85, 2.35, 0.42 * fade_t))
+			draw_texture_rect(truck_tex, dst, false, Color(1.12, 1.10, 1.08, 0.99 * fade_t))
+		var hl_y: float = truck_h * 0.39
+		var hl_x: float = truck_w * 0.36
+		var hl_glow: Color = Color(2.25, 1.95, 0.55, 0.88 * fade_t)
+		draw_circle(Vector2(-hl_x, hl_y), 10.5, Color(1.85, 1.55, 0.35, 0.34 * fade_t))
+		draw_circle(Vector2(hl_x, hl_y), 10.5, Color(1.85, 1.55, 0.35, 0.34 * fade_t))
+		draw_circle(Vector2(-hl_x, hl_y), 5.0, hl_glow)
+		draw_circle(Vector2(hl_x, hl_y), 5.0, hl_glow)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		# W01 暴击穿透新月剑气（3 层交错新月残影 + 锯齿电弧附刃 + 刃尖星芒）
 		var fade: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.68) / 0.32, 0.0, 1.0)) * op
