@@ -72,6 +72,8 @@ var _taunt_target_pos: Vector2 = Vector2.INF
 var _taunt_timer: float = 0.0
 var _vulnerable_timer: float = 0.0
 var _vulnerable_mult: float = 1.0
+var _frost_slow_timer: float = 0.0
+var _frost_slow_multiplier: float = 1.0
 
 @onready var body_sprite: Sprite2D = $BodySprite
 @onready var contact_hazard: HazardBase = $ContactHazard
@@ -127,6 +129,27 @@ func get_hit_flash_material() -> ShaderMaterial:
 ## 设置外部临时移速倍率（例如领域减速 0.50，离开领域或领域结束时恢复 1.0）。
 func set_external_speed_multiplier(mult: float) -> void:
 	external_speed_multiplier = clampf(mult, 0.1, 3.0)
+
+## 施加极寒减速效果（如《凛冬将至》冰霜领域，Boss 减速上限温和钳制以保持攻击演出流畅）。
+func apply_frost_slow(mult: float, duration_sec: float = 0.45) -> void:
+	if is_dead or duration_sec <= 0.0:
+		return
+	var floor_mult: float = 0.68 if is_boss_enemy else 0.30
+	var clamped: float = clampf(mult, floor_mult, 1.0)
+	var was_slowed: bool = _frost_slow_timer > _EPSILON
+	_frost_slow_multiplier = minf(_frost_slow_multiplier, clamped) if was_slowed else clamped
+	_frost_slow_timer = maxf(_frost_slow_timer, duration_sec)
+	if not was_slowed:
+		queue_redraw()
+
+## 查询当前是否处于极寒冰霜减速状态。
+func is_frost_slowed() -> bool:
+	return _frost_slow_timer > _EPSILON
+
+## 返回叠加 S02 静音结界与 S16 凛冬冰霜减速后的最终有效移速倍率。
+func get_effective_speed_multiplier() -> float:
+	var frost_m: float = _frost_slow_multiplier if _frost_slow_timer > _EPSILON else 1.0
+	return external_speed_multiplier * frost_m
 
 ## 按 WaveDirector 动态时间成长曲线缩放本敌人的生命、移速、接触伤害与经验奖励。
 func apply_difficulty_scaling(
@@ -287,6 +310,12 @@ func step_ai(
 		_taunt_timer = maxf(_taunt_timer - dt, 0.0)
 		if _taunt_timer <= _EPSILON:
 			_taunt_target_pos = Vector2.INF
+	if _frost_slow_timer > 0.0:
+		_frost_slow_timer = maxf(_frost_slow_timer - dt, 0.0)
+		if _frost_slow_timer <= _EPSILON:
+			_frost_slow_timer = 0.0
+			_frost_slow_multiplier = 1.0
+			queue_redraw()
 	var separation: Vector2 = compute_separation_force(neighbors, use_override_neighbors)
 	if stagger_broken_timer > 0.0:
 		stagger_broken_timer = maxf(stagger_broken_timer - dt, 0.0)
@@ -304,7 +333,7 @@ func step_ai(
 	else:
 		_update_behavior(dt, separation)
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, _KNOCKBACK_DECAY * dt)
-	_integrate_motion((ai_velocity * external_speed_multiplier + knockback_velocity), dt, physics_base_delta)
+	_integrate_motion((ai_velocity * get_effective_speed_multiplier() + knockback_velocity), dt, physics_base_delta)
 
 	var recover_w: float = clampf(1.0 - exp(-_SQUASH_RECOVER_SPEED * dt), 0.0, 1.0)
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, recover_w)
@@ -400,6 +429,9 @@ func _draw() -> void:
 	# 接地椭圆阴影
 	draw_set_transform(Vector2(0.0, 12.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, hit_radius_px * 1.02, Color(0.03, 0.05, 0.09, 0.56))
+	if is_frost_slowed() and not is_dead:
+		draw_circle(Vector2.ZERO, hit_radius_px * 1.24, Color(0.42, 0.88, 1.0, 0.28))
+		draw_arc(Vector2.ZERO, hit_radius_px * 1.26, 0.0, TAU, 24, Color(0.85, 1.95, 2.45, 0.92), 2.4, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 仅在受伤后展示极简头顶/脚下微型血条

@@ -446,6 +446,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "时间差不多咯"
 		&"S14_RUN_AWAY_BRO":
 			return "跑路了兄弟！"
+		&"S15_NAH_ID_WIN":
+			return "会赢的！"
+		&"S16_WINTER_IS_COMING":
+			return "凛冬将至"
 		&"R19_grin_cat":
 			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":

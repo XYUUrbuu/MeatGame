@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S16_WINTER_IS_COMING"
+rarity = 2
+max_stacks = 5
+icd = 0.0
+trigger_type = 0
+display_name = "凛冬将至"
+description_bbcode = "选中瞬间在当时站立处召唤[color=#7eeeff]雪王[/color]镇守原地，以它为中心展开超大极寒冰域！\n• 极寒范围：[color=#4dff88]360 → 480px[/color]\n• 持续冰霜伤害：[color=#4dff88]24 → 64[/color] / 0.45s\n• 范围内敌人移速 [color=#4dff88]-45% → -60%[/color]"
+evolution_preview = "升级会在当前脚下追加召唤新雪王，并同步扩大全部冰域范围、伤害与减速（最多并存 5 座雪王冰域）"

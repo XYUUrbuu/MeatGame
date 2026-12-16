@@ -28,6 +28,8 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S12_LOVE_MYSELF",
 	&"S13_TIME_ALMOST_UP",
 	&"S14_RUN_AWAY_BRO",
+	&"S15_NAH_ID_WIN",
+	&"S16_WINTER_IS_COMING",
 	&"R23",
 	&"R24",
 	&"R25",
@@ -61,6 +63,8 @@ func _ready() -> void:
 	await _run_case("S12_LoveMyself_Heal_Shield_ClearBullets_Hearts", _test_s12_love_myself_skill)
 	await _run_case("S13_TimeAlmostUp_Hostile_TimeStop_And_Shatter", _test_s13_time_stop_skill)
 	await _run_case("S14_RunAwayBro_Escape_Speed_And_TailMines", _test_s14_run_away_skill)
+	await _run_case("S15_NahIdWin_OneTime_Split_And_RunawayLegs", _test_s15_nah_id_win_skill)
+	await _run_case("S16_WinterIsComing_SnowKing_Damage_And_Slow", _test_s16_winter_domain_skill)
 	await _run_case("R19_GrinCat_Crit_Meme_Pop_And_Splash", _test_r19_grin_cat_vfx)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
@@ -555,6 +559,158 @@ func _test_r19_grin_cat_vfx() -> String:
 	if e2_hp_after >= 1200.0 or r19_dps <= 0.0:
 		await _dispose_node(arena)
 		return "R19 暴击猫扑未对周围敌人造成溅射伤害或未记入 DPS（e2_hp=%.1f dps=%.1f）" % [e2_hp_after, r19_dps]
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_s15_nah_id_win_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+
+	var split_legs: Array[SkillNahIdWinLowerBody] = []
+	player.body_split_triggered.connect(func(node: Node2D) -> void:
+		if node is SkillNahIdWinLowerBody:
+			split_legs.append(node as SkillNahIdWinLowerBody)
+	)
+
+	var dmg_before: float = wc.bonus_damage_multiplier
+	var crit_before: float = player.get_base_crit_chance()
+	var stacks_1: int = lum.grant_relic_by_id(&"S15_NAH_ID_WIN")
+	if stacks_1 != 1 or not player.is_upper_body_only:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 未成功激活上半身分离形态（stacks=%d, split=%s）" % [stacks_1, str(player.is_upper_body_only)]
+	if absf(player.get_hurtbox_scale_factor() - PlayerController.NAH_ID_WIN_HURTBOX_SCALE) > 0.02:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 未缩小受击盒（scale=%.2f）" % player.get_hurtbox_scale_factor()
+	if wc.bonus_damage_multiplier < dmg_before + 0.25 or player.get_base_crit_chance() < crit_before + 0.19:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 伤害或暴击增益未生效"
+	if split_legs.is_empty():
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 未生成逃跑的下半身实体"
+
+	var legs: SkillNahIdWinLowerBody = split_legs[0]
+	var upper_tex: Texture2D = player.body_sprite.texture
+	var lower_tex: Texture2D = legs.get_lower_texture()
+	if upper_tex == null or lower_tex == null:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 上下半身裁切贴图缺失"
+	# 推进过腰斩停顿并让下半身狂奔一段距离，验证真实跑离主角
+	legs.step_runaway(0.32)
+	legs.step_runaway(0.28)
+	legs.step_runaway(0.25)
+	if not legs.is_running_away() or legs.get_distance_traveled() < 120.0:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 下半身未跑走（running=%s, dist=%.1f）" % [str(legs.is_running_away()), legs.get_distance_traveled()]
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_s15: Texture2D = get_viewport().get_texture()
+		if tex_s15 != null:
+			var img_s15: Image = tex_s15.get_image()
+			if img_s15 != null:
+				img_s15.save_png(capture_dir.path_join("s15_nah_id_win_split.png"))
+
+	# 严格验证「只能选择一次」：二次授予不得叠层或重复加伤害，且 20 次抽卡绝不再出现 S15_NAH_ID_WIN
+	var dmg_after_first: float = wc.bonus_damage_multiplier
+	var stacks_2: int = lum.grant_relic_by_id(&"S15_NAH_ID_WIN")
+	if stacks_2 != 1 or absf(wc.bonus_damage_multiplier - dmg_after_first) > 0.001 or split_legs.size() != 1:
+		await _dispose_node(arena)
+		return "S15_NAH_ID_WIN 未限制为单次生效（stacks2=%d, legs=%d）" % [stacks_2, split_legs.size()]
+	for seed_i: int in range(1, 21):
+		lum.set_rng_seed(seed_i * 131)
+		var choices: Array[LevelUpManager.DraftCard] = lum.generate_draft_choices(4)
+		for c: LevelUpManager.DraftCard in choices:
+			if c.id == &"S15_NAH_ID_WIN":
+				await _dispose_node(arena)
+				return "已选过 S15_NAH_ID_WIN 后仍在升级 4 选 1 候选池中重复出现"
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_s16_winter_domain_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+
+	var stand_pos: Vector2 = Vector2(95.0, -25.0)
+	player.global_position = stand_pos
+
+	var spawned_domains: Array[SkillWinterDomainEntity] = []
+	wc.winter_domain_spawned.connect(func(d: SkillWinterDomainEntity) -> void: spawned_domains.append(d))
+
+	var lv1: int = lum.grant_relic_by_id(&"S16_WINTER_IS_COMING")
+	if lv1 != 1 or spawned_domains.is_empty():
+		await _dispose_node(arena)
+		return "S16_WINTER_IS_COMING 选择后未立即在主角位置召唤雪王极寒领域"
+	var dom: SkillWinterDomainEntity = spawned_domains[0]
+	if dom.global_position.distance_to(stand_pos) > 1.0 or dom.get_radius_px() < 350.0:
+		await _dispose_node(arena)
+		return "S16 雪王召唤坐标或极寒范围异常（pos=%s, r=%.1f）" % [str(dom.global_position), dom.get_radius_px()]
+
+	var sk_tex: Texture2D = dom.get_snow_king_texture()
+	if sk_tex == null or sk_tex.get_width() != 256 or sk_tex.get_height() != 256:
+		await _dispose_node(arena)
+		return "S16 未加载 256x256 透明雪王抠图 vfx_s16_snow_king.png"
+	var sk_img: Image = sk_tex.get_image()
+	if sk_img == null or sk_img.get_pixel(2, 2).a > 0.1 or sk_img.get_pixel(140, 140).a < 0.9:
+		await _dispose_node(arena)
+		return "S16 雪王抠图透明通道异常"
+
+	# 主角跑开到别处，雪王必须稳稳留在原召唤坐标
+	player.global_position = Vector2(-260.0, 120.0)
+	var e_in: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e_in.position = stand_pos + Vector2(180.0, 20.0)
+	e_in.set_target(player)
+	enemies_root.add_child(e_in)
+	e_in.max_hp = 1200.0
+	e_in.current_hp = 1200.0
+
+	var e_out: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e_out.position = stand_pos + Vector2(620.0, 0.0)
+	e_out.set_target(player)
+	enemies_root.add_child(e_out)
+	e_out.max_hp = 1200.0
+	e_out.current_hp = 1200.0
+
+	var hits: int = dom.step_domain(0.50)
+	var in_hp: float = e_in.current_hp if is_instance_valid(e_in) else 0.0
+	var in_slowed: bool = e_in.is_frost_slowed() if is_instance_valid(e_in) else false
+	var in_spd_mult: float = e_in.get_effective_speed_multiplier() if is_instance_valid(e_in) else 1.0
+	var out_hp: float = e_out.current_hp if is_instance_valid(e_out) else 0.0
+	var out_slowed: bool = e_out.is_frost_slowed() if is_instance_valid(e_out) else false
+	var winter_dps: float = float(rs.damage_by_source.get(&"S16_WINTER_IS_COMING", 0.0))
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_s16: Texture2D = get_viewport().get_texture()
+		if tex_s16 != null:
+			var img_s16: Image = tex_s16.get_image()
+			if img_s16 != null:
+				img_s16.save_png(capture_dir.path_join("s16_winter_is_coming_domain.png"))
+
+	if dom.global_position.distance_to(stand_pos) > 1.0:
+		await _dispose_node(arena)
+		return "主角跑开后雪王位置发生了偏移"
+	if hits < 1 or in_hp >= 1200.0 or not in_slowed or in_spd_mult > 0.60 or winter_dps <= 0.0:
+		await _dispose_node(arena)
+		return "S16 范围内敌人未受伤或未减速（hits=%d, hp=%.1f, slowed=%s, spd=%.2f, dps=%.1f）" % [hits, in_hp, str(in_slowed), in_spd_mult, winter_dps]
+	if out_hp < 1200.0 or out_slowed:
+		await _dispose_node(arena)
+		return "S16 范围外敌人不应被误伤或减速（out_hp=%.1f, out_slowed=%s）" % [out_hp, str(out_slowed)]
 
 	await _dispose_node(arena)
 	return ""

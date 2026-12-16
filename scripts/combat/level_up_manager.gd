@@ -48,6 +48,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s12_love_myself.tres",
 	"res://data/relics/res_relic_s13_time_almost_up.tres",
 	"res://data/relics/res_relic_s14_run_away_bro.tres",
+	"res://data/relics/res_relic_s15_nah_id_win.tres",
+	"res://data/relics/res_relic_s16_winter_is_coming.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -375,10 +377,14 @@ func get_relic_stacks(relic_id: StringName) -> int:
 			return int(entry.get("stacks", 0))
 	return 0
 
-## 按遗物/秘技 ID 直接赋予一层并触发实时效果（供升级直选或测试调用，返回新层数）。
+## 按遗物/秘技 ID 直接赋予一层并触发实时效果（供升级直选或测试调用，返回新层数；已达 max_stacks 上限时不再重复触发）。
 func grant_relic_by_id(relic_id: StringName) -> int:
 	for relic: RelicData in _relic_pool:
 		if relic != null and relic.id == relic_id:
+			var cur_stacks: int = get_relic_stacks(relic.id)
+			var max_s: int = maxi(relic.max_stacks, 1)
+			if cur_stacks >= max_s:
+				return cur_stacks
 			var stacks: int = _add_relic_to_run_state(relic)
 			_apply_relic_stat_effect(relic.id)
 			build_changed.emit()
@@ -652,6 +658,16 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S14_RUN_AWAY_BRO":
 			if _weapon_controller != null:
 				_weapon_controller.set_run_away_level(get_relic_stacks(&"S14_RUN_AWAY_BRO"))
+		&"S15_NAH_ID_WIN":
+			if _player != null:
+				_player.activate_nah_id_win_split()
+				_player.add_crit_chance_bonus(0.20)
+				_player.add_move_speed_delta(_player.move_speed * 0.15)
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.28)
+		&"S16_WINTER_IS_COMING":
+			if _weapon_controller != null:
+				_weapon_controller.set_winter_domain_level(get_relic_stacks(&"S16_WINTER_IS_COMING"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -755,7 +771,10 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	if relic.id == &"S03_DEATH_DEFY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "保命秘技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO":
+	elif relic.id == &"S15_NAH_ID_WIN":
+		card.badge_text = "×1 (限选1次)"
+		card.category_label = "限定梗技"
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S10_DRAGON_DANMAKU_CARP":

@@ -81,6 +81,9 @@ const DEATH_DEFY_COOLDOWNS: Array[float] = [55.0, 44.0, 34.0]
 const DEATH_DEFY_OVERLAY_TARGET_PX: float = 112.0
 ## 橘福福等多态角色冲刺结束后维持攻击立绘的收招窗口时长（秒）。
 const DASH_POSE_RECOVERY_SEC: float = 0.15
+## 《会赢的！》腰斩上下半身分离比例（保留顶部 54% 头部与上半身，底部 46% 下半身长腿跑走）与受击盒缩小倍率。
+const NAH_ID_WIN_SPLIT_RATIO: float = 0.54
+const NAH_ID_WIN_HURTBOX_SCALE: float = 0.70
 
 ## 零代码美术替换约定的默认贴图路径（将正式 2.5 头身 PNG 放入 res://assets/art/ 即可生效）。
 const ART_PATH_DOWN: String = "res://assets/art/spr_char_player_down.png"
@@ -125,6 +128,8 @@ signal facing_changed(facing: FacingDirection, flipped_h: bool)
 signal action_state_changed(new_state: ActionState)
 ## 触发《他出了一个名刀司命》绝境锁血时发出的信号（供 HUD 播报与测试断言）。
 signal death_defy_triggered(cooldown_sec: float)
+## 触发《会赢的！》下半身分离逃跑时发出的信号（携带独立逃跑的下半身实体）。
+signal body_split_triggered(lower_body: Node2D)
 
 ## 可选角色静态配置（留空时采用下方导出默认值与第十八章 SSOT 常量）。
 @export var character_data: CharacterData = null
@@ -209,6 +214,9 @@ var aim_angle: float = 0.0
 var aim_direction: Vector2 = Vector2.RIGHT
 ## 当前是否仍处于手动瞄准锁定态（含松开后 0.25s 缓冲期）。
 var is_manual_aim_active: bool = false
+## 是否已触发《会赢的！》上下半身分离态（本局余下战斗永久仅保留上半身悬浮作战）。
+var is_upper_body_only: bool = false
+var _body_halves_cache: Dictionary = {}
 ## 是否已死亡。
 var is_dead: bool = false
 ## 绑定的单局运行状态（若外部未注入，自动创建独立实例供擦弹遥测使用）。
@@ -425,8 +433,12 @@ func reset_stat_modifiers() -> void:
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
 	_clear_death_defy_overlay()
+	is_upper_body_only = false
+	if hurtbox != null:
+		hurtbox.scale = Vector2.ONE
 	pickup_radius_px = base_pickup_radius_px
 	_apply_character_data()
+	_sync_facing_visuals()
 	queue_redraw()
 
 ## 设置《他出了一个名刀司命》保命技能等级（0..3；Lv.1=40s / Lv.2=30s / Lv.3=22s 冷却）。
@@ -455,6 +467,99 @@ func get_death_defy_overlay_sprite() -> Sprite2D:
 	if _death_defy_overlay_sprite != null and is_instance_valid(_death_defy_overlay_sprite):
 		return _death_defy_overlay_sprite
 	return null
+
+## 激活《会赢的！》2.5 腰斩形态：下半身分离并直接长腿跑离战场，本局余下时间永久只保留上半身悬浮作战。
+func activate_nah_id_win_split(escape_dir: Vector2 = Vector2.ZERO) -> SkillNahIdWinLowerBody:
+	if is_upper_body_only:
+		return null
+	var base_tex: Texture2D = body_sprite.texture if body_sprite != null and body_sprite.texture != null else _tex_down
+	var halves: Dictionary = _get_body_halves(base_tex)
+	var lower_tex: Texture2D = halves.get("lower", null) as Texture2D
+	is_upper_body_only = true
+	if hurtbox != null:
+		hurtbox.scale = Vector2(NAH_ID_WIN_HURTBOX_SCALE, NAH_ID_WIN_HURTBOX_SCALE)
+	_sync_facing_visuals()
+	_sync_state_visuals()
+
+	var resolved_dir: Vector2 = escape_dir.normalized() if escape_dir.length_squared() > _EPSILON else Vector2.ZERO
+	if resolved_dir == Vector2.ZERO:
+		var face_v: Vector2 = _facing_to_vector()
+		resolved_dir = Vector2(-face_v.x if absf(face_v.x) > 0.2 else 1.0, 0.24).normalized()
+
+	var legs: SkillNahIdWinLowerBody = SkillNahIdWinLowerBody.new()
+	legs.configure(
+		lower_tex,
+		global_position,
+		_body_base_scale,
+		_body_offset_base,
+		body_sprite.flip_h if body_sprite != null else false,
+		resolved_dir
+	)
+	var host: Node = get_parent() if get_parent() != null else self
+	host.add_child(legs)
+
+	if is_inside_tree():
+		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -68.0), "会赢的!", Color(0.82, 1.42, 1.68, 1.0), 32)
+		VFXManager.spawn_aura_pulse(global_position, 96.0, Color(0.95, 1.65, 1.95, 0.82), Color(0.28, 0.95, 1.65, 0.72), 0.30)
+		VFXManager.trigger_screen_flash(0.16, 0.08, Color(0.86, 0.96, 1.0, 1.0))
+		VFXManager.add_camera_trauma(0.24)
+		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.0, 0.04)
+
+	body_split_triggered.emit(legs)
+	queue_redraw()
+	return legs
+
+## 查询当前受击盒缩放系数（正常为 1.0，《会赢的！》仅剩上半身后缩至 0.70）。
+func get_hurtbox_scale_factor() -> float:
+	return hurtbox.scale.x if hurtbox != null else 1.0
+
+func _get_body_halves(tex: Texture2D) -> Dictionary:
+	if tex == null:
+		return {}
+	var key: int = tex.get_instance_id()
+	if _body_halves_cache.has(key):
+		return _body_halves_cache[key] as Dictionary
+	var src: Image = tex.get_image()
+	if src == null or src.is_empty():
+		return {}
+	var work: Image = src.duplicate() as Image
+	if work.is_compressed():
+		work.decompress()
+	if work.get_format() != Image.FORMAT_RGBA8:
+		work.convert(Image.FORMAT_RGBA8)
+	var w: int = work.get_width()
+	var h: int = work.get_height()
+	var y_min: int = h
+	var y_max: int = 0
+	var step_x: int = maxi(int(floorf(float(w) / 32.0)), 1)
+	for y: int in range(h):
+		var row_opaque: bool = false
+		var x: int = 0
+		while x < w:
+			if work.get_pixel(x, y).a > 0.12:
+				row_opaque = true
+				break
+			x += step_x
+		if row_opaque:
+			if y < y_min:
+				y_min = y
+			if y > y_max:
+				y_max = y
+	if y_min >= y_max:
+		y_min = 0
+		y_max = h - 1
+	var split_y: int = clampi(int(roundf(float(y_min) + float(y_max - y_min) * NAH_ID_WIN_SPLIT_RATIO)), 1, maxi(h - 1, 1))
+	var upper_img: Image = work.duplicate() as Image
+	upper_img.fill_rect(Rect2i(0, split_y, w, h - split_y), Color(0.0, 0.0, 0.0, 0.0))
+	var lower_img: Image = work.duplicate() as Image
+	lower_img.fill_rect(Rect2i(0, 0, w, split_y), Color(0.0, 0.0, 0.0, 0.0))
+	var entry: Dictionary = {
+		"upper": ImageTexture.create_from_image(upper_img),
+		"lower": ImageTexture.create_from_image(lower_img),
+		"split_y": split_y,
+	}
+	_body_halves_cache[key] = entry
+	return entry
 
 ## 替换手持武器显示贴图（用于 W01/W02 切换反馈）。
 func set_weapon_visual(tex: Texture2D) -> void:
@@ -879,6 +984,9 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
 	_clear_death_defy_overlay()
+	is_upper_body_only = false
+	if hurtbox != null:
+		hurtbox.scale = Vector2.ONE
 	_graze_spark_timer = 0.0
 	_graze_success_timer = 0.0
 	_manual_aim_release_timer = 0.0
@@ -1142,22 +1250,30 @@ func _sync_action_state(move_dir: Vector2) -> void:
 func _sync_facing_visuals() -> void:
 	if body_sprite == null:
 		return
+	var chosen_tex: Texture2D = null
+	var chosen_flip: bool = body_flip_h
 	if _tex_dash != null and (is_dashing() or _dash_pose_timer > _EPSILON):
-		body_sprite.texture = _tex_dash
-		body_sprite.flip_h = _dash_pose_flip_h
-		return
-	if _use_idle_when_stopped and action_state == ActionState.IDLE:
-		body_sprite.texture = _tex_down
-		body_sprite.flip_h = false
-		return
-	match facing:
-		FacingDirection.DOWN:
-			body_sprite.texture = _tex_down
-		FacingDirection.UP:
-			body_sprite.texture = _tex_up
-		FacingDirection.SIDE:
-			body_sprite.texture = _tex_side
-	body_sprite.flip_h = body_flip_h
+		chosen_tex = _tex_dash
+		chosen_flip = _dash_pose_flip_h
+	elif _use_idle_when_stopped and action_state == ActionState.IDLE:
+		chosen_tex = _tex_down
+		chosen_flip = false
+	else:
+		match facing:
+			FacingDirection.DOWN:
+				chosen_tex = _tex_down
+			FacingDirection.UP:
+				chosen_tex = _tex_up
+			FacingDirection.SIDE:
+				chosen_tex = _tex_side
+		chosen_flip = body_flip_h
+	if is_upper_body_only and chosen_tex != null:
+		var halves: Dictionary = _get_body_halves(chosen_tex)
+		var upper_tex: Texture2D = halves.get("upper", null) as Texture2D
+		if upper_tex != null:
+			chosen_tex = upper_tex
+	body_sprite.texture = chosen_tex
+	body_sprite.flip_h = chosen_flip
 
 func _sync_weapon_visuals() -> void:
 	if weapon_pivot == null or weapon_sprite == null:
@@ -1172,6 +1288,9 @@ func _sync_state_visuals() -> void:
 	if body_sprite == null:
 		return
 	var bob_y: float = -absf(sin(_move_bob_phase)) * 3.8 if action_state == ActionState.MOVE else 0.0
+	if is_upper_body_only:
+		var hover_t: float = float(Time.get_ticks_msec()) * 0.007
+		bob_y = -6.0 + sin(hover_t) * 4.0
 	body_sprite.offset = _body_offset_base + Vector2(0.0, bob_y * _body_bob_scale)
 	var run_tilt_scale: Vector2 = Vector2.ONE
 	if action_state == ActionState.MOVE:
@@ -1334,11 +1453,18 @@ func _draw() -> void:
 		draw_arc(Vector2(0.0, -6.0), shield_r, 0.0, TAU, 40, Color(1.95, 0.72, 1.38, 0.78 + 0.18 * pulse_s), 2.6, true)
 		draw_arc(Vector2(0.0, -6.0), shield_r - 3.5, t_s, t_s + PI * 0.7, 18, Color(2.10, 1.82, 0.62, 0.82), 2.0, true)
 
-	# 脚底柔和接地阴影与赛博青光定位环
+	# 脚底柔和接地阴影与赛博青光定位环（仅剩上半身时追加悬浮青光腰环，凸显下半身已跑走）
 	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.0, 0.46))
-	draw_circle(Vector2.ZERO, 22.0, Color(0.03, 0.05, 0.09, 0.62))
+	draw_circle(Vector2.ZERO, 22.0, Color(0.03, 0.05, 0.09, 0.48 if is_upper_body_only else 0.62))
 	draw_arc(Vector2.ZERO, 20.5, 0.0, TAU, 32, Color(0.32, 1.25, 1.48, 0.52), 2.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if is_upper_body_only:
+		var t_lev: float = float(Time.get_ticks_msec()) * 0.008
+		var lev_y: float = 2.0 + sin(t_lev) * 2.5
+		draw_set_transform(Vector2(0.0, lev_y), 0.0, Vector2(1.0, 0.36))
+		draw_circle(Vector2.ZERO, 18.0, Color(0.55, 1.65, 2.25, 0.22))
+		draw_arc(Vector2.ZERO, 17.0, 0.0, TAU, 28, Color(1.45, 2.35, 2.55, 0.90), 2.4, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 擦弹环（半径 44 px）参考圈（平时克制，冲刺无敌与擦弹成功时 HDR 高亮）
 	var ring_color: Color = Color(0.32, 0.88, 1.0, 0.22)

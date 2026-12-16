@@ -169,6 +169,8 @@ signal love_myself_spawned(entity: SkillLoveMyselfEntity)
 signal time_stop_spawned(entity: SkillTimeStopEntity)
 ## 《跑路了兄弟！》（S14）发动提桶烟雾震飞与风火尾气雷狂飙时发出的信号。
 signal run_away_spawned(entity: SkillRunAwayBroEntity)
+## 《凛冬将至》（S16）在玩家脚下召唤雪王极寒领域时发出的信号。
+signal winter_domain_spawned(domain: SkillWinterDomainEntity)
 ## 《咧嘴暴击猫》（R19）在暴击位置弹出梗图显灵特效时发出的信号。
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
@@ -209,6 +211,8 @@ var _time_stop_level: int = 0
 var _time_stop_cooldown: float = 0.0
 var _run_away_level: int = 0
 var _run_away_cooldown: float = 0.0
+var _winter_domain_level: int = 0
+var _winter_domains: Array[SkillWinterDomainEntity] = []
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -433,6 +437,11 @@ func reset_progression() -> void:
 	_time_stop_cooldown = 0.0
 	_run_away_level = 0
 	_run_away_cooldown = 0.0
+	_winter_domain_level = 0
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		if dom != null and is_instance_valid(dom):
+			dom.queue_free()
+	_winter_domains.clear()
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
@@ -968,6 +977,51 @@ func trigger_run_away_cast() -> SkillRunAwayBroEntity:
 	_run_away_cooldown = get_run_away_cooldown()
 	run_away_spawned.emit(entity)
 	return entity
+
+## 设置《凛冬将至》（S16）等级并在玩家当前所站位置立刻召唤雪王极寒领域（升级同步强化全部已部署冰域，最多 5 座）。
+func set_winter_domain_level(lv: int) -> SkillWinterDomainEntity:
+	_winter_domain_level = clampi(lv, 0, 5)
+	_prune_winter_domains()
+	if _winter_domain_level <= 0:
+		return null
+	var crit_c: float = _player.get_base_crit_chance() if _player != null and is_instance_valid(_player) else 0.10
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		dom.upgrade_level(_winter_domain_level, bonus_damage_multiplier, crit_c)
+	if _player == null or not is_instance_valid(_player):
+		return null
+	return trigger_winter_domain_at(_player.global_position)
+
+func get_winter_domain_level() -> int:
+	return _winter_domain_level
+
+func get_active_winter_domains() -> Array[SkillWinterDomainEntity]:
+	_prune_winter_domains()
+	return _winter_domains.duplicate()
+
+## 在指定世界坐标召唤一座雪王极寒领域（超出 5 座上限时替换最早一座）。
+func trigger_winter_domain_at(world_pos: Vector2) -> SkillWinterDomainEntity:
+	if _winter_domain_level <= 0:
+		return null
+	_prune_winter_domains()
+	while _winter_domains.size() >= 5:
+		var oldest: SkillWinterDomainEntity = _winter_domains.pop_front()
+		if oldest != null and is_instance_valid(oldest):
+			oldest.queue_free()
+	var crit_c: float = _player.get_base_crit_chance() if _player != null and is_instance_valid(_player) else 0.10
+	var dom: SkillWinterDomainEntity = SkillWinterDomainEntity.new()
+	dom.configure(world_pos, _winter_domain_level, bonus_damage_multiplier, crit_c)
+	var host: Node = _player.get_parent() if _player != null and is_instance_valid(_player) and _player.get_parent() != null else self
+	host.add_child(dom)
+	_winter_domains.append(dom)
+	winter_domain_spawned.emit(dom)
+	return dom
+
+func _prune_winter_domains() -> void:
+	var alive: Array[SkillWinterDomainEntity] = []
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		if dom != null and is_instance_valid(dom) and not dom.is_queued_for_deletion():
+			alive.append(dom)
+	_winter_domains = alive
 
 ## 设置《咧嘴暴击猫》（R19）层数（>0 时每次暴击均会在战场上弹出 R19.png 咧嘴猫特效并引爆猫扑溅射）。
 func set_grin_cat_stacks(stacks: int) -> void:

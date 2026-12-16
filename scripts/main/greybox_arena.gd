@@ -418,7 +418,7 @@ func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
 	combat_hud.refresh_build_icons()
 	return added_lv > 0
 
-## 快捷演示 S10–S14 高燃特效与爆梗绝技 + R19 咧嘴暴击猫（解锁至展示阶位并立即齐发，按 J 触发）。
+## 快捷演示 S10–S16 高燃特效与爆梗绝技 + R19 咧嘴暴击猫（解锁至展示阶位并立即齐发，按 J 触发）。
 func trigger_showcase_new_skills() -> void:
 	if level_up_manager == null or weapon_controller == null or player == null:
 		return
@@ -429,6 +429,8 @@ func trigger_showcase_new_skills() -> void:
 		&"S12_LOVE_MYSELF": 3,
 		&"S13_TIME_ALMOST_UP": 3,
 		&"S14_RUN_AWAY_BRO": 3,
+		&"S15_NAH_ID_WIN": 1,
+		&"S16_WINTER_IS_COMING": 2,
 	}
 	for rid_var: Variant in targets.keys():
 		var rid: StringName = rid_var as StringName
@@ -443,7 +445,7 @@ func trigger_showcase_new_skills() -> void:
 	weapon_controller.trigger_cyber_dragon_cast(Vector2(0.85, -0.52).normalized())
 	if combat_hud != null:
 		combat_hud.refresh_build_icons()
-		combat_hud.show_banner("✨ 绝技全开！跑路了兄弟 / 爱你老己 / 时间差不多咯 / 你过来啊 / 咧嘴暴击猫！", Color(0.36, 0.96, 1.0, 1.0))
+		combat_hud.show_banner("✨ 绝技全开！会赢的 / 凛冬将至 / 跑路了兄弟 / 爱你老己 / 时间差不多咯！", Color(0.36, 0.96, 1.0, 1.0))
 
 ## 返回当前单局运行态引用。
 func get_run_state() -> RunState:
@@ -617,6 +619,8 @@ func _reset_arena() -> void:
 			or child is SkillLoveMyselfEntity
 			or child is SkillTimeStopEntity
 			or child is SkillRunAwayBroEntity
+			or child is SkillNahIdWinLowerBody
+			or child is SkillWinterDomainEntity
 			or child is RelicGrinCatVFX
 		):
 			child.queue_free()
