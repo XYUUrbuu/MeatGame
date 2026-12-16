@@ -278,7 +278,7 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 			play_sfx(&"sfx_wpn_keycap", 0.12, -5.0, 0.05)
 		&"W03":
 			play_sfx(&"sfx_wpn_muyu", 0.04, -1.0, 0.08)
-		&"W04", &"W04_EVO":
+		&"W04":
 			play_sfx(&"sfx_wpn_truck", 0.05, 0.0, 0.15)
 
 func _on_enemy_hit(_enemy: Node2D, _ctx: AttackContext, _final_damage: float, is_crit: bool) -> void:

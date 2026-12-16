@@ -10,5 +10,5 @@ max_stacks = 1
 internal_cooldown = 0.0
 tags = Array[StringName]([&"summon", &"meme"])
 display_name = "异世界转生申请表"
-description_bbcode = "【W04 超进化钥匙】全局武器伤害提升 [color=#4dff88]+14%[/color]，基础移速提升 [color=#4dff88]+16 px/s[/color]。"
-evolution_preview = "持有本遗物且【次元裂隙大运卡车】达 Lv.5 时，下次升级可超进化为「黄金新干线 · 全次元特快」。"
+description_bbcode = "全局武器伤害提升 [color=#4dff88]+14%[/color]，基础移速提升 [color=#4dff88]+16 px/s[/color]，并助力激活【整活续航】羁绊。"
+evolution_preview = "与大运卡车及其他整活词条协同联动，强化高机动爆发与续航表现。"

@@ -102,7 +102,6 @@ func _test_evolved_weapons_combat() -> String:
 
 	wc.upgrade_or_add_weapon(_W04_DATA)
 	wc.evolve_weapon(&"W01", _W01_DATA.evolved_weapon_data)
-	wc.evolve_weapon(&"W04", _W04_DATA.evolved_weapon_data)
 
 	var dummy: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	dummy.max_hp = 2000.0
@@ -118,15 +117,15 @@ func _test_evolved_weapons_combat() -> String:
 	var override_enemies: Array[Node2D] = [dummy]
 	player.aim_direction = Vector2.RIGHT
 	wc.fire_weapon_now(&"W01_EVO", 0.01, -1.0, override_enemies, true)
-	wc.fire_weapon_now(&"W04_EVO", 0.50, -1.0, override_enemies, true)
+	wc.fire_weapon_now(&"W04", 0.50, -1.0, override_enemies, true)
 
 	var hp_after: float = dummy.current_hp
 	arena.queue_free()
 
 	if wave_spawns[0] < 2:
 		return "W01_EVO 应必发 2 道穿透剑气，实际 %d" % wave_spawns[0]
-	if truck_spawns[0] < 2:
-		return "W04_EVO 应召唤双轨黄金新干线（2 辆），实际 %d" % truck_spawns[0]
+	if truck_spawns[0] < 1:
+		return "W04 应召唤次元裂隙大运卡车，实际 %d" % truck_spawns[0]
 	if hp_after >= 2000.0:
 		return "超进化武器实机释放应对目标造成有效伤害"
 	return ""

@@ -47,6 +47,7 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s11_come_here.tres",
 	"res://data/relics/res_relic_s12_love_myself.tres",
 	"res://data/relics/res_relic_s13_time_almost_up.tres",
+	"res://data/relics/res_relic_s14_run_away_bro.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -580,6 +581,8 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			if _player != null:
 				_player.add_crit_chance_bonus(0.14)
 				_player.add_move_speed_delta(14.0)
+			if _weapon_controller != null:
+				_weapon_controller.set_grin_cat_stacks(get_relic_stacks(&"R19"))
 		&"R20":
 			if _weapon_controller != null:
 				_weapon_controller.add_damage_multiplier_bonus(0.12)
@@ -642,6 +645,9 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S13_TIME_ALMOST_UP":
 			if _weapon_controller != null:
 				_weapon_controller.set_time_stop_level(get_relic_stacks(&"S13_TIME_ALMOST_UP"))
+		&"S14_RUN_AWAY_BRO":
+			if _weapon_controller != null:
+				_weapon_controller.set_run_away_level(get_relic_stacks(&"S14_RUN_AWAY_BRO"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -745,7 +751,7 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	if relic.id == &"S03_DEATH_DEFY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "保命秘技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S10_DRAGON_DANMAKU_CARP":

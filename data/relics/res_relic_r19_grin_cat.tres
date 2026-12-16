@@ -7,8 +7,8 @@ script = ExtResource("1_relic")
 id = &"R19"
 rarity = 1
 max_stacks = 3
-internal_cooldown = 0.0
+internal_cooldown = 0.40
 tags = Array[StringName]([&"crit", &"mobility"])
 display_name = "咧嘴暴击猫"
-description_bbcode = "嚣张假笑拉满全场嘲讽：每层全局暴击率 [color=#4dff88]+14%[/color]，基础移速 [color=#4dff88]+14 px/s[/color]。"
-evolution_preview = "叠满 3 层坐拥 +42% 常驻暴击率与疾风风筝移速，刀刀金红超暴击笑到最后。"
+description_bbcode = "嚣张假笑拉满全场嘲讽：每层全局暴击率 [color=#4dff88]+14%[/color]，基础移速 [color=#4dff88]+14 px/s[/color]；每次暴击在目标上方显灵弹出[color=#ffe066]咧嘴暴击猫[/color]并引爆 [color=#4dff88]112px[/color] 范围猫扑溅射（每层 [color=#4dff88]22[/color] 点额外伤害）！"
+evolution_preview = "叠满 3 层坐拥 +42% 常驻暴击率与高频 66 伤嚣张猫扑爆破，满屏咧嘴橘猫笑到最后！"

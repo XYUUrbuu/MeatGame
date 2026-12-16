@@ -97,8 +97,6 @@ static func normalize_damage_source(raw_id: StringName) -> StringName:
 		return &"unknown"
 	if s.begins_with("W01_EVO"):
 		return &"W01_EVO"
-	if s.begins_with("W04_EVO"):
-		return &"W04_EVO"
 	if s.begins_with("W01_"):
 		return &"W01"
 	if s.begins_with("W02_"):

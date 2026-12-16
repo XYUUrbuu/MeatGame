@@ -275,6 +275,6 @@ func _test_codex_and_menus() -> String:
 
 	if char_cards < 3 or stage_cards < 2:
 		return "出击准备界面应渲染至少 3 角色卡 + 2 关卡卡 (actual=%d / %d)" % [char_cards, stage_cards]
-	if w_entries != 6 or r_entries < 15 or e_entries < 7:
+	if w_entries != 5 or r_entries < 15 or e_entries < 7:
 		return "图鉴 3 页签条目数量异常 (weapons=%d, relics=%d, enemies=%d)" % [w_entries, r_entries, e_entries]
 	return ""

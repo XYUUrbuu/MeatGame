@@ -19,7 +19,6 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"W02",
 	&"W03",
 	&"W04",
-	&"W04_EVO",
 	&"S01",
 	&"R01",
 	&"S05_SUPER_PIE",
@@ -28,6 +27,7 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S11_COME_HERE",
 	&"S12_LOVE_MYSELF",
 	&"S13_TIME_ALMOST_UP",
+	&"S14_RUN_AWAY_BRO",
 	&"R23",
 	&"R24",
 	&"R25",
@@ -60,6 +60,8 @@ func _ready() -> void:
 	await _run_case("S11_ComeHere_Far_Pull_And_Shockwave", _test_s11_come_here_skill)
 	await _run_case("S12_LoveMyself_Heal_Shield_ClearBullets_Hearts", _test_s12_love_myself_skill)
 	await _run_case("S13_TimeAlmostUp_Hostile_TimeStop_And_Shatter", _test_s13_time_stop_skill)
+	await _run_case("S14_RunAwayBro_Escape_Speed_And_TailMines", _test_s14_run_away_skill)
+	await _run_case("R19_GrinCat_Crit_Meme_Pop_And_Splash", _test_r19_grin_cat_vfx)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
 	RunConfig.selected_character = prev_char
@@ -148,8 +150,8 @@ func _test_r23_r26_catalog_and_codex() -> String:
 	await get_tree().process_frame
 	var count: int = codex.get_relic_catalog_count()
 	await _dispose_node(codex)
-	if count < 27:
-		return "CodexScreen 遗物图鉴条目数预期 >= 27，实际 %d" % count
+	if count < 28:
+		return "CodexScreen 遗物图鉴条目数预期 >= 28，实际 %d" % count
 	return ""
 
 func _test_s11_come_here_skill() -> String:
@@ -421,6 +423,135 @@ func _test_s13_time_stop_skill() -> String:
 	await _dispose_node(arena)
 	return ""
 
+func _test_s14_run_away_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+
+	if not lum.grant_relic_by_id(&"S14_RUN_AWAY_BRO") or wc.get_run_away_level() != 1:
+		await _dispose_node(arena)
+		return "授予 S14_RUN_AWAY_BRO 失败（lv=%d）" % wc.get_run_away_level()
+	lum.grant_relic_by_id(&"S14_RUN_AWAY_BRO")
+	lum.grant_relic_by_id(&"S14_RUN_AWAY_BRO")
+	if wc.get_run_away_level() != 3 or wc.get_run_away_mine_count() < 9:
+		await _dispose_node(arena)
+		return "S14 升阶数值异常（lv=%d mines=%d）" % [wc.get_run_away_level(), wc.get_run_away_mine_count()]
+
+	var base_spd: float = player.get_effective_move_speed()
+	var e_close: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e_close.position = player.global_position + Vector2(-95.0, 12.0)
+	e_close.set_target(player)
+	enemies_root.add_child(e_close)
+	e_close.max_hp = 1200.0
+	e_close.current_hp = 1200.0
+
+	var e_chase: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e_chase.position = player.global_position + Vector2(120.0, -18.0)
+	e_chase.set_target(player)
+	enemies_root.add_child(e_chase)
+	e_chase.max_hp = 1200.0
+	e_chase.current_hp = 1200.0
+
+	var entity: SkillRunAwayBroEntity = wc.trigger_run_away_cast()
+	if entity == null:
+		await _dispose_node(arena)
+		return "trigger_run_away_cast 返回 null"
+	if player.get_effective_move_speed() <= base_spd * 1.35:
+		await _dispose_node(arena)
+		return "S14 狂飙移速加成未生效（%.1f -> %.1f）" % [base_spd, player.get_effective_move_speed()]
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	var captured: bool = false
+	for step_i: int in range(32):
+		player.global_position += Vector2(14.0, -2.5)
+		entity.step_run_away(0.08)
+		if step_i == 8 and not captured and not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+			captured = true
+			await get_tree().process_frame
+			DirAccess.make_dir_recursive_absolute(capture_dir)
+			var tex_s14: Texture2D = get_viewport().get_texture()
+			if tex_s14 != null:
+				var img_s14: Image = tex_s14.get_image()
+				if img_s14 != null:
+					img_s14.save_png(capture_dir.path_join("s14_run_away_bro_vfx.png"))
+
+	if entity.get_mines_dropped() < 4 or entity.get_total_hits() < 2 or float(rs.damage_by_source.get(&"S14_RUN_AWAY_BRO", 0.0)) <= 0.0:
+		await _dispose_node(arena)
+		return "S14 尾气风火雷投放或引爆异常（mines=%d hits=%d dps=%.1f）" % [entity.get_mines_dropped(), entity.get_total_hits(), float(rs.damage_by_source.get(&"S14_RUN_AWAY_BRO", 0.0))]
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_r19_grin_cat_vfx() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+
+	lum.grant_relic_by_id(&"R19")
+	lum.grant_relic_by_id(&"R19")
+	if wc.get_grin_cat_stacks() != 2:
+		await _dispose_node(arena)
+		return "R19 咧嘴暴击猫层数未同步至 WeaponController（stacks=%d）" % wc.get_grin_cat_stacks()
+
+	var e1: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e1.position = player.global_position + Vector2(150.0, -10.0)
+	e1.set_target(player)
+	enemies_root.add_child(e1)
+	e1.max_hp = 1200.0
+	e1.current_hp = 1200.0
+
+	var e2: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e2.position = player.global_position + Vector2(210.0, 20.0)
+	e2.set_target(player)
+	enemies_root.add_child(e2)
+	e2.max_hp = 1200.0
+	e2.current_hp = 1200.0
+
+	var spawned_vfx: Array[RelicGrinCatVFX] = []
+	wc.grin_cat_proc_spawned.connect(func(v: RelicGrinCatVFX) -> void: spawned_vfx.append(v))
+
+	# 强制触发一次暴击命中 e1，应立即在战场上弹出 R19.png 咧嘴暴击猫并对周围 112px 敌人造成猫扑溅射
+	var ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 30.0, 1.0, DamagePipeline.DEFAULT_CRIT_MULTIPLIER, true)
+	DamagePipeline.process_damage(ctx, e1, 0.01, 1.0)
+	if spawned_vfx.is_empty():
+		await _dispose_node(arena)
+		return "R19 暴击后未弹出 RelicGrinCatVFX 咧嘴猫梗图特效"
+	var cat_vfx: RelicGrinCatVFX = spawned_vfx[0]
+	var tex: Texture2D = cat_vfx.get_card_texture()
+	if tex == null or tex.get_width() != 512 or tex.get_height() != 268:
+		await _dispose_node(arena)
+		return "R19 咧嘴暴击猫特效未加载实际 R19.png 贴图"
+	var e2_hp_after: float = e2.current_hp if is_instance_valid(e2) else 0.0
+	var r19_dps: float = float(rs.damage_by_source.get(&"R19_grin_cat", 0.0))
+
+	cat_vfx.step_vfx(0.16)
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_r19: Texture2D = get_viewport().get_texture()
+		if tex_r19 != null:
+			var img_r19: Image = tex_r19.get_image()
+			if img_r19 != null:
+				img_r19.save_png(capture_dir.path_join("r19_grin_cat_crit_vfx.png"))
+
+	if e2_hp_after >= 1200.0 or r19_dps <= 0.0:
+		await _dispose_node(arena)
+		return "R19 暴击猫扑未对周围敌人造成溅射伤害或未记入 DPS（e2_hp=%.1f dps=%.1f）" % [e2_hp_after, r19_dps]
+
+	await _dispose_node(arena)
+	return ""
+
 func _test_r23_r26_combat_stats() -> String:
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
@@ -494,9 +625,9 @@ func _test_ui_render_and_capture() -> String:
 	codex.show_codex(CodexScreen.TabKind.WEAPONS)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if codex.get_displayed_entry_count() < 6:
+	if codex.get_displayed_entry_count() < 5:
 		await _dispose_node(codex)
-		return "CodexScreen 武器页签条目不足 6"
+		return "CodexScreen 武器页签条目不足 5"
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		var tex_w: Texture2D = get_viewport().get_texture()

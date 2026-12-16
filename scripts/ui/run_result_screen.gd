@@ -428,8 +428,6 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "物理超度木鱼"
 		&"W04":
 			return "次元大运卡车"
-		&"W04_EVO":
-			return "黄金新干线"
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·绝命截稿"
 		&"S04_HUPOWANG":
@@ -446,6 +444,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "爱你老己"
 		&"S13_TIME_ALMOST_UP":
 			return "时间差不多咯"
+		&"S14_RUN_AWAY_BRO":
+			return "跑路了兄弟！"
+		&"R19_grin_cat":
+			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":
 			return "复活甲·彻底疯狂"
 		&"proc_chain_lightning":

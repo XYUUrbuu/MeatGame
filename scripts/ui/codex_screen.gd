@@ -1,6 +1,6 @@
 class_name CodexScreen
 extends CanvasLayer
-## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R26 与 S03–S13 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
+## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R26 与 S03–S14 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
 
 enum TabKind {
 	WEAPONS = 0,
@@ -14,7 +14,6 @@ const WEAPON_CODEX_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w03_muyu.tres",
 	"res://data/weapons/res_wpn_w04_truck.tres",
 	"res://data/weapons/res_wpn_w01_evo.tres",
-	"res://data/weapons/res_wpn_w04_evo.tres",
 ]
 
 signal closed()

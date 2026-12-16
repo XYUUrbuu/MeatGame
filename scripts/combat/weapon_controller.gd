@@ -5,7 +5,7 @@ extends Node
 ## - W01【折叠机械太刀】/ W01_EVO【终焉加班刃 · 次元一闪】；
 ## - W02【弹幕键帽冲锋枪】；
 ## - W03【物理超度木鱼】；
-## - W04【次元裂隙大运卡车】/ W04_EVO【黄金新干线 · 全次元特快】；
+## - W04【次元裂隙大运卡车】；
 ## - 所有伤害均通过 DamagePipeline 结算，自动吃满 GrazeSystem 提供的 +40% 暴击专注 Buff。
 
 ## 最大同时装备武器栏位数。
@@ -16,7 +16,6 @@ const WEAPON_ID_KEYCAP_SMG: StringName = &"W02"
 const WEAPON_ID_MUYU: StringName = &"W03"
 const WEAPON_ID_TRUCK: StringName = &"W04"
 const WEAPON_ID_KATANA_EVO: StringName = &"W01_EVO"
-const WEAPON_ID_TRUCK_EVO: StringName = &"W04_EVO"
 ## Demo 首批 4 把默认基础武器资源路径。
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
@@ -93,6 +92,16 @@ const _TIME_STOP_COOLDOWNS: Array[float] = [13.5, 11.8, 10.2, 8.8, 7.5]
 const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.5, 4.0]
 const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
 const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
+## 《跑路了兄弟！》（S14）Lv.1–Lv.5 触发冷却、狂飙时长、烟雾震飞半径/伤害、尾气雷伤害与最大投放数表。
+const _RUN_AWAY_COOLDOWNS: Array[float] = [9.6, 8.5, 7.4, 6.4, 5.4]
+const _RUN_AWAY_DURATIONS: Array[float] = [3.0, 3.3, 3.6, 3.9, 4.2]
+const _RUN_AWAY_ESCAPE_RADII: Array[float] = [190.0, 210.0, 230.0, 250.0, 270.0]
+const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [42.0, 60.0, 80.0, 102.0, 126.0]
+const _RUN_AWAY_MINE_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 102.0]
+const _RUN_AWAY_MINE_COUNTS: Array[int] = [6, 7, 9, 10, 12]
+## 《咧嘴暴击猫》（R19）暴击显现特效冷却与每层猫扑溅射基础伤害。
+const _GRIN_CAT_VFX_ICD_SEC: float = 0.40
+const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 22.0
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO
@@ -158,6 +167,10 @@ signal come_here_spawned(entity: SkillComeHereEntity)
 signal love_myself_spawned(entity: SkillLoveMyselfEntity)
 ## 《时间差不多咯》（S13）展开全场敌方时停领域时发出的信号。
 signal time_stop_spawned(entity: SkillTimeStopEntity)
+## 《跑路了兄弟！》（S14）发动提桶烟雾震飞与风火尾气雷狂飙时发出的信号。
+signal run_away_spawned(entity: SkillRunAwayBroEntity)
+## 《咧嘴暴击猫》（R19）在暴击位置弹出梗图显灵特效时发出的信号。
+signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -194,6 +207,10 @@ var _love_myself_level: int = 0
 var _love_myself_cooldown: float = 0.0
 var _time_stop_level: int = 0
 var _time_stop_cooldown: float = 0.0
+var _run_away_level: int = 0
+var _run_away_cooldown: float = 0.0
+var _grin_cat_stacks: int = 0
+var _grin_cat_vfx_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -414,6 +431,10 @@ func reset_progression() -> void:
 	_love_myself_cooldown = 0.0
 	_time_stop_level = 0
 	_time_stop_cooldown = 0.0
+	_run_away_level = 0
+	_run_away_cooldown = 0.0
+	_grin_cat_stacks = 0
+	_grin_cat_vfx_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -879,13 +900,135 @@ func trigger_time_stop_cast() -> SkillTimeStopEntity:
 	time_stop_spawned.emit(entity)
 	return entity
 
+## 设置《跑路了兄弟！》（S14）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_run_away_level(lv: int) -> void:
+	var prev: int = _run_away_level
+	_run_away_level = clampi(lv, 0, _RUN_AWAY_COOLDOWNS.size())
+	if _run_away_level > 0 and prev <= 0:
+		_run_away_cooldown = 0.35
+	elif _run_away_level > 0:
+		_run_away_cooldown = minf(_run_away_cooldown, get_run_away_cooldown())
+
+func get_run_away_level() -> int:
+	return _run_away_level
+
+func get_run_away_cooldown() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_COOLDOWNS.size() - 1)
+	return maxf(_RUN_AWAY_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.5)
+
+func get_run_away_duration() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_DURATIONS.size() - 1)
+	return _RUN_AWAY_DURATIONS[idx]
+
+func get_run_away_escape_radius() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_ESCAPE_RADII.size() - 1)
+	return _RUN_AWAY_ESCAPE_RADII[idx] * maxf(bonus_range_multiplier, 0.7)
+
+func get_run_away_escape_damage() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_ESCAPE_DAMAGES.size() - 1)
+	return _RUN_AWAY_ESCAPE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_run_away_mine_damage() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_MINE_DAMAGES.size() - 1)
+	return _RUN_AWAY_MINE_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_run_away_mine_count() -> int:
+	if _run_away_level <= 0:
+		return 0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_MINE_COUNTS.size() - 1)
+	return _RUN_AWAY_MINE_COUNTS[idx]
+
+## 立即发动《跑路了兄弟！》：烟雾震飞贴脸怪 + 返还 50% 冲刺 CD + 极速狂飙沿途撒风火尾气雷。
+func trigger_run_away_cast() -> SkillRunAwayBroEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _run_away_level <= 0:
+		return null
+	var entity: SkillRunAwayBroEntity = SkillRunAwayBroEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_run_away_duration(),
+		get_run_away_escape_radius(),
+		get_run_away_escape_damage(),
+		get_run_away_mine_damage(),
+		get_run_away_mine_count(),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_run_away_cooldown = get_run_away_cooldown()
+	run_away_spawned.emit(entity)
+	return entity
+
+## 设置《咧嘴暴击猫》（R19）层数（>0 时每次暴击均会在战场上弹出 R19.png 咧嘴猫特效并引爆猫扑溅射）。
+func set_grin_cat_stacks(stacks: int) -> void:
+	_grin_cat_stacks = maxi(stacks, 0)
+
+func get_grin_cat_stacks() -> int:
+	return _grin_cat_stacks
+
+## 在指定世界坐标显灵弹出 R19 咧嘴暴击猫梗图特效（供暴击联动与单元测试调用）。
+func trigger_grin_cat_vfx_at(world_pos: Vector2, is_super_crit: bool = false) -> RelicGrinCatVFX:
+	if _grin_cat_stacks <= 0 or _player == null or not is_instance_valid(_player):
+		return null
+	var vfx: RelicGrinCatVFX = RelicGrinCatVFX.new()
+	vfx.configure(world_pos, _grin_cat_stacks, is_super_crit)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(vfx)
+	grin_cat_proc_spawned.emit(vfx)
+	return vfx
+
 func _on_graze_shorten_time_stop(_hazard_id: int, _is_boss: bool, _energy_gained: float, _world_pos: Vector2) -> void:
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
 		_time_stop_cooldown = maxf(_time_stop_cooldown - 1.2, 0.0)
 
-func _on_crit_shorten_time_stop(_target: Node2D, _ctx: AttackContext, _is_super_crit: bool) -> void:
+func _on_crit_shorten_time_stop(target: Node2D, ctx: AttackContext, is_super_crit: bool) -> void:
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _rng.randf() < 0.18:
 		_time_stop_cooldown = maxf(_time_stop_cooldown - 0.85, 0.0)
+	if _grin_cat_stacks > 0 and _grin_cat_vfx_cooldown <= 0.0001 and target != null and is_instance_valid(target):
+		if ctx == null or ctx.source_id != &"R19_grin_cat":
+			_grin_cat_vfx_cooldown = _GRIN_CAT_VFX_ICD_SEC
+			var impact_pos: Vector2 = target.global_position
+			trigger_grin_cat_vfx_at(impact_pos, is_super_crit)
+			_apply_grin_cat_splash(impact_pos, ctx)
+
+func _apply_grin_cat_splash(center: Vector2, parent_ctx: AttackContext) -> void:
+	if not is_inside_tree() or parent_ctx == null or _grin_cat_stacks <= 0:
+		return
+	var splash_dmg: float = _GRIN_CAT_SPLASH_DMG_PER_STACK * float(_grin_cat_stacks) * maxf(bonus_damage_multiplier, 0.1)
+	var r_sq: float = RelicGrinCatVFX.SPLASH_RADIUS_PX * RelicGrinCatVFX.SPLASH_RADIUS_PX
+	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
+		if not (node is EnemyBase) or not is_instance_valid(node):
+			continue
+		var eb: EnemyBase = node as EnemyBase
+		if not eb.is_alive():
+			continue
+		if center.distance_squared_to(eb.global_position) > r_sq:
+			continue
+		var derived: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
+			parent_ctx,
+			eb,
+			&"R19_grin_cat",
+			splash_dmg,
+			&"r19_grin_cat",
+			19,
+			0.35,
+			0.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false,
+			1
+		)
+		if derived.allowed and derived.context != null:
+			DamagePipeline.process_damage(derived.context, eb, 1.0, 1.0)
 
 ## 按战斗逻辑时间步长推进武器冷却并自动循环触发射程内攻击（手动瞄准时支持空挥/连射）。
 func step_weapons(
@@ -954,11 +1097,21 @@ func step_weapons(
 			if trigger_love_myself_cast() != null:
 				fired_count += 1
 
+	if _grin_cat_vfx_cooldown > 0.0:
+		_grin_cat_vfx_cooldown = maxf(_grin_cat_vfx_cooldown - dt, 0.0)
+
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
 		if _time_stop_cooldown > 0.0:
 			_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
 		if _time_stop_cooldown <= 0.00001 and not enemies.is_empty():
 			if trigger_time_stop_cast() != null:
+				fired_count += 1
+
+	if _run_away_level > 0:
+		if _run_away_cooldown > 0.0:
+			_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
+		if _run_away_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_run_away_cast() != null:
 				fired_count += 1
 	return fired_count
 
@@ -1022,8 +1175,6 @@ func _execute_slot(
 	_sync_player_held_sprite(data.id)
 	if data.id == WEAPON_ID_KATANA_EVO:
 		return _cast_katana_evo(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
-	if data.id == WEAPON_ID_TRUCK_EVO:
-		return _cast_truck_evo(slot, scaled_damage, total_crit, _player.global_position, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 0 or data.id == WEAPON_ID_KATANA:
 		return _cast_katana(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 2 or data.id == WEAPON_ID_MUYU:
@@ -1435,68 +1586,6 @@ func _cast_katana_evo(
 		)
 		crit_sword_wave_spawned.emit(wave, ctx)
 	return true
-
-func _cast_truck_evo(
-	slot: _WeaponSlot,
-	damage: float,
-	crit_chance: float,
-	player_center: Vector2,
-	fallback_dir: Vector2,
-	enemies: Array[Node2D],
-	forced_crit_roll: float,
-	forced_super_crit_roll: float
-) -> bool:
-	var data: WeaponData = slot.data
-	var target_anchor: Vector2 = _select_densest_enemy_position(player_center, maxf(data.range_px, 760.0), enemies)
-	var strike_dir: Vector2 = fallback_dir
-	var line_anchor: Vector2 = player_center
-	if target_anchor != Vector2.INF:
-		line_anchor = target_anchor
-		var delta_vec: Vector2 = target_anchor - player_center
-		if delta_vec.length_squared() > 1.0:
-			strike_dir = delta_vec.normalized()
-	var perp: Vector2 = Vector2(-strike_dir.y, strike_dir.x)
-	var half_w: float = get_truck_half_width(slot.level) * 1.32 * bonus_projectile_size_multiplier
-	var speed: float = get_truck_speed(slot.level) + 340.0
-	var spawned_any: bool = false
-	var evo_truck_count: int = 2 + bonus_projectile_count
-	var lane_gap: float = maxf(half_w * 1.55, 96.0)
-
-	for i: int in range(evo_truck_count):
-		var lane_offset: float = (float(i) - float(evo_truck_count - 1) * 0.5) * lane_gap
-		var node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
-		if not (node is PlayerProjectile):
-			continue
-		var ctx: AttackContext = DamagePipeline.create_primary_context(
-			data.id,
-			damage,
-			crit_chance,
-			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-			true
-		)
-		var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET + perp * lane_offset
-		var truck: PlayerProjectile = node as PlayerProjectile
-		truck.launch(
-			PlayerProjectile.Mode.TRUCK,
-			spawn_origin,
-			strike_dir,
-			speed,
-			_TRUCK_TRAVEL_RANGE + 180.0,
-			half_w,
-			9999,
-			_TRUCK_KNOCKBACK * 1.35,
-			Color(2.25, 1.82, 0.28, 1.0),
-			ctx,
-			forced_crit_roll,
-			forced_super_crit_roll
-		)
-		truck_spawned.emit(truck, ctx)
-		spawned_any = true
-	if spawned_any and is_inside_tree():
-		VFXManager.add_camera_trauma(_TRUCK_TRAUMA * 1.45)
-		VFXManager.spawn_comic_pop(player_center + Vector2(0.0, -48.0), "黄金新干线 · 发车!", Color(1.0, 0.88, 0.28, 1.0), 30)
-		EventBus.weapon_cast.emit(data.id, player_center, strike_dir)
-	return spawned_any
 
 func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: Array[Node2D]) -> Vector2:
 	var in_range: Array[Node2D] = []

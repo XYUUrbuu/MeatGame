@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dqyslu4cj3d24"
-path="res://.godot/imported/W04_EVO.png-137671d5f4e20769f8f4b347e1e3b4ce.ctex"
+uid="uid://d3ja3s8ndyeca"
+path="res://.godot/imported/S14_RUN_AWAY_BRO.png-fcd440cadbe29f7343a20e9d2a03bad1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/cards/W04_EVO.png"
-dest_files=["res://.godot/imported/W04_EVO.png-137671d5f4e20769f8f4b347e1e3b4ce.ctex"]
+source_file="res://assets/art/cards/S14_RUN_AWAY_BRO.png"
+dest_files=["res://.godot/imported/S14_RUN_AWAY_BRO.png-fcd440cadbe29f7343a20e9d2a03bad1.ctex"]
 
 [params]
 
