@@ -1,82 +1,141 @@
 class_name LoadoutSelectScreen
 extends CanvasLayer
-## 影院级极简氛围感出击准备界面：
-## - 动态氛围背景着色器（随当前所选地图与干员实时呼吸切换雨夜靛蓝 / 冰青机房 / 雨林暖阳丁达尔光束）；
-## - 左侧开放式英雄展台：无繁复外框，316×316 大尺寸立绘直立于柔和聚光灯与极细光环之上，搭配极简属性细条与紧凑头像快切槽；
-## - 右侧半透明磨砂简报栏：3 条横幅式意境地图卡片（内置柔和生态剪影画卷与 Boss 头像）、极简节奏切换器、紧凑热度芯片与柔和扫光出击键。
+## 分步式影院级极简氛围感出击准备界面（独立「选择角色」界面 → 独立「选择地图」界面）：
+## - 两界面均采用可左右自由拖动的 3 卡聚光轮播台（Cover-Flow）：
+##   · 每次屏幕严格仅显示 3 张卡片（中卡高亮提亮、左右邻卡压暗退后），第 4 张及以上卡片隐藏于画外，拖动时平滑浮现；
+##   · 支持鼠标左键按住水平拖动（带惯性吸附）、点击左右邻卡切入中心、滚轮、左右方向键与边缘轻箭头；
+## - 动态氛围着色器背景随当前聚焦干员与地图实时柔和呼吸变色（雨夜靛蓝 / 冰青机房 / 雨林暖阳）。
 
 signal launch_requested()
 signal closed()
+signal step_changed(step: SelectStep)
+
+enum SelectStep {
+	CHARACTER = 0,
+	STAGE = 1,
+}
 
 const _ATMOSPHERIC_BG_SHADER_PATH: String = "res://assets/shaders/atmospheric_loadout_bg.gdshader"
+const CHAR_CARD_SIZE: Vector2 = Vector2(304.0, 392.0)
+const CHAR_CARD_SPACING: float = 342.0
+const STAGE_CARD_SIZE: Vector2 = Vector2(332.0, 384.0)
+const STAGE_CARD_SPACING: float = 368.0
+const DRAG_CLICK_THRESHOLD_PX: float = 12.0
+const SNAP_LERP_SPEED: float = 11.5
+const BRIGHTNESS_ACTIVE: float = 1.06
+const BRIGHTNESS_DIMMED: float = 0.50
 
-class _CharSlotView extends RefCounted:
+class _CharCardView extends RefCounted:
+	var index: int = 0
 	var char_id: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
 	var char_key: String = ""
 	var unlock_cost: int = 0
 	var accent: Color = Color.WHITE
-	var button: Button = null
-	var portrait: TextureRect = null
+	var panel: PanelContainer = null
+	var bg_art_canvas: Control = null
+	var art_rect: TextureRect = null
+	var code_label: Label = null
+	var title_label: Label = null
 	var name_label: Label = null
-	var lock_label: Label = null
-	var indicator: ColorRect = null
+	var badge_label: Label = null
+	var current_brightness: float = 1.0
+	var current_alpha: float = 1.0
 
-class _StageStripView extends RefCounted:
+class _StageCardView extends RefCounted:
+	var index: int = 0
 	var stage_id: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	var stage_key: String = ""
 	var unlock_cost: int = 0
 	var accent: Color = Color.WHITE
 	var panel: PanelContainer = null
-	var click_button: Button = null
 	var art_canvas: Control = null
 	var boss_portrait: TextureRect = null
+	var index_label: Label = null
 	var title_label: Label = null
-	var subtitle_label: Label = null
-	var status_label: Label = null
-	var unlock_button: Button = null
+	var boss_label: Label = null
+	var gimmick_label: Label = null
+	var badge_label: Label = null
+	var current_brightness: float = 1.0
+	var current_alpha: float = 1.0
 
 @onready var root_control: Control = $Root
 @onready var bg_shader_rect: ColorRect = $Root/BgShaderRect
 @onready var bg_canvas: Control = $Root/BgCanvas
 @onready var close_button: Button = $Root/MainMargin/MainVBox/TopBar/CloseButton
+@onready var title_label: Label = $Root/MainMargin/MainVBox/TopBar/TitleCenter/TitleLabel
+@onready var subtitle_label: Label = $Root/MainMargin/MainVBox/TopBar/TitleCenter/SubTitleLabel
 @onready var gold_pill: PanelContainer = $Root/MainMargin/MainVBox/TopBar/GoldPill
 @onready var gold_label: Label = $Root/MainMargin/MainVBox/TopBar/GoldPill/GoldLabel
 
-@onready var focus_halo_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea/FocusHaloCanvas
-@onready var focus_sprite_rect: TextureRect = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea/FocusSpriteRect
-@onready var pose_anchor: HBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea/PoseAnchor
-@onready var role_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft/RoleLine/RoleLabel
-@onready var focus_status_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft/RoleLine/FocusStatusLabel
-@onready var focus_name_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft/FocusNameLabel
-@onready var focus_action_button: Button = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/FocusActionButton
-@onready var start_weapon_icon: TextureRect = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow/StartWeaponIcon
-@onready var start_weapon_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow/WeaponTextCol/StartWeaponLabel
-@onready var passive_label: Label = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow/WeaponTextCol/PassiveLabel
-@onready var stat_bars_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/StatBarsCanvas
-@onready var characters_row: HBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/CharactersRow
+@onready var character_screen: VBoxContainer = $Root/MainMargin/MainVBox/StepHost/CharacterScreen
+@onready var char_carousel_stage: Control = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharCarouselStage
+@onready var char_carousel_canvas: Control = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharCarouselStage/CharCarouselCanvas
+@onready var char_cards_layer: Control = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharCarouselStage/CharCardsLayer
+@onready var char_prev_button: Button = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharCarouselStage/CharPrevButton
+@onready var char_next_button: Button = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharCarouselStage/CharNextButton
+@onready var focus_name_label: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/CharHeadRow/FocusNameLabel
+@onready var role_label: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/CharHeadRow/RoleLabel
+@onready var focus_status_label: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/CharHeadRow/FocusStatusLabel
+@onready var pose_anchor: HBoxContainer = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/CharHeadRow/PoseAnchor
+@onready var start_weapon_icon: TextureRect = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/WeaponRow/StartWeaponIcon
+@onready var start_weapon_label: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/WeaponRow/WeaponTextCol/StartWeaponLabel
+@onready var passive_label: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/WeaponRow/WeaponTextCol/PassiveLabel
+@onready var stat_bars_canvas: Control = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharInfoLeft/StatBarsCanvas
+@onready var char_drag_hint: Label = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharActionRight/CharDragHint
+@onready var char_dots_row: HBoxContainer = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharActionRight/CharDotsRow
+@onready var char_primary_button: Button = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharActionRight/CharPrimaryButton
+@onready var char_sheen_canvas: Control = $Root/MainMargin/MainVBox/StepHost/CharacterScreen/CharBottomDock/CharActionRight/CharPrimaryButton/CharSheenCanvas
 
-@onready var stages_list: VBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/StagesList
-@onready var mode_track: PanelContainer = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack
-@onready var mode_quick_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack/ModeHBox/ModeQuickButton
-@onready var mode_standard_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack/ModeHBox/ModeStandardButton
-@onready var heat_badge_label: Label = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock/HeatHeader/HeatBadgeLabel
-@onready var heat_chips_row: HBoxContainer = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock/HeatChipsRow
-@onready var brief_hint_label: Label = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock/BriefHintLabel
-@onready var launch_button: Button = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock/LaunchButton
-@onready var launch_sheen_canvas: Control = $Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock/LaunchButton/LaunchSheenCanvas
+@onready var stage_screen: VBoxContainer = $Root/MainMargin/MainVBox/StepHost/StageScreen
+@onready var stage_carousel_stage: Control = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage
+@onready var stage_carousel_canvas: Control = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage/StageCarouselCanvas
+@onready var stage_cards_layer: Control = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage/StageCardsLayer
+@onready var stage_prev_button: Button = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage/StagePrevButton
+@onready var stage_next_button: Button = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage/StageNextButton
+@onready var mode_track: PanelContainer = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack
+@onready var mode_quick_button: Button = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack/ModeHBox/ModeQuickButton
+@onready var mode_standard_button: Button = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack/ModeHBox/ModeStandardButton
+@onready var heat_badge_label: Label = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/HeatBadgeLabel
+@onready var heat_chips_row: HBoxContainer = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/HeatChipsRow
+@onready var stage_drag_hint: Label = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/StageMetaRow/StageDragHint
+@onready var stage_dots_row: HBoxContainer = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/StageMetaRow/StageDotsRow
+@onready var brief_hint_label: Label = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/BriefHintLabel
+@onready var launch_button: Button = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/LaunchButton
+@onready var launch_sheen_canvas: Control = $Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/LaunchButton/LaunchSheenCanvas
+
+## 始终指向当前聚焦角色卡的立绘节点（供橘福福 4 态预览与自动化测试读取纹理）。
+var focus_sprite_rect: TextureRect = null
 
 var _is_open: bool = false
+var _active_step: SelectStep = SelectStep.CHARACTER
 var _phase: float = 0.0
 var _preview_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
+var _preview_stage: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
 var _focus_accent: Color = Color(0.46, 0.86, 0.98, 1.0)
+
+var _char_cards: Array[_CharCardView] = []
+var _stage_cards: Array[_StageCardView] = []
+var _char_dots: Array[ColorRect] = []
+var _stage_dots: Array[ColorRect] = []
+
+var _char_scroll: float = 0.0
+var _char_target_scroll: float = 0.0
+var _stage_scroll: float = 0.0
+var _stage_target_scroll: float = 0.0
+
+var _is_dragging: bool = false
+var _drag_step: SelectStep = SelectStep.CHARACTER
+var _drag_total_abs_dx: float = 0.0
+var _drag_velocity_x: float = 0.0
+var _last_drag_msec: int = 0
+
 var _cur_bg_deep: Color = Color(0.035, 0.043, 0.078, 1.0)
 var _cur_stage_tint: Color = Color(0.16, 0.24, 0.48, 1.0)
 var _cur_char_accent: Color = Color(0.46, 0.86, 0.98, 1.0)
 var _target_bg_deep: Color = Color(0.035, 0.043, 0.078, 1.0)
 var _target_stage_tint: Color = Color(0.16, 0.24, 0.48, 1.0)
 var _target_char_accent: Color = Color(0.46, 0.86, 0.98, 1.0)
-var _char_views: Array[_CharSlotView] = []
-var _stage_views: Array[_StageStripView] = []
+
 var _heat_buttons: Dictionary = {}
 var _stat_rows: Array[Dictionary] = []
 var _display_stat_ratios: Array[float] = [0.65, 0.80, 0.72, 0.68]
@@ -85,6 +144,7 @@ var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
 var _gemini_forge_button: Button = null
 var _gemini_forge_modal: GeminiForgeModal = null
+var _step_tween: Tween = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -94,13 +154,26 @@ func _ready() -> void:
 	_apply_static_theme()
 
 	bg_canvas.draw.connect(_on_bg_draw)
-	focus_halo_canvas.draw.connect(_on_focus_halo_draw)
+	char_carousel_canvas.draw.connect(_on_char_carousel_bg_draw)
+	stage_carousel_canvas.draw.connect(_on_stage_carousel_bg_draw)
 	stat_bars_canvas.draw.connect(_on_stat_bars_draw)
-	launch_sheen_canvas.draw.connect(_on_launch_sheen_draw)
+	char_sheen_canvas.draw.connect(_on_sheen_draw.bind(char_sheen_canvas))
+	launch_sheen_canvas.draw.connect(_on_sheen_draw.bind(launch_sheen_canvas))
 
-	close_button.pressed.connect(hide_loadout)
-	launch_button.pressed.connect(_on_launch_pressed)
-	focus_action_button.pressed.connect(_on_focus_action_pressed)
+	char_carousel_stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	stage_carousel_stage.mouse_filter = Control.MOUSE_FILTER_STOP
+	char_carousel_stage.gui_input.connect(_on_carousel_gui_input.bind(SelectStep.CHARACTER))
+	stage_carousel_stage.gui_input.connect(_on_carousel_gui_input.bind(SelectStep.STAGE))
+	char_carousel_stage.resized.connect(_layout_char_cards)
+	stage_carousel_stage.resized.connect(_layout_stage_cards)
+
+	close_button.pressed.connect(_on_top_back_pressed)
+	char_prev_button.pressed.connect(_step_carousel.bind(SelectStep.CHARACTER, -1))
+	char_next_button.pressed.connect(_step_carousel.bind(SelectStep.CHARACTER, 1))
+	char_primary_button.pressed.connect(_on_char_primary_pressed)
+	stage_prev_button.pressed.connect(_step_carousel.bind(SelectStep.STAGE, -1))
+	stage_next_button.pressed.connect(_step_carousel.bind(SelectStep.STAGE, 1))
+	launch_button.pressed.connect(_on_stage_primary_pressed)
 	mode_quick_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.QUICK_3M))
 	mode_standard_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.STANDARD_10M))
 
@@ -109,14 +182,24 @@ func _ready() -> void:
 
 	_build_pose_preview_bar()
 	_build_gemini_forge_entry()
-	_build_character_slots()
-	_build_stage_strips()
+	_build_character_cards()
+	_build_stage_cards()
 	_build_heat_chips()
+
 	_preview_character = RunConfig.selected_character
+	_preview_stage = RunConfig.selected_stage
+	_char_scroll = float(_find_char_index(_preview_character))
+	_char_target_scroll = _char_scroll
+	_stage_scroll = float(_find_stage_index(_preview_stage))
+	_stage_target_scroll = _stage_scroll
+	_apply_step_visibility(false)
 	refresh_view()
 	_snap_atmosphere_colors()
 
 func _exit_tree() -> void:
+	if _step_tween != null and _step_tween.is_valid():
+		_step_tween.kill()
+		_step_tween = null
 	if SaveManager.data_changed.is_connected(refresh_view):
 		SaveManager.data_changed.disconnect(refresh_view)
 
@@ -125,14 +208,31 @@ func _process(delta: float) -> void:
 		return
 	_phase += delta
 
-	# 平滑过渡氛围色温（切地图 / 切干员时灯光像摄影棚柔光般自然渐变）
+	# 1. 柔和呼吸色温过渡
 	var lerp_w: float = clampf(delta * 4.5, 0.0, 1.0)
 	_cur_bg_deep = _cur_bg_deep.lerp(_target_bg_deep, lerp_w)
 	_cur_stage_tint = _cur_stage_tint.lerp(_target_stage_tint, lerp_w)
 	_cur_char_accent = _cur_char_accent.lerp(_target_char_accent, lerp_w)
 	_push_shader_uniforms()
 
-	# 平滑过渡 4 条极细属性条
+	# 2. 弹簧惯性平滑吸附（非拖动时向目标格丝滑靠拢）
+	var snap_w: float = clampf(delta * SNAP_LERP_SPEED, 0.0, 1.0)
+	if not (_is_dragging and _drag_step == SelectStep.CHARACTER):
+		var prev_c: float = _char_scroll
+		_char_scroll = lerpf(_char_scroll, _char_target_scroll, snap_w)
+		if absf(_char_scroll - _char_target_scroll) < 0.0008:
+			_char_scroll = _char_target_scroll
+		if absf(_char_scroll - prev_c) > 0.0001:
+			_layout_char_cards()
+	if not (_is_dragging and _drag_step == SelectStep.STAGE):
+		var prev_s: float = _stage_scroll
+		_stage_scroll = lerpf(_stage_scroll, _stage_target_scroll, snap_w)
+		if absf(_stage_scroll - _stage_target_scroll) < 0.0008:
+			_stage_scroll = _stage_target_scroll
+		if absf(_stage_scroll - prev_s) > 0.0001:
+			_layout_stage_cards()
+
+	# 3. 角色属性细条过渡
 	var bars_dirty: bool = false
 	for i: int in range(mini(_stat_rows.size(), _display_stat_ratios.size())):
 		var target_r: float = clampf(float(_stat_rows[i].get("ratio", 0.5)), 0.05, 1.0)
@@ -143,17 +243,19 @@ func _process(delta: float) -> void:
 	if bars_dirty and stat_bars_canvas != null:
 		stat_bars_canvas.queue_redraw()
 
-	if focus_halo_canvas != null:
-		focus_halo_canvas.queue_redraw()
-	if launch_sheen_canvas != null:
+	# 4. 当前步的轻度呼吸动画重绘
+	if _active_step == SelectStep.CHARACTER:
+		char_carousel_canvas.queue_redraw()
+		char_sheen_canvas.queue_redraw()
+		for cv: _CharCardView in _char_cards:
+			if cv.panel.visible and cv.bg_art_canvas != null:
+				cv.bg_art_canvas.queue_redraw()
+	else:
+		stage_carousel_canvas.queue_redraw()
 		launch_sheen_canvas.queue_redraw()
-	for sv: _StageStripView in _stage_views:
-		if sv.art_canvas != null:
-			sv.art_canvas.queue_redraw()
-	if focus_sprite_rect != null:
-		var bob: float = sin(_phase * 2.1) * 5.0
-		focus_sprite_rect.offset_top = -168.0 + bob
-		focus_sprite_rect.offset_bottom = 148.0 + bob
+		for sv: _StageCardView in _stage_cards:
+			if sv.panel.visible and sv.art_canvas != null:
+				sv.art_canvas.queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if not _is_open:
@@ -163,45 +265,113 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo:
-			if k.physical_keycode == KEY_ESCAPE:
-				hide_loadout()
-				get_viewport().set_input_as_handled()
-			elif k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER:
-				_on_launch_pressed()
-				get_viewport().set_input_as_handled()
+			match k.physical_keycode:
+				KEY_ESCAPE:
+					_on_top_back_pressed()
+					get_viewport().set_input_as_handled()
+				KEY_LEFT, KEY_A:
+					_step_carousel(_active_step, -1)
+					get_viewport().set_input_as_handled()
+				KEY_RIGHT, KEY_D:
+					_step_carousel(_active_step, 1)
+					get_viewport().set_input_as_handled()
+				KEY_ENTER, KEY_KP_ENTER:
+					if _active_step == SelectStep.CHARACTER:
+						_on_char_primary_pressed()
+					else:
+						_on_stage_primary_pressed()
+					get_viewport().set_input_as_handled()
 
 func is_open() -> bool:
 	return _is_open
 
-## 返回选人界面使用的动态氛围背景 ShaderMaterial（供自动化测试校验）。
 func get_bg_shader_material() -> ShaderMaterial:
 	return _bg_shader_mat
 
-func show_loadout() -> void:
+func get_active_step() -> SelectStep:
+	return _active_step
+
+## 打开出击流程（默认进入独立的「选择角色」界面）。
+func show_loadout(initial_step: SelectStep = SelectStep.CHARACTER) -> void:
 	_is_open = true
+	_is_dragging = false
 	_ensure_valid_selection()
 	_preview_character = RunConfig.selected_character
+	_preview_stage = RunConfig.selected_stage
+	_char_scroll = float(_find_char_index(_preview_character))
+	_char_target_scroll = _char_scroll
+	_stage_scroll = float(_find_stage_index(_preview_stage))
+	_stage_target_scroll = _stage_scroll
+	_active_step = initial_step
+	_apply_step_visibility(false)
 	refresh_view()
 	_snap_atmosphere_colors()
 	root_control.visible = true
+	_layout_char_cards()
+	_layout_stage_cards()
 	bg_canvas.queue_redraw()
-	focus_halo_canvas.queue_redraw()
-	stat_bars_canvas.queue_redraw()
-	launch_button.grab_focus()
+	if _active_step == SelectStep.CHARACTER:
+		char_primary_button.grab_focus()
+	else:
+		launch_button.grab_focus()
+
+## 在「选择角色」与「选择地图」两个独立界面间平滑切换。
+func show_step(step: SelectStep) -> void:
+	_is_dragging = false
+	_active_step = step
+	_apply_step_visibility(true)
+	refresh_view()
+	_layout_char_cards()
+	_layout_stage_cards()
+	step_changed.emit(_active_step)
+	if _is_open:
+		if _active_step == SelectStep.CHARACTER:
+			char_primary_button.grab_focus()
+		else:
+			launch_button.grab_focus()
 
 func hide_loadout() -> void:
 	if not _is_open:
 		return
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	_is_open = false
+	_is_dragging = false
 	root_control.visible = false
 	closed.emit()
 
 func get_character_card_count() -> int:
-	return _char_views.size()
+	return _char_cards.size()
 
 func get_stage_card_count() -> int:
-	return _stage_views.size()
+	return _stage_cards.size()
+
+## 返回当前「选择角色」界面屏幕上实际可见的卡片数（静止时严格为 3 张，多出角色需拖动浮现）。
+func get_visible_character_card_count() -> int:
+	var cnt: int = 0
+	for cv: _CharCardView in _char_cards:
+		if cv.panel != null and cv.panel.visible and cv.current_alpha > 0.05:
+			cnt += 1
+	return cnt
+
+## 返回当前「选择地图」界面屏幕上实际可见的卡片数（最多 3 张）。
+func get_visible_stage_card_count() -> int:
+	var cnt: int = 0
+	for sv: _StageCardView in _stage_cards:
+		if sv.panel != null and sv.panel.visible and sv.current_alpha > 0.05:
+			cnt += 1
+	return cnt
+
+## 返回指定索引角色卡的当前亮度系数（居中选中约 1.06，未选中约 0.42）。
+func get_character_card_brightness(index: int) -> float:
+	if index < 0 or index >= _char_cards.size():
+		return 0.0
+	return _char_cards[index].current_brightness
+
+## 返回指定索引地图卡的当前亮度系数（居中选中约 1.06，未选中约 0.42）。
+func get_stage_card_brightness(index: int) -> float:
+	if index < 0 or index >= _stage_cards.size():
+		return 0.0
+	return _stage_cards[index].current_brightness
 
 func get_heat_chip_count() -> int:
 	return _heat_buttons.size()
@@ -212,23 +382,81 @@ func get_heat_badge_text() -> String:
 func get_preview_character() -> RunConfig.CharacterId:
 	return _preview_character
 
-## 切换预览/选中角色（已解锁角色同步生效并触发柔和弹性浮现）。
-func focus_character(cid: RunConfig.CharacterId) -> void:
+func get_preview_stage() -> RunConfig.StageId:
+	return _preview_stage
+
+## 聚焦并立即对齐到指定角色（已解锁则同步选为出战角色）。
+func focus_character(cid: RunConfig.CharacterId, instant: bool = true) -> void:
 	if _preview_character != cid:
 		_ju_fufu_preview_pose = 0
 	_preview_character = cid
+	var idx: int = _find_char_index(cid)
+	var n: int = maxi(_char_cards.size(), 1)
+	if instant:
+		_char_scroll = float(idx)
+		_char_target_scroll = float(idx)
+	else:
+		var delta_idx: float = _signed_wrap(float(idx) - _char_scroll, float(n))
+		_char_target_scroll = _char_scroll + delta_idx
 	var ckey: String = RunConfig.get_character_key(cid)
 	if SaveManager.is_character_unlocked(ckey):
 		RunConfig.selected_character = cid
 	refresh_view()
-	_pop_focus_sprite()
+	_layout_char_cards()
+
+## 聚焦并对齐到指定地图（已解锁则同步选为目标战场）。
+func focus_stage(sid: RunConfig.StageId, instant: bool = true) -> void:
+	_preview_stage = sid
+	var idx: int = _find_stage_index(sid)
+	var n: int = maxi(_stage_cards.size(), 1)
+	if instant:
+		_stage_scroll = float(idx)
+		_stage_target_scroll = float(idx)
+	else:
+		var delta_idx: float = _signed_wrap(float(idx) - _stage_scroll, float(n))
+		_stage_target_scroll = _stage_scroll + delta_idx
+	var skey: String = RunConfig.get_stage_key(sid)
+	if SaveManager.is_stage_unlocked(skey):
+		RunConfig.selected_stage = sid
+	refresh_view()
+	_layout_stage_cards()
+
+## 模拟或执行一次水平像素拖动（左拖 delta_px < 0 拉入右侧卡片，右拖 delta_px > 0 拉入左侧卡片）。
+func drag_carousel_by(delta_px: float, step_override: int = -1) -> void:
+	var step: SelectStep = _active_step if step_override < 0 else (step_override as SelectStep)
+	if step == SelectStep.CHARACTER:
+		_char_scroll -= delta_px / CHAR_CARD_SPACING
+		_char_target_scroll = _char_scroll
+		_sync_preview_from_char_scroll(false)
+		_layout_char_cards()
+	else:
+		_stage_scroll -= delta_px / STAGE_CARD_SPACING
+		_stage_target_scroll = _stage_scroll
+		_sync_preview_from_stage_scroll(false)
+		_layout_stage_cards()
+
+## 结束拖动并根据滑动速度自动吸附至最近卡片（instant_snap=true 用于确定性单元测试立即落位）。
+func finish_carousel_drag(velocity_px_per_sec: float = 0.0, instant_snap: bool = false, step_override: int = -1) -> void:
+	var step: SelectStep = _active_step if step_override < 0 else (step_override as SelectStep)
+	var vel_shift: float = clampf(-velocity_px_per_sec / 980.0, -0.46, 0.46)
+	if step == SelectStep.CHARACTER:
+		_char_target_scroll = roundf(_char_scroll + vel_shift)
+		if instant_snap:
+			_char_scroll = _char_target_scroll
+		_sync_preview_from_char_scroll(true)
+		_layout_char_cards()
+	else:
+		_stage_target_scroll = roundf(_stage_scroll + vel_shift)
+		if instant_snap:
+			_stage_scroll = _stage_target_scroll
+		_sync_preview_from_stage_scroll(true)
+		_layout_stage_cards()
 
 ## 切换橘福福展台姿态预览（0=待机 / 1=奔跑 / 2=虎爪冲刺 / 3=奥义爆发）。
 func set_ju_fufu_preview_pose(pose_index: int) -> void:
 	_ju_fufu_preview_pose = clampi(pose_index, 0, 3)
 	if _preview_character == RunConfig.CharacterId.JU_FUFU:
-		_refresh_focus_stage()
-		_pop_focus_sprite()
+		_refresh_character_panel()
 
 func get_ju_fufu_preview_pose() -> int:
 	return _ju_fufu_preview_pose
@@ -244,15 +472,40 @@ func refresh_view() -> void:
 		return
 	gold_label.text = "%d G" % SaveManager.total_gold
 	_update_target_atmosphere()
+	_refresh_header_text()
 	_refresh_gemini_forge_button()
-	_refresh_focus_stage()
-	_refresh_character_slots()
-	_refresh_stage_strips()
+	_refresh_character_panel()
+	_refresh_stage_panel()
 	_refresh_mode_segments()
 	_refresh_heat_chips()
 	_refresh_brief_summary()
+	_layout_char_cards()
+	_layout_stage_cards()
 	if bg_canvas != null:
 		bg_canvas.queue_redraw()
+
+func _apply_step_visibility(animate: bool) -> void:
+	var is_char: bool = _active_step == SelectStep.CHARACTER
+	character_screen.visible = is_char
+	stage_screen.visible = not is_char
+	_refresh_header_text()
+	if animate and is_inside_tree():
+		if _step_tween != null and _step_tween.is_valid():
+			_step_tween.kill()
+		var active_box: Control = character_screen if is_char else stage_screen
+		active_box.modulate.a = 0.0
+		_step_tween = create_tween()
+		_step_tween.tween_property(active_box, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _refresh_header_text() -> void:
+	if _active_step == SelectStep.CHARACTER:
+		close_button.text = "←  返回"
+		title_label.text = "选 择 干 员"
+		subtitle_label.text = "STEP 01 / 02  ·  DRAG TO SELECT OPERATOR"
+	else:
+		close_button.text = "←  返回选人"
+		title_label.text = "选 择 战 场"
+		subtitle_label.text = "STEP 02 / 02  ·  DRAG TO SELECT SECTOR"
 
 func _init_atmospheric_shader() -> void:
 	if ResourceLoader.exists(_ATMOSPHERIC_BG_SHADER_PATH):
@@ -269,18 +522,23 @@ func _init_atmospheric_shader() -> void:
 		bg_shader_rect.material = _bg_shader_mat
 
 func _update_target_atmosphere() -> void:
-	match RunConfig.selected_stage:
+	var mood_stage: RunConfig.StageId = _preview_stage if _active_step == SelectStep.STAGE else RunConfig.selected_stage
+	match mood_stage:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
-			_target_bg_deep = Color(0.025, 0.055, 0.095, 1.0)
-			_target_stage_tint = Color(0.10, 0.42, 0.56, 1.0)
+			_target_bg_deep = Color(0.024, 0.054, 0.094, 1.0)
+			_target_stage_tint = Color(0.10, 0.44, 0.58, 1.0)
 		RunConfig.StageId.STAGE3_NAILONG_ARENA:
-			_target_bg_deep = Color(0.032, 0.068, 0.052, 1.0)
-			_target_stage_tint = Color(0.18, 0.46, 0.28, 1.0)
+			_target_bg_deep = Color(0.030, 0.066, 0.048, 1.0)
+			_target_stage_tint = Color(0.18, 0.48, 0.28, 1.0)
 		_:
-			_target_bg_deep = Color(0.038, 0.042, 0.082, 1.0)
-			_target_stage_tint = Color(0.20, 0.22, 0.48, 1.0)
-	var ccfg: Dictionary = RunConfig.get_character_config(_preview_character)
-	_target_char_accent = _soften_accent(ccfg.get("accent", Color(0.42, 0.86, 0.98, 1.0)) as Color)
+			_target_bg_deep = Color(0.036, 0.042, 0.082, 1.0)
+			_target_stage_tint = Color(0.20, 0.24, 0.50, 1.0)
+
+	if _active_step == SelectStep.STAGE:
+		_target_char_accent = _stage_palette_accent(_preview_stage)
+	else:
+		var ccfg: Dictionary = RunConfig.get_character_config(_preview_character)
+		_target_char_accent = _soften_accent(ccfg.get("accent", Color(0.42, 0.86, 0.98, 1.0)) as Color)
 
 func _snap_atmosphere_colors() -> void:
 	_update_target_atmosphere()
@@ -300,7 +558,7 @@ func _push_shader_uniforms() -> void:
 func _soften_accent(c: Color) -> Color:
 	return c.lerp(Color(0.92, 0.96, 1.0, 1.0), 0.14)
 
-func _make_glass_style(bg: Color, border: Color, border_w: int = 1, radius: int = 10, pad_x: float = 16.0, pad_y: float = 10.0) -> StyleBoxFlat:
+func _make_glass_style(bg: Color, border: Color, border_w: int = 1, radius: int = 12, pad_x: float = 16.0, pad_y: float = 10.0) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -315,24 +573,24 @@ func _make_glass_style(bg: Color, border: Color, border_w: int = 1, radius: int 
 func _apply_minimal_ghost_button(btn: Button, accent: Color, active: bool = false, radius: int = 10) -> void:
 	if btn == null:
 		return
-	var bg_n: Color = Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.52) if active else Color(1.0, 1.0, 1.0, 0.045)
-	var bd_n: Color = Color(accent.r, accent.g, accent.b, 0.78) if active else Color(1.0, 1.0, 1.0, 0.12)
-	var normal: StyleBoxFlat = _make_glass_style(bg_n, bd_n, 1, radius, 16.0, 8.0)
+	var bg_n: Color = Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.54) if active else Color(1.0, 1.0, 1.0, 0.045)
+	var bd_n: Color = Color(accent.r, accent.g, accent.b, 0.80) if active else Color(1.0, 1.0, 1.0, 0.12)
+	var normal: StyleBoxFlat = _make_glass_style(bg_n, bd_n, 1, radius, 14.0, 7.0)
 	var hover: StyleBoxFlat = _make_glass_style(
-		Color(accent.r * 0.26, accent.g * 0.26, accent.b * 0.26, 0.62) if active else Color(1.0, 1.0, 1.0, 0.095),
-		Color(accent.r, accent.g, accent.b, 0.88),
+		Color(accent.r * 0.28, accent.g * 0.28, accent.b * 0.28, 0.64) if active else Color(1.0, 1.0, 1.0, 0.10),
+		Color(accent.r, accent.g, accent.b, 0.90),
 		1,
 		radius,
-		16.0,
-		8.0
+		14.0,
+		7.0
 	)
 	var pressed: StyleBoxFlat = _make_glass_style(
 		Color(accent.r * 0.18, accent.g * 0.18, accent.b * 0.18, 0.72),
 		Color(accent.r, accent.g, accent.b, 0.95),
 		1,
 		radius,
-		16.0,
-		8.0
+		14.0,
+		7.0
 	)
 	btn.add_theme_stylebox_override(&"normal", normal)
 	btn.add_theme_stylebox_override(&"hover", hover)
@@ -340,40 +598,49 @@ func _apply_minimal_ghost_button(btn: Button, accent: Color, active: bool = fals
 	btn.add_theme_stylebox_override(&"focus", hover)
 	btn.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 0.98) if active else Color(0.82, 0.87, 0.95, 0.88))
 	btn.add_theme_color_override(&"font_hover_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", Color(1.0, 1.0, 1.0, 1.0))
 
-func _apply_launch_cta_style(accent: Color) -> void:
-	if launch_button == null:
+func _apply_primary_cta_style(btn: Button, accent: Color, enabled_bright: bool = true) -> void:
+	if btn == null:
+		return
+	if not enabled_bright:
+		_apply_minimal_ghost_button(btn, Color(0.60, 0.64, 0.72, 1.0), false, 12)
 		return
 	var fill: Color = accent.lerp(Color(0.98, 0.99, 1.0, 1.0), 0.18)
 	var normal: StyleBoxFlat = _make_glass_style(
-		Color(fill.r, fill.g, fill.b, 0.92),
+		Color(fill.r, fill.g, fill.b, 0.94),
 		Color(1.0, 1.0, 1.0, 0.45),
 		1,
 		12,
-		24.0,
-		14.0
+		22.0,
+		12.0
 	)
-	normal.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
+	normal.shadow_color = Color(accent.r, accent.g, accent.b, 0.30)
 	normal.shadow_size = 18
 	normal.shadow_offset = Vector2(0.0, 4.0)
 	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(minf(fill.r + 0.08, 1.0), minf(fill.g + 0.08, 1.0), minf(fill.b + 0.08, 1.0), 0.98)
+	hover.bg_color = Color(minf(fill.r + 0.07, 1.0), minf(fill.g + 0.07, 1.0), minf(fill.b + 0.07, 1.0), 0.98)
 	hover.shadow_size = 24
 	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(fill.r * 0.82, fill.g * 0.82, fill.b * 0.82, 0.96)
+	pressed.bg_color = Color(fill.r * 0.84, fill.g * 0.84, fill.b * 0.84, 0.96)
 	pressed.shadow_size = 8
-	launch_button.add_theme_stylebox_override(&"normal", normal)
-	launch_button.add_theme_stylebox_override(&"hover", hover)
-	launch_button.add_theme_stylebox_override(&"pressed", pressed)
-	launch_button.add_theme_stylebox_override(&"focus", hover)
-	launch_button.add_theme_color_override(&"font_color", Color(0.03, 0.05, 0.09, 0.98))
-	launch_button.add_theme_color_override(&"font_hover_color", Color(0.02, 0.04, 0.08, 1.0))
-	launch_button.add_theme_color_override(&"font_pressed_color", Color(0.02, 0.04, 0.08, 1.0))
-	launch_button.add_theme_color_override(&"font_focus_color", Color(0.02, 0.04, 0.08, 1.0))
+	btn.add_theme_stylebox_override(&"normal", normal)
+	btn.add_theme_stylebox_override(&"hover", hover)
+	btn.add_theme_stylebox_override(&"pressed", pressed)
+	btn.add_theme_stylebox_override(&"focus", hover)
+	btn.add_theme_color_override(&"font_color", Color(0.03, 0.05, 0.09, 0.98))
+	btn.add_theme_color_override(&"font_hover_color", Color(0.02, 0.04, 0.08, 1.0))
+	btn.add_theme_color_override(&"font_pressed_color", Color(0.02, 0.04, 0.08, 1.0))
+	btn.add_theme_color_override(&"font_focus_color", Color(0.02, 0.04, 0.08, 1.0))
 
 func _apply_static_theme() -> void:
 	_apply_minimal_ghost_button(close_button, Color(0.74, 0.84, 0.96, 1.0), false, 10)
-	_apply_launch_cta_style(_focus_accent)
+	_apply_minimal_ghost_button(char_prev_button, Color(0.84, 0.90, 0.98, 1.0), false, 24)
+	_apply_minimal_ghost_button(char_next_button, Color(0.84, 0.90, 0.98, 1.0), false, 24)
+	_apply_minimal_ghost_button(stage_prev_button, Color(0.84, 0.90, 0.98, 1.0), false, 24)
+	_apply_minimal_ghost_button(stage_next_button, Color(0.84, 0.90, 0.98, 1.0), false, 24)
+	_apply_primary_cta_style(char_primary_button, _focus_accent, true)
+	_apply_primary_cta_style(launch_button, _focus_accent, true)
 	gold_pill.add_theme_stylebox_override(&"panel", _make_glass_style(Color(1.0, 1.0, 1.0, 0.04), Color(0.98, 0.86, 0.50, 0.28), 1, 18, 18.0, 7.0))
 	mode_track.add_theme_stylebox_override(&"panel", _make_glass_style(Color(0.03, 0.04, 0.08, 0.52), Color(1.0, 1.0, 1.0, 0.09), 1, 12, 6.0, 6.0))
 
@@ -383,7 +650,7 @@ func _build_gemini_forge_entry() -> void:
 		return
 	_gemini_forge_button = Button.new()
 	_gemini_forge_button.name = "GeminiForgeButton"
-	_gemini_forge_button.custom_minimum_size = Vector2(158.0, 40.0)
+	_gemini_forge_button.custom_minimum_size = Vector2(150.0, 40.0)
 	_gemini_forge_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_gemini_forge_button.add_theme_font_size_override(&"font_size", 14)
 	_gemini_forge_button.text = "AI 契约"
@@ -418,8 +685,11 @@ func _on_gemini_forge_pressed() -> void:
 
 func _on_gemini_forge_closed() -> void:
 	refresh_view()
-	if _is_open and launch_button != null:
-		launch_button.grab_focus()
+	if _is_open:
+		if _active_step == SelectStep.CHARACTER:
+			char_primary_button.grab_focus()
+		else:
+			launch_button.grab_focus()
 
 func _build_pose_preview_bar() -> void:
 	_pose_preview_buttons.clear()
@@ -428,8 +698,8 @@ func _build_pose_preview_bar() -> void:
 	var labels: Array[String] = ["待机", "奔跑", "冲刺", "奥义"]
 	for i: int in range(labels.size()):
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(68.0, 28.0)
-		btn.add_theme_font_size_override(&"font_size", 12)
+		btn.custom_minimum_size = Vector2(58.0, 26.0)
+		btn.add_theme_font_size_override(&"font_size", 11)
 		btn.text = labels[i]
 		btn.pressed.connect(_on_pose_preview_clicked.bind(i))
 		pose_anchor.add_child(btn)
@@ -440,187 +710,227 @@ func _on_pose_preview_clicked(pose_index: int) -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	set_ju_fufu_preview_pose(pose_index)
 
-func _build_character_slots() -> void:
-	_char_views.clear()
-	for child: Node in characters_row.get_children():
+func _build_character_cards() -> void:
+	_char_cards.clear()
+	_char_dots.clear()
+	for child: Node in char_cards_layer.get_children():
+		child.free()
+	for child: Node in char_dots_row.get_children():
 		child.free()
 
-	for cfg: Dictionary in RunConfig.get_all_character_configs():
+	var configs: Array[Dictionary] = RunConfig.get_all_character_configs()
+	for i: int in range(configs.size()):
+		var cfg: Dictionary = configs[i]
 		var cid: RunConfig.CharacterId = cfg.get("id", RunConfig.CharacterId.LIN_JIABAN) as RunConfig.CharacterId
 		var accent: Color = _soften_accent(cfg.get("accent", Color(0.42, 0.86, 0.98, 1.0)) as Color)
 
-		var btn: Button = Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, 96.0)
-		btn.clip_contents = true
-		btn.pressed.connect(_on_character_slot_clicked.bind(cid))
-		characters_row.add_child(btn)
+		var panel: PanelContainer = PanelContainer.new()
+		panel.size = CHAR_CARD_SIZE
+		panel.pivot_offset = CHAR_CARD_SIZE * 0.5
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.clip_contents = true
+		char_cards_layer.add_child(panel)
+
+		var root_c: Control = Control.new()
+		root_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		root_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(root_c)
+
+		var bg_art: Control = Control.new()
+		bg_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg_art.draw.connect(_on_char_card_art_draw.bind(bg_art, cid, accent))
+		root_c.add_child(bg_art)
 
 		var vb: VBoxContainer = VBoxContainer.new()
 		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		vb.offset_left = 8.0
-		vb.offset_right = -8.0
-		vb.offset_top = 8.0
-		vb.offset_bottom = -8.0
+		vb.offset_left = 18.0
+		vb.offset_right = -18.0
+		vb.offset_top = 16.0
+		vb.offset_bottom = -18.0
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override(&"separation", 4)
-		btn.add_child(vb)
+		vb.add_theme_constant_override(&"separation", 8)
+		root_c.add_child(vb)
 
-		var port: TextureRect = TextureRect.new()
-		port.custom_minimum_size = Vector2(54.0, 54.0)
-		port.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		port.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		port.texture = PlaceholderArt.get_character_portrait(cid)
-		vb.add_child(port)
+		var top_row: HBoxContainer = HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(top_row)
+
+		var code_l: Label = Label.new()
+		code_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		code_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		code_l.add_theme_font_size_override(&"font_size", 11)
+		code_l.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.92, 0.55))
+		code_l.text = _character_editorial_code(cid)
+		top_row.add_child(code_l)
+
+		var badge_l: Label = Label.new()
+		badge_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge_l.add_theme_font_size_override(&"font_size", 11)
+		top_row.add_child(badge_l)
+
+		var art_rect: TextureRect = TextureRect.new()
+		art_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art_rect.texture = PlaceholderArt.get_character_sprite(cid, 0)
+		vb.add_child(art_rect)
+
+		var title_l: Label = Label.new()
+		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title_l.add_theme_font_size_override(&"font_size", 12)
+		title_l.add_theme_color_override(&"font_color", accent)
+		title_l.text = String(cfg.get("title", ""))
+		vb.add_child(title_l)
 
 		var name_l: Label = Label.new()
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_l.add_theme_font_size_override(&"font_size", 13)
+		name_l.add_theme_font_size_override(&"font_size", 24)
+		name_l.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 0.98))
 		name_l.text = String(cfg.get("name", ""))
 		vb.add_child(name_l)
 
-		var lock_l: Label = Label.new()
-		lock_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lock_l.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		lock_l.offset_left = -56.0
-		lock_l.offset_right = -6.0
-		lock_l.offset_top = 5.0
-		lock_l.offset_bottom = 22.0
-		lock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		lock_l.add_theme_font_size_override(&"font_size", 11)
-		lock_l.add_theme_color_override(&"font_color", Color(0.96, 0.84, 0.46, 0.90))
-		btn.add_child(lock_l)
+		var cv: _CharCardView = _CharCardView.new()
+		cv.index = i
+		cv.char_id = cid
+		cv.char_key = String(cfg.get("key", ""))
+		cv.unlock_cost = int(cfg.get("unlock_cost", 0))
+		cv.accent = accent
+		cv.panel = panel
+		cv.bg_art_canvas = bg_art
+		cv.art_rect = art_rect
+		cv.code_label = code_l
+		cv.title_label = title_l
+		cv.name_label = name_l
+		cv.badge_label = badge_l
+		_char_cards.append(cv)
 
-		var ind: ColorRect = ColorRect.new()
-		ind.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ind.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		ind.offset_top = -3.0
-		ind.offset_bottom = 0.0
-		ind.color = accent
-		btn.add_child(ind)
+		var dot: ColorRect = ColorRect.new()
+		dot.custom_minimum_size = Vector2(18.0, 3.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.color = Color(1.0, 1.0, 1.0, 0.20)
+		char_dots_row.add_child(dot)
+		_char_dots.append(dot)
 
-		var view: _CharSlotView = _CharSlotView.new()
-		view.char_id = cid
-		view.char_key = String(cfg.get("key", ""))
-		view.unlock_cost = int(cfg.get("unlock_cost", 0))
-		view.accent = accent
-		view.button = btn
-		view.portrait = port
-		view.name_label = name_l
-		view.lock_label = lock_l
-		view.indicator = ind
-		_char_views.append(view)
+	if not _char_cards.is_empty():
+		focus_sprite_rect = _char_cards[0].art_rect
 
-func _build_stage_strips() -> void:
-	_stage_views.clear()
-	for child: Node in stages_list.get_children():
+func _build_stage_cards() -> void:
+	_stage_cards.clear()
+	_stage_dots.clear()
+	for child: Node in stage_cards_layer.get_children():
+		child.free()
+	for child: Node in stage_dots_row.get_children():
 		child.free()
 
-	var stage_index: int = 0
-	for cfg: Dictionary in RunConfig.get_all_stage_configs():
-		stage_index += 1
+	var configs: Array[Dictionary] = RunConfig.get_all_stage_configs()
+	for i: int in range(configs.size()):
+		var cfg: Dictionary = configs[i]
 		var sid: RunConfig.StageId = cfg.get("id", RunConfig.StageId.STAGE1_CYBER_OFFICE) as RunConfig.StageId
 		var accent: Color = _stage_palette_accent(sid)
 
 		var panel: PanelContainer = PanelContainer.new()
-		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		panel.custom_minimum_size = Vector2(0.0, 102.0)
-		stages_list.add_child(panel)
+		panel.size = STAGE_CARD_SIZE
+		panel.pivot_offset = STAGE_CARD_SIZE * 0.5
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.clip_contents = true
+		stage_cards_layer.add_child(panel)
 
-		var root_layer: Control = Control.new()
-		root_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		panel.add_child(root_layer)
+		var root_c: Control = Control.new()
+		root_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		root_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(root_c)
 
 		var art_canvas: Control = Control.new()
 		art_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		art_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		art_canvas.clip_contents = true
-		art_canvas.draw.connect(_on_stage_art_draw.bind(art_canvas, sid, accent))
-		root_layer.add_child(art_canvas)
+		art_canvas.draw.connect(_on_stage_card_art_draw.bind(art_canvas, sid, accent))
+		root_c.add_child(art_canvas)
 
-		var click_btn: Button = Button.new()
-		click_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		click_btn.flat = true
-		click_btn.pressed.connect(_on_stage_clicked.bind(sid))
-		root_layer.add_child(click_btn)
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.offset_left = 20.0
+		vb.offset_right = -20.0
+		vb.offset_top = 18.0
+		vb.offset_bottom = -20.0
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override(&"separation", 8)
+		root_c.add_child(vb)
 
-		var row: HBoxContainer = HBoxContainer.new()
-		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 18.0
-		row.offset_right = -16.0
-		row.offset_top = 12.0
-		row.offset_bottom = -12.0
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override(&"separation", 14)
-		root_layer.add_child(row)
+		var top_row: HBoxContainer = HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(top_row)
 
-		var text_col: VBoxContainer = VBoxContainer.new()
-		text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text_col.alignment = BoxContainer.ALIGNMENT_CENTER
-		text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		text_col.add_theme_constant_override(&"separation", 4)
-		row.add_child(text_col)
+		var idx_l: Label = Label.new()
+		idx_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		idx_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		idx_l.add_theme_font_size_override(&"font_size", 12)
+		idx_l.add_theme_color_override(&"font_color", Color(0.80, 0.86, 0.94, 0.64))
+		idx_l.text = "SECTOR 0%d" % (i + 1)
+		top_row.add_child(idx_l)
 
-		var head_row: HBoxContainer = HBoxContainer.new()
-		head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		head_row.add_theme_constant_override(&"separation", 10)
-		text_col.add_child(head_row)
-
-		var title_l: Label = Label.new()
-		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_l.add_theme_font_size_override(&"font_size", 19)
-		title_l.add_theme_color_override(&"font_color", Color(0.97, 0.98, 1.0, 0.98))
-		title_l.text = "0%d   %s" % [stage_index, _short_stage_name(sid, String(cfg.get("name", "")))]
-		head_row.add_child(title_l)
-
-		var status_l: Label = Label.new()
-		status_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		status_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		status_l.add_theme_font_size_override(&"font_size", 12)
-		head_row.add_child(status_l)
-
-		var sub_l: Label = Label.new()
-		sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sub_l.add_theme_font_size_override(&"font_size", 13)
-		sub_l.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.92, 0.78))
-		sub_l.text = "%s  ·  %s" % [String(cfg.get("boss_name", "")), _short_stage_gimmick(sid)]
-		text_col.add_child(sub_l)
-
-		var unlock_btn: Button = Button.new()
-		unlock_btn.visible = false
-		unlock_btn.custom_minimum_size = Vector2(118.0, 36.0)
-		unlock_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		unlock_btn.add_theme_font_size_override(&"font_size", 13)
-		unlock_btn.pressed.connect(_on_stage_unlock_clicked.bind(sid))
-		row.add_child(unlock_btn)
+		var badge_l: Label = Label.new()
+		badge_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge_l.add_theme_font_size_override(&"font_size", 12)
+		top_row.add_child(badge_l)
 
 		var boss_port: TextureRect = TextureRect.new()
-		boss_port.custom_minimum_size = Vector2(64.0, 64.0)
-		boss_port.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		boss_port.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		boss_port.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		boss_port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		boss_port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		boss_port.texture = _stage_boss_texture(sid)
-		row.add_child(boss_port)
+		vb.add_child(boss_port)
 
-		var sv: _StageStripView = _StageStripView.new()
+		var title_l: Label = Label.new()
+		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title_l.add_theme_font_size_override(&"font_size", 24)
+		title_l.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 0.98))
+		title_l.text = _short_stage_name(sid, String(cfg.get("name", "")))
+		vb.add_child(title_l)
+
+		var boss_l: Label = Label.new()
+		boss_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boss_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		boss_l.add_theme_font_size_override(&"font_size", 13)
+		boss_l.add_theme_color_override(&"font_color", accent)
+		boss_l.text = String(cfg.get("boss_name", ""))
+		vb.add_child(boss_l)
+
+		var gimmick_l: Label = Label.new()
+		gimmick_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		gimmick_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gimmick_l.add_theme_font_size_override(&"font_size", 12)
+		gimmick_l.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.90, 0.78))
+		gimmick_l.text = _short_stage_gimmick(sid)
+		vb.add_child(gimmick_l)
+
+		var sv: _StageCardView = _StageCardView.new()
+		sv.index = i
 		sv.stage_id = sid
 		sv.stage_key = String(cfg.get("key", ""))
 		sv.unlock_cost = int(cfg.get("unlock_cost", 0))
 		sv.accent = accent
 		sv.panel = panel
-		sv.click_button = click_btn
 		sv.art_canvas = art_canvas
 		sv.boss_portrait = boss_port
+		sv.index_label = idx_l
 		sv.title_label = title_l
-		sv.subtitle_label = sub_l
-		sv.status_label = status_l
-		sv.unlock_button = unlock_btn
-		_stage_views.append(sv)
+		sv.boss_label = boss_l
+		sv.gimmick_label = gimmick_l
+		sv.badge_label = badge_l
+		_stage_cards.append(sv)
+
+		var dot: ColorRect = ColorRect.new()
+		dot.custom_minimum_size = Vector2(18.0, 3.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.color = Color(1.0, 1.0, 1.0, 0.20)
+		stage_dots_row.add_child(dot)
+		_stage_dots.append(dot)
 
 func _build_heat_chips() -> void:
 	_heat_buttons.clear()
@@ -632,125 +942,215 @@ func _build_heat_chips() -> void:
 		var aid: String = String(spec.get("id", ""))
 		var btn: Button = Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, 36.0)
-		btn.add_theme_font_size_override(&"font_size", 13)
+		btn.custom_minimum_size = Vector2(0.0, 34.0)
+		btn.add_theme_font_size_override(&"font_size", 12)
 		btn.text = String(spec.get("short_label", aid))
 		btn.tooltip_text = "%s：%s" % [String(spec.get("name", aid)), String(spec.get("desc", ""))]
 		btn.pressed.connect(_on_heat_chip_toggled.bind(aid))
 		heat_chips_row.add_child(btn)
 		_heat_buttons[aid] = btn
 
-func _refresh_focus_stage() -> void:
+func _layout_char_cards() -> void:
+	if _char_cards.is_empty() or char_carousel_stage == null:
+		return
+	var stage_sz: Vector2 = char_carousel_stage.size
+	if stage_sz.x < 10.0 or stage_sz.y < 10.0:
+		stage_sz = Vector2(1144.0, 440.0)
+	var center_pt: Vector2 = Vector2(stage_sz.x * 0.5, stage_sz.y * 0.50)
+	var n_f: float = float(_char_cards.size())
+
+	for cv: _CharCardView in _char_cards:
+		var offset: float = _signed_wrap(float(cv.index) - _char_scroll, n_f)
+		var abs_off: float = absf(offset)
+		var alpha: float = _carousel_slot_alpha(abs_off)
+		cv.current_alpha = alpha
+		if alpha <= 0.01:
+			cv.panel.visible = false
+			cv.current_brightness = 0.0
+			continue
+
+		cv.panel.visible = true
+		var focus_t: float = clampf(1.0 - abs_off, 0.0, 1.0)
+		var scale_val: float = lerpf(0.82, 1.05, focus_t)
+		var brightness: float = lerpf(BRIGHTNESS_DIMMED, BRIGHTNESS_ACTIVE, focus_t)
+		var unlocked: bool = SaveManager.is_character_unlocked(cv.char_key)
+		if not unlocked:
+			brightness *= 0.86
+		cv.current_brightness = brightness
+
+		var pos_x: float = center_pt.x + offset * CHAR_CARD_SPACING - CHAR_CARD_SIZE.x * 0.5
+		var pos_y: float = center_pt.y + (1.0 - focus_t) * 18.0 - CHAR_CARD_SIZE.y * 0.5
+		cv.panel.position = Vector2(pos_x, pos_y)
+		cv.panel.scale = Vector2(scale_val, scale_val)
+		cv.panel.z_index = int(roundf(focus_t * 20.0))
+		cv.panel.modulate = Color(brightness, brightness, brightness, alpha)
+
+		var bg_c: Color = Color(cv.accent.r * 0.14, cv.accent.g * 0.16, cv.accent.b * 0.20, lerpf(0.46, 0.64, focus_t))
+		var bd_c: Color = Color(cv.accent.r, cv.accent.g, cv.accent.b, lerpf(0.14, 0.88, focus_t))
+		var sb: StyleBoxFlat = _make_glass_style(bg_c, bd_c, 2 if focus_t > 0.7 else 1, 18, 0.0, 0.0)
+		if focus_t > 0.65:
+			sb.shadow_color = Color(cv.accent.r, cv.accent.g, cv.accent.b, 0.26 * focus_t)
+			sb.shadow_size = 24
+			sb.shadow_offset = Vector2(0.0, 8.0)
+		cv.panel.add_theme_stylebox_override(&"panel", sb)
+
+func _layout_stage_cards() -> void:
+	if _stage_cards.is_empty() or stage_carousel_stage == null:
+		return
+	var stage_sz: Vector2 = stage_carousel_stage.size
+	if stage_sz.x < 10.0 or stage_sz.y < 10.0:
+		stage_sz = Vector2(1144.0, 440.0)
+	var center_pt: Vector2 = Vector2(stage_sz.x * 0.5, stage_sz.y * 0.50)
+	var n_f: float = float(_stage_cards.size())
+
+	for sv: _StageCardView in _stage_cards:
+		var offset: float = _signed_wrap(float(sv.index) - _stage_scroll, n_f)
+		var abs_off: float = absf(offset)
+		var alpha: float = _carousel_slot_alpha(abs_off)
+		sv.current_alpha = alpha
+		if alpha <= 0.01:
+			sv.panel.visible = false
+			sv.current_brightness = 0.0
+			continue
+
+		sv.panel.visible = true
+		var focus_t: float = clampf(1.0 - abs_off, 0.0, 1.0)
+		var scale_val: float = lerpf(0.82, 1.05, focus_t)
+		var brightness: float = lerpf(BRIGHTNESS_DIMMED, BRIGHTNESS_ACTIVE, focus_t)
+		var unlocked: bool = SaveManager.is_stage_unlocked(sv.stage_key)
+		if not unlocked:
+			brightness *= 0.86
+		sv.current_brightness = brightness
+
+		var pos_x: float = center_pt.x + offset * STAGE_CARD_SPACING - STAGE_CARD_SIZE.x * 0.5
+		var pos_y: float = center_pt.y + (1.0 - focus_t) * 18.0 - STAGE_CARD_SIZE.y * 0.5
+		sv.panel.position = Vector2(pos_x, pos_y)
+		sv.panel.scale = Vector2(scale_val, scale_val)
+		sv.panel.z_index = int(roundf(focus_t * 20.0))
+		sv.panel.modulate = Color(brightness, brightness, brightness, alpha)
+
+		var bg_c: Color = Color(sv.accent.r * 0.13, sv.accent.g * 0.15, sv.accent.b * 0.18, lerpf(0.46, 0.64, focus_t))
+		var bd_c: Color = Color(sv.accent.r, sv.accent.g, sv.accent.b, lerpf(0.14, 0.88, focus_t))
+		var sb: StyleBoxFlat = _make_glass_style(bg_c, bd_c, 2 if focus_t > 0.7 else 1, 18, 0.0, 0.0)
+		if focus_t > 0.65:
+			sb.shadow_color = Color(sv.accent.r, sv.accent.g, sv.accent.b, 0.26 * focus_t)
+			sb.shadow_size = 24
+			sb.shadow_offset = Vector2(0.0, 8.0)
+		sv.panel.add_theme_stylebox_override(&"panel", sb)
+
+func _carousel_slot_alpha(abs_off: float) -> float:
+	if abs_off <= 1.0:
+		return lerpf(1.0, 0.90, abs_off)
+	if abs_off >= 1.46:
+		return 0.0
+	var t: float = clampf((abs_off - 1.0) / 0.46, 0.0, 1.0)
+	var smooth: float = t * t * (3.0 - 2.0 * t)
+	return 0.90 * (1.0 - smooth)
+
+func _signed_wrap(diff: float, count: float) -> float:
+	if count <= 0.5:
+		return 0.0
+	var half: float = count * 0.5
+	var w: float = fposmod(diff + half, count) - half
+	return w
+
+func _refresh_character_panel() -> void:
 	var cfg: Dictionary = RunConfig.get_character_config(_preview_character)
 	var ckey: String = String(cfg.get("key", ""))
 	var unlocked: bool = SaveManager.is_character_unlocked(ckey)
-	var selected: bool = unlocked and RunConfig.selected_character == _preview_character
 	_focus_accent = _soften_accent(cfg.get("accent", Color(0.42, 0.86, 0.98, 1.0)) as Color)
 
-	if _preview_character == RunConfig.CharacterId.JU_FUFU:
-		focus_sprite_rect.texture = _get_ju_fufu_pose_texture(_ju_fufu_preview_pose)
-		if pose_anchor != null:
-			pose_anchor.visible = true
-			for i: int in range(_pose_preview_buttons.size()):
-				_apply_minimal_ghost_button(_pose_preview_buttons[i], _focus_accent, i == _ju_fufu_preview_pose, 14)
-	else:
-		focus_sprite_rect.texture = PlaceholderArt.get_character_sprite(_preview_character, 0)
-		if pose_anchor != null:
-			pose_anchor.visible = false
+	var active_idx: int = _find_char_index(_preview_character)
+	for cv: _CharCardView in _char_cards:
+		var c_unlocked: bool = SaveManager.is_character_unlocked(cv.char_key)
+		if cv.char_id == RunConfig.CharacterId.JU_FUFU:
+			cv.art_rect.texture = _get_ju_fufu_pose_texture(_ju_fufu_preview_pose if cv.index == active_idx else 0)
+		else:
+			cv.art_rect.texture = PlaceholderArt.get_character_sprite(cv.char_id, 0)
+		if cv.index == active_idx:
+			focus_sprite_rect = cv.art_rect
+		if c_unlocked:
+			cv.badge_label.text = "已选" if RunConfig.selected_character == cv.char_id else "已解锁"
+			cv.badge_label.add_theme_color_override(&"font_color", cv.accent if RunConfig.selected_character == cv.char_id else Color(0.72, 0.78, 0.88, 0.55))
+		else:
+			cv.badge_label.text = "%d G" % cv.unlock_cost
+			cv.badge_label.add_theme_color_override(&"font_color", Color(0.98, 0.84, 0.44, 0.92))
 
-	focus_sprite_rect.modulate = Color(1.0, 1.0, 1.0, 1.0) if unlocked else Color(0.60, 0.64, 0.72, 0.85)
+	if _preview_character == RunConfig.CharacterId.JU_FUFU:
+		pose_anchor.visible = true
+		for i: int in range(_pose_preview_buttons.size()):
+			_apply_minimal_ghost_button(_pose_preview_buttons[i], _focus_accent, i == _ju_fufu_preview_pose, 12)
+	else:
+		pose_anchor.visible = false
+
 	role_label.text = String(cfg.get("title", ""))
 	role_label.add_theme_color_override(&"font_color", _focus_accent)
 	focus_name_label.text = String(cfg.get("name", ""))
-
-	if selected:
-		focus_status_label.text = "·  当前出战"
-		focus_status_label.add_theme_color_override(&"font_color", Color(0.96, 0.88, 0.56, 0.92))
-		focus_action_button.visible = false
-	elif unlocked:
-		focus_status_label.text = "·  已解锁"
-		focus_status_label.add_theme_color_override(&"font_color", Color(0.70, 0.86, 0.96, 0.78))
-		focus_action_button.visible = false
+	if unlocked:
+		focus_status_label.text = "·  已就绪"
+		focus_status_label.add_theme_color_override(&"font_color", Color(0.96, 0.88, 0.54, 0.90))
+		char_primary_button.text = "下一步 · 选择地图  →"
+		char_primary_button.disabled = false
+		_apply_primary_cta_style(char_primary_button, _focus_accent, true)
 	else:
 		var cost: int = int(cfg.get("unlock_cost", 0))
-		focus_status_label.text = "·  未解锁"
-		focus_status_label.add_theme_color_override(&"font_color", Color(0.86, 0.62, 0.66, 0.82))
-		focus_action_button.visible = true
-		focus_action_button.text = "解锁 · %d G" % cost
-		focus_action_button.disabled = SaveManager.total_gold < cost
-		_apply_minimal_ghost_button(focus_action_button, Color(0.98, 0.84, 0.44, 1.0), SaveManager.total_gold >= cost, 10)
+		var can_buy: bool = SaveManager.total_gold >= cost
+		focus_status_label.text = "·  未解锁（需 %d G）" % cost
+		focus_status_label.add_theme_color_override(&"font_color", Color(0.90, 0.62, 0.66, 0.86))
+		char_primary_button.text = "解锁干员 · %d G" % cost
+		char_primary_button.disabled = not can_buy
+		_apply_primary_cta_style(char_primary_button, Color(0.98, 0.82, 0.36, 1.0), can_buy)
 
 	var weapon_meta: Dictionary = _character_weapon_meta(_preview_character)
 	start_weapon_icon.texture = PlaceholderArt.resolve_item_icon(weapon_meta.get("icon_id", &"W01") as StringName, 2, null)
 	start_weapon_label.text = String(weapon_meta.get("weapon_text", ""))
 	passive_label.text = String(weapon_meta.get("passive_text", ""))
 	_stat_rows = _character_stat_rows(_preview_character)
-	_apply_launch_cta_style(_focus_accent)
 	stat_bars_canvas.queue_redraw()
-	focus_halo_canvas.queue_redraw()
 
-func _refresh_character_slots() -> void:
-	for view: _CharSlotView in _char_views:
-		var unlocked: bool = SaveManager.is_character_unlocked(view.char_key)
-		var is_preview: bool = _preview_character == view.char_id
-		var is_selected: bool = unlocked and RunConfig.selected_character == view.char_id
+	char_drag_hint.text = "←  左右拖动切换干员（%d / %d）  →" % [active_idx + 1, _char_cards.size()]
+	for i: int in range(_char_dots.size()):
+		var is_cur: bool = i == active_idx
+		_char_dots[i].custom_minimum_size = Vector2(28.0 if is_cur else 12.0, 3.0)
+		_char_dots[i].color = _focus_accent if is_cur else Color(1.0, 1.0, 1.0, 0.20)
 
-		var bg_c: Color = Color(view.accent.r * 0.16, view.accent.g * 0.16, view.accent.b * 0.18, 0.56) if is_preview else Color(0.03, 0.04, 0.08, 0.42)
-		var bd_c: Color = Color(view.accent.r, view.accent.g, view.accent.b, 0.78) if is_preview else Color(1.0, 1.0, 1.0, 0.08)
-		var sb: StyleBoxFlat = _make_glass_style(bg_c, bd_c, 1, 12, 0.0, 0.0)
-		var sb_h: StyleBoxFlat = _make_glass_style(
-			Color(view.accent.r * 0.18, view.accent.g * 0.18, view.accent.b * 0.20, 0.62),
-			Color(view.accent.r, view.accent.g, view.accent.b, 0.72),
-			1,
-			12,
-			0.0,
-			0.0
-		)
-		view.button.add_theme_stylebox_override(&"normal", sb)
-		view.button.add_theme_stylebox_override(&"hover", sb_h)
-		view.button.add_theme_stylebox_override(&"pressed", sb_h)
-		view.button.add_theme_stylebox_override(&"focus", sb_h)
-
-		view.portrait.modulate = Color(1.0, 1.0, 1.0, 1.0) if unlocked else Color(0.46, 0.50, 0.58, 0.76)
-		view.name_label.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 0.98) if is_preview else Color(0.76, 0.80, 0.88, 0.78))
-		view.lock_label.visible = not unlocked
-		view.lock_label.text = "%dG" % view.unlock_cost if not unlocked else ""
-		view.indicator.visible = is_selected or is_preview
-		view.indicator.color = view.accent if is_selected else Color(view.accent.r, view.accent.g, view.accent.b, 0.45)
-
-func _refresh_stage_strips() -> void:
-	for sv: _StageStripView in _stage_views:
-		var unlocked: bool = SaveManager.is_stage_unlocked(sv.stage_key)
-		var selected: bool = unlocked and RunConfig.selected_stage == sv.stage_id
-
-		var bg_c: Color = Color(sv.accent.r * 0.14, sv.accent.g * 0.16, sv.accent.b * 0.18, 0.54) if selected else Color(0.03, 0.04, 0.08, 0.46)
-		var bd_c: Color = Color(sv.accent.r, sv.accent.g, sv.accent.b, 0.82) if selected else Color(1.0, 1.0, 1.0, 0.09)
-		var sb: StyleBoxFlat = _make_glass_style(bg_c, bd_c, 1, 14, 0.0, 0.0)
-		if selected:
-			sb.border_width_left = 3
-		sv.panel.add_theme_stylebox_override(&"panel", sb)
-
-		sv.boss_portrait.modulate = Color(1.0, 1.0, 1.0, 0.98) if unlocked else Color(0.42, 0.46, 0.54, 0.65)
-		if selected:
-			sv.status_label.text = "已选定"
-			sv.status_label.add_theme_color_override(&"font_color", sv.accent)
-			sv.unlock_button.visible = false
-		elif unlocked:
-			sv.status_label.text = ""
-			sv.unlock_button.visible = false
+func _refresh_stage_panel() -> void:
+	var active_idx: int = _find_stage_index(_preview_stage)
+	var stage_accent: Color = _stage_palette_accent(_preview_stage)
+	for sv: _StageCardView in _stage_cards:
+		var s_unlocked: bool = SaveManager.is_stage_unlocked(sv.stage_key)
+		if s_unlocked:
+			sv.badge_label.text = "已选定" if RunConfig.selected_stage == sv.stage_id else "已解锁"
+			sv.badge_label.add_theme_color_override(&"font_color", sv.accent if RunConfig.selected_stage == sv.stage_id else Color(0.72, 0.78, 0.88, 0.55))
 		else:
-			sv.status_label.text = "未解锁"
-			sv.status_label.add_theme_color_override(&"font_color", Color(0.84, 0.64, 0.66, 0.76))
-			sv.unlock_button.visible = true
-			sv.unlock_button.text = "解锁 %d G" % sv.unlock_cost
-			sv.unlock_button.disabled = SaveManager.total_gold < sv.unlock_cost
-			_apply_minimal_ghost_button(sv.unlock_button, Color(0.98, 0.84, 0.44, 1.0), SaveManager.total_gold >= sv.unlock_cost, 10)
-		sv.art_canvas.queue_redraw()
+			sv.badge_label.text = "解锁 %d G" % sv.unlock_cost
+			sv.badge_label.add_theme_color_override(&"font_color", Color(0.98, 0.84, 0.44, 0.92))
+
+	var cur_key: String = RunConfig.get_stage_key(_preview_stage)
+	var cur_unlocked: bool = SaveManager.is_stage_unlocked(cur_key)
+	if cur_unlocked:
+		launch_button.text = "开 始 出 击"
+		launch_button.disabled = false
+		_apply_primary_cta_style(launch_button, stage_accent, true)
+	else:
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		var cost: int = int(scfg.get("unlock_cost", 0))
+		var can_buy: bool = SaveManager.total_gold >= cost
+		launch_button.text = "解锁战场 · %d G" % cost
+		launch_button.disabled = not can_buy
+		_apply_primary_cta_style(launch_button, Color(0.98, 0.82, 0.36, 1.0), can_buy)
+
+	stage_drag_hint.text = "←  左右拖动切换战场（%d / %d）  →" % [active_idx + 1, _stage_cards.size()]
+	for i: int in range(_stage_dots.size()):
+		var is_cur: bool = i == active_idx
+		_stage_dots[i].custom_minimum_size = Vector2(28.0 if is_cur else 12.0, 3.0)
+		_stage_dots[i].color = stage_accent if is_cur else Color(1.0, 1.0, 1.0, 0.20)
 
 func _refresh_mode_segments() -> void:
+	var accent: Color = _stage_palette_accent(_preview_stage)
 	var is_quick: bool = RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M
-	_apply_minimal_ghost_button(mode_quick_button, _focus_accent, is_quick, 8)
-	_apply_minimal_ghost_button(mode_standard_button, _focus_accent, not is_quick, 8)
+	_apply_minimal_ghost_button(mode_quick_button, accent, is_quick, 8)
+	_apply_minimal_ghost_button(mode_standard_button, accent, not is_quick, 8)
 
 func _refresh_heat_chips() -> void:
 	var heat_lv: int = RunConfig.get_heat_level()
@@ -759,7 +1159,7 @@ func _refresh_heat_chips() -> void:
 		heat_badge_label.text = "HEAT Lv.%d · 金币 +%d%%" % [heat_lv, bonus_pct]
 		heat_badge_label.add_theme_color_override(
 			&"font_color",
-			Color(0.98, 0.76, 0.42, 0.96) if heat_lv > 0 else Color(0.66, 0.72, 0.82, 0.64)
+			Color(0.98, 0.78, 0.44, 0.96) if heat_lv > 0 else Color(0.68, 0.74, 0.84, 0.64)
 		)
 	for spec: Dictionary in RunConfig.HEAT_AFFIX_CATALOG:
 		var aid: String = String(spec.get("id", ""))
@@ -772,7 +1172,7 @@ func _refresh_heat_chips() -> void:
 
 func _refresh_brief_summary() -> void:
 	var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
-	var scfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
+	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 	var pace_str: String = "03:00" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10:00"
 	var heat_lv: int = RunConfig.get_heat_level()
 	var suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
@@ -780,176 +1180,132 @@ func _refresh_brief_summary() -> void:
 		suffix += "  ·  %s" % String(RunConfig.active_gemini_contract.get("contract_name", "AI契约")).left(8)
 	brief_hint_label.text = "%s  ·  %s  ·  %s%s" % [
 		String(ccfg.get("name", "林加班")),
-		_short_stage_name(RunConfig.selected_stage, String(scfg.get("name", ""))),
+		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
 		pace_str,
 		suffix,
 	]
 
-func _on_bg_draw() -> void:
-	var sz: Vector2 = bg_canvas.size
-	# 顶部细如发丝的极简分隔线
-	bg_canvas.draw_line(Vector2(68.0, 92.0), Vector2(sz.x - 68.0, 92.0), Color(1.0, 1.0, 1.0, 0.08), 1.0, true)
-	# 左右两栏之间若隐若现的极细竖向中轴呼吸线
-	var mid_x: float = sz.x * 0.545
-	bg_canvas.draw_line(Vector2(mid_x, 128.0), Vector2(mid_x, sz.y - 54.0), Color(1.0, 1.0, 1.0, 0.06), 1.0, true)
-
-func _on_focus_halo_draw() -> void:
-	var sz: Vector2 = focus_halo_canvas.size
-	var center: Vector2 = sz * 0.5
-	var r_main: float = minf(sz.x, sz.y) * 0.42
-	var accent: Color = _cur_char_accent
-	var pulse: float = 0.5 + 0.5 * sin(_phase * 1.9)
-
-	# 1. 极淡大号杂志编排数字水印（营造氛围与高级纵深感）
-	var font: Font = ThemeDB.fallback_font
-	if font != null:
-		var code: String = _character_editorial_code(_preview_character)
-		focus_halo_canvas.draw_string(
-			font,
-			Vector2(10.0, 92.0),
-			code,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			86,
-			Color(accent.r, accent.g, accent.b, 0.065)
-		)
-
-	# 2. 多层羽化柔和舞台聚光背晕（彻底消除生硬圆边，与背景体积光融为一体）
-	for step_i: int in range(7):
-		var frac: float = float(step_i + 1) / 7.0
-		var rad: float = r_main * lerpf(1.38, 0.42, frac)
-		var alpha: float = (0.012 + 0.008 * frac) * (0.85 + 0.15 * pulse)
-		focus_halo_canvas.draw_circle(center + Vector2(0.0, -8.0), rad, Color(accent.r, accent.g, accent.b, alpha))
-
-	# 3. 极简细线环形轨道（1px 呼吸光环 + 缓慢漂移微光点）
-	focus_halo_canvas.draw_arc(center + Vector2(0.0, -8.0), r_main * 0.96, 0.0, TAU, 72, Color(1.0, 1.0, 1.0, 0.08), 1.0, true)
-	var arc_start: float = _phase * 0.35
-	focus_halo_canvas.draw_arc(center + Vector2(0.0, -8.0), r_main * 0.96, arc_start, arc_start + 1.15, 28, Color(accent.r, accent.g, accent.b, 0.52), 1.8, true)
-	focus_halo_canvas.draw_arc(center + Vector2(0.0, -8.0), r_main * 0.96, arc_start + PI, arc_start + PI + 0.65, 20, Color(1.0, 1.0, 1.0, 0.28), 1.4, true)
-
-	# 4. 脚底柔和透视光面投影底座
-	var base_y: float = center.y + r_main * 0.78
-	focus_halo_canvas.draw_set_transform(Vector2(center.x, base_y), 0.0, Vector2(1.0, 0.24))
-	focus_halo_canvas.draw_circle(Vector2.ZERO, r_main * 0.82, Color(0.0, 0.0, 0.0, 0.32))
-	focus_halo_canvas.draw_arc(Vector2.ZERO, r_main * 0.84, 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.34), 1.6, true)
-	focus_halo_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-func _on_stat_bars_draw() -> void:
-	var font: Font = ThemeDB.fallback_font
-	if font == null or _stat_rows.is_empty():
+func _on_carousel_gui_input(event: InputEvent, step: SelectStep) -> void:
+	if not _is_open or step != _active_step:
 		return
-	var sz: Vector2 = stat_bars_canvas.size
-	# 2×2 紧凑极简极细属性条（4px 细轨，极度清爽）
-	var col_gap: float = 28.0
-	var col_w: float = maxf((sz.x - col_gap) * 0.5, 120.0)
-	var row_h: float = 34.0
-	for i: int in range(mini(_stat_rows.size(), 4)):
-		var r: int = i / 2
-		var c: int = i % 2
-		var x0: float = float(c) * (col_w + col_gap)
-		var y0: float = float(r) * row_h + 2.0
-		var row: Dictionary = _stat_rows[i]
-		var label_txt: String = String(row.get("label", ""))
-		var val_txt: String = String(row.get("value", ""))
-		var ratio: float = _display_stat_ratios[i] if i < _display_stat_ratios.size() else float(row.get("ratio", 0.5))
-		var col: Color = _soften_accent(row.get("color", _focus_accent) as Color)
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_step_carousel(step, -1)
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_step_carousel(step, 1)
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_is_dragging = true
+				_drag_step = step
+				_drag_total_abs_dx = 0.0
+				_drag_velocity_x = 0.0
+				_last_drag_msec = Time.get_ticks_msec()
+			elif _is_dragging and _drag_step == step:
+				_is_dragging = false
+				if _drag_total_abs_dx < DRAG_CLICK_THRESHOLD_PX:
+					var stage_ctrl: Control = char_carousel_stage if step == SelectStep.CHARACTER else stage_carousel_stage
+					var card_w: float = CHAR_CARD_SIZE.x if step == SelectStep.CHARACTER else STAGE_CARD_SIZE.x
+					var dx_center: float = mb.position.x - stage_ctrl.size.x * 0.5
+					if dx_center < -card_w * 0.52:
+						_step_carousel(step, -1)
+					elif dx_center > card_w * 0.52:
+						_step_carousel(step, 1)
+				else:
+					finish_carousel_drag(_drag_velocity_x, false, int(step))
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _is_dragging and _drag_step == step:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		var now_ms: int = Time.get_ticks_msec()
+		var dt_s: float = maxf(float(now_ms - _last_drag_msec) * 0.001, 0.004)
+		_last_drag_msec = now_ms
+		_drag_total_abs_dx += absf(mm.relative.x)
+		_drag_velocity_x = lerpf(_drag_velocity_x, mm.relative.x / dt_s, 0.45)
+		drag_carousel_by(mm.relative.x, int(step))
+		get_viewport().set_input_as_handled()
 
-		stat_bars_canvas.draw_string(font, Vector2(x0, y0 + 13.0), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.70, 0.76, 0.86, 0.78))
-		stat_bars_canvas.draw_string(font, Vector2(x0, y0 + 13.0), val_txt, HORIZONTAL_ALIGNMENT_RIGHT, col_w, 12, Color(0.95, 0.97, 1.0, 0.94))
-
-		var bar_y: float = y0 + 21.0
-		stat_bars_canvas.draw_rect(Rect2(x0, bar_y, col_w, 3.5), Color(1.0, 1.0, 1.0, 0.09), true)
-		var fill_w: float = maxf(col_w * clampf(ratio, 0.04, 1.0), 4.0)
-		stat_bars_canvas.draw_rect(Rect2(x0, bar_y, fill_w, 3.5), Color(col.r, col.g, col.b, 0.88), true)
-		stat_bars_canvas.draw_circle(Vector2(x0 + fill_w, bar_y + 1.75), 2.8, Color(1.0, 1.0, 1.0, 0.90))
-
-func _on_stage_art_draw(canvas: Control, sid: RunConfig.StageId, accent: Color) -> void:
-	var sz: Vector2 = canvas.size
-	var is_sel: bool = RunConfig.selected_stage == sid
-	var boost: float = 1.0 if is_sel else 0.55
-
-	# 右侧多段平滑羽化氛围光幕（彻底无硬弧线边界，让文字区与右侧剪影自然融合）
-	for fade_i: int in range(6):
-		var f_t: float = float(fade_i) / 6.0
-		var x_start: float = sz.x * lerpf(0.32, 0.78, f_t)
-		canvas.draw_rect(Rect2(x_start, 0.0, sz.x - x_start, sz.y), Color(accent.r, accent.g, accent.b, 0.022 * boost), true)
-
-	if sid == RunConfig.StageId.STAGE1_CYBER_OFFICE:
-		# 雨夜都市摩天楼远景剪影 + 稀疏暖黄加班窗点
-		var heights: Array[float] = [0.42, 0.68, 0.52, 0.80, 0.58, 0.72, 0.48]
-		var bw: float = (sz.x * 0.48) / float(heights.size())
-		var start_x: float = sz.x * 0.50
-		for i: int in range(heights.size()):
-			var bh: float = sz.y * heights[i]
-			var bx: float = start_x + float(i) * bw
-			canvas.draw_rect(Rect2(bx + 2.0, sz.y - bh, bw - 5.0, bh), Color(0.06, 0.07, 0.14, 0.55 * boost), true)
-			if i % 2 == 1:
-				canvas.draw_rect(Rect2(bx + 8.0, sz.y - bh + 12.0, 6.0, 3.0), Color(0.98, 0.84, 0.46, 0.42 * boost), true)
-				canvas.draw_rect(Rect2(bx + 18.0, sz.y - bh + 22.0, 8.0, 3.0), Color(accent.r, accent.g, accent.b, 0.36 * boost), true)
-	elif sid == RunConfig.StageId.STAGE2_SERVER_ROOM:
-		# 冷冽冰青数据光流线 + 服务器机柜光柱
-		for row_i: int in range(3):
-			var y_line: float = sz.y * (0.28 + float(row_i) * 0.24)
-			canvas.draw_line(Vector2(sz.x * 0.44, y_line), Vector2(sz.x - 12.0, y_line), Color(accent.r, accent.g, accent.b, 0.16 * boost), 1.0, true)
-			var dot_x: float = sz.x * 0.46 + fmod(_phase * (46.0 + float(row_i) * 18.0) + float(row_i) * 80.0, maxf(sz.x * 0.46, 60.0))
-			canvas.draw_circle(Vector2(dot_x, y_line), 2.5, Color(accent.r, accent.g, accent.b, 0.68 * boost))
-	else:
-		# 奶龙热带雨林：层叠青翠芭蕉叶远影 + 漂浮暖金萤火虫
-		for leaf_i: int in range(4):
-			var lx: float = sz.x * (0.58 + float(leaf_i) * 0.11)
-			var ly: float = sz.y * (0.88 - float(leaf_i % 2) * 0.16)
-			canvas.draw_circle(Vector2(lx, ly), 28.0 + float(leaf_i) * 4.0, Color(0.14, 0.42, 0.24, 0.24 * boost))
-		for f_i: int in range(5):
-			var fx: float = sz.x * (0.52 + float(f_i) * 0.09) + sin(_phase * 1.3 + float(f_i) * 1.9) * 8.0
-			var fy: float = sz.y * (0.26 + float(f_i % 3) * 0.24) + cos(_phase * 1.1 + float(f_i)) * 5.0
-			var fa: float = (0.35 + 0.55 * (0.5 + 0.5 * sin(_phase * 2.4 + float(f_i) * 2.1))) * boost
-			canvas.draw_circle(Vector2(fx, fy), 2.2, Color(0.98, 0.90, 0.46, fa))
-
-func _on_launch_sheen_draw() -> void:
-	var sz: Vector2 = launch_sheen_canvas.size
-	var x_pos: float = fmod(_phase * 190.0, sz.x + 260.0) - 130.0
-	var pts: PackedVector2Array = PackedVector2Array([
-		Vector2(x_pos, 0.0),
-		Vector2(x_pos + 68.0, 0.0),
-		Vector2(x_pos + 24.0, sz.y),
-		Vector2(x_pos - 44.0, sz.y),
-	])
-	launch_sheen_canvas.draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, 0.18))
-
-func _on_character_slot_clicked(cid: RunConfig.CharacterId) -> void:
+func _step_carousel(step: SelectStep, delta_dir: int) -> void:
+	if delta_dir == 0:
+		return
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-	focus_character(cid)
+	if step == SelectStep.CHARACTER:
+		_char_target_scroll = roundf(_char_target_scroll) + float(delta_dir)
+		_sync_preview_from_char_scroll(true)
+	else:
+		_stage_target_scroll = roundf(_stage_target_scroll) + float(delta_dir)
+		_sync_preview_from_stage_scroll(true)
 
-func _on_focus_action_pressed() -> void:
+func _sync_preview_from_char_scroll(use_target: bool) -> void:
+	if _char_cards.is_empty():
+		return
+	var n: int = _char_cards.size()
+	var ref_val: float = _char_target_scroll if use_target else _char_scroll
+	var idx: int = posmod(int(roundf(ref_val)), n)
+	var cid: RunConfig.CharacterId = _char_cards[idx].char_id
+	if _preview_character != cid:
+		_ju_fufu_preview_pose = 0
+		_preview_character = cid
+		var ckey: String = RunConfig.get_character_key(cid)
+		if SaveManager.is_character_unlocked(ckey):
+			RunConfig.selected_character = cid
+		refresh_view()
+
+func _sync_preview_from_stage_scroll(use_target: bool) -> void:
+	if _stage_cards.is_empty():
+		return
+	var n: int = _stage_cards.size()
+	var ref_val: float = _stage_target_scroll if use_target else _stage_scroll
+	var idx: int = posmod(int(roundf(ref_val)), n)
+	var sid: RunConfig.StageId = _stage_cards[idx].stage_id
+	if _preview_stage != sid:
+		_preview_stage = sid
+		var skey: String = RunConfig.get_stage_key(sid)
+		if SaveManager.is_stage_unlocked(skey):
+			RunConfig.selected_stage = sid
+		refresh_view()
+
+func _on_top_back_pressed() -> void:
+	if _active_step == SelectStep.STAGE:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		show_step(SelectStep.CHARACTER)
+	else:
+		hide_loadout()
+
+func _on_char_primary_pressed() -> void:
 	var cfg: Dictionary = RunConfig.get_character_config(_preview_character)
 	var ckey: String = String(cfg.get("key", ""))
-	var cost: int = int(cfg.get("unlock_cost", 0))
 	if SaveManager.is_character_unlocked(ckey):
 		RunConfig.selected_character = _preview_character
 		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-		refresh_view()
+		show_step(SelectStep.STAGE)
 		return
+	var cost: int = int(cfg.get("unlock_cost", 0))
 	if SaveManager.try_unlock_character(ckey, cost):
 		RunConfig.selected_character = _preview_character
 		AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
 		refresh_view()
-		_pop_focus_sprite()
 
-func _on_stage_clicked(sid: RunConfig.StageId) -> void:
-	var skey: String = RunConfig.get_stage_key(sid)
-	if SaveManager.is_stage_unlocked(skey):
-		RunConfig.selected_stage = sid
-		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-		refresh_view()
-
-func _on_stage_unlock_clicked(sid: RunConfig.StageId) -> void:
-	var cfg: Dictionary = RunConfig.get_stage_config(sid)
-	var skey: String = String(cfg.get("key", ""))
-	var cost: int = int(cfg.get("unlock_cost", 0))
-	if SaveManager.try_unlock_stage(skey, cost):
-		RunConfig.selected_stage = sid
-		AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
-		refresh_view()
+func _on_stage_primary_pressed() -> void:
+	var skey: String = RunConfig.get_stage_key(_preview_stage)
+	if not SaveManager.is_stage_unlocked(skey):
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		var cost: int = int(scfg.get("unlock_cost", 0))
+		if SaveManager.try_unlock_stage(skey, cost):
+			RunConfig.selected_stage = _preview_stage
+			AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
+			refresh_view()
+		return
+	RunConfig.selected_stage = _preview_stage
+	_ensure_valid_selection()
+	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
+	_is_open = false
+	_is_dragging = false
+	root_control.visible = false
+	launch_requested.emit()
 
 func _on_mode_selected(mode: RunConfig.StageMode) -> void:
 	RunConfig.selected_mode = mode
@@ -961,12 +1317,118 @@ func _on_heat_chip_toggled(affix_id: String) -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	refresh_view()
 
-func _on_launch_pressed() -> void:
-	_ensure_valid_selection()
-	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
-	_is_open = false
-	root_control.visible = false
-	launch_requested.emit()
+func _on_bg_draw() -> void:
+	var sz: Vector2 = bg_canvas.size
+	bg_canvas.draw_line(Vector2(68.0, 88.0), Vector2(sz.x - 68.0, 88.0), Color(1.0, 1.0, 1.0, 0.08), 1.0, true)
+
+func _on_char_carousel_bg_draw() -> void:
+	_draw_stage_spotlight(char_carousel_canvas, _cur_char_accent)
+
+func _on_stage_carousel_bg_draw() -> void:
+	_draw_stage_spotlight(stage_carousel_canvas, _stage_palette_accent(_preview_stage))
+
+func _draw_stage_spotlight(canvas: Control, accent: Color) -> void:
+	var sz: Vector2 = canvas.size
+	var center: Vector2 = Vector2(sz.x * 0.5, sz.y * 0.50)
+	var pulse: float = 0.5 + 0.5 * sin(_phase * 1.8)
+	for step_i: int in range(6):
+		var frac: float = float(step_i + 1) / 6.0
+		var rx: float = lerpf(280.0, 95.0, frac)
+		var alpha: float = (0.011 + 0.008 * frac) * (0.88 + 0.12 * pulse)
+		canvas.draw_circle(center, rx, Color(accent.r, accent.g, accent.b, alpha))
+	# 中央卡脚底柔和椭圆形舞台倒影光环
+	var base_y: float = sz.y * 0.91
+	canvas.draw_set_transform(Vector2(center.x, base_y), 0.0, Vector2(1.0, 0.16))
+	canvas.draw_circle(Vector2.ZERO, 210.0, Color(0.0, 0.0, 0.0, 0.28))
+	canvas.draw_arc(Vector2.ZERO, 215.0, 0.0, TAU, 56, Color(accent.r, accent.g, accent.b, 0.28), 1.4, true)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _on_char_card_art_draw(canvas: Control, cid: RunConfig.CharacterId, accent: Color) -> void:
+	var sz: Vector2 = canvas.size
+	var center: Vector2 = Vector2(sz.x * 0.5, sz.y * 0.45)
+	var is_focus: bool = cid == _preview_character
+	var boost: float = 1.0 if is_focus else 0.40
+	for s_i: int in range(5):
+		var t: float = float(s_i + 1) / 5.0
+		canvas.draw_circle(center, lerpf(145.0, 48.0, t), Color(accent.r, accent.g, accent.b, 0.024 * boost))
+	canvas.draw_arc(center, 112.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.06 * boost), 1.0, true)
+	if is_focus:
+		var a0: float = _phase * 0.42
+		canvas.draw_arc(center, 112.0, a0, a0 + 1.10, 24, Color(accent.r, accent.g, accent.b, 0.55), 1.8, true)
+
+func _on_stage_card_art_draw(canvas: Control, sid: RunConfig.StageId, accent: Color) -> void:
+	var sz: Vector2 = canvas.size
+	var is_focus: bool = sid == _preview_stage
+	var boost: float = 1.0 if is_focus else 0.45
+	# 顶部柔和氛围色光晕
+	for s_i: int in range(5):
+		var t: float = float(s_i + 1) / 5.0
+		canvas.draw_circle(Vector2(sz.x * 0.5, sz.y * 0.36), lerpf(185.0, 56.0, t), Color(accent.r, accent.g, accent.b, 0.026 * boost))
+
+	if sid == RunConfig.StageId.STAGE1_CYBER_OFFICE:
+		var heights: Array[float] = [0.34, 0.56, 0.42, 0.68, 0.48, 0.60, 0.38]
+		var bw: float = (sz.x - 32.0) / float(heights.size())
+		for i: int in range(heights.size()):
+			var bh: float = sz.y * 0.44 * heights[i]
+			var bx: float = 16.0 + float(i) * bw
+			canvas.draw_rect(Rect2(bx + 2.0, sz.y * 0.66 - bh, bw - 5.0, bh), Color(0.05, 0.06, 0.13, 0.58 * boost), true)
+			if i % 2 == 1:
+				canvas.draw_rect(Rect2(bx + 8.0, sz.y * 0.66 - bh + 12.0, 7.0, 3.0), Color(0.98, 0.84, 0.44, 0.44 * boost), true)
+	elif sid == RunConfig.StageId.STAGE2_SERVER_ROOM:
+		for r_i: int in range(4):
+			var ly: float = sz.y * (0.24 + float(r_i) * 0.13)
+			canvas.draw_line(Vector2(20.0, ly), Vector2(sz.x - 20.0, ly), Color(accent.r, accent.g, accent.b, 0.16 * boost), 1.0, true)
+			var dx: float = 24.0 + fmod(_phase * (52.0 + float(r_i) * 16.0) + float(r_i) * 65.0, maxf(sz.x - 48.0, 40.0))
+			canvas.draw_circle(Vector2(dx, ly), 2.6, Color(accent.r, accent.g, accent.b, 0.72 * boost))
+	else:
+		for l_i: int in range(5):
+			var lx: float = sz.x * (0.14 + float(l_i) * 0.18)
+			var ly: float = sz.y * (0.64 - float(l_i % 2) * 0.08)
+			canvas.draw_circle(Vector2(lx, ly), 34.0, Color(0.14, 0.44, 0.24, 0.22 * boost))
+		for f_i: int in range(6):
+			var fx: float = sz.x * (0.15 + float(f_i) * 0.14) + sin(_phase * 1.3 + float(f_i) * 1.8) * 9.0
+			var fy: float = sz.y * (0.24 + float(f_i % 3) * 0.15) + cos(_phase * 1.1 + float(f_i)) * 6.0
+			var fa: float = (0.36 + 0.56 * (0.5 + 0.5 * sin(_phase * 2.3 + float(f_i) * 2.0))) * boost
+			canvas.draw_circle(Vector2(fx, fy), 2.4, Color(0.98, 0.90, 0.46, fa))
+
+func _on_stat_bars_draw() -> void:
+	var font: Font = ThemeDB.fallback_font
+	if font == null or _stat_rows.is_empty():
+		return
+	var sz: Vector2 = stat_bars_canvas.size
+	var col_gap: float = 26.0
+	var col_w: float = maxf((sz.x - col_gap) * 0.5, 120.0)
+	var row_h: float = 32.0
+	for i: int in range(mini(_stat_rows.size(), 4)):
+		var r: int = i / 2
+		var c: int = i % 2
+		var x0: float = float(c) * (col_w + col_gap)
+		var y0: float = float(r) * row_h + 2.0
+		var row: Dictionary = _stat_rows[i]
+		var label_txt: String = String(row.get("label", ""))
+		var val_txt: String = String(row.get("value", ""))
+		var ratio: float = _display_stat_ratios[i] if i < _display_stat_ratios.size() else float(row.get("ratio", 0.5))
+		var col: Color = _soften_accent(row.get("color", _focus_accent) as Color)
+
+		stat_bars_canvas.draw_string(font, Vector2(x0, y0 + 12.0), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.70, 0.76, 0.86, 0.78))
+		stat_bars_canvas.draw_string(font, Vector2(x0, y0 + 12.0), val_txt, HORIZONTAL_ALIGNMENT_RIGHT, col_w, 12, Color(0.95, 0.97, 1.0, 0.94))
+
+		var bar_y: float = y0 + 20.0
+		stat_bars_canvas.draw_rect(Rect2(x0, bar_y, col_w, 3.5), Color(1.0, 1.0, 1.0, 0.09), true)
+		var fill_w: float = maxf(col_w * clampf(ratio, 0.04, 1.0), 4.0)
+		stat_bars_canvas.draw_rect(Rect2(x0, bar_y, fill_w, 3.5), Color(col.r, col.g, col.b, 0.88), true)
+		stat_bars_canvas.draw_circle(Vector2(x0 + fill_w, bar_y + 1.75), 2.6, Color(1.0, 1.0, 1.0, 0.90))
+
+func _on_sheen_draw(canvas: Control) -> void:
+	var sz: Vector2 = canvas.size
+	var x_pos: float = fmod(_phase * 185.0, sz.x + 240.0) - 120.0
+	var pts: PackedVector2Array = PackedVector2Array([
+		Vector2(x_pos, 0.0),
+		Vector2(x_pos + 62.0, 0.0),
+		Vector2(x_pos + 22.0, sz.y),
+		Vector2(x_pos - 40.0, sz.y),
+	])
+	canvas.draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, 0.18))
 
 func _ensure_valid_selection() -> void:
 	if not SaveManager.is_character_unlocked(RunConfig.get_character_key(RunConfig.selected_character)):
@@ -974,14 +1436,17 @@ func _ensure_valid_selection() -> void:
 	if not SaveManager.is_stage_unlocked(RunConfig.get_stage_key(RunConfig.selected_stage)):
 		RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 
-func _pop_focus_sprite() -> void:
-	if focus_sprite_rect == null or not is_inside_tree():
-		return
-	focus_sprite_rect.scale = Vector2(0.92, 0.92)
-	focus_sprite_rect.modulate.a = 0.65
-	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(focus_sprite_rect, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(focus_sprite_rect, "modulate:a", 1.0, 0.22)
+func _find_char_index(cid: RunConfig.CharacterId) -> int:
+	for cv: _CharCardView in _char_cards:
+		if cv.char_id == cid:
+			return cv.index
+	return 0
+
+func _find_stage_index(sid: RunConfig.StageId) -> int:
+	for sv: _StageCardView in _stage_cards:
+		if sv.stage_id == sid:
+			return sv.index
+	return 0
 
 func _get_ju_fufu_pose_texture(pose_index: int) -> Texture2D:
 	match pose_index:

@@ -544,10 +544,11 @@ func _test_ui_render_and_capture() -> String:
 				img_l.save_png(capture_dir.path_join("levelup_r23_r26_memes.png"))
 	await _dispose_node(screen)
 
-	# 额外校验全新极简氛围感 LoadoutSelectScreen（并支持实机 Vulkan 双主题截图核验）
+	# 额外校验分步式可拖动 3 卡聚光轮播选人 / 选图界面（含亮度对比、第 4 卡拖动浮现与实机 Vulkan 截图）
 	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
 	add_child(loadout)
 	SaveManager.add_gold(500)
+	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUAN, 80)
 	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUFUFU, 100)
 	SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_NAILONG, 220)
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
@@ -555,22 +556,73 @@ func _test_ui_render_and_capture() -> String:
 	loadout.show_loadout()
 	for _k: int in range(6):
 		await get_tree().process_frame
-	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
-		var tex_lo1: Texture2D = get_viewport().get_texture()
-		if tex_lo1 != null:
-			var img_lo1: Image = tex_lo1.get_image()
-			if img_lo1 != null:
-				img_lo1.save_png(capture_dir.path_join("loadout_minimal_stage1.png"))
 
-	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
-	loadout.focus_character(RunConfig.CharacterId.JU_FUFU)
-	for _k2: int in range(18):
+	if loadout.get_active_step() != LoadoutSelectScreen.SelectStep.CHARACTER:
+		await _dispose_node(loadout)
+		return "show_loadout 默认应进入独立的「选择角色」界面"
+	if loadout.get_visible_character_card_count() != 3:
+		await _dispose_node(loadout)
+		return "选择角色界面静止时应严格只显示 3 张卡片，实际 %d" % loadout.get_visible_character_card_count()
+	var c0_b: float = loadout.get_character_card_brightness(0)
+	var c1_b: float = loadout.get_character_card_brightness(1)
+	var c2_b: float = loadout.get_character_card_brightness(2)
+	if c0_b < 0.98 or c1_b > 0.55 or c2_b > 0.01:
+		await _dispose_node(loadout)
+		return "角色卡亮度层级或隐藏规则异常（center=%.2f side=%.2f hidden=%.2f）" % [c0_b, c1_b, c2_b]
+
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var tex_c1: Texture2D = get_viewport().get_texture()
+		if tex_c1 != null:
+			var img_c1: Image = tex_c1.get_image()
+			if img_c1 != null:
+				img_c1.save_png(capture_dir.path_join("step1_char_carousel_lin.png"))
+
+	# 模拟水平向左拖动 1 格：原本隐藏的第 3 索引卡（赛博禅师）浮现入镜，卷王阿强进入中央高亮态
+	loadout.drag_carousel_by(-LoadoutSelectScreen.CHAR_CARD_SPACING)
+	loadout.finish_carousel_drag(0.0, true)
+	await get_tree().process_frame
+	if loadout.get_visible_character_card_count() != 3 or loadout.get_character_card_brightness(1) < 0.98 or loadout.get_character_card_brightness(2) <= 0.15 or loadout.get_character_card_brightness(3) > 0.01:
+		await _dispose_node(loadout)
+		return "向左拖动后第 4 张隐藏角色未正确浮现或亮度切换异常（b1=%.2f b2=%.2f b3=%.2f vis=%d）" % [
+			loadout.get_character_card_brightness(1),
+			loadout.get_character_card_brightness(2),
+			loadout.get_character_card_brightness(3),
+			loadout.get_visible_character_card_count(),
+		]
+
+	# 聚焦橘福福并截图
+	loadout.focus_character(RunConfig.CharacterId.JU_FUFU, true)
+	for _kf: int in range(12):
 		await get_tree().process_frame
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
-		var tex_lo3: Texture2D = get_viewport().get_texture()
-		if tex_lo3 != null:
-			var img_lo3: Image = tex_lo3.get_image()
-			if img_lo3 != null:
-				img_lo3.save_png(capture_dir.path_join("loadout_minimal_stage3_fufu.png"))
+		var tex_cf: Texture2D = get_viewport().get_texture()
+		if tex_cf != null:
+			var img_cf: Image = tex_cf.get_image()
+			if img_cf != null:
+				img_cf.save_png(capture_dir.path_join("step1_char_carousel_fufu.png"))
+
+	# 切换至独立的「选择地图」界面，验证 3 卡轮播拖动与奶龙雨林亮度聚焦
+	loadout.show_step(LoadoutSelectScreen.SelectStep.STAGE)
+	await get_tree().process_frame
+	if loadout.get_active_step() != LoadoutSelectScreen.SelectStep.STAGE:
+		await _dispose_node(loadout)
+		return "未能切换至独立的「选择地图」界面"
+	loadout.drag_carousel_by(LoadoutSelectScreen.STAGE_CARD_SPACING)
+	loadout.finish_carousel_drag(0.0, true)
+	for _ks: int in range(16):
+		await get_tree().process_frame
+	if loadout.get_visible_stage_card_count() != 3 or loadout.get_preview_stage() != RunConfig.StageId.STAGE3_NAILONG_ARENA:
+		await _dispose_node(loadout)
+		return "选择地图向右拖动未切换至奶龙雨林广场（stage=%d vis=%d）" % [int(loadout.get_preview_stage()), loadout.get_visible_stage_card_count()]
+	if loadout.get_stage_card_brightness(2) < 0.98 or loadout.get_stage_card_brightness(0) > 0.55:
+		await _dispose_node(loadout)
+		return "地图卡选中高亮与未选中压暗对比异常（sel=%.2f side=%.2f）" % [loadout.get_stage_card_brightness(2), loadout.get_stage_card_brightness(0)]
+
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var tex_s3: Texture2D = get_viewport().get_texture()
+		if tex_s3 != null:
+			var img_s3: Image = tex_s3.get_image()
+			if img_s3 != null:
+				img_s3.save_png(capture_dir.path_join("step2_stage_carousel_rainforest.png"))
 	await _dispose_node(loadout)
 	return ""
