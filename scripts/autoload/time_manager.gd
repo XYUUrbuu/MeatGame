@@ -55,6 +55,8 @@ var speed_multiplier: float = NORMAL_SPEED_MULTIPLIER
 var active_state: TimeState = TimeState.NORMAL
 ## 当前音频域是否应启用慢动作低通滤波。
 var is_audio_lowpass_active: bool = false
+## 敌方专属时停剩余时长（秒，来自 S13《时间差不多咯》：仅冻结敌军与敌方弹幕，主角与己方输出保持自由移动）。
+var hostile_time_stop_remaining: float = 0.0
 
 var _next_handle_id: int = 1
 var _requests: Array[TimeRequest] = []
@@ -80,6 +82,10 @@ func step(real_delta: float) -> void:
 		return
 
 	_step_hitstop_timers(dt)
+	if hostile_time_stop_remaining > _EPSILON:
+		hostile_time_stop_remaining = maxf(hostile_time_stop_remaining - dt * combat_scale, 0.0)
+		if hostile_time_stop_remaining <= _EPSILON:
+			hostile_time_stop_remaining = 0.0
 
 	var expired_any: bool = false
 	for i: int in range(_requests.size() - 1, -1, -1):
@@ -190,16 +196,39 @@ func clear_hitstop(entity: Object) -> void:
 		return
 	_hitstop_timers.erase(entity.get_instance_id())
 
+## 开启敌方专属时停（冻结所有 enemies 与 enemy_hazards 组内实体，主角与玩家武器不受影响）；重复触发取最大值。
+func request_hostile_time_stop(duration: float) -> float:
+	if duration <= 0.0:
+		return hostile_time_stop_remaining
+	hostile_time_stop_remaining = maxf(hostile_time_stop_remaining, duration)
+	return hostile_time_stop_remaining
+
+## 立即解除敌方专属时停。
+func clear_hostile_time_stop() -> void:
+	hostile_time_stop_remaining = 0.0
+
+## 查询当前是否处于敌方专属时停状态。
+func is_hostile_time_stopped() -> bool:
+	return hostile_time_stop_remaining > _EPSILON
+
+## 查询敌方专属时停剩余时长（秒）。
+func get_hostile_time_stop_remaining() -> float:
+	return hostile_time_stop_remaining
+
 ## 返回受战斗逻辑时钟缩放后的帧时间增量（Pause 时恒为 0.0）。
 func get_combat_delta(real_delta: float) -> float:
 	if active_state == TimeState.PAUSE:
 		return 0.0
 	return maxf(real_delta, 0.0) * combat_scale
 
-## 返回单个战斗实体本帧应使用的有效时间增量（Pause 或处于局部顿帧时返回 0.0）。
+## 返回单个战斗实体本帧应使用的有效时间增量（Pause、处于局部顿帧或敌方时停期间的敌对实体返回 0.0）。
 func get_entity_delta(entity: Object, real_delta: float) -> float:
 	if is_in_hitstop(entity):
 		return 0.0
+	if hostile_time_stop_remaining > _EPSILON and entity is Node:
+		var node_ref: Node = entity as Node
+		if node_ref.is_in_group(&"enemies") or node_ref.is_in_group(&"enemy_hazards"):
+			return 0.0
 	return get_combat_delta(real_delta)
 
 ## 查询指定句柄请求的剩余时间（手动持续请求返回 -1.0，不存在返回 0.0）。
@@ -258,6 +287,7 @@ func reset() -> void:
 	speed_multiplier = NORMAL_SPEED_MULTIPLIER
 	_requests.clear()
 	_hitstop_timers.clear()
+	hostile_time_stop_remaining = 0.0
 	_recompute_state(true)
 	if had_custom_speed:
 		speed_multiplier_changed.emit(speed_multiplier)

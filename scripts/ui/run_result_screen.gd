@@ -450,6 +450,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "赛博锦鲤龙魂"
 		&"S11_COME_HERE":
 			return "你过来啊！"
+		&"S12_LOVE_MYSELF":
+			return "爱你老己"
+		&"S13_TIME_ALMOST_UP":
+			return "时间差不多咯"
 		&"S03_REVIVE_FUSION":
 			return "复活甲·彻底疯狂"
 		&"proc_chain_lightning":

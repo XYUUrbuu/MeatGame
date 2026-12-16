@@ -7,6 +7,8 @@ extends Area2D
 
 ## 碰撞层掩码：Layer 4（enemy_hazard）。
 const ENEMY_HAZARD_LAYER: int = 1 << 3
+## 场景组名：供时停冻结与近身清弹技能统一检索全部活跃敌方威胁。
+const HAZARD_GROUP: StringName = &"enemy_hazards"
 ## 渲染层级契约（GDD v2.1 第九章 9.4：敌方弹幕独占 100–120 最高可读性层）。
 const HAZARD_Z_INDEX: int = 110
 
@@ -66,6 +68,8 @@ func _ready() -> void:
 	monitoring = false
 	monitorable = true
 	z_index = HAZARD_Z_INDEX
+	if not is_in_group(HAZARD_GROUP):
+		add_to_group(HAZARD_GROUP)
 	_ensure_collision_shape()
 	queue_redraw()
 
@@ -94,6 +98,8 @@ func on_pool_acquired() -> void:
 	collision_mask = 0
 	monitoring = false
 	monitorable = true
+	if not is_in_group(HAZARD_GROUP):
+		add_to_group(HAZARD_GROUP)
 	reassign_hazard_id()
 	queue_redraw()
 

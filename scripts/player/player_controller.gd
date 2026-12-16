@@ -182,6 +182,9 @@ var _death_defy_overlay_timer: float = 0.0
 var _death_defy_overlay_base_scale: float = 0.22
 ## 是否绘制调试用受击椭圆线框（正常游戏默认关闭，按 F3 调试时开启）。
 @export var show_debug_hurtbox: bool = false
+## 临时粉金护盾值（如 S12《爱你老己》溢出治疗转化的护盾，优先吸收受击伤害）。
+var temp_shield_hp: float = 0.0
+var _temp_shield_timer: float = 0.0
 ## 最大冲刺充能次数。
 var max_dash_charges: int = 1
 ## 当前可用冲刺充能次数。
@@ -370,6 +373,30 @@ func heal(amount: float) -> float:
 	current_hp = minf(current_hp + amount, max_hp)
 	return current_hp - before
 
+## 赋予临时护盾（上限为 max_hp * 0.65，优先抵挡受击伤害，到期自动消散）。
+func add_temp_shield(amount: float, duration_sec: float = 5.0) -> float:
+	if is_dead or amount <= 0.0 or duration_sec <= 0.0:
+		return temp_shield_hp
+	var cap: float = maxf(max_hp * 0.65, 40.0)
+	temp_shield_hp = minf(temp_shield_hp + amount, cap)
+	_temp_shield_timer = maxf(_temp_shield_timer, duration_sec)
+	queue_redraw()
+	return temp_shield_hp
+
+## 返回当前临时护盾值。
+func get_temp_shield_hp() -> float:
+	return temp_shield_hp
+
+## 返还一定比例的冲刺剩余冷却（例如 S12《爱你老己》提神回充）。
+func refund_dash_cooldown_ratio(ratio: float) -> void:
+	if ratio <= 0.0:
+		return
+	if current_dash_charges < max_dash_charges and dash_cooldown_remaining > 0.0:
+		dash_cooldown_remaining = maxf(dash_cooldown_remaining * (1.0 - clampf(ratio, 0.0, 1.0)), 0.0)
+		if dash_cooldown_remaining <= _EPSILON:
+			current_dash_charges = mini(current_dash_charges + 1, max_dash_charges)
+			dash_cooldown_remaining = get_effective_dash_cooldown() if current_dash_charges < max_dash_charges else 0.0
+
 ## 乘法缩减冲刺冷却（ratio = 0.10 表示 -10%，最终有效冷却仍由 0.8s 下限保护）。
 func add_dash_cooldown_reduction_ratio(ratio: float) -> void:
 	var factor: float = clampf(1.0 - ratio, 0.1, 2.0)
@@ -392,6 +419,8 @@ func reset_stat_modifiers() -> void:
 	has_revive_armor_fusion = false
 	_external_pull_velocity = Vector2.ZERO
 	coffee_aura_active = false
+	temp_shield_hp = 0.0
+	_temp_shield_timer = 0.0
 	death_defy_level = 0
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
@@ -692,6 +721,22 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 		return false
 	if is_dead or amount <= 0.0 or is_invulnerable():
 		return false
+	if temp_shield_hp > _EPSILON:
+		var absorbed: float = minf(temp_shield_hp, amount)
+		temp_shield_hp = maxf(temp_shield_hp - absorbed, 0.0)
+		amount = maxf(amount - absorbed, 0.0)
+		if temp_shield_hp <= _EPSILON:
+			temp_shield_hp = 0.0
+			_temp_shield_timer = 0.0
+		if amount <= _EPSILON:
+			_hurt_iframes_timer = maxf(_hurt_iframes_timer, 0.35)
+			_squash_scale = Vector2(1.18, 0.84)
+			if is_inside_tree():
+				VFXManager.spawn_aura_pulse(global_position, 58.0, Color(1.75, 0.62, 1.25, 1.0), Color(2.05, 1.72, 0.56, 1.0), 0.28)
+				VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -48.0), "老己护盾!", Color(1.48, 0.64, 1.12, 1.0), 22)
+				AudioManager.play_sfx(&"sfx_graze", 0.05, 0.0, 0.04)
+			queue_redraw()
+			return true
 	if (current_hp - amount) <= _EPSILON and death_defy_level > 0 and _death_defy_cooldown_timer <= _EPSILON:
 		if has_revive_armor_fusion:
 			current_hp = maxf(1.0, max_hp * 0.30)
@@ -939,6 +984,10 @@ func _tick_timers(dt: float) -> void:
 		_dash_iframes_timer = _decrement_timer(_dash_iframes_timer, dt)
 	if _hurt_iframes_timer > 0.0:
 		_hurt_iframes_timer = _decrement_timer(_hurt_iframes_timer, dt)
+	if _temp_shield_timer > 0.0:
+		_temp_shield_timer = _decrement_timer(_temp_shield_timer, dt)
+		if _temp_shield_timer <= _EPSILON:
+			temp_shield_hp = 0.0
 	if _death_defy_invuln_timer > 0.0:
 		_death_defy_invuln_timer = _decrement_timer(_death_defy_invuln_timer, dt)
 		current_hp = maxf(current_hp, 1.0)
@@ -1275,6 +1324,15 @@ func _draw() -> void:
 		var aura_r: float = lerpf(32.0, 40.0, pulse_c)
 		draw_circle(Vector2(0.0, -6.0), aura_r, Color(1.65, 1.18, 0.24, lerpf(0.16, 0.28, pulse_c)))
 		draw_arc(Vector2(0.0, -6.0), aura_r, 0.0, TAU, 36, Color(2.05, 1.56, 0.34, lerpf(0.68, 0.96, pulse_c)), 3.0, true)
+
+	# S12《爱你老己》粉金护盾泡泡 VFX
+	if temp_shield_hp > 0.5:
+		var t_s: float = float(Time.get_ticks_msec()) * 0.008
+		var pulse_s: float = 0.5 + 0.5 * sin(t_s * 1.4)
+		var shield_r: float = lerpf(35.0, 39.5, pulse_s)
+		draw_circle(Vector2(0.0, -6.0), shield_r, Color(1.0, 0.48, 0.78, 0.14 + 0.06 * pulse_s))
+		draw_arc(Vector2(0.0, -6.0), shield_r, 0.0, TAU, 40, Color(1.95, 0.72, 1.38, 0.78 + 0.18 * pulse_s), 2.6, true)
+		draw_arc(Vector2(0.0, -6.0), shield_r - 3.5, t_s, t_s + PI * 0.7, 18, Color(2.10, 1.82, 0.62, 0.82), 2.0, true)
 
 	# 脚底柔和接地阴影与赛博青光定位环
 	draw_set_transform(Vector2(0.0, 17.0), 0.0, Vector2(1.0, 0.46))

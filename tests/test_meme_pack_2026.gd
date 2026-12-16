@@ -29,6 +29,8 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S09_WIFI_TESLA_PRISM",
 	&"S10_DRAGON_DANMAKU_CARP",
 	&"S11_COME_HERE",
+	&"S12_LOVE_MYSELF",
+	&"S13_TIME_ALMOST_UP",
 	&"R23",
 	&"R24",
 	&"R25",
@@ -55,10 +57,12 @@ func _ready() -> void:
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("Web_Card_Art_All_20_Loaded", _test_all_19_cards_loaded)
+	await _run_case("Web_Card_Art_All_22_Loaded", _test_all_19_cards_loaded)
 	await _run_case("Relic_R23_R26_Catalog_And_Codex", _test_r23_r26_catalog_and_codex)
 	await _run_case("Relic_R23_R26_Combat_Stats_Apply", _test_r23_r26_combat_stats)
 	await _run_case("S11_ComeHere_Far_Pull_And_Shockwave", _test_s11_come_here_skill)
+	await _run_case("S12_LoveMyself_Heal_Shield_ClearBullets_Hearts", _test_s12_love_myself_skill)
+	await _run_case("S13_TimeAlmostUp_Hostile_TimeStop_And_Shatter", _test_s13_time_stop_skill)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
 	RunConfig.selected_character = prev_char
@@ -69,6 +73,7 @@ func _ready() -> void:
 	AudioManager.set_boss_bgm_mode(false)
 	TimeManager.reset()
 	DamagePipeline.reset()
+	VFXManager.reset()
 	Log.info(_LOG_MODULE, "========== 验收汇总: %d 通过 / %d 失败 ==========" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -80,6 +85,7 @@ func _run_case(label: String, fn: Callable) -> void:
 	RunConfig.clear_heat_affixes()
 	TimeManager.reset()
 	DamagePipeline.reset()
+	VFXManager.reset()
 	var t0: int = Time.get_ticks_usec()
 	var err: String = String(await fn.call())
 	var elapsed_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -145,8 +151,8 @@ func _test_r23_r26_catalog_and_codex() -> String:
 	await get_tree().process_frame
 	var count: int = codex.get_relic_catalog_count()
 	await _dispose_node(codex)
-	if count < 28:
-		return "CodexScreen 遗物图鉴条目数预期 >= 28，实际 %d" % count
+	if count < 30:
+		return "CodexScreen 遗物图鉴条目数预期 >= 30，实际 %d" % count
 	return ""
 
 func _test_s11_come_here_skill() -> String:
@@ -242,6 +248,178 @@ func _test_s11_come_here_skill() -> String:
 	if float(rs.damage_by_source.get(&"S11_COME_HERE", 0.0)) <= 0.0:
 		await _dispose_node(arena)
 		return "RunState.damage_by_source 未记录 S11_COME_HERE 输出伤害"
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_s12_love_myself_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var hazards_root: Node = arena.get_node("HazardsContainer")
+
+	if not lum.grant_relic_by_id(&"S12_LOVE_MYSELF") or wc.get_love_myself_level() != 1:
+		await _dispose_node(arena)
+		return "授予 S12_LOVE_MYSELF 失败（lv=%d）" % wc.get_love_myself_level()
+	lum.grant_relic_by_id(&"S12_LOVE_MYSELF")
+	lum.grant_relic_by_id(&"S12_LOVE_MYSELF")
+	if wc.get_love_myself_level() != 3 or wc.get_love_myself_heart_count() < 6:
+		await _dispose_node(arena)
+		return "S12_LOVE_MYSELF 升阶失败（lv=%d hearts=%d）" % [wc.get_love_myself_level(), wc.get_love_myself_heart_count()]
+
+	# 扣掉 10 HP 使治疗刚好既有回血又有溢出护盾，并放置 1 颗近身普通弹幕和 2 只敌人
+	player.current_hp = maxf(player.max_hp - 10.0, 10.0)
+	var hp_before: float = player.current_hp
+	var nearby_bullet: HazardBase = HazardBase.new()
+	nearby_bullet.position = player.global_position + Vector2(80.0, 0.0)
+	nearby_bullet.configure(false, 10.0, &"test_bullet", Vector2(-120.0, 0.0), 10.0, 5.0)
+	hazards_root.add_child(nearby_bullet)
+
+	var targets: Array[EnemyBase] = []
+	for off: Vector2 in [Vector2(210.0, -40.0), Vector2(-220.0, 55.0)]:
+		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e.position = player.global_position + off
+		e.set_target(player)
+		enemies_root.add_child(e)
+		e.max_hp = 1200.0
+		e.current_hp = 1200.0
+		targets.append(e)
+
+	var entity: SkillLoveMyselfEntity = wc.trigger_love_myself_cast()
+	if entity == null:
+		await _dispose_node(arena)
+		return "trigger_love_myself_cast 返回 null"
+	if player.current_hp <= hp_before or player.get_temp_shield_hp() <= 0.0:
+		await _dispose_node(arena)
+		return "S12 未触发回血或粉金护盾（hp=%.1f->%.1f shield=%.1f）" % [hp_before, player.current_hp, player.get_temp_shield_hp()]
+	if entity.get_cleared_bullet_count() < 1:
+		await _dispose_node(arena)
+		return "S12 未清除身旁 145px 内的普通敌方弹幕"
+
+	# 验证粉金护盾真实抵挡受击伤害不扣血
+	var hp_after_heal: float = player.current_hp
+	var shield_before_hit: float = player.get_temp_shield_hp()
+	player.take_damage(8.0, &"test_shield_hit")
+	if not is_equal_approx(player.current_hp, hp_after_heal) or player.get_temp_shield_hp() >= shield_before_hit:
+		await _dispose_node(arena)
+		return "S12 老己护盾未正确优先吸收伤害（hp=%.1f->%.1f shield=%.1f->%.1f）" % [hp_after_heal, player.current_hp, shield_before_hit, player.get_temp_shield_hp()]
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	var captured: bool = false
+	for step_i: int in range(55):
+		var done: bool = entity.step_love_myself(0.05)
+		if step_i == 9 and not captured and not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+			captured = true
+			await get_tree().process_frame
+			DirAccess.make_dir_recursive_absolute(capture_dir)
+			var tex_s12: Texture2D = get_viewport().get_texture()
+			if tex_s12 != null:
+				var img_s12: Image = tex_s12.get_image()
+				if img_s12 != null:
+					img_s12.save_png(capture_dir.path_join("s12_love_myself_vfx.png"))
+		if done:
+			break
+
+	if entity.get_total_hits() < 2 or float(rs.damage_by_source.get(&"S12_LOVE_MYSELF", 0.0)) <= 0.0:
+		await _dispose_node(arena)
+		return "S12 追踪粉红爱心弹未命中敌人（hits=%d dmg=%.1f）" % [entity.get_total_hits(), float(rs.damage_by_source.get(&"S12_LOVE_MYSELF", 0.0))]
+
+	await _dispose_node(arena)
+	return ""
+
+func _test_s13_time_stop_skill() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var hazards_root: Node = arena.get_node("HazardsContainer")
+
+	if not lum.grant_relic_by_id(&"S13_TIME_ALMOST_UP") or wc.get_time_stop_level() != 1:
+		await _dispose_node(arena)
+		return "授予 S13_TIME_ALMOST_UP 失败（lv=%d）" % wc.get_time_stop_level()
+	lum.grant_relic_by_id(&"S13_TIME_ALMOST_UP")
+	lum.grant_relic_by_id(&"S13_TIME_ALMOST_UP")
+	if wc.get_time_stop_level() != 3 or wc.get_time_stop_duration() < 2.9:
+		await _dispose_node(arena)
+		return "S13_TIME_ALMOST_UP 升阶时长未增长（lv=%d dur=%.2f）" % [wc.get_time_stop_level(), wc.get_time_stop_duration()]
+
+	var e1: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e1.position = player.global_position + Vector2(240.0, -50.0)
+	e1.set_target(player)
+	enemies_root.add_child(e1)
+	e1.max_hp = 1200.0
+	e1.current_hp = 1200.0
+
+	var e2: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e2.position = player.global_position + Vector2(-260.0, 70.0)
+	e2.set_target(player)
+	enemies_root.add_child(e2)
+	e2.max_hp = 1200.0
+	e2.current_hp = 1200.0
+
+	var bullet: HazardBase = HazardBase.new()
+	bullet.position = player.global_position + Vector2(180.0, 90.0)
+	bullet.configure(false, 10.0, &"test_frozen_bullet", Vector2(-240.0, 0.0), 10.0, 6.0)
+	hazards_root.add_child(bullet)
+
+	var entity: SkillTimeStopEntity = wc.trigger_time_stop_cast()
+	if entity == null:
+		await _dispose_node(arena)
+		return "trigger_time_stop_cast 返回 null"
+	if not TimeManager.is_hostile_time_stopped():
+		await _dispose_node(arena)
+		return "S13 发动后 TimeManager 未进入敌方时停态"
+	if TimeManager.get_entity_delta(e1, 0.05) != 0.0 or TimeManager.get_entity_delta(bullet, 0.05) != 0.0:
+		await _dispose_node(arena)
+		return "S13 时停期间敌人或敌方弹幕未被冻结（enemy_dt=%.4f bullet_dt=%.4f）" % [TimeManager.get_entity_delta(e1, 0.05), TimeManager.get_entity_delta(bullet, 0.05)]
+	if TimeManager.get_entity_delta(player, 0.05) <= 0.0:
+		await _dispose_node(arena)
+		return "S13 时停错误冻结了主角自身！"
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	var captured: bool = false
+	var resumed: bool = false
+	for step_i: int in range(80):
+		if entity.step_time_stop(0.05):
+			resumed = true
+		if step_i == 8 and not captured and not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+			captured = true
+			await get_tree().process_frame
+			DirAccess.make_dir_recursive_absolute(capture_dir)
+			var tex_s13: Texture2D = get_viewport().get_texture()
+			if tex_s13 != null:
+				var img_s13: Image = tex_s13.get_image()
+				if img_s13 != null:
+					img_s13.save_png(capture_dir.path_join("s13_time_almost_up_vfx.png"))
+		if resumed:
+			break
+
+	if not resumed or not entity.is_shattered():
+		await _dispose_node(arena)
+		return "S13 未在预期时长后恢复流动并引爆时崩"
+	if TimeManager.is_hostile_time_stopped():
+		await _dispose_node(arena)
+		return "S13 结束后 TimeManager 敌方时停未正确解除"
+	if TimeManager.get_entity_delta(bullet, 0.05) <= 0.0:
+		await _dispose_node(arena)
+		return "S13 结束后敌方弹幕时间未恢复流动"
+	# 等待时崩爆发命中触发的局部受击顿帧（0.04s）自然结束，确认敌人时间也已恢复流动
+	TimeManager.step(0.08)
+	if TimeManager.get_entity_delta(e1, 0.05) <= 0.0:
+		await _dispose_node(arena)
+		return "S13 结束后敌人时间未恢复流动"
+	if entity.get_shatter_hit_count() < 2 or e1.current_hp >= 1200.0 or float(rs.damage_by_source.get(&"S13_TIME_ALMOST_UP", 0.0)) <= 0.0:
+		await _dispose_node(arena)
+		return "S13 复流时崩未命中冻结敌人或未记入 DPS（hits=%d hp=%.1f dps=%.1f）" % [entity.get_shatter_hit_count(), e1.current_hp, float(rs.damage_by_source.get(&"S13_TIME_ALMOST_UP", 0.0))]
 
 	await _dispose_node(arena)
 	return ""

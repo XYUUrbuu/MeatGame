@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S12_LOVE_MYSELF"
+rarity = 2
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"skill", &"heal", &"shield", &"meme"])
+display_name = "爱你老己"
+description_bbcode = "每隔 [color=#4dff88]9.2s→5.2s[/color] 给自己点一杯续命奶茶：立即回复 [color=#4dff88]12%→24%[/color] 最大生命（溢出自动转为 [color=#ff94d6]5s 粉金护盾[/color]）、提速 [color=#4dff88]+22%[/color] 并清除身旁普通弹幕，同时发射 [color=#4dff88]4→8 枚[/color] 追踪粉红爱心弹每发造成 [color=#4dff88]30→84[/color] 爆裂伤害！"
+evolution_preview = "拒绝内耗！溢出血量变护盾 + 近身清弹 + 满屏追踪爱心轰炸，越级越能苟也能打！"

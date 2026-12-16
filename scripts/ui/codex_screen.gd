@@ -1,6 +1,6 @@
 class_name CodexScreen
 extends CanvasLayer
-## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R26 与 S03–S11 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
+## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R26 与 S03–S13 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
 
 enum TabKind {
 	WEAPONS = 0,

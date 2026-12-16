@@ -418,7 +418,7 @@ func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
 	combat_hud.refresh_build_icons()
 	return added_lv > 0
 
-## 快捷演示 S07–S11 高燃特效绝技（解锁至展示阶位并立即齐发，按 J 触发）。
+## 快捷演示 S07–S13 高燃特效与爆梗绝技（解锁至展示阶位并立即齐发，按 J 触发）。
 func trigger_showcase_new_skills() -> void:
 	if level_up_manager == null or weapon_controller == null or player == null:
 		return
@@ -428,6 +428,8 @@ func trigger_showcase_new_skills() -> void:
 		&"S09_WIFI_TESLA_PRISM": 3,
 		&"S10_DRAGON_DANMAKU_CARP": 4,
 		&"S11_COME_HERE": 3,
+		&"S12_LOVE_MYSELF": 3,
+		&"S13_TIME_ALMOST_UP": 3,
 	}
 	for rid_var: Variant in targets.keys():
 		var rid: StringName = rid_var as StringName
@@ -436,6 +438,8 @@ func trigger_showcase_new_skills() -> void:
 			if not level_up_manager.grant_relic_by_id(rid):
 				break
 	var center: Vector2 = player.global_position
+	weapon_controller.trigger_love_myself_cast()
+	weapon_controller.trigger_time_stop_cast()
 	weapon_controller.trigger_come_here_cast()
 	weapon_controller.trigger_black_hole_cast(center + Vector2(-280.0, -30.0))
 	weapon_controller.trigger_orbital_beam_cast(center + Vector2(290.0, 25.0))
@@ -443,7 +447,7 @@ func trigger_showcase_new_skills() -> void:
 	weapon_controller.trigger_cyber_dragon_cast(Vector2(0.85, -0.52).normalized())
 	if combat_hud != null:
 		combat_hud.refresh_build_icons()
-		combat_hud.show_banner("✨ 绝技全开！你过来啊 / 黑洞表格 / 天基卫星炮 / 5G棱镜阵 / 锦鲤龙魂！", Color(0.36, 0.96, 1.0, 1.0))
+		combat_hud.show_banner("✨ 绝技全开！爱你老己 / 时间差不多咯(时停) / 你过来啊 / 黑洞 / 卫星炮 / 锦鲤龙魂！", Color(0.36, 0.96, 1.0, 1.0))
 
 ## 返回当前单局运行态引用。
 func get_run_state() -> RunState:

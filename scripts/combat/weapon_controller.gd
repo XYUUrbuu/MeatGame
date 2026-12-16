@@ -95,6 +95,17 @@ const _COME_HERE_DAMAGES: Array[float] = [52.0, 74.0, 102.0, 136.0, 178.0]
 const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
 const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
 const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
+## 《爱你老己》（S12）Lv.1–Lv.5 冷却、自愈比例、基础粉金护盾、追踪爱心数量与单发伤害表。
+const _LOVE_MYSELF_COOLDOWNS: Array[float] = [9.2, 8.1, 7.1, 6.1, 5.2]
+const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.12, 0.15, 0.18, 0.21, 0.24]
+const _LOVE_MYSELF_BASE_SHIELDS: Array[float] = [10.0, 14.0, 18.0, 22.0, 28.0]
+const _LOVE_MYSELF_HEART_COUNTS: Array[int] = [4, 5, 6, 7, 8]
+const _LOVE_MYSELF_DAMAGES: Array[float] = [30.0, 42.0, 55.0, 69.0, 84.0]
+## 《时间差不多咯》（S13）Lv.1–Lv.5 触发冷却、敌方时停时长、时崩爆发伤害与时崩半径表。
+const _TIME_STOP_COOLDOWNS: Array[float] = [13.5, 11.8, 10.2, 8.8, 7.5]
+const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.5, 4.0]
+const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
+const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO
@@ -162,6 +173,10 @@ signal tesla_prism_spawned(array_entity: SkillTeslaPrismArray)
 signal cyber_dragons_spawned(dragons: Array[SkillCyberDragonEntity])
 ## 《你过来啊！》（S11）发动远距嘲讽极速拽怪时发出的信号。
 signal come_here_spawned(entity: SkillComeHereEntity)
+## 《爱你老己》（S12）发动续命奶茶护盾与追踪爱心轰炸时发出的信号。
+signal love_myself_spawned(entity: SkillLoveMyselfEntity)
+## 《时间差不多咯》（S13）展开全场敌方时停领域时发出的信号。
+signal time_stop_spawned(entity: SkillTimeStopEntity)
 
 ## 遗物/强化提供的全局武器伤害倍率修正。
 var bonus_damage_multiplier: float = 1.0
@@ -200,11 +215,25 @@ var _cyber_dragon_level: int = 0
 var _cyber_dragon_cooldown: float = 0.0
 var _come_here_level: int = 0
 var _come_here_cooldown: float = 0.0
+var _love_myself_level: int = 0
+var _love_myself_cooldown: float = 0.0
+var _time_stop_level: int = 0
+var _time_stop_cooldown: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
 	ensure_projectile_pool()
+	if not EventBus.graze_success.is_connected(_on_graze_shorten_time_stop):
+		EventBus.graze_success.connect(_on_graze_shorten_time_stop)
+	if not EventBus.crit_triggered.is_connected(_on_crit_shorten_time_stop):
+		EventBus.crit_triggered.connect(_on_crit_shorten_time_stop)
+
+func _exit_tree() -> void:
+	if EventBus.graze_success.is_connected(_on_graze_shorten_time_stop):
+		EventBus.graze_success.disconnect(_on_graze_shorten_time_stop)
+	if EventBus.crit_triggered.is_connected(_on_crit_shorten_time_stop):
+		EventBus.crit_triggered.disconnect(_on_crit_shorten_time_stop)
 
 func _physics_process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player) or _player.is_dead:
@@ -412,6 +441,10 @@ func reset_progression() -> void:
 	_cyber_dragon_cooldown = 0.0
 	_come_here_level = 0
 	_come_here_cooldown = 0.0
+	_love_myself_level = 0
+	_love_myself_cooldown = 0.0
+	_time_stop_level = 0
+	_time_stop_cooldown = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -933,6 +966,131 @@ func trigger_come_here_cast(candidate_enemies: Array[Node2D] = [], use_override_
 	come_here_spawned.emit(entity)
 	return entity
 
+## 设置《爱你老己》（S12）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_love_myself_level(lv: int) -> void:
+	var prev: int = _love_myself_level
+	_love_myself_level = clampi(lv, 0, _LOVE_MYSELF_COOLDOWNS.size())
+	if _love_myself_level > 0 and prev <= 0:
+		_love_myself_cooldown = 0.30
+	elif _love_myself_level > 0:
+		_love_myself_cooldown = minf(_love_myself_cooldown, get_love_myself_cooldown())
+
+func get_love_myself_level() -> int:
+	return _love_myself_level
+
+func get_love_myself_cooldown() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_COOLDOWNS.size() - 1)
+	return maxf(_LOVE_MYSELF_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.5)
+
+func get_love_myself_heal_ratio() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_HEAL_RATIOS.size() - 1)
+	return _LOVE_MYSELF_HEAL_RATIOS[idx]
+
+func get_love_myself_base_shield() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_BASE_SHIELDS.size() - 1)
+	return _LOVE_MYSELF_BASE_SHIELDS[idx]
+
+func get_love_myself_heart_count() -> int:
+	if _love_myself_level <= 0:
+		return 0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_HEART_COUNTS.size() - 1)
+	return _LOVE_MYSELF_HEART_COUNTS[idx]
+
+func get_love_myself_damage() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_DAMAGES.size() - 1)
+	return _LOVE_MYSELF_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+## 立即发动《爱你老己》：回血 + 溢出粉金护盾 + 加速清弹 + 发射追踪粉红爱心弹。
+func trigger_love_myself_cast() -> SkillLoveMyselfEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _love_myself_level <= 0:
+		return null
+	var entity: SkillLoveMyselfEntity = SkillLoveMyselfEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_love_myself_heal_ratio(),
+		get_love_myself_base_shield(),
+		get_love_myself_heart_count(),
+		get_love_myself_damage(),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_love_myself_cooldown = get_love_myself_cooldown()
+	love_myself_spawned.emit(entity)
+	return entity
+
+## 设置《时间差不多咯》（S13）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_time_stop_level(lv: int) -> void:
+	var prev: int = _time_stop_level
+	_time_stop_level = clampi(lv, 0, _TIME_STOP_COOLDOWNS.size())
+	if _time_stop_level > 0 and prev <= 0:
+		_time_stop_cooldown = 0.65
+	elif _time_stop_level > 0:
+		_time_stop_cooldown = minf(_time_stop_cooldown, get_time_stop_cooldown())
+
+func get_time_stop_level() -> int:
+	return _time_stop_level
+
+func get_time_stop_cooldown() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_COOLDOWNS.size() - 1)
+	return maxf(_TIME_STOP_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 4.5)
+
+func get_time_stop_duration() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_DURATIONS.size() - 1)
+	return _TIME_STOP_DURATIONS[idx]
+
+func get_time_stop_shatter_damage() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_SHATTER_DAMAGES.size() - 1)
+	return _TIME_STOP_SHATTER_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_time_stop_shatter_radius() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_SHATTER_RADII.size() - 1)
+	return _TIME_STOP_SHATTER_RADII[idx] * maxf(bonus_range_multiplier, 0.7)
+
+## 立即发动《时间差不多咯》：冻结全屏敌军与弹幕，主角自由输出，复流引爆全屏时崩冲击波。
+func trigger_time_stop_cast() -> SkillTimeStopEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _time_stop_level <= 0:
+		return null
+	var entity: SkillTimeStopEntity = SkillTimeStopEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_time_stop_duration(),
+		get_time_stop_shatter_damage(),
+		get_time_stop_shatter_radius(),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_time_stop_cooldown = get_time_stop_cooldown() + get_time_stop_duration()
+	time_stop_spawned.emit(entity)
+	return entity
+
+func _on_graze_shorten_time_stop(_hazard_id: int, _is_boss: bool, _energy_gained: float, _world_pos: Vector2) -> void:
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
+		_time_stop_cooldown = maxf(_time_stop_cooldown - 1.2, 0.0)
+
+func _on_crit_shorten_time_stop(_target: Node2D, _ctx: AttackContext, _is_super_crit: bool) -> void:
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _rng.randf() < 0.18:
+		_time_stop_cooldown = maxf(_time_stop_cooldown - 0.85, 0.0)
+
 func _pick_orbital_beam_targets(count: int, enemies: Array[Node2D]) -> Array[Node2D]:
 	var scored: Array[Dictionary] = []
 	var max_r_sq: float = 760.0 * 760.0
@@ -1040,6 +1198,20 @@ func step_weapons(
 			_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
 		if _come_here_cooldown <= 0.00001 and not enemies.is_empty():
 			if trigger_come_here_cast(enemies, true) != null:
+				fired_count += 1
+
+	if _love_myself_level > 0:
+		if _love_myself_cooldown > 0.0:
+			_love_myself_cooldown = maxf(_love_myself_cooldown - dt, 0.0)
+		if _love_myself_cooldown <= 0.00001 and (not enemies.is_empty() or _player.current_hp < _player.max_hp):
+			if trigger_love_myself_cast() != null:
+				fired_count += 1
+
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
+		if _time_stop_cooldown > 0.0:
+			_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
+		if _time_stop_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_time_stop_cast() != null:
 				fired_count += 1
 	return fired_count
 
