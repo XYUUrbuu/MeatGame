@@ -3,7 +3,7 @@ extends Node
 ## 经验值结算、连续升级队列、4 选 1 票据梗卡加权抽卡与时间暂停联动控制器。
 ##
 ## - 监听 EventBus.enemy_killed 在击杀坐标生成池化翠绿经验球（&"xp_orbs"，上限 250），并结算击杀金币与回血；
-## - 经验曲线：req_xp(lv) = 20 + (lv - 1) * 15，支持单次超额经验连续入队不吞经验；
+## - 经验曲线：二次+三次递增（Lv.1=35 / Lv.2=70 / Lv.3=130 / Lv.10=1325），越到后面越难升级，支持超额经验连续入队；
 ## - 升级弹出时通过 TimeManager.push_pause(&"level_up_draft") 冻结战斗，队列清空后精准 release_request 恢复。
 
 ## 每次升级展示的固定候选票据卡数量。
@@ -147,9 +147,13 @@ func _exit_tree() -> void:
 	_disconnect_event_bus()
 	_release_pause_if_held()
 
-## 计算从 level 升至 level + 1 所需的经验值：20 + (lv - 1) * 15。
+## 计算从 level 升至 level + 1 所需的经验值（二次+三次加速递增曲线，越到后面越难升级，按 5 取整）：
+## Lv.1->35 / Lv.2->70 / Lv.3->130 / Lv.5->315 / Lv.10->1325 / Lv.15->3305 / Lv.20->6520。
 static func get_required_xp(level: int) -> int:
-	return 20 + (maxi(level, 1) - 1) * 15
+	var n: int = maxi(level, 1) - 1
+	var nf: float = float(n)
+	var raw: float = 35.0 + 25.0 * nf + 10.0 * nf * nf + 0.35 * nf * nf * nf
+	return int(roundf(raw / 5.0)) * 5
 
 ## 绑定主角、武器控制器与单局运行态，注册经验球对象池并加载默认测试牌池。
 func setup(

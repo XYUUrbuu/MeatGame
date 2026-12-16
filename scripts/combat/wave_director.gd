@@ -17,8 +17,12 @@ const SOFT_RELOCATE_MIN_PX: float = 560.0
 const SOFT_RELOCATE_MAX_PX: float = 680.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
-const ENDLESS_BASE_HP_MULT: float = 3.15
-const ENDLESS_HP_STEP_PER_MIN: float = 0.45
+const ENDLESS_BASE_HP_MULT: float = 7.00
+const ENDLESS_HP_STEP_PER_MIN: float = 1.65
+const ENDLESS_HP_QUAD_PER_MIN: float = 0.55
+const ENDLESS_ELITE_BASE_HP_MULT: float = 5.50
+const ENDLESS_ELITE_HP_STEP_PER_MIN: float = 1.35
+const ENDLESS_ELITE_HP_QUAD_PER_MIN: float = 0.45
 const ENDLESS_DAMAGE_STEP_PER_MIN: float = 0.18
 const ENDLESS_SPEED_CAP_MULT: float = 1.45
 const ENDLESS_BASE_BUDGET_MULT: float = 1.15
@@ -203,7 +207,8 @@ func get_endless_minute() -> int:
 func get_endless_hp_multiplier() -> float:
 	if not _endless_active:
 		return 1.0
-	return ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
+	var extra_min: float = float(maxi(_endless_minute_tier - 1, 0))
+	return ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min + ENDLESS_HP_QUAD_PER_MIN * extra_min * extra_min
 
 func get_endless_budget_multiplier() -> float:
 	if not _endless_active:
@@ -215,17 +220,17 @@ func get_endless_gold_multiplier() -> float:
 		return 1.0
 	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
-## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.0 -> 3.15 平滑成长，无尽模式每分钟继续叠加 +45%）。
+## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.00 -> 7.00 加速陡升，无尽模式每分钟二次叠加）。
 func get_enemy_threat_multiplier() -> float:
 	if _endless_active:
 		return get_endless_hp_multiplier()
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
-	return 1.0 + 2.15 * pow(p, 1.25)
+	return 1.0 + 1.40 * p + 4.60 * pow(p, 2.2)
 
-## 返回供顶部 HUD 展示的离散威胁等级（Lv.1 起步，每 +0.25x 提升一级）。
+## 返回供顶部 HUD 展示的离散威胁等级（Lv.1 起步，每 +0.50x 提升一级）。
 func get_enemy_threat_level() -> int:
 	var mult: float = get_enemy_threat_multiplier()
-	return 1 + int(floorf(maxf(mult - 1.0, 0.0) / 0.25))
+	return 1 + int(floorf(maxf(mult - 1.0, 0.0) / 0.50))
 
 ## 计算普通怪 / 精英怪在当前进度或无尽分钟下的四维动态难度成长倍率（叠加 Heat 词缀倍率）。
 func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
@@ -236,14 +241,15 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 	if _endless_active:
 		var extra_min: float = float(maxi(_endless_minute_tier - 1, 0))
 		if is_elite:
+			var elite_endless_hp: float = ENDLESS_ELITE_BASE_HP_MULT + ENDLESS_ELITE_HP_STEP_PER_MIN * extra_min + ENDLESS_ELITE_HP_QUAD_PER_MIN * extra_min * extra_min
 			return {
-				"hp": (2.45 + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
+				"hp": elite_endless_hp * heat_hp,
 				"speed": minf(1.18 + 0.05 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
 				"damage": (1.70 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 				"xp": 1.40 + 0.15 * extra_min,
 			}
 		return {
-			"hp": (ENDLESS_BASE_HP_MULT + ENDLESS_HP_STEP_PER_MIN * extra_min) * heat_hp,
+			"hp": get_endless_hp_multiplier() * heat_hp,
 			"speed": minf(1.30 + 0.05 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
 			"damage": (1.90 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
 			"xp": 1.40 + 0.15 * extra_min,
@@ -251,13 +257,13 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
 	if is_elite:
 		return {
-			"hp": (1.0 + 1.45 * p) * heat_hp,
+			"hp": (1.0 + 1.20 * p + 3.30 * pow(p, 2.0)) * heat_hp,
 			"speed": (1.0 + 0.18 * p) * heat_spd,
 			"damage": (1.0 + 0.70 * p) * heat_dmg,
 			"xp": 1.0 + 0.40 * p,
 		}
 	return {
-		"hp": (1.0 + 2.15 * pow(p, 1.25)) * heat_hp,
+		"hp": (1.0 + 1.40 * p + 4.60 * pow(p, 2.2)) * heat_hp,
 		"speed": (1.0 + 0.30 * p) * heat_spd,
 		"damage": (1.0 + 0.90 * p) * heat_dmg,
 		"xp": 1.0 + 0.40 * p,

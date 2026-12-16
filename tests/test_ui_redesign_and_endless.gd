@@ -252,8 +252,8 @@ func _test_endless_overtime_mode() -> String:
 		return "无尽加班模式未持续刷怪 (m1=%d, m2=%d)" % [spawned_m1, spawned_m2]
 	if min_after_65 != 2 or min_after_127 != 3 or not tier_signals.has(2) or not tier_signals.has(3):
 		return "无尽模式分钟递进异常 (min65=%d, min127=%d, signals=%s)" % [min_after_65, min_after_127, str(tier_signals)]
-	if not (m1_hp < m2_hp and m2_hp < m3_hp and m1_budget < m2_budget and m1_gold < m2_gold):
-		return "无尽模式每分钟倍率未严格递增 (hp=%.2f/%.2f/%.2f)" % [m1_hp, m2_hp, m3_hp]
+	if not (m1_hp < m2_hp and m2_hp < m3_hp and (m3_hp - m2_hp) > (m2_hp - m1_hp) and m1_budget < m2_budget and m1_gold < m2_gold):
+		return "无尽模式每分钟倍率未严格加速递增 (hp=%.2f/%.2f/%.2f)" % [m1_hp, m2_hp, m3_hp]
 	if not scaled_hp_ok:
 		return "无尽第 2 分钟刷出敌怪血量未按倍率正确缩放"
 	return ""

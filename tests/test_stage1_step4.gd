@@ -137,9 +137,14 @@ func _test_xp_orb_drop_and_magnet() -> void:
 		slime.free()
 
 func _test_levelup_queue_and_pause_stack() -> void:
-	_expect_eq(LevelUpManager.get_required_xp(1), 20, "Lv.1 升级阈值应为 20")
-	_expect_eq(LevelUpManager.get_required_xp(2), 35, "Lv.2 升级阈值应为 35")
-	_expect_eq(LevelUpManager.get_required_xp(3), 50, "Lv.3 升级阈值应为 50")
+	_expect_eq(LevelUpManager.get_required_xp(1), 35, "Lv.1 升级阈值应为 35")
+	_expect_eq(LevelUpManager.get_required_xp(2), 70, "Lv.2 升级阈值应为 70")
+	_expect_eq(LevelUpManager.get_required_xp(3), 130, "Lv.3 升级阈值应为 130")
+	_expect_eq(LevelUpManager.get_required_xp(10), 1325, "Lv.10 升级阈值应为 1325")
+	var d12: int = LevelUpManager.get_required_xp(2) - LevelUpManager.get_required_xp(1)
+	var d23: int = LevelUpManager.get_required_xp(3) - LevelUpManager.get_required_xp(2)
+	var d910: int = LevelUpManager.get_required_xp(10) - LevelUpManager.get_required_xp(9)
+	_expect(d12 < d23 and d23 < d910, "经验升级增量必须逐级陡增（越到后面越难升级）")
 
 	var run_state: RunState = RunState.new()
 	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
@@ -164,9 +169,9 @@ func _test_levelup_queue_and_pause_stack() -> void:
 		closed_count[0] += 1
 	)
 
-	# 单次灌入 60 XP：20 (Lv.1->2) + 35 (Lv.2->3) + 余量 5
-	manager.add_xp(60)
-	_expect_eq(run_state.level, 3, "60 XP 应连升两级到达 Lv.3")
+	# 单次灌入 110 XP：35 (Lv.1->2) + 70 (Lv.2->3) + 余量 5
+	manager.add_xp(110)
+	_expect_eq(run_state.level, 3, "110 XP 应连升两级到达 Lv.3")
 	_expect_eq(run_state.exp, 5, "连升后必须准确保留余量经验 5，不得吞经验")
 	_expect(manager.is_draft_open(), "升级后必须打开首轮选卡")
 	_expect_eq(manager.get_pending_level_up_count(), 1, "连升两级时队列中应剩余 1 轮待选")
@@ -391,8 +396,8 @@ func _test_combat_hud_and_arena_integration() -> void:
 		hud.refresh_status()
 		_expect_eq(hud.timer_label.text, "02:05", "右上角计时器应正确格式化 RunState.elapsed_sec")
 
-		manager.add_xp(20)
-		_expect(screen.is_open() and screen.visible, "达到 20 XP 时 greybox_arena 中的 LevelUpScreen 应自动弹出")
+		manager.add_xp(LevelUpManager.get_required_xp(1))
+		_expect(screen.is_open() and screen.visible, "达到 Lv.1 经验阈值时 greybox_arena 中的 LevelUpScreen 应自动弹出")
 		_expect(TimeManager.is_paused(), "选卡弹出时 TimeManager 必须暂停战斗域")
 		_expect(screen.select_card(1), "在集成场景中通过 1–4 选卡接口选择第 2 张卡应成功")
 		_expect(not screen.is_open() and not screen.visible, "选卡后 LevelUpScreen 应自动关闭")

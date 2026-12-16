@@ -1228,9 +1228,11 @@ func _refresh_stage_and_boss_bars() -> void:
 			var t_lv: int = _wave_director.get_enemy_threat_level()
 			_stage_threat_label.text = "  |  威胁 Lv.%d (x%.2f)" % [t_lv, t_mult]
 			var t_col: Color = Color(0.26, 0.94, 1.0, 1.0)
-			if t_mult >= 2.0:
+			if t_mult >= 4.5:
+				t_col = Color(1.0, 0.18, 0.34, 1.0)
+			elif t_mult >= 2.5:
 				t_col = Color(1.0, 0.24, 0.68, 1.0)
-			elif t_mult >= 1.45:
+			elif t_mult >= 1.6:
 				t_col = Color(1.0, 0.60, 0.20, 1.0)
 			_stage_threat_label.add_theme_color_override(&"font_color", t_col)
 		if _stage_canvas != null:

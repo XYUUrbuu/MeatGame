@@ -1006,14 +1006,21 @@ func _apply_grin_cat_splash(center: Vector2, parent_ctx: AttackContext) -> void:
 		return
 	var splash_dmg: float = _GRIN_CAT_SPLASH_DMG_PER_STACK * float(_grin_cat_stacks) * maxf(bonus_damage_multiplier, 0.1)
 	var r_sq: float = RelicGrinCatVFX.SPLASH_RADIUS_PX * RelicGrinCatVFX.SPLASH_RADIUS_PX
+	var targets: Array[EnemyBase] = []
 	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
 		if not (node is EnemyBase) or not is_instance_valid(node):
 			continue
 		var eb: EnemyBase = node as EnemyBase
 		if not eb.is_alive():
 			continue
-		if center.distance_squared_to(eb.global_position) > r_sq:
+		if center.distance_squared_to(eb.global_position) <= r_sq:
+			targets.append(eb)
+	var icd_passed: bool = false
+	for idx: int in range(targets.size()):
+		var eb: EnemyBase = targets[idx]
+		if not is_instance_valid(eb) or not eb.is_alive():
 			continue
+		var icd_to_check: float = 0.0 if icd_passed else 0.35
 		var derived: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
 			parent_ctx,
 			eb,
@@ -1021,14 +1028,17 @@ func _apply_grin_cat_splash(center: Vector2, parent_ctx: AttackContext) -> void:
 			splash_dmg,
 			&"r19_grin_cat",
 			19,
-			0.35,
+			icd_to_check,
 			0.0,
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			false,
 			1
 		)
 		if derived.allowed and derived.context != null:
+			icd_passed = true
 			DamagePipeline.process_damage(derived.context, eb, 1.0, 1.0)
+		elif not icd_passed:
+			break
 
 ## 按战斗逻辑时间步长推进武器冷却并自动循环触发射程内攻击（手动瞄准时支持空挥/连射）。
 func step_weapons(

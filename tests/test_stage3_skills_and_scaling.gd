@@ -135,13 +135,13 @@ func _test_enemy_scaling_curve() -> String:
 	var spd100: float = e100.move_speed if e100 != null else 0.0
 	arena.free()
 
-	if not (hp0 < hp50 and hp50 < hp100):
-		return "敌人随进度血量未严格递增 (0%%=%.1f, 50%%=%.1f, 100%%=%.1f)" % [hp0, hp50, hp100]
+	if not (hp0 < hp50 and hp50 < hp100 and (hp100 - hp50) > (hp50 - hp0)):
+		return "敌人随进度血量未严格加速递增 (0%%=%.1f, 50%%=%.1f, 100%%=%.1f)" % [hp0, hp50, hp100]
 	if not (dmg0 < dmg50 and dmg50 < dmg100):
 		return "敌人随进度接触伤害未严格递增 (0%%=%.1f, 50%%=%.1f, 100%%=%.1f)" % [dmg0, dmg50, dmg100]
-	if not (spd0 < spd100 and m0 < m50 and m50 < m100 and absf(m100 - 3.15) < 0.02):
+	if not (spd0 < spd100 and m0 < m50 and m50 < m100 and absf(m100 - 7.00) < 0.02):
 		return "敌人移速或威胁倍率曲线异常 (m=%.2f/%.2f/%.2f)" % [m0, m50, m100]
-	if not threat_txt_0.contains("威胁 Lv.") or not threat_txt_100.contains("x3.15"):
+	if not threat_txt_0.contains("威胁 Lv.") or not threat_txt_100.contains("x7.00"):
 		return "CombatHUD 顶部威胁等级标签渲染异常 (t0=%s, t100=%s)" % [threat_txt_0, threat_txt_100]
 	return ""
 

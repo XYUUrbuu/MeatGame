@@ -89,7 +89,7 @@ func _test_reroll_and_magnet() -> String:
 	var screen: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
 	lum.spawn_xp_orb(Vector2(420.0, 0.0), 5, Vector2.ZERO)
 	var mag_count: int = lum.magnetize_all_orbs()
-	lum.add_xp(25)
+	lum.add_xp(LevelUpManager.get_required_xp(1) + 5)
 	var before_rerolls: int = lum.rerolls_remaining
 	var rerolled: bool = lum.reroll_current_draft()
 	var after_rerolls: int = lum.rerolls_remaining

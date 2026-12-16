@@ -528,9 +528,16 @@ func _test_r19_grin_cat_vfx() -> String:
 		return "R19 暴击后未弹出 RelicGrinCatVFX 咧嘴猫梗图特效"
 	var cat_vfx: RelicGrinCatVFX = spawned_vfx[0]
 	var tex: Texture2D = cat_vfx.get_card_texture()
-	if tex == null or tex.get_width() != 512 or tex.get_height() != 268:
+	if tex == null or tex.get_width() != 256 or tex.get_height() != 256:
 		await _dispose_node(arena)
-		return "R19 咧嘴暴击猫特效未加载实际 R19.png 贴图"
+		return "R19 咧嘴暴击猫特效未加载 256x256 中央猫头透明抠图 vfx_r19_grin_cat.png"
+	var cat_img: Image = tex.get_image()
+	if cat_img == null or cat_img.get_pixel(2, 2).a > 0.1 or cat_img.get_pixel(128, 128).a < 0.9:
+		await _dispose_node(arena)
+		return "R19 咧嘴暴击猫抠图透明通道异常（四角应透明、中央猫脸应不透明）"
+	if cat_vfx.get_display_size_px() < 160.0:
+		await _dispose_node(arena)
+		return "R19 咧嘴暴击猫特效显示尺寸偏小（size=%.1f）" % cat_vfx.get_display_size_px()
 	var e2_hp_after: float = e2.current_hp if is_instance_valid(e2) else 0.0
 	var r19_dps: float = float(rs.damage_by_source.get(&"R19_grin_cat", 0.0))
 
