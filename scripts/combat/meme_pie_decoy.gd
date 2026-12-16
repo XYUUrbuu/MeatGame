@@ -5,13 +5,33 @@ extends Node2D
 ## - 到期后引爆 195px 黄金品红冲击波，通过 DamagePipeline 结算高额 AoE 伤害（source_id = &"S05_SUPER_PIE"）。
 
 const SOURCE_ID: StringName = &"S05_SUPER_PIE"
+const PIE_VFX_PATH: String = "res://assets/art/vfx_s05_super_pie.png"
 const DURATION_SEC: float = 2.6
 const TAUNT_RADIUS_PX: float = 260.0
 const EXPLOSION_RADIUS_PX: float = 195.0
 const TAUNT_TICK_SEC: float = 0.20
 const KNOCKBACK_FORCE: float = 240.0
 
+static var _cached_pie_tex: Texture2D = null
+
 signal detonated(world_pos: Vector2, hit_count: int, total_damage: float)
+
+static func get_pie_vfx_texture() -> Texture2D:
+	if _cached_pie_tex != null:
+		return _cached_pie_tex
+	if ResourceLoader.exists(PIE_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(PIE_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_pie_tex = loaded as Texture2D
+			return _cached_pie_tex
+	var abs_p: String = ProjectSettings.globalize_path(PIE_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_pie_tex = ImageTexture.create_from_image(img)
+			return _cached_pie_tex
+	_cached_pie_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	return _cached_pie_tex
 
 var base_damage: float = 65.0
 var taunt_radius: float = TAUNT_RADIUS_PX
@@ -139,36 +159,30 @@ func _draw() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(_elapsed * (8.0 + 16.0 * prog))
 	var alpha_scale: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
 
-	# 1. 外圈嘲讽提示光环（脉冲收缩吸引）
-	var taunt_col: Color = Color(1.0, 0.84, 0.24, (0.14 + 0.10 * pulse) * alpha_scale)
-	draw_circle(Vector2.ZERO, taunt_radius, Color(1.0, 0.80, 0.18, 0.045 * alpha_scale))
-	draw_arc(Vector2.ZERO, taunt_radius, 0.0, TAU, 56, taunt_col, 2.0, true)
-	var shrink_r: float = lerpf(taunt_radius, 34.0, fmod(_elapsed * 1.15, 1.0))
-	draw_arc(Vector2.ZERO, shrink_r, 0.0, TAU, 40, Color(1.0, 0.88, 0.36, 0.36 * alpha_scale), 1.8, true)
+	# 1. 外圈嘲讽提示光环（简洁柔和，不遮挡敌方弹幕）
+	var taunt_col: Color = Color(1.0, 0.84, 0.24, (0.14 + 0.08 * pulse) * alpha_scale)
+	draw_circle(Vector2.ZERO, taunt_radius, Color(1.0, 0.80, 0.18, 0.035 * alpha_scale))
+	draw_arc(Vector2.ZERO, taunt_radius, 0.0, TAU, 56, taunt_col, 1.8, true)
+	var shrink_r: float = lerpf(taunt_radius, 42.0, fmod(_elapsed * 1.05, 1.0))
+	draw_arc(Vector2.ZERO, shrink_r, 0.0, TAU, 40, Color(1.0, 0.88, 0.36, 0.30 * alpha_scale), 1.6, true)
 
-	# 2. 爆炸半径倒计时填充圈
-	draw_circle(Vector2.ZERO, explosion_radius * prog, Color(1.0, 0.34, 0.52, (0.08 + 0.12 * prog) * alpha_scale))
-	draw_arc(Vector2.ZERO, explosion_radius, -PI * 0.5, -PI * 0.5 + TAU * prog, 44, Color(1.0, 0.42, 0.62, 0.85 * alpha_scale), 3.0, true)
+	# 2. 爆炸半径倒计时弧线
+	draw_circle(Vector2.ZERO, explosion_radius * prog, Color(1.0, 0.34, 0.52, (0.05 + 0.09 * prog) * alpha_scale))
+	draw_arc(Vector2.ZERO, explosion_radius, -PI * 0.5, -PI * 0.5 + TAU * prog, 44, Color(1.0, 0.42, 0.62, 0.82 * alpha_scale), 2.8, true)
 
-	# 3. 旋转黄金赛博大饼本体（四色饼图扇区 + 粗黑墨边）
-	var pie_r: float = 30.0 * (1.0 + 0.16 * prog + 0.08 * pulse)
-	draw_circle(Vector2(0.0, 10.0), pie_r * 0.85, Color(0.02, 0.03, 0.06, 0.48))
-	var slice_angles: Array[float] = [0.0, TAU * 0.35, TAU * 0.65, TAU * 0.85, TAU]
-	var slice_cols: Array[Color] = [
-		Color(1.0, 0.84, 0.20, 0.96),
-		Color(1.0, 0.36, 0.62, 0.96),
-		Color(0.28, 0.92, 1.0, 0.96),
-		Color(0.68, 0.98, 0.34, 0.96),
-	]
-	for i: int in range(4):
-		var a0: float = _spin_angle + slice_angles[i]
-		var a1: float = _spin_angle + slice_angles[i + 1]
-		var pts: PackedVector2Array = PackedVector2Array([Vector2.ZERO])
-		var steps: int = 8
-		for s: int in range(steps + 1):
-			var ang: float = lerpf(a0, a1, float(s) / float(steps))
-			pts.append(Vector2.from_angle(ang) * pie_r)
-		draw_colored_polygon(pts, slice_cols[i])
-		draw_line(Vector2.ZERO, Vector2.from_angle(a0) * pie_r, Color(0.05, 0.04, 0.07, 1.0), 2.2, true)
-	draw_arc(Vector2.ZERO, pie_r, 0.0, TAU, 36, Color(0.05, 0.04, 0.07, 1.0), 3.2, true)
-	draw_circle(Vector2.ZERO, 6.0, Color(1.0, 0.98, 0.85, 1.0))
+	# 3. 老板画大饼实图透明抠图本体（巨型芝麻大饼 + 流汗打工人，蓄力抖动膨胀待爆）
+	var pie_sz: float = 108.0 * (1.0 + 0.24 * prog + 0.07 * pulse)
+	var wobble_rad: float = sin(_elapsed * (6.0 + 18.0 * prog)) * (0.08 + 0.08 * prog)
+	var hop_y: float = -absf(sin(_elapsed * (4.5 + 8.0 * prog))) * 6.0
+	draw_set_transform(Vector2(0.0, 26.0), 0.0, Vector2(1.0, 0.40))
+	draw_circle(Vector2.ZERO, pie_sz * 0.42, Color(0.02, 0.03, 0.06, 0.48 * alpha_scale))
+	draw_set_transform(Vector2(0.0, hop_y - 10.0), wobble_rad, Vector2.ONE)
+	var pie_tex: Texture2D = get_pie_vfx_texture()
+	if pie_tex != null:
+		var dst: Rect2 = Rect2(-pie_sz * 0.5, -pie_sz * 0.5, pie_sz, pie_sz)
+		var rim_col: Color = Color(1.95, 1.55, 0.26, (0.34 + 0.24 * prog) * alpha_scale)
+		if prog > 0.72:
+			rim_col = Color(2.25, 0.48, 0.58, (0.48 + 0.26 * pulse) * alpha_scale)
+		draw_texture_rect(pie_tex, dst.grow(3.5), false, rim_col)
+		draw_texture_rect(pie_tex, dst, false, Color(1.06, 1.04, 1.02, 0.98 * alpha_scale))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

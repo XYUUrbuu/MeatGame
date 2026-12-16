@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"aoe", &"meme"])
 display_name = "一切献给虎破王"
-description_bbcode = "自动向敌群抛投高速旋转的[color=#ffd859]抠图虎破王[/color]，落地引爆彩色霓虹冲击波造成范围伤害与击退：\n• 冷却：3.60s → 最短 [color=#4dff88]2.15s[/color]  |  半径：[color=#4dff88]130px–186px[/color]  |  伤害：[color=#4dff88]40→120[/color]"
-evolution_preview = "升至 Lv.5 缩短至 2.15s 冷却、186px 范围 120 伤害，输出独立计入战报！"
+description_bbcode = "自动向敌群抛投高速旋转的[color=#ffd859]抠图虎破王[/color]，落地引爆彩色霓虹冲击波造成范围伤害与击退：\n• 冷却：5.00s → 最短 [color=#4dff88]3.00s[/color]  |  半径：[color=#4dff88]130px–186px[/color]  |  伤害：[color=#4dff88]40→120[/color]"
+evolution_preview = "升至 Lv.5 缩短至 3.00s 冷却、186px 范围 120 伤害，输出独立计入战报！"

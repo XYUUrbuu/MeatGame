@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"aoe", &"meme", &"control"])
 display_name = "画个超级大饼"
-description_bbcode = "周期在敌群中投放旋转[color=#ffd859]黄金大饼诱饵[/color]，强制嘲讽 [color=#4dff88]260px[/color] 内普通敌军围观 2.6 秒，随后剧烈引爆：\n• 冷却：8.5s → 最短 [color=#4dff88]5.2s[/color]  |  爆破伤害：[color=#4dff88]65→175[/color]"
+description_bbcode = "周期在敌群中投放[color=#ffd859]巨型芝麻大饼诱饵[/color]，强制嘲讽 [color=#4dff88]260px[/color] 内普通敌军围观 2.6 秒，随后剧烈引爆：\n• 冷却：12.5s → 最短 [color=#4dff88]7.6s[/color]  |  爆破伤害：[color=#4dff88]65→175[/color]"
 evolution_preview = "嘲讽聚怪神技！吸引敌群后大爆炸清屏，输出独立计入战报！"

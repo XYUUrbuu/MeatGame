@@ -292,20 +292,4 @@ func _draw() -> void:
 		draw_line(lp + Vector2(-sr * 0.55, 0.0), lp + Vector2(sr * 0.55, 0.0), Color(2.15, 1.82, 0.38, 0.72 * alpha_scale), 1.8, true)
 		draw_line(lp + Vector2(0.0, -sr * 0.55), lp + Vector2(0.0, sr * 0.55), Color(2.15, 1.82, 0.38, 0.72 * alpha_scale), 1.8, true)
 
-	# 3. 主角头顶经典「时间差不多咯」全息梗图卡面浮现（与下方文字零叠压）
-	if _card_tex != null and _elapsed < CARD_POP_DURATION_SEC:
-		var u_card: float = _elapsed / CARD_POP_DURATION_SEC
-		var pop_scale: float = 1.0
-		if u_card < 0.16:
-			pop_scale = lerpf(0.35, 1.12, u_card / 0.16)
-		elif u_card < 0.28:
-			pop_scale = lerpf(1.12, 1.0, (u_card - 0.16) / 0.12)
-		var card_alpha: float = 1.0 if u_card < 0.66 else clampf(1.0 - (u_card - 0.66) / 0.34, 0.0, 1.0)
-		card_alpha *= 0.96 * alpha_scale
-		var cw: float = 116.0 * pop_scale
-		var ch: float = 60.0 * pop_scale
-		var center_y: float = -108.0 - u_card * 14.0
-		var rect: Rect2 = Rect2(-cw * 0.5, center_y - ch * 0.5, cw, ch)
-		draw_rect(rect.grow(4.0), Color(0.05, 0.07, 0.13, 0.88 * card_alpha), true)
-		draw_rect(rect.grow(2.2), Color(2.20, 1.86, 0.38, 0.96 * card_alpha), false, 2.4)
-		draw_texture_rect(_card_tex, rect, false, Color(1.0, 1.0, 1.0, card_alpha))
+	# 3. 保留清爽巨型黄金怀表与「时间差不多咯!」漫画字（不再在头顶额外堆叠矩形卡框，减轻同屏遮挡）

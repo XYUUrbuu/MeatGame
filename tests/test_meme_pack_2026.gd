@@ -66,6 +66,7 @@ func _ready() -> void:
 	await _run_case("S15_NahIdWin_OneTime_Split_And_RunawayLegs", _test_s15_nah_id_win_skill)
 	await _run_case("S16_WinterIsComing_SnowKing_Damage_And_Slow", _test_s16_winter_domain_skill)
 	await _run_case("W04_Dayun_Doro_Truck_Cutout_VFX", _test_w04_dayun_truck_vfx)
+	await _run_case("Cutout_VFX_Pack_And_AutoSkill_Stagger", _test_cutout_vfx_and_stagger)
 	await _run_case("R19_GrinCat_Crit_Meme_Pop_And_Splash", _test_r19_grin_cat_vfx)
 	await _run_case("UI_Codex_And_LevelUp_Card_Render", _test_ui_render_and_capture)
 
@@ -767,6 +768,82 @@ func _test_w04_dayun_truck_vfx() -> String:
 	if e_hp_after >= 1200.0:
 		await _dispose_node(arena)
 		return "W04 大运卡车未命中前方目标敌人（hp=%.1f）" % e_hp_after
+	await _dispose_node(arena)
+	return ""
+
+func _test_cutout_vfx_and_stagger() -> String:
+	# 1. 校验 W03 / S05 / S11 / S12 / S14 五组精选透明抠图均成功加载且具备有效透明边缘
+	var tex_checks: Dictionary = {
+		"W03_muyu": WeaponController.get_muyu_vfx_texture(),
+		"S05_pie": MemePieDecoy.get_pie_vfx_texture(),
+		"S11_come_here": SkillComeHereEntity.get_actor_vfx_texture(),
+		"S12_love_myself": SkillLoveMyselfEntity.get_actor_vfx_texture(),
+		"S14_runner": SkillRunAwayBroEntity.get_runner_vfx_texture(),
+	}
+	for k_var: Variant in tex_checks.keys():
+		var k: String = String(k_var)
+		var t: Texture2D = tex_checks[k_var] as Texture2D
+		if t == null or t.get_width() != 256 or t.get_height() != 256:
+			return "%s 透明抠图未正确加载（应为 256x256）" % k
+		var img: Image = t.get_image()
+		if img == null or img.get_pixel(2, 2).a > 0.12:
+			return "%s 抠图左上角应为透明背景" % k
+
+	# 2. 校验全局自动绝技错峰门控（多个绝技同帧就绪时单帧仅触发 1 个，避免同屏特效爆炸）
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var w03_data: WeaponData = ResourceLoader.load("res://data/weapons/res_wpn_w03_muyu.tres") as WeaponData
+	wc.upgrade_or_add_weapon(w03_data)
+
+	var dummy_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	dummy_e.position = player.global_position + Vector2(120.0, 0.0)
+	dummy_e.set_target(player)
+	enemies_root.add_child(dummy_e)
+	dummy_e.max_hp = 2000.0
+	dummy_e.current_hp = 2000.0
+
+	lum.grant_relic_by_id(&"S05_SUPER_PIE")
+	lum.grant_relic_by_id(&"S11_COME_HERE")
+	lum.grant_relic_by_id(&"S12_LOVE_MYSELF")
+	lum.grant_relic_by_id(&"S14_RUN_AWAY_BRO")
+
+	var big_procs: Array[StringName] = []
+	wc.super_pie_dropped.connect(func(_d: MemePieDecoy) -> void: big_procs.append(&"S05"))
+	wc.come_here_spawned.connect(func(_e: SkillComeHereEntity) -> void: big_procs.append(&"S11"))
+	wc.love_myself_spawned.connect(func(_e: SkillLoveMyselfEntity) -> void: big_procs.append(&"S12"))
+	wc.run_away_spawned.connect(func(_e: SkillRunAwayBroEntity) -> void: big_procs.append(&"S14"))
+
+	# 推进 0.6s（足以让 4 个绝技的首发延迟全部归零），但因为 1.25s 错峰门控，本步最多只能触发 1 个大型绝技
+	wc.step_weapons(0.60)
+	var after_step1: int = big_procs.size()
+	# 再推进 1.35s 跨过错峰门控，应顺畅触发第 2 个绝技
+	wc.step_weapons(1.35)
+	var after_step2: int = big_procs.size()
+
+	# 同时敲响 W03 卡皮巴拉木鱼 + 展示 S05 巨型芝麻大饼供 Vulkan 截图核验
+	wc.fire_weapon_now(&"W03", 0.99, 0.99)
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_pack: Texture2D = get_viewport().get_texture()
+		if tex_pack != null:
+			var img_pack: Image = tex_pack.get_image()
+			if img_pack != null:
+				img_pack.save_png(capture_dir.path_join("w03_s05_cutout_pack_vfx.png"))
+
+	if after_step1 != 1 or after_step2 < 2:
+		await _dispose_node(arena)
+		return "大型绝技全局错峰门控异常（step1=%d 应为 1, step2=%d 应 >= 2, procs=%s）" % [after_step1, after_step2, str(big_procs)]
+	if wc.get_super_pie_cooldown() < 11.0 or wc.get_come_here_cooldown() < 11.5 or wc.get_run_away_cooldown() < 13.0:
+		await _dispose_node(arena)
+		return "绝技冷却加长未生效（S05=%.1f, S11=%.1f, S14=%.1f）" % [wc.get_super_pie_cooldown(), wc.get_come_here_cooldown(), wc.get_run_away_cooldown()]
+
 	await _dispose_node(arena)
 	return ""
 

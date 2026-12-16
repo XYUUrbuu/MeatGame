@@ -6,6 +6,7 @@ extends Node2D
 ## - 阶段 3（t = 1.02s）：引爆金红「一指震魂」冲击波（235→315px），对聚拢敌军造成高额范围伤害、轻击退防贴脸及 Boss 破防失衡。
 
 const SOURCE_ID: StringName = &"S11_COME_HERE"
+const ACTOR_VFX_PATH: String = "res://assets/art/vfx_s11_come_here.png"
 const WINDUP_DURATION_SEC: float = 0.22
 const PULL_DURATION_SEC: float = 0.80
 const TOTAL_ACTIVE_SEC: float = WINDUP_DURATION_SEC + PULL_DURATION_SEC
@@ -19,7 +20,26 @@ const VULNERABILITY_DURATION_SEC: float = 3.5
 const BLAST_KNOCKBACK_FORCE: float = 185.0
 const BOSS_STAGGER_DAMAGE: float = 45.0
 
+static var _cached_actor_tex: Texture2D = null
+
 signal detonated(world_pos: Vector2, pulled_count: int, blast_hits: int)
+
+static func get_actor_vfx_texture() -> Texture2D:
+	if _cached_actor_tex != null:
+		return _cached_actor_tex
+	if ResourceLoader.exists(ACTOR_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(ACTOR_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_actor_tex = loaded as Texture2D
+			return _cached_actor_tex
+	var abs_p: String = ProjectSettings.globalize_path(ACTOR_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_actor_tex = ImageTexture.create_from_image(img)
+			return _cached_actor_tex
+	_cached_actor_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	return _cached_actor_tex
 
 var pull_range_px: float = 920.0
 var pull_speed_px: float = 780.0
@@ -57,7 +77,7 @@ func configure(
 	blast_radius_px = maxf(p_blast_radius_px, 140.0)
 	crit_chance = maxf(p_crit_chance, 0.0)
 	z_index = 64
-	_card_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	_card_tex = get_actor_vfx_texture()
 	_init_wind_streaks()
 	_lock_distant_targets(p_override_enemies, p_use_override_enemies)
 
@@ -85,7 +105,7 @@ func _init_wind_streaks() -> void:
 	_wind_streaks.clear()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(global_position.x * 19.0 + global_position.y * 37.0) + 1111
-	for _i: int in range(22):
+	for _i: int in range(12):
 		_wind_streaks.append(Vector3(
 			rng.randf_range(0.0, TAU),
 			rng.randf_range(0.35, 1.0),
@@ -302,14 +322,14 @@ func _draw() -> void:
 	var active_t: float = clampf(_elapsed / maxf(TOTAL_ACTIVE_SEC, 0.01), 0.0, 1.0)
 	var pulse: float = 0.5 + 0.5 * sin(_elapsed * 22.0)
 
-	# 1. 三层挑衅声波扩散环（前 0.45s 急速向外扫过全屏）
-	for ring_i: int in range(3):
-		var ring_t: float = clampf((_elapsed - float(ring_i) * 0.075) / 0.42, 0.0, 1.0)
+	# 1. 双层挑衅声波扩散环（精简清晰不挡弹幕）
+	for ring_i: int in range(2):
+		var ring_t: float = clampf((_elapsed - float(ring_i) * 0.09) / 0.42, 0.0, 1.0)
 		if ring_t > 0.0 and ring_t < 1.0:
-			var ring_r: float = lerpf(36.0, minf(pull_range_px * 0.65, 580.0), 1.0 - pow(1.0 - ring_t, 2.2))
-			var ring_a: float = (1.0 - ring_t) * 0.82 * alpha_scale
-			var ring_col: Color = Color(2.25, 1.78, 0.24, ring_a) if (ring_i % 2 == 0) else Color(2.25, 0.32, 0.46, ring_a)
-			draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, ring_col, 3.6 - 2.0 * ring_t, true)
+			var ring_r: float = lerpf(36.0, minf(pull_range_px * 0.58, 520.0), 1.0 - pow(1.0 - ring_t, 2.2))
+			var ring_a: float = (1.0 - ring_t) * 0.68 * alpha_scale
+			var ring_col: Color = Color(2.10, 1.66, 0.24, ring_a) if (ring_i % 2 == 0) else Color(2.05, 0.34, 0.46, ring_a)
+			draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 52, ring_col, 3.0 - 1.6 * ring_t, true)
 
 	# 2. 主角周身安全收割环 + 蓄力爆破预警圈
 	draw_circle(Vector2.ZERO, STOP_RADIUS_PX, Color(1.0, 0.78, 0.16, (0.06 + 0.05 * pulse) * alpha_scale))
@@ -355,22 +375,21 @@ func _draw() -> void:
 			draw_line(wing_l, tip, Color(2.40, 2.02, 0.44, 0.94 * alpha_scale), 2.6, true)
 			draw_line(wing_r, tip, Color(2.40, 2.02, 0.44, 0.94 * alpha_scale), 2.6, true)
 
-	# 5. 主角头顶经典「你过来啊！」全息梗图卡面浮现（0.88s 弹性弹出并平滑淡出）
+	# 5. 主角头顶透明抠图人物显灵（沈腾勾手，无矩形边框，带金光外影与轻度挑衅摇晃）
 	if _card_tex != null and _elapsed < CARD_POP_DURATION_SEC:
 		var u_card: float = _elapsed / CARD_POP_DURATION_SEC
 		var pop_scale: float = 1.0
 		if u_card < 0.16:
-			pop_scale = lerpf(0.35, 1.12, u_card / 0.16)
+			pop_scale = lerpf(0.32, 1.16, u_card / 0.16)
 		elif u_card < 0.28:
-			pop_scale = lerpf(1.12, 1.0, (u_card - 0.16) / 0.12)
+			pop_scale = lerpf(1.16, 1.0, (u_card - 0.16) / 0.12)
 		var card_alpha: float = 1.0 if u_card < 0.62 else clampf(1.0 - (u_card - 0.62) / 0.38, 0.0, 1.0)
-		card_alpha *= 0.94 * alpha_scale
-		var cw: float = 116.0 * pop_scale
-		var ch: float = 60.0 * pop_scale
+		card_alpha *= 0.96 * alpha_scale
+		var actor_sz: float = 122.0 * pop_scale
 		var center_y: float = -106.0 - u_card * 14.0
-		var rect: Rect2 = Rect2(-cw * 0.5, center_y - ch * 0.5, cw, ch)
-		var frame_outer: Rect2 = rect.grow(4.0)
-		var frame_border: Rect2 = rect.grow(2.2)
-		draw_rect(frame_outer, Color(0.05, 0.05, 0.09, 0.85 * card_alpha), true)
-		draw_rect(frame_border, Color(2.20, 1.76, 0.24, 0.95 * card_alpha), false, 2.4)
-		draw_texture_rect(_card_tex, rect, false, Color(1.0, 1.0, 1.0, card_alpha))
+		var wiggle: float = sin(_elapsed * 18.0) * 0.055
+		draw_set_transform(Vector2(0.0, center_y), wiggle, Vector2.ONE)
+		var rect: Rect2 = Rect2(-actor_sz * 0.5, -actor_sz * 0.5, actor_sz, actor_sz)
+		draw_texture_rect(_card_tex, rect.grow(3.5), false, Color(2.15, 1.72, 0.26, 0.34 * card_alpha))
+		draw_texture_rect(_card_tex, rect, false, Color(1.08, 1.06, 1.04, card_alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

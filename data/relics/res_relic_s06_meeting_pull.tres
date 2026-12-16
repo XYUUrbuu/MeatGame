@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"aoe", &"meme", &"control"])
 display_name = "拉群开会 · 全员对齐"
-description_bbcode = "拉起红色需求连线将 [color=#4dff88]240px[/color] 内普通敌军强行聚拢到一点对齐颗粒度，造成范围伤害并附加 [color=#4dff88]2.5s 1.5× 易伤[/color]：\n• 冷却：9.5s → 最短 [color=#4dff88]5.5s[/color]  |  对齐伤害：[color=#4dff88]36→105[/color]"
-evolution_preview = "强聚怪 + 易伤起手技，升至 Lv.5 每 5.5 秒一键聚怪秒杀！"
+description_bbcode = "拉起红色需求连线将 [color=#4dff88]240px[/color] 内普通敌军强行聚拢到一点对齐颗粒度，造成范围伤害并附加 [color=#4dff88]2.5s 1.5× 易伤[/color]：\n• 冷却：13.5s → 最短 [color=#4dff88]8.0s[/color]  |  对齐伤害：[color=#4dff88]36→105[/color]"
+evolution_preview = "强聚怪 + 易伤起手技，升至 Lv.5 每 8.0 秒一键聚怪秒杀！"

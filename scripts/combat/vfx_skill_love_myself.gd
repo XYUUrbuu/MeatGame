@@ -6,6 +6,7 @@ extends Node2D
 ## - 主角头顶弹性弹出经典猫猫比心「爱你老己」全息卡面，周身召唤 4→8 枚发光粉红爱心环绕蓄势后自动追踪轰炸周围敌人！
 
 const SOURCE_ID: StringName = &"S12_LOVE_MYSELF"
+const ACTOR_VFX_PATH: String = "res://assets/art/vfx_s12_love_myself.png"
 const CLEAR_BULLET_RADIUS_PX: float = 145.0
 const CARD_POP_DURATION_SEC: float = 1.05
 const SHIELD_DURATION_SEC: float = 5.0
@@ -17,6 +18,25 @@ const HEART_SEEK_SPEED_PX: float = 640.0
 const HEART_HIT_RADIUS_PX: float = 28.0
 const HEART_KNOCKBACK: float = 135.0
 const MAX_LIFETIME_SEC: float = 3.20
+
+static var _cached_actor_tex: Texture2D = null
+
+static func get_actor_vfx_texture() -> Texture2D:
+	if _cached_actor_tex != null:
+		return _cached_actor_tex
+	if ResourceLoader.exists(ACTOR_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(ACTOR_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_actor_tex = loaded as Texture2D
+			return _cached_actor_tex
+	var abs_p: String = ProjectSettings.globalize_path(ACTOR_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_actor_tex = ImageTexture.create_from_image(img)
+			return _cached_actor_tex
+	_cached_actor_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	return _cached_actor_tex
 
 class _LoveHeartMissile extends RefCounted:
 	var pos: Vector2 = Vector2.ZERO
@@ -66,7 +86,7 @@ func configure(
 	heart_damage = maxf(p_heart_damage, 10.0)
 	crit_chance = maxf(p_crit_chance, 0.0)
 	z_index = 63
-	_card_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	_card_tex = get_actor_vfx_texture()
 	_init_hearts()
 
 func _ready() -> void:
@@ -320,20 +340,21 @@ func _draw() -> void:
 		draw_arc(bp, br, 0.0, TAU, 24, Color(2.15, 0.72, 1.48, 0.90 * u_b * alpha_scale), 3.0 * u_b, true)
 		draw_circle(bp, br * 0.42, Color(2.25, 1.88, 0.82, 0.35 * u_b * alpha_scale))
 
-	# 4. 主角头顶经典「爱你老己」全息梗图卡面浮现（与下方文字零叠压）
+	# 4. 主角头顶透明比心猫猫抠图显灵（无矩形卡框，粉金柔光轮廓）
 	if _card_tex != null and _elapsed < CARD_POP_DURATION_SEC:
 		var u_card: float = _elapsed / CARD_POP_DURATION_SEC
 		var pop_scale: float = 1.0
 		if u_card < 0.16:
-			pop_scale = lerpf(0.35, 1.12, u_card / 0.16)
+			pop_scale = lerpf(0.32, 1.16, u_card / 0.16)
 		elif u_card < 0.28:
-			pop_scale = lerpf(1.12, 1.0, (u_card - 0.16) / 0.12)
+			pop_scale = lerpf(1.16, 1.0, (u_card - 0.16) / 0.12)
 		var card_alpha: float = 1.0 if u_card < 0.65 else clampf(1.0 - (u_card - 0.65) / 0.35, 0.0, 1.0)
-		card_alpha *= 0.95 * alpha_scale
-		var cw: float = 116.0 * pop_scale
-		var ch: float = 60.0 * pop_scale
+		card_alpha *= 0.96 * alpha_scale
+		var cat_sz: float = 118.0 * pop_scale
 		var center_y: float = -108.0 - u_card * 14.0
-		var rect: Rect2 = Rect2(-cw * 0.5, center_y - ch * 0.5, cw, ch)
-		draw_rect(rect.grow(4.0), Color(0.08, 0.04, 0.09, 0.86 * card_alpha), true)
-		draw_rect(rect.grow(2.2), Color(2.10, 0.72, 1.48, 0.96 * card_alpha), false, 2.4)
-		draw_texture_rect(_card_tex, rect, false, Color(1.0, 1.0, 1.0, card_alpha))
+		var tilt: float = sin(_elapsed * 11.0) * 0.05
+		draw_set_transform(Vector2(0.0, center_y), tilt, Vector2.ONE)
+		var rect: Rect2 = Rect2(-cat_sz * 0.5, -cat_sz * 0.5, cat_sz, cat_sz)
+		draw_texture_rect(_card_tex, rect.grow(3.5), false, Color(2.05, 0.72, 1.48, 0.34 * card_alpha))
+		draw_texture_rect(_card_tex, rect, false, Color(1.06, 1.05, 1.05, card_alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

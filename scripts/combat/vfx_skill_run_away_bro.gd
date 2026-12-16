@@ -6,6 +6,7 @@ extends Node2D
 ## - 狂飙期间沿途自动向身后抛撒 6→12 枚爆裂金蓝风火尾气雷，追兵踩中或延迟引爆后炸出 115px 范围高爆伤害与击退。
 
 const SOURCE_ID: StringName = &"S14_RUN_AWAY_BRO"
+const RUNNER_VFX_PATH: String = "res://assets/art/vfx_s14_running_man.png"
 const SPEED_BOOST_MULT: float = 1.42
 const DASH_REFUND_RATIO: float = 0.50
 const ESCAPE_KNOCKBACK_FORCE: float = 320.0
@@ -17,6 +18,25 @@ const MINE_FUSE_SEC: float = 0.68
 const MINE_KNOCKBACK_FORCE: float = 170.0
 const CARD_POP_DURATION_SEC: float = 1.05
 const TAIL_WAIT_SEC: float = 0.85
+
+static var _cached_runner_tex: Texture2D = null
+
+static func get_runner_vfx_texture() -> Texture2D:
+	if _cached_runner_tex != null:
+		return _cached_runner_tex
+	if ResourceLoader.exists(RUNNER_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(RUNNER_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_runner_tex = loaded as Texture2D
+			return _cached_runner_tex
+	var abs_p: String = ProjectSettings.globalize_path(RUNNER_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_runner_tex = ImageTexture.create_from_image(img)
+			return _cached_runner_tex
+	_cached_runner_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	return _cached_runner_tex
 
 class _TailMine extends RefCounted:
 	var pos: Vector2 = Vector2.ZERO
@@ -65,7 +85,7 @@ func configure(
 	max_mines = clampi(p_max_mines, 3, 14)
 	crit_chance = maxf(p_crit_chance, 0.0)
 	z_index = 61
-	_card_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	_card_tex = get_runner_vfx_texture()
 
 func _ready() -> void:
 	_activate_escape_once()
@@ -254,39 +274,44 @@ func _draw() -> void:
 			draw_line(p0, p1, Color(0.28, 1.52, 2.35, 0.42 * frac * alpha_scale), 10.0 * frac, true)
 			draw_line(p0, p1, Color(2.30, 1.88, 0.34, 0.78 * frac * alpha_scale), 4.0 * frac, true)
 
-	# 2. 沿途闪烁待爆的「风火尾气雷」
+	# 2. 沿途闪烁待爆的「跑路小人尾气雷」（使用 S14 奔跑小人透明抠图）
 	for m: _TailMine in _mines:
 		if m.detonated:
 			continue
 		var lp: Vector2 = m.pos - global_position
 		var u_m: float = clampf(m.age / MINE_FUSE_SEC, 0.0, 1.0)
 		var pulse: float = 0.5 + 0.5 * sin(m.age * 28.0)
-		draw_circle(lp, 18.0 + 6.0 * pulse, Color(0.24, 0.96, 1.0, 0.20 * alpha_scale))
-		draw_arc(lp, lerpf(24.0, MINE_BLAST_RADIUS_PX * 0.46, u_m), 0.0, TAU, 24, Color(2.25, 1.82, 0.28, 0.85 * alpha_scale), 2.4, true)
-		draw_circle(lp, 8.5, Color(2.35, 1.98, 0.42, 0.95 * alpha_scale))
+		draw_circle(lp, 18.0 + 5.0 * pulse, Color(0.24, 0.96, 1.0, 0.16 * alpha_scale))
+		draw_arc(lp, lerpf(24.0, MINE_BLAST_RADIUS_PX * 0.44, u_m), 0.0, TAU, 24, Color(2.15, 1.76, 0.28, 0.80 * alpha_scale), 2.2, true)
+		if _card_tex != null:
+			var m_sz: float = 48.0 * (0.94 + 0.16 * pulse)
+			draw_texture_rect(_card_tex, Rect2(lp.x - m_sz * 0.5, lp.y - m_sz * 0.5, m_sz, m_sz), false, Color(1.15, 1.12, 1.05, 0.96 * alpha_scale))
+		else:
+			draw_circle(lp, 8.5, Color(2.35, 1.98, 0.42, 0.95 * alpha_scale))
 
 	# 3. 烟雾/风火雷爆裂冲击波
 	for b: Vector3 in _blasts:
 		var u_b: float = clampf(b.z / 0.32, 0.0, 1.0)
 		var bp: Vector2 = Vector2(b.x, b.y) - global_position
 		var r_b: float = lerpf(MINE_BLAST_RADIUS_PX, 28.0, u_b)
-		draw_circle(bp, r_b * 0.65, Color(0.24, 1.25, 2.05, 0.22 * u_b * alpha_scale))
-		draw_arc(bp, r_b, 0.0, TAU, 32, Color(2.30, 1.86, 0.30, 0.92 * u_b * alpha_scale), 4.2 * u_b, true)
+		draw_circle(bp, r_b * 0.65, Color(0.24, 1.25, 2.05, 0.18 * u_b * alpha_scale))
+		draw_arc(bp, r_b, 0.0, TAU, 32, Color(2.20, 1.80, 0.30, 0.86 * u_b * alpha_scale), 3.6 * u_b, true)
 
-	# 4. 主角头顶经典「跑路了兄弟！」全息卡面浮现（零叠压）
+	# 4. 主角头顶「奔跑小人」透明抠图疾冲显灵（无矩形天蓝底框）
 	if _card_tex != null and _elapsed < CARD_POP_DURATION_SEC:
 		var u_card: float = _elapsed / CARD_POP_DURATION_SEC
 		var pop_scale: float = 1.0
 		if u_card < 0.16:
-			pop_scale = lerpf(0.35, 1.12, u_card / 0.16)
+			pop_scale = lerpf(0.32, 1.18, u_card / 0.16)
 		elif u_card < 0.28:
-			pop_scale = lerpf(1.12, 1.0, (u_card - 0.16) / 0.12)
+			pop_scale = lerpf(1.18, 1.0, (u_card - 0.16) / 0.12)
 		var card_alpha: float = 1.0 if u_card < 0.64 else clampf(1.0 - (u_card - 0.64) / 0.36, 0.0, 1.0)
-		card_alpha *= 0.95 * alpha_scale
-		var cw: float = 116.0 * pop_scale
-		var ch: float = 60.0 * pop_scale
-		var center_y: float = -108.0 - u_card * 14.0
-		var rect: Rect2 = Rect2(-cw * 0.5, center_y - ch * 0.5, cw, ch)
-		draw_rect(rect.grow(4.0), Color(0.05, 0.07, 0.14, 0.86 * card_alpha), true)
-		draw_rect(rect.grow(2.2), Color(2.25, 1.84, 0.28, 0.96 * card_alpha), false, 2.4)
-		draw_texture_rect(_card_tex, rect, false, Color(1.0, 1.0, 1.0, card_alpha))
+		card_alpha *= 0.96 * alpha_scale
+		var run_sz: float = 120.0 * pop_scale
+		var center_y: float = -102.0 - u_card * 14.0
+		var tilt: float = -0.06 + sin(_elapsed * 22.0) * 0.08
+		draw_set_transform(Vector2(0.0, center_y), tilt, Vector2.ONE)
+		var rect: Rect2 = Rect2(-run_sz * 0.5, -run_sz * 0.5, run_sz, run_sz)
+		draw_texture_rect(_card_tex, rect.grow(3.5), false, Color(0.36, 1.75, 2.35, 0.34 * card_alpha))
+		draw_texture_rect(_card_tex, rect, false, Color(1.12, 1.10, 1.04, card_alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

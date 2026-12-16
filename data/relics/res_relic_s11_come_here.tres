@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"skill", &"taunt", &"pull", &"meme"])
 display_name = "你过来啊！"
-description_bbcode = "每隔 [color=#4dff88]8.2s→4.3s[/color] 勾指发出全图挑衅声波，锁定 [color=#4dff88]920→1240px[/color] 内的远距离敌人，以极速引力将全屏游击怪强行拖拽至身周安全收割圈（附带 [color=#4dff88]3.5s 1.45× 红温易伤[/color]），随后引爆金红震魂冲击波造成 [color=#4dff88]52→178[/color] 范围爆发并破防！"
+description_bbcode = "每隔 [color=#4dff88]13.0s→7.6s[/color] 勾指发出全图挑衅声波，锁定 [color=#4dff88]920→1240px[/color] 内的远距离敌人，以极速引力将全屏游击怪强行拖拽至身周安全收割圈（附带 [color=#4dff88]3.5s 1.45× 红温易伤[/color]），随后引爆金红震魂冲击波造成 [color=#4dff88]52→178[/color] 范围爆发并破防！"
 evolution_preview = "专治满屏放冷枪的炮塔与激光无人机！升级至 Lv.5 覆盖全屏 1240px 极速拽怪，配合近战/大运直接一锅端！"

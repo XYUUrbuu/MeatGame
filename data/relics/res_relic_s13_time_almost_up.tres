@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"skill", &"timestop", &"legendary", &"meme"])
 display_name = "时间差不多咯"
-description_bbcode = "每隔 [color=#4dff88]13.5s→7.5s[/color]（暴击击杀与极限擦弹可偶发缩减冷却）展开全屏黄金怀表领域，令全部敌军与敌方弹幕[color=#4dff88]完全时停 2.2s→4.0s[/color] 并附加 [color=#4dff88]1.35× 冻结易伤[/color]；唯有主角自由暴走收割，复流瞬间引爆全屏时崩冲击波造成 [color=#4dff88]68→210[/color] 伤害！"
+description_bbcode = "每隔 [color=#4dff88]20.0s→12.0s[/color]（暴击击杀与极限擦弹可偶发缩减冷却）展开全屏黄金怀表领域，令全部敌军与敌方弹幕[color=#4dff88]完全时停 2.2s→4.0s[/color] 并附加 [color=#4dff88]1.35× 冻结易伤[/color]；唯有主角自由暴走收割，复流瞬间引爆全屏时崩冲击波造成 [color=#4dff88]68→210[/color] 伤害！"
 evolution_preview = "满级 Lv.5 频繁触发 4 秒全场敌方时停，在凝固的弹幕海中漫步白嫖擦弹，复流一举清场！"

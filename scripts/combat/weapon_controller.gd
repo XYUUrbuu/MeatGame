@@ -61,47 +61,90 @@ const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
 ## 武器 Lv.1–Lv.5 冷却倍率表（Lv.1 保持 1.00 以兼容既有基线）。
 const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
 ## 《一切献给虎破王》Lv.1–Lv.5 抛投冷却（秒）、基础范围伤害与爆炸半径（px）。
-const _HUPOWANG_COOLDOWNS: Array[float] = [3.60, 3.20, 2.85, 2.50, 2.15]
+const _HUPOWANG_COOLDOWNS: Array[float] = [5.00, 4.45, 3.95, 3.45, 3.00]
 const _HUPOWANG_DAMAGES: Array[float] = [40.0, 56.0, 74.0, 96.0, 120.0]
 const _HUPOWANG_RADII: Array[float] = [130.0, 144.0, 158.0, 172.0, 186.0]
 ## 《画个超级大饼》（S05）Lv.1–Lv.5 冷却与爆破伤害表。
-const _SUPER_PIE_COOLDOWNS: Array[float] = [8.5, 7.6, 6.8, 6.0, 5.2]
+const _SUPER_PIE_COOLDOWNS: Array[float] = [12.5, 11.2, 10.0, 8.8, 7.6]
 const _SUPER_PIE_DAMAGES: Array[float] = [65.0, 90.0, 118.0, 146.0, 175.0]
 ## 《拉群开会 · 全员对齐》（S06）Lv.1–Lv.5 冷却与对齐伤害表。
-const _MEETING_PULL_COOLDOWNS: Array[float] = [9.5, 8.5, 7.5, 6.5, 5.5]
+const _MEETING_PULL_COOLDOWNS: Array[float] = [13.5, 12.0, 10.6, 9.2, 8.0]
 const _MEETING_PULL_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 105.0]
 const _MEETING_PULL_RADIUS_PX: float = 240.0
 ## 《赛博锦鲤龙魂 · 游龙斩》（S10）Lv.1–Lv.5 冷却、游龙撕咬伤害与龙魂数量表。
-const _CYBER_DRAGON_COOLDOWNS: Array[float] = [8.0, 7.2, 6.4, 5.6, 4.8]
+const _CYBER_DRAGON_COOLDOWNS: Array[float] = [12.0, 10.8, 9.6, 8.4, 7.4]
 const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 86.0, 108.0]
 const _CYBER_DRAGON_COUNTS: Array[int] = [1, 1, 1, 2, 2]
 ## 《你过来啊！》（S11）Lv.1–Lv.5 冷却、收割震爆伤害、远距锁定范围、拖拽速度与震爆半径表。
-const _COME_HERE_COOLDOWNS: Array[float] = [8.2, 7.2, 6.2, 5.2, 4.3]
+const _COME_HERE_COOLDOWNS: Array[float] = [13.0, 11.5, 10.0, 8.8, 7.6]
 const _COME_HERE_DAMAGES: Array[float] = [52.0, 74.0, 102.0, 136.0, 178.0]
 const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
 const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
 const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
 ## 《爱你老己》（S12）Lv.1–Lv.5 冷却、自愈比例、基础粉金护盾、追踪爱心数量与单发伤害表。
-const _LOVE_MYSELF_COOLDOWNS: Array[float] = [9.2, 8.1, 7.1, 6.1, 5.2]
+const _LOVE_MYSELF_COOLDOWNS: Array[float] = [14.0, 12.5, 11.0, 9.6, 8.4]
 const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.12, 0.15, 0.18, 0.21, 0.24]
 const _LOVE_MYSELF_BASE_SHIELDS: Array[float] = [10.0, 14.0, 18.0, 22.0, 28.0]
 const _LOVE_MYSELF_HEART_COUNTS: Array[int] = [4, 5, 6, 7, 8]
 const _LOVE_MYSELF_DAMAGES: Array[float] = [30.0, 42.0, 55.0, 69.0, 84.0]
 ## 《时间差不多咯》（S13）Lv.1–Lv.5 触发冷却、敌方时停时长、时崩爆发伤害与时崩半径表。
-const _TIME_STOP_COOLDOWNS: Array[float] = [13.5, 11.8, 10.2, 8.8, 7.5]
+const _TIME_STOP_COOLDOWNS: Array[float] = [20.0, 17.8, 15.6, 13.8, 12.0]
 const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.5, 4.0]
 const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
 const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
 ## 《跑路了兄弟！》（S14）Lv.1–Lv.5 触发冷却、狂飙时长、烟雾震飞半径/伤害、尾气雷伤害与最大投放数表。
-const _RUN_AWAY_COOLDOWNS: Array[float] = [9.6, 8.5, 7.4, 6.4, 5.4]
+const _RUN_AWAY_COOLDOWNS: Array[float] = [14.5, 13.0, 11.5, 10.0, 8.8]
 const _RUN_AWAY_DURATIONS: Array[float] = [3.0, 3.3, 3.6, 3.9, 4.2]
 const _RUN_AWAY_ESCAPE_RADII: Array[float] = [190.0, 210.0, 230.0, 250.0, 270.0]
 const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [42.0, 60.0, 80.0, 102.0, 126.0]
 const _RUN_AWAY_MINE_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 102.0]
 const _RUN_AWAY_MINE_COUNTS: Array[int] = [6, 7, 9, 10, 12]
-## 《咧嘴暴击猫》（R19）暴击显现特效冷却与每层猫扑溅射基础伤害。
-const _GRIN_CAT_VFX_ICD_SEC: float = 0.40
-const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 22.0
+## 《咧嘴暴击猫》（R19）暴击显现特效冷却（1.15s 防高频刷屏）与每层猫扑溅射基础伤害。
+const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
+const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 32.0
+## 全局大型自动绝技错峰释放间隔（秒）：避免多个绝技同帧齐爆导致同屏特效过密。
+const AUTO_SKILL_STAGGER_SEC: float = 1.25
+## W03 卡皮巴拉木鱼透明抠图路径。
+const MUYU_VFX_PATH: String = "res://assets/art/vfx_w03_muyu.png"
+
+static var _cached_muyu_tex: Texture2D = null
+
+class _MuyuKnockVFX extends Node2D:
+	var tex: Texture2D = null
+	var _elapsed: float = 0.0
+	const _DURATION: float = 0.42
+
+	func _ready() -> void:
+		z_index = 66
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var engine_scale: float = Engine.time_scale
+		var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+		var dt: float = TimeManager.get_combat_delta(real_delta)
+		if dt <= 0.0:
+			return
+		_elapsed += dt
+		if _elapsed >= _DURATION:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		if tex == null:
+			return
+		var alpha_scale: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
+		var u: float = clampf(_elapsed / _DURATION, 0.0, 1.0)
+		var sx: float = lerpf(1.26, 0.96, clampf(u * 2.8, 0.0, 1.0))
+		var sy: float = lerpf(0.76, 1.04, clampf(u * 2.8, 0.0, 1.0))
+		var a: float = 1.0 if u < 0.55 else clampf(1.0 - (u - 0.55) / 0.45, 0.0, 1.0)
+		a *= 0.95 * alpha_scale
+		var sz: float = 78.0
+		draw_set_transform(Vector2(0.0, -u * 14.0), sin(u * PI) * -0.10, Vector2(sx, sy))
+		var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
+		draw_texture_rect(tex, dst.grow(2.6), false, Color(1.75, 1.92, 0.46, 0.34 * a))
+		draw_texture_rect(tex, dst, false, Color(1.08, 1.06, 1.02, a))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO
@@ -215,7 +258,26 @@ var _winter_domain_level: int = 0
 var _winter_domains: Array[SkillWinterDomainEntity] = []
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
+var _auto_skill_stagger_timer: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+## 返回 W03 卡皮巴拉木鱼实图透明抠图纹理（优先加载 vfx_w03_muyu.png）。
+static func get_muyu_vfx_texture() -> Texture2D:
+	if _cached_muyu_tex != null:
+		return _cached_muyu_tex
+	if ResourceLoader.exists(MUYU_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(MUYU_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_muyu_tex = loaded as Texture2D
+			return _cached_muyu_tex
+	var abs_p: String = ProjectSettings.globalize_path(MUYU_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_muyu_tex = ImageTexture.create_from_image(img)
+			return _cached_muyu_tex
+	_cached_muyu_tex = PlaceholderArt.resolve_card_art(WEAPON_ID_MUYU, 1, null, null)
+	return _cached_muyu_tex
 
 func _ready() -> void:
 	_rng.randomize()
@@ -444,6 +506,7 @@ func reset_progression() -> void:
 	_winter_domains.clear()
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
+	_auto_skill_stagger_timer = 0.0
 	for slot: _WeaponSlot in _slots:
 		if slot.base_data != null:
 			slot.data = slot.base_data
@@ -1119,6 +1182,9 @@ func step_weapons(
 		if _execute_slot(slot, enemies, -1.0, -1.0):
 			fired_count += 1
 
+	if _auto_skill_stagger_timer > 0.0:
+		_auto_skill_stagger_timer = maxf(_auto_skill_stagger_timer - dt, 0.0)
+
 	if _hupowang_level > 0:
 		if _hupowang_cooldown > 0.0:
 			_hupowang_cooldown = maxf(_hupowang_cooldown - dt, 0.0)
@@ -1126,39 +1192,45 @@ func step_weapons(
 			if trigger_hupowang_throw(Vector2.INF, enemies, true) != null:
 				fired_count += 1
 
+	# 以下 7 个大型画面表现绝技共用 1.25s 全局错峰门控，防止后期多技能同帧齐爆糊屏
 	if _super_pie_level > 0:
 		if _super_pie_cooldown > 0.0:
 			_super_pie_cooldown = maxf(_super_pie_cooldown - dt, 0.0)
-		if _super_pie_cooldown <= 0.00001 and not enemies.is_empty():
+		if _super_pie_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_super_pie_drop(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _meeting_pull_level > 0:
 		if _meeting_pull_cooldown > 0.0:
 			_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
-		if _meeting_pull_cooldown <= 0.00001 and not enemies.is_empty():
+		if _meeting_pull_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_meeting_pull(Vector2.INF, enemies, true) > 0:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _cyber_dragon_level > 0:
 		if _cyber_dragon_cooldown > 0.0:
 			_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
-		if _cyber_dragon_cooldown <= 0.00001 and not enemies.is_empty():
+		if _cyber_dragon_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if not trigger_cyber_dragon_cast().is_empty():
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _come_here_level > 0:
 		if _come_here_cooldown > 0.0:
 			_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
-		if _come_here_cooldown <= 0.00001 and not enemies.is_empty():
+		if _come_here_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_come_here_cast(enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _love_myself_level > 0:
 		if _love_myself_cooldown > 0.0:
 			_love_myself_cooldown = maxf(_love_myself_cooldown - dt, 0.0)
-		if _love_myself_cooldown <= 0.00001 and (not enemies.is_empty() or _player.current_hp < _player.max_hp):
+		if _love_myself_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and (not enemies.is_empty() or _player.current_hp < _player.max_hp):
 			if trigger_love_myself_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _grin_cat_vfx_cooldown > 0.0:
@@ -1167,15 +1239,17 @@ func step_weapons(
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
 		if _time_stop_cooldown > 0.0:
 			_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
-		if _time_stop_cooldown <= 0.00001 and not enemies.is_empty():
+		if _time_stop_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_time_stop_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	if _run_away_level > 0:
 		if _run_away_cooldown > 0.0:
 			_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
-		if _run_away_cooldown <= 0.00001 and not enemies.is_empty():
+		if _run_away_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_run_away_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 	return fired_count
 
@@ -1456,16 +1530,21 @@ func _cast_muyu(
 		VFXManager.spawn_aura_pulse(
 			center,
 			radius,
-			Color(1.75, 1.92, 0.46, 1.0),
-			Color(0.36, 2.02, 1.72, 1.0),
-			0.36
+			Color(1.75, 1.92, 0.46, 0.88),
+			Color(0.36, 2.02, 1.72, 0.82),
+			0.34
 		)
+		var muyu_vfx: _MuyuKnockVFX = _MuyuKnockVFX.new()
+		muyu_vfx.tex = get_muyu_vfx_texture()
+		muyu_vfx.global_position = center + Vector2(0.0, -56.0)
+		var muyu_host: Node = _player.get_parent() if _player != null and is_instance_valid(_player) and _player.get_parent() != null else self
+		muyu_host.add_child(muyu_vfx)
 		var jitter_x: float = _rng.randf_range(-24.0, 24.0)
 		VFXManager.spawn_comic_pop(
-			center + Vector2(jitter_x, -44.0),
+			center + Vector2(jitter_x, -92.0),
 			"功德+1",
 			Color(1.58, 2.15, 0.96, 1.0),
-			22
+			20
 		)
 		EventBus.weapon_cast.emit(data.id, center, Vector2.RIGHT)
 	muyu_pulsed.emit(center, radius, hit_count)

@@ -290,7 +290,7 @@ func _test_s04_throw_aoe_and_dps() -> String:
 	result_screen.hide_result()
 	arena.free()
 
-	if lv1 != 1 or lv5 != 5 or not is_equal_approx(cd1, 3.60) or not is_equal_approx(cd5, 2.15) or not is_equal_approx(d1, 40.0) or not is_equal_approx(d5, 120.0 * dmg_mult5) or not is_equal_approx(r1, 130.0) or not is_equal_approx(r5, 186.0):
+	if lv1 != 1 or lv5 != 5 or not is_equal_approx(cd1, 5.00) or not is_equal_approx(cd5, 3.00) or not is_equal_approx(d1, 40.0) or not is_equal_approx(d5, 120.0 * dmg_mult5) or not is_equal_approx(r1, 130.0) or not is_equal_approx(r5, 186.0):
 		return "虎破王 Lv.1->Lv.5 成长数值异常 (cd=%.2f->%.2f, r=%.0f->%.0f, d=%.0f->%.0f)" % [cd1, cd5, r1, r5, d1, d5]
 	if not detonated_ok or hit_counter[0] < 3 or not all_in_damaged or not far_untouched:
 		return "虎破王落地 AoE 判定异常 (det=%s, hits=%d, in_dmg=%s, far_ok=%s)" % [str(detonated_ok), hit_counter[0], str(all_in_damaged), str(far_untouched)]
