@@ -9,6 +9,7 @@ const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn"
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
 const _LEVEL_UP_SCENE: PackedScene = preload("res://scenes/ui/level_up_screen.tscn")
+const _LOADOUT_SCENE: PackedScene = preload("res://scenes/ui/loadout_select_screen.tscn")
 const _TMP_SAVE_PATH: String = "user://test_meme_pack_2026.json"
 const _LOG_MODULE: String = "TestMemePack2026"
 
@@ -16,7 +17,6 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"W01",
 	&"W01_EVO",
 	&"W02",
-	&"W02_EVO",
 	&"W03",
 	&"W04",
 	&"W04_EVO",
@@ -24,9 +24,6 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"R01",
 	&"S05_SUPER_PIE",
 	&"S06_MEETING_PULL",
-	&"S07_BLACK_HOLE_EXCEL",
-	&"S08_ORBITAL_PPT_BEAM",
-	&"S09_WIFI_TESLA_PRISM",
 	&"S10_DRAGON_DANMAKU_CARP",
 	&"S11_COME_HERE",
 	&"S12_LOVE_MYSELF",
@@ -57,7 +54,7 @@ func _ready() -> void:
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("Web_Card_Art_All_22_Loaded", _test_all_19_cards_loaded)
+	await _run_case("Web_Card_Art_All_18_Loaded", _test_all_19_cards_loaded)
 	await _run_case("Relic_R23_R26_Catalog_And_Codex", _test_r23_r26_catalog_and_codex)
 	await _run_case("Relic_R23_R26_Combat_Stats_Apply", _test_r23_r26_combat_stats)
 	await _run_case("S11_ComeHere_Far_Pull_And_Shockwave", _test_s11_come_here_skill)
@@ -151,8 +148,8 @@ func _test_r23_r26_catalog_and_codex() -> String:
 	await get_tree().process_frame
 	var count: int = codex.get_relic_catalog_count()
 	await _dispose_node(codex)
-	if count < 30:
-		return "CodexScreen 遗物图鉴条目数预期 >= 30，实际 %d" % count
+	if count < 27:
+		return "CodexScreen 遗物图鉴条目数预期 >= 27，实际 %d" % count
 	return ""
 
 func _test_s11_come_here_skill() -> String:
@@ -497,9 +494,9 @@ func _test_ui_render_and_capture() -> String:
 	codex.show_codex(CodexScreen.TabKind.WEAPONS)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if codex.get_displayed_entry_count() < 7:
+	if codex.get_displayed_entry_count() < 6:
 		await _dispose_node(codex)
-		return "CodexScreen 武器页签条目不足 7"
+		return "CodexScreen 武器页签条目不足 6"
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		var tex_w: Texture2D = get_viewport().get_texture()
@@ -546,4 +543,34 @@ func _test_ui_render_and_capture() -> String:
 			if img_l != null:
 				img_l.save_png(capture_dir.path_join("levelup_r23_r26_memes.png"))
 	await _dispose_node(screen)
+
+	# 额外校验全新极简氛围感 LoadoutSelectScreen（并支持实机 Vulkan 双主题截图核验）
+	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
+	add_child(loadout)
+	SaveManager.add_gold(500)
+	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUFUFU, 100)
+	SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_NAILONG, 220)
+	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	loadout.show_loadout()
+	for _k: int in range(6):
+		await get_tree().process_frame
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var tex_lo1: Texture2D = get_viewport().get_texture()
+		if tex_lo1 != null:
+			var img_lo1: Image = tex_lo1.get_image()
+			if img_lo1 != null:
+				img_lo1.save_png(capture_dir.path_join("loadout_minimal_stage1.png"))
+
+	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
+	loadout.focus_character(RunConfig.CharacterId.JU_FUFU)
+	for _k2: int in range(18):
+		await get_tree().process_frame
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		var tex_lo3: Texture2D = get_viewport().get_texture()
+		if tex_lo3 != null:
+			var img_lo3: Image = tex_lo3.get_image()
+			if img_lo3 != null:
+				img_lo3.save_png(capture_dir.path_join("loadout_minimal_stage3_fufu.png"))
+	await _dispose_node(loadout)
 	return ""

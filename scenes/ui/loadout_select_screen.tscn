@@ -23,7 +23,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.04, 0.03, 0.09, 1)
+color = Color(0.035, 0.043, 0.078, 1)
 
 [node name="BgCanvas" type="Control" parent="Root"]
 layout_mode = 1
@@ -41,24 +41,25 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 44
-theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 44
-theme_override_constants/margin_bottom = 28
+theme_override_constants/margin_left = 68
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 68
+theme_override_constants/margin_bottom = 38
 
 [node name="MainVBox" type="VBoxContainer" parent="Root/MainMargin"]
 layout_mode = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 26
 
 [node name="TopBar" type="HBoxContainer" parent="Root/MainMargin/MainVBox"]
 layout_mode = 2
 theme_override_constants/separation = 18
 
 [node name="CloseButton" type="Button" parent="Root/MainMargin/MainVBox/TopBar"]
-custom_minimum_size = Vector2(210, 50)
+custom_minimum_size = Vector2(138, 42)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "← 返回主菜单"
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 16
+text = "←  返回"
 
 [node name="TitleCenter" type="VBoxContainer" parent="Root/MainMargin/MainVBox/TopBar"]
 layout_mode = 2
@@ -68,18 +69,16 @@ theme_override_constants/separation = 2
 
 [node name="TitleLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/TitleCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.07, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 34
-text = "出击作战简报"
+theme_override_colors/font_color = Color(0.96, 0.97, 1, 0.96)
+theme_override_font_sizes/font_size = 24
+text = "出 击 准 备"
 horizontal_alignment = 1
 
 [node name="SubTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/TitleCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.86, 0.22, 0.92)
-theme_override_font_sizes/font_size = 13
-text = "AGENT DOSSIER & SECTOR BRIEFING // ARCADE SELECT"
+theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 0.56)
+theme_override_font_sizes/font_size = 11
+text = "OPERATOR  &  SECTOR  DEPLOYMENT"
 horizontal_alignment = 1
 
 [node name="GoldPill" type="PanelContainer" parent="Root/MainMargin/MainVBox/TopBar"]
@@ -88,35 +87,27 @@ size_flags_vertical = 4
 
 [node name="GoldLabel" type="Label" parent="Root/MainMargin/MainVBox/TopBar/GoldPill"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.32, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 19
-text = "💰 金币余额：0"
+theme_override_colors/font_color = Color(0.98, 0.86, 0.50, 0.96)
+theme_override_font_sizes/font_size = 16
+text = "0 G"
 
 [node name="ContentSplit" type="HBoxContainer" parent="Root/MainMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 26
+theme_override_constants/separation = 56
 
-[node name="LeftCharacterStage" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
+[node name="LeftHeroColumn" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 4.2
+size_flags_stretch_ratio = 5.4
+theme_override_constants/separation = 16
 
-[node name="LeftVBox" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage"]
+[node name="HeroStageArea" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn"]
 layout_mode = 2
-theme_override_constants/separation = 12
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.45
 
-[node name="FocusTopRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="SpriteStage" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow"]
-custom_minimum_size = Vector2(246, 236)
-layout_mode = 2
-
-[node name="FocusHaloCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage"]
+[node name="FocusHaloCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -125,210 +116,225 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="FocusSpriteRect" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/SpriteStage"]
+[node name="FocusSpriteRect" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -110.0
-offset_top = -110.0
-offset_right = 110.0
-offset_bottom = 110.0
-pivot_offset = Vector2(110, 110)
+offset_left = -158.0
+offset_top = -168.0
+offset_right = 158.0
+offset_bottom = 148.0
+pivot_offset = Vector2(158, 158)
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="FocusMetaCol" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow"]
-layout_mode = 2
-size_flags_horizontal = 3
+[node name="PoseAnchor" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroStageArea"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -180.0
+offset_top = -36.0
+offset_right = 180.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
 alignment = 1
 theme_override_constants/separation = 8
 
-[node name="RolePill" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
-layout_mode = 2
-size_flags_horizontal = 0
-
-[node name="RoleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol/RolePill"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.26, 0.94, 1, 1)
-theme_override_font_sizes/font_size = 14
-text = "社畜剑客"
-
-[node name="FocusNameLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.07, 1)
-theme_override_constants/outline_size = 7
-theme_override_font_sizes/font_size = 36
-text = "林加班"
-
-[node name="FocusStatusLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.88, 0.28, 1)
-theme_override_font_sizes/font_size = 15
-text = "★ 当前出战干员"
-
-[node name="FocusActionButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/FocusTopRow/FocusMetaCol"]
-visible = false
-custom_minimum_size = Vector2(214, 44)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_override_font_sizes/font_size = 16
-text = "解锁角色"
-
-[node name="StatBarsPanel" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
-layout_mode = 2
-
-[node name="StatBarsCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/StatBarsPanel"]
-custom_minimum_size = Vector2(0, 146)
-layout_mode = 2
-
-[node name="WeaponAndPassivePanel" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
-layout_mode = 2
-
-[node name="WeaponPassiveHBox" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="WeaponIconFrame" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox"]
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="StartWeaponIcon" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponIconFrame"]
-custom_minimum_size = Vector2(68, 68)
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="WeaponTextCol" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 1
-theme_override_constants/separation = 4
-
-[node name="StartWeaponLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.32, 0.94, 1, 1)
-theme_override_font_sizes/font_size = 16
-text = "初始武装：W01 折叠机械太刀 + W02 冲锋枪"
-
-[node name="PassiveLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox/WeaponAndPassivePanel/WeaponPassiveHBox/WeaponTextCol"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.90, 0.94, 1, 0.95)
-theme_override_font_sizes/font_size = 14
-text = "核心被动：双持近远均衡开局，零门槛畅爽割草与擦弹反击"
-autowrap_mode = 3
-
-[node name="SpacerLeft" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="RosterHeader" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.86, 0.28, 0.92)
-theme_override_font_sizes/font_size = 13
-text = "◆ 特工档案快切槽（点击查看 / 消耗金币永久解锁）"
-
-[node name="CharactersRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftCharacterStage/LeftVBox"]
+[node name="HeroInfoBlock" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="RightStagePanel" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 5.8
-theme_override_constants/separation = 18
-
-[node name="StagesRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 20
-
-[node name="ModeContainer" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
-layout_mode = 2
-
-[node name="ModeHBox" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer"]
+[node name="NameRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="ModeTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(1.0, 0.88, 0.36, 0.96)
-theme_override_font_sizes/font_size = 17
-text = "◆ 对局节奏"
-
-[node name="ModeQuickButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
-custom_minimum_size = Vector2(260, 50)
+[node name="NameLeft" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "⚡ 极速试玩 03:00"
+theme_override_constants/separation = 3
 
-[node name="ModeStandardButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/ModeContainer/ModeHBox"]
-custom_minimum_size = Vector2(260, 50)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
-text = "🔥 标准完整 10:00"
-
-[node name="HeatContainer" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
-layout_mode = 2
-
-[node name="HeatVBox" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="HeatHeader" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="HeatTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(1.0, 0.44, 0.62, 0.98)
-theme_override_font_sizes/font_size = 16
-text = "🔥 加班热度协议（点击芯片自由增减难度词缀）"
-
-[node name="HeatBadgeLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox/HeatHeader"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.88, 0.34, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 15
-text = "HEAT Lv.0 · 金币 +0%"
-
-[node name="HeatChipsRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/HeatContainer/HeatVBox"]
+[node name="RoleLine" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="LaunchRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel"]
+[node name="RoleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft/RoleLine"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_colors/font_color = Color(0.56, 0.88, 0.98, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "社畜剑客"
 
-[node name="BriefHintLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow"]
+[node name="FocusStatusLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft/RoleLine"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.86, 0.52, 0.86)
+theme_override_font_sizes/font_size = 12
+text = "·  已就绪"
+
+[node name="FocusNameLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow/NameLeft"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 3
+theme_override_font_sizes/font_size = 42
+text = "林加班"
+
+[node name="FocusActionButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/NameRow"]
+visible = false
+custom_minimum_size = Vector2(168, 42)
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_font_sizes/font_size = 15
+text = "解锁 · 100 G"
+
+[node name="WeaponRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StartWeaponIcon" type="TextureRect" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WeaponTextCol" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.84, 0.92, 1, 0.92)
-theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 16
-text = "已就绪：林加班 → 第一关 · 赛博加班写字楼"
+alignment = 1
+theme_override_constants/separation = 2
+
+[node name="StartWeaponLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow/WeaponTextCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.93, 1, 0.94)
+theme_override_font_sizes/font_size = 14
+text = "初始武装  折叠机械太刀 + 键帽冲锋枪"
+
+[node name="PassiveLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock/WeaponRow/WeaponTextCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.74, 0.84, 0.82)
+theme_override_font_sizes/font_size = 13
+text = "近远均衡开局，零门槛割草与极限擦弹"
 autowrap_mode = 3
 
-[node name="LaunchButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow"]
-custom_minimum_size = Vector2(390, 74)
+[node name="StatBarsCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn/HeroInfoBlock"]
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "⚡ 立即空降战场  [ENTER]"
 
-[node name="LaunchSheenCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/RightStagePanel/LaunchRow/LaunchButton"]
+[node name="CharactersRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/LeftHeroColumn"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="RightBriefingColumn" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 4.6
+theme_override_constants/separation = 20
+
+[node name="StageSectionHeader" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn"]
+layout_mode = 2
+
+[node name="StageSectionLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/StageSectionHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.76, 0.82, 0.92, 0.74)
+theme_override_font_sizes/font_size = 13
+text = "选择战场"
+
+[node name="StageHintLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/StageSectionHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.68, 0.78, 0.56)
+theme_override_font_sizes/font_size = 12
+text = "SECTOR"
+
+[node name="StagesList" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="ModeBlock" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeSectionLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.92, 0.74)
+theme_override_font_sizes/font_size = 13
+text = "对局节奏"
+
+[node name="ModeTrack" type="PanelContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock"]
+layout_mode = 2
+
+[node name="ModeHBox" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeQuickButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack/ModeHBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "极速试玩  03:00"
+
+[node name="ModeStandardButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/ModeBlock/ModeTrack/ModeHBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "标准完整  10:00"
+
+[node name="HeatBlock" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeatHeader" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock"]
+layout_mode = 2
+
+[node name="HeatTitleLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock/HeatHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.76, 0.82, 0.92, 0.74)
+theme_override_font_sizes/font_size = 13
+text = "热度协议"
+
+[node name="HeatBadgeLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock/HeatHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.84, 0.50, 0.86)
+theme_override_font_sizes/font_size = 12
+text = "HEAT Lv.0 · 金币 +0%"
+
+[node name="HeatChipsRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/HeatBlock"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LaunchBlock" type="VBoxContainer" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BriefHintLabel" type="Label" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74, 0.80, 0.90, 0.72)
+theme_override_font_sizes/font_size = 13
+text = "林加班  ·  赛博加班写字楼  ·  03:00"
+horizontal_alignment = 2
+
+[node name="LaunchButton" type="Button" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "开 始 出 击"
+
+[node name="LaunchSheenCanvas" type="Control" parent="Root/MainMargin/MainVBox/ContentSplit/RightBriefingColumn/LaunchBlock/LaunchButton"]
+clip_contents = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
