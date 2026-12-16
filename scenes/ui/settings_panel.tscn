@@ -149,6 +149,34 @@ theme_override_font_sizes/font_size = 18
 text = "100%"
 horizontal_alignment = 2
 
+[node name="ShakeIntensityRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ShakeName" type="Label" parent="Root/Center/Panel/VBox/ShakeIntensityRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "震屏强度"
+
+[node name="ShakeSlider" type="HSlider" parent="Root/Center/Panel/VBox/ShakeIntensityRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 0.0
+max_value = 100.0
+step = 5.0
+value = 60.0
+
+[node name="ShakeValue" type="Label" parent="Root/Center/Panel/VBox/ShakeIntensityRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.36, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "60%"
+horizontal_alignment = 2
+
 [node name="MuteRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 14

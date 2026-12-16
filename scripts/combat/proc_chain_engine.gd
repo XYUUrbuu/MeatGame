@@ -154,6 +154,8 @@ var _level_up_manager: LevelUpManager = null
 var _hazards_container: Node2D = null
 var _vfx_parent: Node2D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _corpse_vfx_frame: int = -1
+var _corpse_vfx_count: int = 0
 
 func _ready() -> void:
 	_rng.randomize()
@@ -178,6 +180,8 @@ func reset_counters() -> void:
 	corpse_explosions_triggered = 0
 	executes_triggered = 0
 	graze_reflects_triggered = 0
+	_corpse_vfx_frame = -1
+	_corpse_vfx_count = 0
 
 func _connect_signals() -> void:
 	if not EventBus.crit_triggered.is_connected(_on_crit_triggered):
@@ -316,10 +320,17 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 			hit_any = true
 	if hit_any:
 		corpse_explosions_triggered += 1
-		VFXManager.spawn_aura_pulse(world_pos, CORPSE_POP_RADIUS_PX, Color(1.0, 0.42, 0.18, 0.90), Color(1.0, 0.84, 0.24, 0.92), 0.28)
-		VFXManager.spawn_impact_cross_flare(world_pos, Color(1.95, 0.78, 0.24, 1.0), 1.12, false)
-		VFXManager.trigger_screen_shockwave(world_pos, 0.028, 0.24, Color(1.95, 0.85, 0.26, 1.0))
-		VFXManager.spawn_hit_spark(world_pos, Color(1.85, 0.72, 0.22, 1.0), 0.85)
+		var frame_key: int = Engine.get_process_frames() * 1000003 + Engine.get_physics_frames()
+		if frame_key != _corpse_vfx_frame:
+			_corpse_vfx_frame = frame_key
+			_corpse_vfx_count = 0
+		# 同帧大范围连锁尸爆仅渲染前 2 次全套光环/耀斑/冲击波，避免 150 怪连环爆时掉帧刺眼
+		if _corpse_vfx_count < 2:
+			_corpse_vfx_count += 1
+			VFXManager.spawn_aura_pulse(world_pos, CORPSE_POP_RADIUS_PX, Color(1.0, 0.42, 0.18, 0.90), Color(1.0, 0.84, 0.24, 0.92), 0.28)
+			VFXManager.spawn_impact_cross_flare(world_pos, Color(1.95, 0.78, 0.24, 1.0), 1.12, false)
+			VFXManager.trigger_screen_shockwave(world_pos, 0.028, 0.24, Color(1.95, 0.85, 0.26, 1.0))
+			VFXManager.spawn_hit_spark(world_pos, Color(1.85, 0.72, 0.22, 1.0), 0.85)
 
 func _on_graze_success(hazard_id: int, is_boss_hazard: bool, _energy_gained: float, world_pos: Vector2) -> void:
 	if not is_inside_tree() or _player == null or not is_instance_valid(_player) or _player.is_dead:
@@ -385,11 +396,9 @@ func _find_nearest_enemy_for_reflect(origin: Vector2, prefer_boss: bool) -> Enem
 func _find_nearby_enemies(center: Vector2, radius: float, exclude: Node, max_count: int) -> Array[EnemyBase]:
 	var found: Array[EnemyBase] = []
 	var r_sq: float = radius * radius
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node == exclude or not (node is EnemyBase) or not is_instance_valid(node):
-			continue
-		var eb: EnemyBase = node as EnemyBase
-		if not eb.is_alive():
+	var candidates: Array[EnemyBase] = EnemyBase.query_nearby_enemies(get_tree(), center, radius) if is_inside_tree() else []
+	for eb: EnemyBase in candidates:
+		if eb == exclude or not is_instance_valid(eb) or not eb.is_alive():
 			continue
 		if center.distance_squared_to(eb.global_position) <= r_sq:
 			found.append(eb)

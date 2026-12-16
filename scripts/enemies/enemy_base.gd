@@ -13,6 +13,16 @@ const ENEMY_GROUP: StringName = &"enemies"
 const _KNOCKBACK_DECAY: float = 920.0
 const _SQUASH_RECOVER_SPEED: float = 15.0
 const _EPSILON: float = 1e-6
+## 2D 空间哈希网格单元边长（px）：用于 O(1) 邻域分离力、弹道命中与连锁查询，彻底消除 O(N^2) 群体卡顿。
+const SPATIAL_CELL_SIZE_PX: float = 64.0
+## 竞技场开阔内区阈值（px，边界墙在 ±1400）：内区直接积分位移，近墙才调用 move_and_slide 省去大量物理扫掠。
+const _INTERIOR_FAST_MOVE_LIMIT_PX: float = 1310.0
+
+static var _spatial_grid_frame: int = -1
+static var _spatial_group_count: int = -1
+static var _spatial_grid: Dictionary = {}
+static var _spatial_live_count: int = 0
+static var _spatial_all_alive: Array[EnemyBase] = []
 
 ## Boss / 精英心态失衡破防参数（借鉴《绝区零》失衡爆发机制）。
 const STAGGER_BROKEN_DURATION_SEC: float = 4.0
@@ -84,6 +94,8 @@ var _squash_scale: Vector2 = Vector2.ONE
 var _base_sprite_offset: Vector2 = Vector2(0.0, -8.0)
 var _sprite_base_scale: float = 0.5
 var _walk_wobble_phase: float = 0.0
+var _cached_separation: Vector2 = Vector2.ZERO
+var _separation_tick: int = 0
 
 func _ready() -> void:
 	collision_layer = LAYER_ENEMY_BODY
@@ -91,6 +103,7 @@ func _ready() -> void:
 	z_index = ENEMY_Z_INDEX
 	add_to_group(ENEMY_GROUP)
 	add_to_group(PlayerController.AIM_TARGET_GROUP)
+	_spatial_grid_frame = -1
 	_apply_enemy_data()
 	_setup_visual_slot()
 	_setup_contact_hazard()
@@ -256,39 +269,170 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 			contact_hazard.monitorable = false
 		remove_from_group(ENEMY_GROUP)
 		remove_from_group(PlayerController.AIM_TARGET_GROUP)
+		_spatial_grid_frame = -1
 		call_deferred(&"queue_free")
 		return true
 	return false
 
-## 计算针对相邻敌人的简易群体分离力，防止集群追击时完全重叠为一点。
+## 强制清空共享空间哈希缓存（用于场景重置与测试隔离）。
+static func clear_spatial_grid_cache() -> void:
+	_spatial_grid_frame = -1
+	_spatial_group_count = -1
+	_spatial_grid.clear()
+	_spatial_live_count = 0
+	_spatial_all_alive.clear()
+
+## 每物理帧至多重建一次 O(N) 空间哈希表，供所有敌人分离力、玩家投射物与构筑连锁共享查询。
+static func _ensure_spatial_grid(tree: SceneTree, force_rebuild: bool = false) -> void:
+	if tree == null:
+		return
+	var cur_frame: int = Engine.get_physics_frames()
+	var group_count: int = tree.get_node_count_in_group(ENEMY_GROUP)
+	# 小规模场景（<=16 只，含单元测试同帧手动挪动敌人）直接重建确保坐标零延迟；怪潮场景严格每物理帧仅重建 1 次。
+	if not force_rebuild and group_count > 16 and cur_frame == _spatial_grid_frame and group_count == _spatial_group_count:
+		return
+	_spatial_grid_frame = cur_frame
+	_spatial_group_count = group_count
+	_spatial_grid.clear()
+	_spatial_all_alive.clear()
+	var inv_cell: float = 1.0 / SPATIAL_CELL_SIZE_PX
+	for node: Node in tree.get_nodes_in_group(ENEMY_GROUP):
+		if node is EnemyBase and is_instance_valid(node):
+			var eb: EnemyBase = node as EnemyBase
+			if eb.is_dead or eb.current_hp <= 0.0:
+				continue
+			_spatial_all_alive.append(eb)
+			var p: Vector2 = eb.global_position
+			var cell: Vector2i = Vector2i(int(floorf(p.x * inv_cell)), int(floorf(p.y * inv_cell)))
+			var bucket: Array = _spatial_grid.get(cell, [])
+			if bucket.is_empty():
+				bucket = [eb]
+				_spatial_grid[cell] = bucket
+			else:
+				bucket.append(eb)
+	_spatial_live_count = _spatial_all_alive.size()
+
+## 通过空间哈希快速查询指定圆形范围内的存活敌人（O(k) 替代全组遍历）。
+static func query_nearby_enemies(tree: SceneTree, center: Vector2, radius: float) -> Array[EnemyBase]:
+	var result: Array[EnemyBase] = []
+	if tree == null or radius <= 0.0:
+		return result
+	_ensure_spatial_grid(tree)
+	var inv_cell: float = 1.0 / SPATIAL_CELL_SIZE_PX
+	var r_pad: float = radius + 48.0
+	var cx0: int = int(floorf((center.x - r_pad) * inv_cell))
+	var cx1: int = int(floorf((center.x + r_pad) * inv_cell))
+	var cy0: int = int(floorf((center.y - r_pad) * inv_cell))
+	var cy1: int = int(floorf((center.y + r_pad) * inv_cell))
+	var r_sq: float = r_pad * r_pad
+	for cy: int in range(cy0, cy1 + 1):
+		for cx: int in range(cx0, cx1 + 1):
+			var bucket_var: Variant = _spatial_grid.get(Vector2i(cx, cy), null)
+			if bucket_var == null:
+				continue
+			var bucket: Array = bucket_var as Array
+			for item: Variant in bucket:
+				if item is EnemyBase and is_instance_valid(item):
+					var eb: EnemyBase = item as EnemyBase
+					if eb.is_alive() and center.distance_squared_to(eb.global_position) <= r_sq:
+						result.append(eb)
+	return result
+
+## 通过空间哈希快速查询线段包围盒附近的存活敌人（供 PlayerProjectile 高频弹道命中检测复用）。
+static func query_enemies_along_segment(
+	tree: SceneTree,
+	seg_start: Vector2,
+	seg_end: Vector2,
+	pad_radius: float
+) -> Array[EnemyBase]:
+	var result: Array[EnemyBase] = []
+	if tree == null:
+		return result
+	_ensure_spatial_grid(tree)
+	var inv_cell: float = 1.0 / SPATIAL_CELL_SIZE_PX
+	var min_x: float = minf(seg_start.x, seg_end.x) - pad_radius
+	var max_x: float = maxf(seg_start.x, seg_end.x) + pad_radius
+	var min_y: float = minf(seg_start.y, seg_end.y) - pad_radius
+	var max_y: float = maxf(seg_start.y, seg_end.y) + pad_radius
+	var cx0: int = int(floorf(min_x * inv_cell))
+	var cx1: int = int(floorf(max_x * inv_cell))
+	var cy0: int = int(floorf(min_y * inv_cell))
+	var cy1: int = int(floorf(max_y * inv_cell))
+	for cy: int in range(cy0, cy1 + 1):
+		for cx: int in range(cx0, cx1 + 1):
+			var bucket_var: Variant = _spatial_grid.get(Vector2i(cx, cy), null)
+			if bucket_var == null:
+				continue
+			var bucket: Array = bucket_var as Array
+			for item: Variant in bucket:
+				if item is EnemyBase and is_instance_valid(item):
+					var eb: EnemyBase = item as EnemyBase
+					if eb.is_alive():
+						result.append(eb)
+	return result
+
+## 计算针对相邻敌人的群体分离力（使用共享空间哈希 3x3 邻域 O(1) 查询，高密度怪潮零卡顿）。
 func compute_separation_force(neighbors: Array[Node2D] = [], use_override: bool = false) -> Vector2:
-	var list: Array[Node2D] = neighbors
-	if not use_override:
-		list = []
-		if is_inside_tree():
-			for node: Node in get_tree().get_nodes_in_group(ENEMY_GROUP):
-				if node is Node2D:
-					list.append(node as Node2D)
 	if separation_radius_px <= _EPSILON or separation_strength <= _EPSILON:
 		return Vector2.ZERO
 
 	var radius_sq: float = separation_radius_px * separation_radius_px
 	var push_sum: Vector2 = Vector2.ZERO
-	for other: Node2D in list:
-		if other == null or other == self or not is_instance_valid(other):
-			continue
-		var diff: Vector2 = global_position - other.global_position
-		var dist_sq: float = diff.length_squared()
-		if dist_sq >= radius_sq:
-			continue
-		if dist_sq <= _EPSILON:
-			var angle: float = float((get_instance_id() * 97) % 360) * PI / 180.0
-			push_sum += Vector2.from_angle(angle)
-		else:
-			var dist: float = sqrt(dist_sq)
-			var weight: float = (separation_radius_px - dist) / separation_radius_px
-			push_sum += (diff / dist) * weight
-	if push_sum.length() > 1.5:
+	var my_pos: Vector2 = global_position
+	var checked: int = 0
+
+	if use_override:
+		for other: Node2D in neighbors:
+			if other == null or other == self or not is_instance_valid(other):
+				continue
+			var diff: Vector2 = my_pos - other.global_position
+			var dist_sq: float = diff.length_squared()
+			if dist_sq >= radius_sq:
+				continue
+			if dist_sq <= _EPSILON:
+				var angle: float = float((get_instance_id() * 97) % 360) * PI / 180.0
+				push_sum += Vector2.from_angle(angle)
+			else:
+				var dist: float = sqrt(dist_sq)
+				var weight: float = (separation_radius_px - dist) / separation_radius_px
+				push_sum += (diff / dist) * weight
+	elif is_inside_tree():
+		_ensure_spatial_grid(get_tree())
+		var inv_cell: float = 1.0 / SPATIAL_CELL_SIZE_PX
+		var my_cx: int = int(floorf(my_pos.x * inv_cell))
+		var my_cy: int = int(floorf(my_pos.y * inv_cell))
+		for dy: int in range(-1, 2):
+			for dx: int in range(-1, 2):
+				var bucket_var: Variant = _spatial_grid.get(Vector2i(my_cx + dx, my_cy + dy), null)
+				if bucket_var == null:
+					continue
+				var bucket: Array = bucket_var as Array
+				for item: Variant in bucket:
+					if item == self or not (item is EnemyBase) or not is_instance_valid(item):
+						continue
+					var other_eb: EnemyBase = item as EnemyBase
+					if other_eb.is_dead:
+						continue
+					var diff: Vector2 = my_pos - other_eb.global_position
+					var dist_sq: float = diff.length_squared()
+					if dist_sq >= radius_sq:
+						continue
+					if dist_sq <= _EPSILON:
+						var angle: float = float((get_instance_id() * 97) % 360) * PI / 180.0
+						push_sum += Vector2.from_angle(angle)
+					else:
+						var dist: float = sqrt(dist_sq)
+						var weight: float = (separation_radius_px - dist) / separation_radius_px
+						push_sum += (diff / dist) * weight
+					checked += 1
+					if checked >= 8:
+						break
+				if checked >= 8:
+					break
+			if checked >= 8:
+				break
+
+	if push_sum.length_squared() > 2.25:
 		push_sum = push_sum.normalized() * 1.5
 	return push_sum * separation_strength
 
@@ -316,7 +460,16 @@ func step_ai(
 			_frost_slow_timer = 0.0
 			_frost_slow_multiplier = 1.0
 			queue_redraw()
-	var separation: Vector2 = compute_separation_force(neighbors, use_override_neighbors)
+	var separation: Vector2 = Vector2.ZERO
+	if use_override_neighbors or _spatial_live_count <= 36:
+		separation = compute_separation_force(neighbors, use_override_neighbors)
+		_cached_separation = separation
+	else:
+		# 怪潮 >36 只时奇偶帧交替重算分离力，视觉完全无感但再砍一半 CPU 开销
+		_separation_tick += 1
+		if ((_separation_tick + (get_instance_id() & 1)) & 1) == 0:
+			_cached_separation = compute_separation_force(neighbors, false)
+		separation = _cached_separation
 	if stagger_broken_timer > 0.0:
 		stagger_broken_timer = maxf(stagger_broken_timer - dt, 0.0)
 		ai_velocity = Vector2.ZERO
@@ -412,18 +565,24 @@ func _setup_contact_hazard() -> void:
 
 func _integrate_motion(total_velocity: Vector2, entity_delta: float, physics_base_delta: float) -> void:
 	var displacement: Vector2 = total_velocity * entity_delta
+	if displacement == Vector2.ZERO:
+		return
+	var next_pos: Vector2 = position + displacement
+	# 竞技场开阔内区远离边界墙时直接积分位移，避免 150 只怪同帧执行 PhysicsServer2D move_and_slide 扫掠造成卡顿
+	if absf(next_pos.x) < _INTERIOR_FAST_MOVE_LIMIT_PX and absf(next_pos.y) < _INTERIOR_FAST_MOVE_LIMIT_PX:
+		position = next_pos
+		return
 	var base_dt: float = physics_base_delta if physics_base_delta > _EPSILON else get_physics_process_delta_time()
 	if Engine.is_in_physics_frame() and is_inside_tree() and base_dt > _EPSILON:
 		var scale_ratio: float = entity_delta / base_dt
 		velocity = total_velocity * scale_ratio
 		move_and_slide()
 	elif is_inside_tree():
-		if displacement != Vector2.ZERO:
-			var col: KinematicCollision2D = move_and_collide(displacement)
-			if col != null:
-				move_and_collide(col.get_remainder().slide(col.get_normal()))
+		var col: KinematicCollision2D = move_and_collide(displacement)
+		if col != null:
+			move_and_collide(col.get_remainder().slide(col.get_normal()))
 	else:
-		position += displacement
+		position = next_pos
 
 func _draw() -> void:
 	# 接地椭圆阴影

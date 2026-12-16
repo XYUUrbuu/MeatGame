@@ -114,6 +114,7 @@ var _boss_victory_timer: float = 0.0
 var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
 var _chests_opened_this_run: int = 0
+var floor_fx_overlay: Node2D = null
 var stage_env_layer: StageEnvironmentLayer = null
 var viewport_frame_layer: StageViewportFrameLayer = null
 var rainforest_floor_rect: ColorRect = null
@@ -132,6 +133,11 @@ func _ready() -> void:
 
 	floor_grid.z_index = -80
 	floor_grid.draw.connect(_on_floor_grid_draw)
+	floor_fx_overlay = Node2D.new()
+	floor_fx_overlay.name = "FloorFxOverlay"
+	floor_fx_overlay.z_index = -79
+	floor_fx_overlay.draw.connect(_on_floor_fx_overlay_draw)
+	add_child(floor_fx_overlay)
 	_build_rainforest_floor_node()
 	stage_env_layer = StageEnvironmentLayer.new()
 	stage_env_layer.name = "StageEnvironmentLayer"
@@ -256,6 +262,8 @@ func _ready() -> void:
 		player.death_defy_triggered.connect(_on_player_death_defy_triggered)
 
 	floor_grid.queue_redraw()
+	if floor_fx_overlay != null:
+		floor_fx_overlay.queue_redraw()
 	test_turret.queue_redraw()
 	Log.info(_LOG_MODULE, "赛博验证场已就绪（关卡进度 + 终局 Boss + HDR Glow）。按 K 立即召唤 Boss，U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
@@ -267,6 +275,7 @@ func _exit_tree() -> void:
 	if EventBus.player_damaged.is_connected(_on_player_damaged):
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	DamagePipeline.bind_run_state(null)
+	EnemyBase.clear_spatial_grid_cache()
 	AudioManager.set_boss_bgm_mode(false)
 	VFXManager.register_camera(null)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
@@ -379,8 +388,8 @@ func _process(delta: float) -> void:
 			floor_dirty = true
 		for ec: Vector2i in expired_cells:
 			_step_trail.erase(ec)
-		if floor_dirty:
-			floor_grid.queue_redraw()
+		if floor_dirty and floor_fx_overlay != null:
+			floor_fx_overlay.queue_redraw()
 		_update_thermal_vents(combat_delta)
 		_update_vending_spawner(combat_delta)
 
@@ -646,8 +655,11 @@ func _reset_arena() -> void:
 	_elite_kill_count = 0
 	_chests_opened_this_run = 0
 	_last_graze_note = "已重置"
+	EnemyBase.clear_spatial_grid_cache()
 	_player_diamond_cell = _world_to_diamond_cell(player.position)
 	floor_grid.queue_redraw()
+	if floor_fx_overlay != null:
+		floor_fx_overlay.queue_redraw()
 	Log.info(_LOG_MODULE, "赛博验证场状态与波次升级进度已重置。")
 
 func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _world_pos: Vector2) -> void:
@@ -868,16 +880,8 @@ func _on_floor_grid_draw() -> void:
 	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
 
 	# 第三关《奶龙热带雨林秘境》：由 stage_rainforest_floor.gdshader 渲染无缝雨林林地/碧蓝溪流/苔藓石坛，
-	# floor_grid 仅叠加主角踩踏产生的柔光翠金萤火虫足迹波纹，彻底告别生硬网格！
+	# floor_grid 仅绘制外框，动态足迹与喷口全部交由轻量 floor_fx_overlay 渲染，避免每帧重绘上千块静地砖。
 	if is_stage3:
-		for k: Variant in _step_trail.keys():
-			var c: Vector2i = k as Vector2i
-			var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-			var poly: PackedVector2Array = _diamond_cell_polygon(c)
-			var center_p: Vector2 = (poly[0] + poly[2]) * 0.5
-			var ripple_r: float = lerpf(44.0, 18.0, intensity)
-			floor_grid.draw_circle(center_p, ripple_r * 0.72, Color(0.24, 0.88, 0.44, 0.14 * intensity))
-			floor_grid.draw_arc(center_p, ripple_r, 0.0, TAU, 24, Color(0.92, 0.96, 0.36, 0.34 * intensity), 2.0, true)
 		floor_grid.draw_rect(bg_rect, Color(0.14, 0.46, 0.24, 0.62), false, 8.0)
 		return
 
@@ -920,17 +924,6 @@ func _on_floor_grid_draw() -> void:
 	]:
 		floor_grid.draw_colored_polygon(_diamond_cell_polygon(cell), landmark_col)
 
-	# 主角踩过的发光菱形残影拖尾（一关亮粉紫 / 二关亮青色 / 三关炽金霓虹）
-	for k: Variant in _step_trail.keys():
-		var c: Vector2i = k as Vector2i
-		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-		var glow_col: Color = Color(0.78, 0.34, 0.96, 0.44 * intensity)
-		if is_stage2:
-			glow_col = Color(0.20, 0.92, 1.0, 0.46 * intensity)
-		elif is_stage3:
-			glow_col = Color(1.0, 0.80, 0.22, 0.48 * intensity)
-		floor_grid.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
-
 	var max_k: float = ARENA_HALF_PX * 2.0
 	var k_idx: int = int(ceilf(-max_k / DIAMOND_STEP_PX))
 	var k_end: int = int(floorf(max_k / DIAMOND_STEP_PX))
@@ -950,11 +943,6 @@ func _on_floor_grid_draw() -> void:
 		if x2_b > x2_a:
 			floor_grid.draw_line(Vector2(x2_a, x2_a - c), Vector2(x2_b, x2_b - c), col, width)
 
-	# 二关专属：青色电路板芯片节点与周期服务器过热喷口（Thermal Vents）
-	if is_stage2:
-		for vent: _ThermalVent in _thermal_vents:
-			_draw_thermal_vent(vent)
-
 	var center_ring_col: Color = Color(0.46, 0.72, 1.0, 0.24)
 	var border_col: Color = Color(0.68, 0.44, 1.24, 0.88)
 	if is_stage2:
@@ -965,6 +953,31 @@ func _on_floor_grid_draw() -> void:
 		border_col = Color(1.30, 0.96, 0.22, 0.92)
 	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, center_ring_col, 1.8, true)
 	floor_grid.draw_rect(bg_rect, border_col, false, 6.0)
+
+## 动态地板叠加层：仅绘制主角足迹残影与二关过热喷口，彻底消除每帧重建 1300+ 静地砖多边形的卡顿。
+func _on_floor_fx_overlay_draw() -> void:
+	if floor_fx_overlay == null:
+		return
+	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+	if is_stage3:
+		for k: Variant in _step_trail.keys():
+			var c: Vector2i = k as Vector2i
+			var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
+			var poly: PackedVector2Array = _diamond_cell_polygon(c)
+			var center_p: Vector2 = (poly[0] + poly[2]) * 0.5
+			var ripple_r: float = lerpf(44.0, 18.0, intensity)
+			floor_fx_overlay.draw_circle(center_p, ripple_r * 0.72, Color(0.24, 0.88, 0.44, 0.14 * intensity))
+			floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 24, Color(0.92, 0.96, 0.36, 0.34 * intensity), 2.0, true)
+		return
+	for k: Variant in _step_trail.keys():
+		var c: Vector2i = k as Vector2i
+		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
+		var glow_col: Color = Color(0.20, 0.92, 1.0, 0.46 * intensity) if is_stage2 else Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		floor_fx_overlay.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
+	if is_stage2:
+		for vent: _ThermalVent in _thermal_vents:
+			_draw_thermal_vent(vent)
 
 func _on_test_turret_draw() -> void:
 	var core_color: Color = Color(1.85, 0.14, 1.48, 1.0) if _boss_hazard_mode else Color(1.78, 0.20, 0.34, 1.0)
@@ -1209,8 +1222,8 @@ func _update_thermal_vents(dt: float) -> void:
 				if vent.timer <= 0.0:
 					vent.phase = _VentPhase.IDLE
 					vent.timer = 5.50
-	if need_redraw:
-		floor_grid.queue_redraw()
+	if need_redraw and floor_fx_overlay != null:
+		floor_fx_overlay.queue_redraw()
 
 func _apply_vent_burn_to_enemies(vent: _ThermalVent) -> void:
 	if enemies_container == null:
@@ -1229,19 +1242,21 @@ func _apply_vent_burn_to_enemies(vent: _ThermalVent) -> void:
 				DamagePipeline.process_damage(ctx, e, 1.0, 1.0)
 
 func _draw_thermal_vent(vent: _ThermalVent) -> void:
+	if floor_fx_overlay == null:
+		return
 	var p: Vector2 = vent.position
 	var r: float = vent.radius
-	floor_grid.draw_circle(p, r, Color(0.05, 0.12, 0.22, 0.72))
-	floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(0.20, 0.68, 0.86, 0.55), 2.5, true)
-	floor_grid.draw_rect(Rect2(p - Vector2(22.0, 22.0), Vector2(44.0, 44.0)), Color(0.10, 0.22, 0.34, 0.90), true)
+	floor_fx_overlay.draw_circle(p, r, Color(0.05, 0.12, 0.22, 0.72))
+	floor_fx_overlay.draw_arc(p, r, 0.0, TAU, 32, Color(0.20, 0.68, 0.86, 0.55), 2.5, true)
+	floor_fx_overlay.draw_rect(Rect2(p - Vector2(22.0, 22.0), Vector2(44.0, 44.0)), Color(0.10, 0.22, 0.34, 0.90), true)
 	if vent.phase == _VentPhase.TELEGRAPH:
 		var prog: float = clampf(1.0 - (vent.timer / 1.20), 0.0, 1.0)
-		floor_grid.draw_circle(p, r * prog, Color(1.0, 0.48, 0.16, 0.20 + 0.18 * prog))
-		floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(1.0, 0.56, 0.18, 0.92), 3.4, true)
+		floor_fx_overlay.draw_circle(p, r * prog, Color(1.0, 0.48, 0.16, 0.20 + 0.18 * prog))
+		floor_fx_overlay.draw_arc(p, r, 0.0, TAU, 32, Color(1.0, 0.56, 0.18, 0.92), 3.4, true)
 	elif vent.phase == _VentPhase.ERUPTING:
-		floor_grid.draw_circle(p, r, Color(0.24, 0.94, 1.0, 0.28))
-		floor_grid.draw_circle(p, r * 0.62, Color(1.0, 0.54, 0.20, 0.36))
-		floor_grid.draw_arc(p, r, 0.0, TAU, 32, Color(0.45, 2.05, 2.40, 0.95), 4.2, true)
+		floor_fx_overlay.draw_circle(p, r, Color(0.24, 0.94, 1.0, 0.28))
+		floor_fx_overlay.draw_circle(p, r * 0.62, Color(1.0, 0.54, 0.20, 0.36))
+		floor_fx_overlay.draw_arc(p, r, 0.0, TAU, 32, Color(0.45, 2.05, 2.40, 0.95), 4.2, true)
 
 func _resolve_enemy_codex_id(enemy: Node2D) -> StringName:
 	if enemy is EnemyBossNailong:

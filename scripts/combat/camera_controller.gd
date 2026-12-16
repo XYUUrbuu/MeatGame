@@ -15,11 +15,11 @@ const _EPSILON: float = 1e-6
 ## 指数平滑跟随速率（值越大跟手越紧，<= 0 表示瞬时锁定）。
 @export var follow_smooth_speed: float = 10.0
 ## Trauma 每秒线性衰减量（最终视觉振幅为 trauma^2）。
-@export var trauma_decay_rate: float = 1.6
+@export var trauma_decay_rate: float = 2.8
 ## 满 Trauma 且强度 1.0 时的最大水平/垂直抖动偏移（px）。
-@export var max_offset_px: Vector2 = Vector2(22.0, 22.0)
+@export var max_offset_px: Vector2 = Vector2(9.0, 9.0)
 ## 满 Trauma 且强度 1.0 时的最大旋转抖动角度（弧度）。
-@export var max_rotation_rad: float = 0.045
+@export var max_rotation_rad: float = 0.010
 ## FastNoiseLite 采样推进速度。
 @export var noise_speed: float = 28.0
 ## FastNoiseLite 采样频率。
@@ -34,9 +34,9 @@ const _EPSILON: float = 1e-6
 		shake_intensity = clampf(_sanitize_finite(value), 0.0, 1.0)
 		_apply_shake_transform()
 ## 玩家受击时注入的轻中度测试 Trauma 值。
-@export var damage_trauma: float = 0.55
+@export var damage_trauma: float = 0.32
 ## 极限擦弹成功时注入的轻度测试 Trauma 值。
-@export var graze_trauma: float = 0.25
+@export var graze_trauma: float = 0.12
 ## 是否自动订阅 EventBus 的 player_damaged 与 graze_success 信号。
 @export var listen_event_bus: bool = true
 

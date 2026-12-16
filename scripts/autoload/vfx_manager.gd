@@ -24,11 +24,27 @@ const HITSTOP_SUPER_CRIT_SEC: float = 0.050
 const GHOST_TRAIL_DURATION_SEC: float = 0.22
 ## 默认极坐标速度线闪现时长（秒）。
 const SPEEDLINES_DURATION_SEC: float = 0.18
-## 轻度打击震屏 Trauma 基准值。
-const TRAUMA_HIT_NORMAL: float = 0.08
-const TRAUMA_HIT_CRIT_BONUS: float = 0.10
-const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.20
-const TRAUMA_ENEMY_KILL: float = 0.14
+## 轻度打击震屏 Trauma 基准值（普通命中零震屏，暴击/击杀微量反馈，避免大范围 AOE 震屏过载）。
+const TRAUMA_HIT_NORMAL: float = 0.0
+const TRAUMA_HIT_CRIT_BONUS: float = 0.025
+const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.06
+const TRAUMA_ENEMY_KILL: float = 0.015
+const TRAUMA_MAJOR_KILL: float = 0.14
+## 单帧 Trauma 预算与上限（防止多目标 AOE / 怪潮爆炸瞬间把震屏打满至 1.0）。
+const _TRAUMA_FRAME_CAP_NORMAL: float = 0.12
+const _TRAUMA_FRAME_CAP_MAJOR: float = 0.32
+const _TRAUMA_MAX_COMBAT_CEILING: float = 0.42
+const _TRAUMA_MAX_CINEMATIC_CEILING: float = 0.68
+## 同帧事件驱动 VFX 生成节流上限（仅作用于 EventBus 回调，不阻塞测试直接调用 spawn_* API）。
+const _MAX_EVENT_DMG_NUMBERS_PER_FRAME: int = 10
+const _MAX_EVENT_CRIT_DMG_NUMBERS_PER_FRAME: int = 16
+const _MAX_EVENT_SPARKS_PER_FRAME: int = 6
+const _MAX_EVENT_PRIORITY_SPARKS_PER_FRAME: int = 9
+const _MAX_EVENT_FLARES_PER_FRAME: int = 4
+const _MAX_EVENT_SUPER_FLARES_PER_FRAME: int = 6
+const _MAX_EVENT_SHATTERS_PER_FRAME: int = 5
+const _MAX_EVENT_FLASHES_PER_FRAME: int = 24
+const _SUPER_CRIT_SCREEN_FX_COOLDOWN_SEC: float = 0.28
 
 const _Z_AURA_PULSE: int = 22
 const _Z_KILL_SHATTER: int = 76
@@ -680,8 +696,18 @@ class _FlashEntry extends RefCounted:
 
 ## 我方技能/刀光/跳字/残影特效透明度缩放（0.30–1.00，绝不影响敌方弹幕与预警线）。
 var player_vfx_opacity: float = 1.0
+## 全局摄像机震屏强度缩放（0.0–1.0，默认 0.60 柔化体感，联动 SaveManager 与 SettingsPanel）。
+var camera_shake_intensity: float = 0.60
 
 var _camera: CameraController = null
+var _vfx_budget_frame: int = -1
+var _trauma_budget_used: float = 0.0
+var _frame_dmg_number_count: int = 0
+var _frame_spark_count: int = 0
+var _frame_flare_count: int = 0
+var _frame_shatter_count: int = 0
+var _frame_flash_count: int = 0
+var _super_crit_screen_fx_cd: float = 0.0
 var _spark_process_material: ParticleProcessMaterial = null
 var _speedlines_layer: CanvasLayer = null
 var _speedlines_rect: ColorRect = null
@@ -732,6 +758,8 @@ func step_vfx(real_delta: float) -> void:
 	var dt: float = maxf(real_delta, 0.0)
 	if dt <= 0.0:
 		return
+	if _super_crit_screen_fx_cd > 0.0:
+		_super_crit_screen_fx_cd = maxf(_super_crit_screen_fx_cd - dt, 0.0)
 
 	if not _active_flashes.is_empty():
 		var expired: Array[int] = []
@@ -792,14 +820,37 @@ func step_vfx(real_delta: float) -> void:
 			_impact_material.set_shader_parameter(&"fever_glow", _fever_glow_current)
 		_sync_impact_rect_visibility()
 
-## 绑定当前场景的 Trauma 摄像机以接收命中、击杀与武器/技能震屏。
+## 绑定当前场景的 Trauma 摄像机以接收命中、击杀与武器/技能震屏，并同步用户震屏强度设置。
 func register_camera(camera: CameraController) -> void:
 	_camera = camera
-
-## 向当前已绑定的摄像机注入轻度 Trauma 震屏（未绑定摄像机时安全忽略）。
-func add_camera_trauma(amount: float) -> void:
 	if _camera != null and is_instance_valid(_camera):
-		_camera.add_trauma(amount)
+		_camera.set_shake_intensity(camera_shake_intensity)
+
+## 设置全局震屏强度（0.0–1.0），立即同步到当前已绑定的场景摄像机。
+func set_camera_shake_intensity(intensity: float) -> void:
+	camera_shake_intensity = clampf(intensity, 0.0, 1.0)
+	if _camera != null and is_instance_valid(_camera):
+		_camera.set_shake_intensity(camera_shake_intensity)
+
+## 向当前已绑定的摄像机注入柔化压缩后的 Trauma 震屏（同帧预算封顶，杜绝怪潮/AOE 连续叠加震晕）。
+func add_camera_trauma(amount: float) -> void:
+	if _camera == null or not is_instance_valid(_camera):
+		return
+	if is_nan(amount) or is_inf(amount) or amount <= 0.0:
+		return
+	_reset_frame_budgets_if_needed()
+	var is_major_event: bool = amount >= 0.45
+	var scaled: float = amount * (0.62 if is_major_event else 0.42)
+	var frame_cap: float = _TRAUMA_FRAME_CAP_MAJOR if is_major_event else _TRAUMA_FRAME_CAP_NORMAL
+	var remaining_budget: float = maxf(frame_cap - _trauma_budget_used, 0.0)
+	if remaining_budget <= 0.0001:
+		return
+	var ceiling: float = _TRAUMA_MAX_CINEMATIC_CEILING if is_major_event else _TRAUMA_MAX_COMBAT_CEILING
+	var headroom: float = maxf(ceiling - _camera.get_trauma(), 0.0)
+	var grant: float = minf(scaled, minf(remaining_budget, headroom))
+	if grant > 0.0001:
+		_trauma_budget_used += grant
+		_camera.add_trauma(grant)
 
 ## 确保 VFXManager 所需的全部对象池已在 PoolManager 完成注册与轻量预热。
 func ensure_pools_ready() -> void:
@@ -1064,6 +1115,14 @@ func reset() -> void:
 	_active_flashes.clear()
 	_attack_vfx_map.clear()
 	_last_damage_label_by_attack.clear()
+	_vfx_budget_frame = -1
+	_trauma_budget_used = 0.0
+	_frame_dmg_number_count = 0
+	_frame_spark_count = 0
+	_frame_flare_count = 0
+	_frame_shatter_count = 0
+	_frame_flash_count = 0
+	_super_crit_screen_fx_cd = 0.0
 	_speedlines_remaining = 0.0
 	_speedlines_peak = 0.0
 	if _speedlines_material != null:
@@ -1265,16 +1324,33 @@ func _disconnect_event_bus() -> void:
 	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
 		EventBus.enemy_killed.disconnect(_on_enemy_killed)
 
+func _reset_frame_budgets_if_needed() -> void:
+	var cur_frame: int = Engine.get_process_frames() * 1000003 + Engine.get_physics_frames()
+	if cur_frame != _vfx_budget_frame:
+		_vfx_budget_frame = cur_frame
+		_trauma_budget_used = 0.0
+		_frame_dmg_number_count = 0
+		_frame_spark_count = 0
+		_frame_flare_count = 0
+		_frame_shatter_count = 0
+		_frame_flash_count = 0
+
 func _on_enemy_hit(enemy: Node2D, ctx: AttackContext, final_damage: float, is_crit: bool) -> void:
 	if enemy == null or not is_instance_valid(enemy) or ctx == null:
 		return
+	_reset_frame_budgets_if_needed()
 	var is_overflow: bool = ctx.source_id == &"overflow_merged"
-	trigger_hit_flash(enemy, HIT_FLASH_DURATION_SEC)
-	var dmg_node: Node = spawn_damage_number(enemy.global_position, final_damage, is_crit, false)
-	if dmg_node is _DamageNumberNode:
-		_last_damage_label_by_attack[ctx.attack_id] = dmg_node
-	if _last_damage_label_by_attack.size() > 64:
-		_last_damage_label_by_attack.clear()
+	if _frame_flash_count < _MAX_EVENT_FLASHES_PER_FRAME:
+		_frame_flash_count += 1
+		trigger_hit_flash(enemy, HIT_FLASH_DURATION_SEC)
+	var dmg_limit: int = _MAX_EVENT_CRIT_DMG_NUMBERS_PER_FRAME if is_crit else _MAX_EVENT_DMG_NUMBERS_PER_FRAME
+	if _frame_dmg_number_count < dmg_limit:
+		_frame_dmg_number_count += 1
+		var dmg_node: Node = spawn_damage_number(enemy.global_position, final_damage, is_crit, false)
+		if dmg_node is _DamageNumberNode:
+			_last_damage_label_by_attack[ctx.attack_id] = dmg_node
+		if _last_damage_label_by_attack.size() > 64:
+			_last_damage_label_by_attack.clear()
 
 	if is_overflow:
 		return
@@ -1283,14 +1359,18 @@ func _on_enemy_hit(enemy: Node2D, ctx: AttackContext, final_damage: float, is_cr
 		TimeManager.apply_hitstop(enemy, stop_sec)
 		_apply_hitstop_to_attack_vfx(ctx.attack_id, stop_sec)
 
-	var spark_color: Color = Color(1.95, 1.55, 0.35, 1.0) if is_crit else Color(1.15, 2.05, 2.45, 1.0)
-	spawn_hit_spark(enemy.global_position, spark_color, 0.90 if is_crit else 0.55)
-	if _camera != null and is_instance_valid(_camera):
-		_camera.add_trauma(TRAUMA_HIT_NORMAL)
+	var spark_limit: int = _MAX_EVENT_PRIORITY_SPARKS_PER_FRAME if is_crit else _MAX_EVENT_SPARKS_PER_FRAME
+	if _frame_spark_count < spark_limit:
+		_frame_spark_count += 1
+		var spark_color: Color = Color(1.95, 1.55, 0.35, 1.0) if is_crit else Color(1.15, 2.05, 2.45, 1.0)
+		spawn_hit_spark(enemy.global_position, spark_color, 0.90 if is_crit else 0.55)
+	if TRAUMA_HIT_NORMAL > 0.0:
+		add_camera_trauma(TRAUMA_HIT_NORMAL)
 
 func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool) -> void:
 	if target == null or not is_instance_valid(target) or ctx == null:
 		return
+	_reset_frame_budgets_if_needed()
 	if is_super_crit and _last_damage_label_by_attack.has(ctx.attack_id):
 		var label_node: Variant = _last_damage_label_by_attack[ctx.attack_id]
 		if is_instance_valid(label_node) and label_node is _DamageNumberNode:
@@ -1298,15 +1378,23 @@ func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool)
 	var stop_sec: float = HITSTOP_SUPER_CRIT_SEC if is_super_crit else HITSTOP_CRIT_SEC
 	TimeManager.apply_hitstop(target, stop_sec)
 	_apply_hitstop_to_attack_vfx(ctx.attack_id, stop_sec)
+	var flare_limit: int = _MAX_EVENT_SUPER_FLARES_PER_FRAME if is_super_crit else _MAX_EVENT_FLARES_PER_FRAME
 	if is_super_crit:
-		spawn_hit_spark(target.global_position, Color(2.35, 0.45, 0.25, 1.0), 1.0)
-		spawn_impact_cross_flare(target.global_position, Color(2.15, 0.45, 0.30, 1.0), 1.38, true)
-		trigger_chromatic_pulse(0.013, 0.16)
-		trigger_screen_flash(0.14, 0.08, Color(1.0, 0.90, 0.72, 1.0))
+		if _frame_spark_count < _MAX_EVENT_PRIORITY_SPARKS_PER_FRAME:
+			_frame_spark_count += 1
+			spawn_hit_spark(target.global_position, Color(2.35, 0.45, 0.25, 1.0), 1.0)
+		if _frame_flare_count < flare_limit:
+			_frame_flare_count += 1
+			spawn_impact_cross_flare(target.global_position, Color(2.15, 0.45, 0.30, 1.0), 1.38, true)
+		if _super_crit_screen_fx_cd <= 0.0:
+			_super_crit_screen_fx_cd = _SUPER_CRIT_SCREEN_FX_COOLDOWN_SEC
+			trigger_chromatic_pulse(0.013, 0.16)
+			trigger_screen_flash(0.14, 0.08, Color(1.0, 0.90, 0.72, 1.0))
 	else:
-		spawn_impact_cross_flare(target.global_position, Color(1.95, 1.58, 0.34, 1.0), 0.92, false)
-	if _camera != null and is_instance_valid(_camera):
-		_camera.add_trauma(TRAUMA_HIT_SUPER_CRIT_BONUS if is_super_crit else TRAUMA_HIT_CRIT_BONUS)
+		if _frame_flare_count < flare_limit:
+			_frame_flare_count += 1
+			spawn_impact_cross_flare(target.global_position, Color(1.95, 1.58, 0.34, 1.0), 0.92, false)
+	add_camera_trauma(TRAUMA_HIT_SUPER_CRIT_BONUS if is_super_crit else TRAUMA_HIT_CRIT_BONUS)
 
 func _on_graze_success(_hazard_id: int, _is_boss: bool, _energy_gained: float, world_pos: Vector2) -> void:
 	flash_speedlines(SPEEDLINES_DURATION_SEC, 0.95, Color(1.40, 2.15, 2.55, 1.0))
@@ -1316,18 +1404,22 @@ func _on_graze_success(_hazard_id: int, _is_boss: bool, _energy_gained: float, w
 	trigger_screen_shockwave(world_pos, 0.032, 0.26, Color(0.45, 2.15, 2.45, 1.0))
 
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) -> void:
-	spawn_hit_spark(world_pos, Color(2.15, 1.68, 0.42, 1.0), 1.0)
+	_reset_frame_budgets_if_needed()
 	var is_major: bool = false
 	if enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
 		is_major = eb.is_boss_enemy or (eb.enemy_data != null and eb.enemy_data.is_elite)
-	var shatter_col: Color = Color(1.95, 1.55, 0.30, 1.0) if is_major else Color(0.36, 1.85, 2.25, 1.0)
-	spawn_kill_shatter(world_pos, shatter_col, is_major)
+	if is_major or _frame_spark_count < _MAX_EVENT_PRIORITY_SPARKS_PER_FRAME:
+		_frame_spark_count += 1
+		spawn_hit_spark(world_pos, Color(2.15, 1.68, 0.42, 1.0), 1.0)
+	if is_major or _frame_shatter_count < _MAX_EVENT_SHATTERS_PER_FRAME:
+		_frame_shatter_count += 1
+		var shatter_col: Color = Color(1.95, 1.55, 0.30, 1.0) if is_major else Color(0.36, 1.85, 2.25, 1.0)
+		spawn_kill_shatter(world_pos, shatter_col, is_major)
 	if is_major:
 		trigger_screen_shockwave(world_pos, 0.056, 0.38, Color(1.95, 1.55, 0.30, 1.0))
 		trigger_chromatic_pulse(0.016, 0.20)
-	if _camera != null and is_instance_valid(_camera):
-		_camera.add_trauma(TRAUMA_ENEMY_KILL)
+	add_camera_trauma(TRAUMA_MAJOR_KILL if is_major else TRAUMA_ENEMY_KILL)
 
 func _apply_hitstop_to_attack_vfx(attack_id: int, duration: float) -> void:
 	if not _attack_vfx_map.has(attack_id):

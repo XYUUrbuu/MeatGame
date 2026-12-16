@@ -41,6 +41,7 @@ var _on_collected: Callable = Callable()
 var _scatter_velocity: Vector2 = Vector2.ZERO
 var _pulse_phase: float = 0.0
 var _active: bool = false
+var _redraw_tick: int = 0
 
 func _init() -> void:
 	z_index = ORB_Z_INDEX
@@ -88,8 +89,8 @@ static func spawn_orb(
 		return null
 	var orb: XPOrb = node as XPOrb
 	orb.activate(world_pos, safe_xp, p_target, p_on_collected, scatter_velocity)
-	if PoolManager.get_active_count(POOL_KEY) >= 64:
-		fuse_excess_orbs(p_target, 64, 18)
+	if PoolManager.get_active_count(POOL_KEY) >= 48:
+		fuse_excess_orbs(p_target, 48, 18)
 	return orb
 
 ## 当场上活跃经验球过多时，自动将最远的一批零散经验球聚合成一颗发光【年终奖巨钻】，减少杂乱且一口吃掉暴爽连升！
@@ -159,32 +160,39 @@ func step_orb(combat_delta: float) -> bool:
 		return false
 	_pulse_phase += combat_delta * 6.5
 
+	var moved: bool = false
 	if _scatter_velocity.length_squared() > 4.0 and not is_magnetized:
 		global_position += _scatter_velocity * combat_delta
 		_scatter_velocity = _scatter_velocity.lerp(Vector2.ZERO, clampf(1.0 - exp(-_SCATTER_DAMPING * combat_delta), 0.0, 1.0))
+		moved = true
 
 	if _target != null and is_instance_valid(_target) and not _target.is_dead:
 		var to_player: Vector2 = _target.global_position - global_position
-		var dist: float = to_player.length()
+		var dist_sq: float = to_player.length_squared()
 		var pickup_radius: float = _target.get_pickup_radius_px()
 
-		if not is_magnetized and dist <= pickup_radius:
+		if not is_magnetized and dist_sq <= pickup_radius * pickup_radius:
 			is_magnetized = true
 			magnet_speed_px = MAGNET_INITIAL_SPEED_PX
 			_scatter_velocity = Vector2.ZERO
 
 		if is_magnetized:
+			moved = true
+			var dist: float = sqrt(dist_sq)
 			magnet_speed_px = minf(magnet_speed_px + MAGNET_ACCEL_PX_PER_SEC * combat_delta, MAGNET_MAX_SPEED_PX)
 			var step_dist: float = magnet_speed_px * combat_delta
 			if dist <= COLLECT_RADIUS_PX or step_dist >= dist:
 				_collect()
 				return true
 			global_position += (to_player / dist) * step_dist
-			if global_position.distance_to(_target.global_position) <= COLLECT_RADIUS_PX:
+			if global_position.distance_squared_to(_target.global_position) <= COLLECT_RADIUS_PX * COLLECT_RADIUS_PX:
 				_collect()
 				return true
 
-	queue_redraw()
+	# 静止且未磁吸的地面经验球每 4 帧重绘一次（~15Hz 柔光呼吸），大幅削减大量掉落时的 CanvasItem 重绘开销
+	_redraw_tick += 1
+	if moved or is_mega_diamond or ((_redraw_tick + (get_instance_id() & 3)) & 3) == 0:
+		queue_redraw()
 	return false
 
 ## 强制进入全图高速磁吸态（由全图磁铁掉落物触发）。

@@ -208,6 +208,8 @@ var muted: bool = false
 var fullscreen: bool = false
 ## 我方特效透明度缩放（0.30–1.00；绝不影响敌方弹幕与红线预警可读性）。
 var vfx_opacity: float = 1.0
+## 镜头震屏强度缩放（0.00–1.00，默认 0.60 柔化体感，0% 即完全关闭震屏）。
+var camera_shake_intensity: float = 0.60
 
 var _save_path: String = DEFAULT_SAVE_PATH
 
@@ -528,10 +530,19 @@ func set_vfx_opacity(val: float, persist: bool = true) -> void:
 		save_now()
 	settings_changed.emit()
 
+## 设置镜头震屏强度（0.00–1.00），同步驱动 VFXManager/CameraController 并可选落盘。
+func set_camera_shake_intensity(val: float, persist: bool = true) -> void:
+	camera_shake_intensity = clampf(val, 0.0, 1.0)
+	VFXManager.set_camera_shake_intensity(camera_shake_intensity)
+	if persist:
+		save_now()
+	settings_changed.emit()
+
 ## 将当前设置同步至 AudioManager、VFXManager 与 DisplayServer。
 func apply_runtime_settings() -> void:
 	AudioManager.apply_settings(bgm_volume, sfx_volume, muted)
 	VFXManager.set_player_vfx_opacity(vfx_opacity)
+	VFXManager.set_camera_shake_intensity(camera_shake_intensity)
 	_apply_window_mode()
 
 ## 重置全部存档与设置至初始默认值（可选是否立即落盘）。
@@ -591,6 +602,7 @@ func load_save() -> bool:
 	muted = bool(settings_dict.get("muted", data.get("muted", false)))
 	fullscreen = bool(settings_dict.get("fullscreen", data.get("fullscreen", false)))
 	vfx_opacity = clampf(float(settings_dict.get("vfx_opacity", data.get("vfx_opacity", 1.0))), 0.30, 1.0)
+	camera_shake_intensity = clampf(float(settings_dict.get("camera_shake_intensity", data.get("camera_shake_intensity", 0.60))), 0.0, 1.0)
 	apply_runtime_settings()
 	data_changed.emit()
 	settings_changed.emit()
@@ -618,6 +630,7 @@ func save_now() -> bool:
 		"muted": muted,
 		"fullscreen": fullscreen,
 		"vfx_opacity": vfx_opacity,
+		"camera_shake_intensity": camera_shake_intensity,
 	}
 	var json_text: String = JSON.stringify(payload, "\t")
 	var f: FileAccess = FileAccess.open(_save_path, FileAccess.WRITE)
@@ -652,6 +665,7 @@ func _reset_memory_only() -> void:
 	muted = false
 	fullscreen = false
 	vfx_opacity = 1.0
+	camera_shake_intensity = 0.60
 
 func _load_string_array(raw_val: Variant, target: Array[String], required_defaults: Array[String]) -> void:
 	target.clear()

@@ -1746,10 +1746,14 @@ func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: 
 	var best_pos: Vector2 = in_range[0].global_position
 	var best_score: int = -1
 	var best_dist_sq: float = INF
-	for candidate: Node2D in in_range:
+	var total_in_range: int = in_range.size()
+	var sample_step: int = maxi(1, total_in_range / 24)
+	for i: int in range(0, total_in_range, sample_step):
+		var candidate: Node2D = in_range[i]
 		var cpos: Vector2 = candidate.global_position
 		var neighbors: int = 0
-		for other: Node2D in in_range:
+		for j: int in range(0, total_in_range, sample_step):
+			var other: Node2D = in_range[j]
 			if cpos.distance_squared_to(other.global_position) <= cluster_sq:
 				neighbors += 1
 		var dist_sq: float = origin.distance_squared_to(cpos)

@@ -187,13 +187,22 @@ func _resolve_hits(
 		targets = candidate_enemies
 	else:
 		if is_inside_tree():
+			var seen_tids: Dictionary = {}
+			var near_enemies: Array[EnemyBase] = EnemyBase.query_enemies_along_segment(
+				get_tree(),
+				seg_start,
+				seg_end,
+				hit_radius_px + 48.0
+			)
+			for eb: EnemyBase in near_enemies:
+				var eid: int = eb.get_instance_id()
+				seen_tids[eid] = true
+				targets.append(eb)
 			for body: Node2D in get_overlapping_bodies():
-				targets.append(body)
-			for node: Node in get_tree().get_nodes_in_group(&"enemies"):
-				if node is Node2D:
-					var enemy_node: Node2D = node as Node2D
-					if not targets.has(enemy_node):
-						targets.append(enemy_node)
+				var bid: int = body.get_instance_id()
+				if not seen_tids.has(bid):
+					seen_tids[bid] = true
+					targets.append(body)
 
 	var hits: int = 0
 	for target: Node2D in targets:
