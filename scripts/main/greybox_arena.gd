@@ -440,6 +440,8 @@ func trigger_showcase_new_skills() -> void:
 		&"S14_RUN_AWAY_BRO": 3,
 		&"S15_NAH_ID_WIN": 1,
 		&"S16_WINTER_IS_COMING": 2,
+		&"S17_DAIPAI": 3,
+		&"S18_NO_SUCH_PERSON": 3,
 	}
 	for rid_var: Variant in targets.keys():
 		var rid: StringName = rid_var as StringName
@@ -451,10 +453,12 @@ func trigger_showcase_new_skills() -> void:
 	weapon_controller.trigger_time_stop_cast()
 	weapon_controller.trigger_come_here_cast()
 	weapon_controller.trigger_run_away_cast()
+	weapon_controller.trigger_daipai_cast()
+	weapon_controller.trigger_no_such_person_cast()
 	weapon_controller.trigger_cyber_dragon_cast(Vector2(0.85, -0.52).normalized())
 	if combat_hud != null:
 		combat_hud.refresh_build_icons()
-		combat_hud.show_banner("✨ 绝技全开！会赢的 / 凛冬将至 / 跑路了兄弟 / 爱你老己 / 时间差不多咯！", Color(0.36, 0.96, 1.0, 1.0))
+		combat_hud.show_banner("✨ 绝技全开！带派不老铁 / 查无此人 / 会赢的 / 凛冬将至 / 跑路了兄弟！", Color(0.36, 0.96, 1.0, 1.0))
 
 ## 返回当前单局运行态引用。
 func get_run_state() -> RunState:
@@ -630,6 +634,8 @@ func _reset_arena() -> void:
 			or child is SkillRunAwayBroEntity
 			or child is SkillNahIdWinLowerBody
 			or child is SkillWinterDomainEntity
+			or child is SkillDaipaiEntity
+			or child is SkillNoSuchPersonEntity
 			or child is RelicGrinCatVFX
 		):
 			child.queue_free()

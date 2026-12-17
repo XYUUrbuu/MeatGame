@@ -235,6 +235,7 @@ var _dash_buffer_timer: float = 0.0
 var _buffered_dash_dir: Vector2 = Vector2.ZERO
 var _ghost_spawn_timer: float = 0.0
 var _hurt_iframes_timer: float = 0.0
+var _vanish_phase_timer: float = 0.0
 var _vent_speed_timer: float = 0.0
 var _slow_timer: float = 0.0
 var _external_pull_velocity: Vector2 = Vector2.ZERO
@@ -935,9 +936,26 @@ func is_in_dash_iframes() -> bool:
 func is_in_hurt_iframes() -> bool:
 	return _hurt_iframes_timer > _EPSILON
 
-## 当前是否对伤害免疫（冲刺无敌、受击无敌、名刀锁血无敌或奥义 Cut-in）。
+## 赋予主角短暂「查无此人」隐匿无敌相位（免疫伤害 + 移速提升 + 半透明故障剪影）。
+func apply_vanish_phase(duration_sec: float, speed_mult: float = 1.22) -> void:
+	if is_dead or duration_sec <= 0.0:
+		return
+	_vanish_phase_timer = maxf(_vanish_phase_timer, duration_sec)
+	apply_vent_speed_boost(speed_mult, duration_sec)
+	_sync_state_visuals()
+	queue_redraw()
+
+## 查询当前是否处于「查无此人」隐匿无敌相位。
+func is_vanish_phased() -> bool:
+	return _vanish_phase_timer > _EPSILON
+
+## 查询剩余「查无此人」隐匿无敌时长（秒）。
+func get_vanish_phase_remaining() -> float:
+	return _vanish_phase_timer
+
+## 当前是否对伤害免疫（冲刺无敌、受击无敌、名刀锁血无敌、隐匿相位或奥义 Cut-in）。
 func is_invulnerable() -> bool:
-	return is_in_dash_iframes() or is_in_hurt_iframes() or is_death_defy_invulnerable() or _is_ult_cutin_active
+	return is_in_dash_iframes() or is_in_hurt_iframes() or is_death_defy_invulnerable() or is_vanish_phased() or _is_ult_cutin_active
 
 ## 查询剩余冲刺输入缓冲时间（秒）。
 func get_dash_buffer_remaining() -> float:
@@ -980,6 +998,7 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	_buffered_dash_dir = Vector2.ZERO
 	_ghost_spawn_timer = 0.0
 	_hurt_iframes_timer = 0.0
+	_vanish_phase_timer = 0.0
 	_hurt_flash_timer = 0.0
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
@@ -1092,6 +1111,8 @@ func _tick_timers(dt: float) -> void:
 		_dash_iframes_timer = _decrement_timer(_dash_iframes_timer, dt)
 	if _hurt_iframes_timer > 0.0:
 		_hurt_iframes_timer = _decrement_timer(_hurt_iframes_timer, dt)
+	if _vanish_phase_timer > 0.0:
+		_vanish_phase_timer = _decrement_timer(_vanish_phase_timer, dt)
 	if _temp_shield_timer > 0.0:
 		_temp_shield_timer = _decrement_timer(_temp_shield_timer, dt)
 		if _temp_shield_timer <= _EPSILON:
@@ -1311,6 +1332,9 @@ func _sync_state_visuals() -> void:
 
 	if is_in_dash_iframes() and action_state != ActionState.DASH:
 		tint.a = 0.84
+	if is_vanish_phased() and not is_dead:
+		var ghost_pulse: float = 0.42 + 0.14 * sin(float(Time.get_ticks_msec()) * 0.024)
+		tint = Color(0.72, 0.96, 1.38, ghost_pulse)
 	body_sprite.modulate = tint
 
 	if _body_material != null:

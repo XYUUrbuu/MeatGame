@@ -30,6 +30,8 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S14_RUN_AWAY_BRO",
 	&"S15_NAH_ID_WIN",
 	&"S16_WINTER_IS_COMING",
+	&"S17_DAIPAI",
+	&"S18_NO_SUCH_PERSON",
 	&"R23",
 	&"R24",
 	&"R25",
@@ -65,6 +67,8 @@ func _ready() -> void:
 	await _run_case("S14_RunAwayBro_Escape_Speed_And_TailMines", _test_s14_run_away_skill)
 	await _run_case("S15_NahIdWin_OneTime_Split_And_RunawayLegs", _test_s15_nah_id_win_skill)
 	await _run_case("S16_WinterIsComing_SnowKing_Damage_And_Slow", _test_s16_winter_domain_skill)
+	await _run_case("S17_Daipai_Cutout_Stomp_And_Aftershock", _test_s17_daipai_skill)
+	await _run_case("S18_NoSuchPerson_Execute_Vuln_And_Vanish", _test_s18_no_such_person_skill)
 	await _run_case("W04_Dayun_Doro_Truck_Cutout_VFX", _test_w04_dayun_truck_vfx)
 	await _run_case("Cutout_VFX_Pack_And_AutoSkill_Stagger", _test_cutout_vfx_and_stagger)
 	await _run_case("R19_GrinCat_Crit_Meme_Pop_And_Splash", _test_r19_grin_cat_vfx)
@@ -1051,4 +1055,162 @@ func _test_ui_render_and_capture() -> String:
 			if img_s3 != null:
 				img_s3.save_png(capture_dir.path_join("step2_stage_carousel_rainforest.png"))
 	await _dispose_node(loadout)
+	return ""
+
+func _test_s17_daipai_skill() -> String:
+	var card_tex: Texture2D = PlaceholderArt.resolve_card_art(&"S17_DAIPAI", 2, null, null)
+	if card_tex == null or card_tex.get_width() != 512 or card_tex.get_height() != 268:
+		return "S17_DAIPAI 技能选卡图未正确加载 512x268 卡面"
+	var vfx_tex: Texture2D = SkillDaipaiEntity.get_daipai_vfx_texture()
+	if vfx_tex == null or vfx_tex.get_width() != 320 or vfx_tex.get_height() != 320:
+		return "S17_DAIPAI 未正确加载 320x320 透明人物抠图 vfx_s17_daipai.png"
+	var vfx_img: Image = vfx_tex.get_image()
+	if vfx_img == null or vfx_img.get_pixel(2, 2).a > 0.10 or vfx_img.get_pixel(210, 170).a < 0.85:
+		return "vfx_s17_daipai.png 透明背景或主体人物通道校验失败"
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd.enabled = false
+
+	# 升到 Lv.3 验证主踩踏 + 二段余震
+	for _lv: int in range(3):
+		if not lum.grant_relic_by_id(&"S17_DAIPAI"):
+			await _dispose_node(arena)
+			return "授予 S17_DAIPAI 失败"
+	if wc.get_daipai_level() != 3:
+		await _dispose_node(arena)
+		return "WeaponController 未同步 S17_DAIPAI Lv.3"
+
+	var target_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	target_e.position = player.global_position + Vector2(180.0, 0.0)
+	target_e.set_target(player)
+	enemies_root.add_child(target_e)
+	target_e.max_hp = 1600.0
+	target_e.current_hp = 1600.0
+
+	var entity: SkillDaipaiEntity = wc.trigger_daipai_cast(target_e.global_position)
+	if entity == null:
+		await _dispose_node(arena)
+		return "未能释放 S17_DAIPAI 带派巨脚踩踏实体"
+
+	entity.step_daipai(0.30)
+	var hp_after_stomp1: float = target_e.current_hp
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_cap: Texture2D = get_viewport().get_texture()
+		if tex_cap != null:
+			var img_cap: Image = tex_cap.get_image()
+			if img_cap != null:
+				img_cap.save_png(capture_dir.path_join("s17_daipai_stomp_vfx.png"))
+
+	entity.step_daipai(0.30)
+	var hp_after_stomp2: float = target_e.current_hp
+	var slowed: bool = target_e.is_frost_slowed()
+	var stomped: bool = entity.has_stomped()
+	var aftershock: bool = entity.has_aftershock_triggered()
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var dps_s17: float = float(rs.damage_by_source.get(&"S17_DAIPAI", 0.0)) if rs != null else 0.0
+
+	await _dispose_node(arena)
+	if not stomped or not aftershock:
+		return "S17 Lv.3 未完整触发主踩踏与二段余震（stomp=%s aftershock=%s）" % [str(stomped), str(aftershock)]
+	if hp_after_stomp1 >= 1600.0 or hp_after_stomp2 >= hp_after_stomp1 or not slowed or dps_s17 <= 0.0:
+		return "S17 踩踏/余震伤害或减速未生效（hp1=%.1f hp2=%.1f slowed=%s dps=%.1f）" % [hp_after_stomp1, hp_after_stomp2, str(slowed), dps_s17]
+	return ""
+
+func _test_s18_no_such_person_skill() -> String:
+	var card_tex: Texture2D = PlaceholderArt.resolve_card_art(&"S18_NO_SUCH_PERSON", 3, null, null)
+	if card_tex == null or card_tex.get_width() != 512 or card_tex.get_height() != 268:
+		return "S18_NO_SUCH_PERSON 技能选卡图未正确加载 512x268 卡面"
+	var vfx_tex: Texture2D = SkillNoSuchPersonEntity.get_no_such_person_vfx_texture()
+	if vfx_tex == null or vfx_tex.get_width() != 256 or vfx_tex.get_height() != 256:
+		return "S18_NO_SUCH_PERSON 未正确加载 256x256 透明抠图 vfx_s18_no_such_person.png"
+	var vfx_img: Image = vfx_tex.get_image()
+	if vfx_img == null or vfx_img.get_pixel(2, 2).a > 0.10 or vfx_img.get_pixel(128, 128).a < 0.85:
+		return "vfx_s18_no_such_person.png 透明背景或主体人物通道校验失败"
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var enemies_root: Node = arena.get_node("EnemiesContainer")
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd.enabled = false
+
+	# 升到 Lv.2（4 目标，44% 血线档案注销秒杀，1.15s 主角隐匿无敌）
+	for _lv: int in range(2):
+		if not lum.grant_relic_by_id(&"S18_NO_SUCH_PERSON"):
+			await _dispose_node(arena)
+			return "授予 S18_NO_SUCH_PERSON 失败"
+	if wc.get_no_such_person_level() != 2:
+		await _dispose_node(arena)
+		return "WeaponController 未同步 S18_NO_SUCH_PERSON Lv.2"
+
+	var low_e1: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	low_e1.position = player.global_position + Vector2(150.0, -40.0)
+	enemies_root.add_child(low_e1)
+	low_e1.max_hp = 500.0
+	low_e1.current_hp = 150.0  # 30% <= 44% -> 应直接秒杀注销
+
+	var low_e2: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	low_e2.position = player.global_position + Vector2(160.0, 45.0)
+	enemies_root.add_child(low_e2)
+	low_e2.max_hp = 500.0
+	low_e2.current_hp = 180.0  # 36% <= 44% -> 应直接秒杀注销
+
+	var high_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	high_e.position = player.global_position + Vector2(-160.0, 10.0)
+	enemies_root.add_child(high_e)
+	high_e.max_hp = 1500.0
+	high_e.current_hp = 1500.0  # 100% > 44% -> 承受高额抹除重创与易伤减速
+
+	var entity: SkillNoSuchPersonEntity = wc.trigger_no_such_person_cast()
+	if entity == null:
+		await _dispose_node(arena)
+		return "未能释放 S18_NO_SUCH_PERSON 查无此人技能实体"
+
+	var vanish_on: bool = player.is_vanish_phased() and player.is_invulnerable()
+	var hp_before_hit: float = player.current_hp
+	var hit_while_vanished: bool = player.take_damage(45.0, &"test_probe")
+	var hp_after_hit: float = player.current_hp
+
+	# 推进 0.45s 跨过 0.42s 档案盖章时刻
+	entity.step_erasure(0.45)
+
+	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
+	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		var tex_cap: Texture2D = get_viewport().get_texture()
+		if tex_cap != null:
+			var img_cap: Image = tex_cap.get_image()
+			if img_cap != null:
+				img_cap.save_png(capture_dir.path_join("s18_no_such_person_vfx.png"))
+
+	var erased: int = entity.get_erased_count()
+	var damaged: int = entity.get_damaged_count()
+	var low1_dead: bool = (not is_instance_valid(low_e1)) or low_e1.is_dead
+	var low2_dead: bool = (not is_instance_valid(low_e2)) or low_e2.is_dead
+	var high_hp_after: float = high_e.current_hp if is_instance_valid(high_e) else 0.0
+	var high_slowed: bool = is_instance_valid(high_e) and high_e.is_frost_slowed()
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var dps_s18: float = float(rs.damage_by_source.get(&"S18_NO_SUCH_PERSON", 0.0)) if rs != null else 0.0
+
+	await _dispose_node(arena)
+	if not vanish_on or hit_while_vanished or not is_equal_approx(hp_before_hit, hp_after_hit):
+		return "S18 主角隐匿无敌相位未生效（vanish=%s hit=%s hp=%.1f->%.1f）" % [str(vanish_on), str(hit_while_vanished), hp_before_hit, hp_after_hit]
+	if not low1_dead or not low2_dead or erased < 2:
+		return "S18 未对低于斩杀线普通怪执行档案注销秒杀（d1=%s d2=%s erased=%d）" % [str(low1_dead), str(low2_dead), erased]
+	if damaged < 3 or high_hp_after >= 1500.0 or not high_slowed or dps_s18 <= 0.0:
+		return "S18 未对满血目标造成抹除重创与减速（damaged=%d high_hp=%.1f slowed=%s dps=%.1f）" % [damaged, high_hp_after, str(high_slowed), dps_s18]
 	return ""

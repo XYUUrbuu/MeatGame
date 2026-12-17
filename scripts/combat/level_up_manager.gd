@@ -50,6 +50,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s14_run_away_bro.tres",
 	"res://data/relics/res_relic_s15_nah_id_win.tres",
 	"res://data/relics/res_relic_s16_winter_is_coming.tres",
+	"res://data/relics/res_relic_s17_daipai.tres",
+	"res://data/relics/res_relic_s18_no_such_person.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -668,6 +670,12 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S16_WINTER_IS_COMING":
 			if _weapon_controller != null:
 				_weapon_controller.set_winter_domain_level(get_relic_stacks(&"S16_WINTER_IS_COMING"))
+		&"S17_DAIPAI":
+			if _weapon_controller != null:
+				_weapon_controller.set_daipai_level(get_relic_stacks(&"S17_DAIPAI"))
+		&"S18_NO_SUCH_PERSON":
+			if _weapon_controller != null:
+				_weapon_controller.set_no_such_person_level(get_relic_stacks(&"S18_NO_SUCH_PERSON"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -774,7 +782,7 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	elif relic.id == &"S15_NAH_ID_WIN":
 		card.badge_text = "×1 (限选1次)"
 		card.category_label = "限定梗技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S10_DRAGON_DANMAKU_CARP":

@@ -450,6 +450,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "会赢的！"
 		&"S16_WINTER_IS_COMING":
 			return "凛冬将至"
+		&"S17_DAIPAI":
+			return "带派不老铁"
+		&"S18_NO_SUCH_PERSON":
+			return "查无此人"
 		&"R19_grin_cat":
 			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":

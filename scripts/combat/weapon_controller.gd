@@ -99,6 +99,16 @@ const _RUN_AWAY_ESCAPE_RADII: Array[float] = [190.0, 210.0, 230.0, 250.0, 270.0]
 const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [42.0, 60.0, 80.0, 102.0, 126.0]
 const _RUN_AWAY_MINE_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 102.0]
 const _RUN_AWAY_MINE_COUNTS: Array[int] = [6, 7, 9, 10, 12]
+## 《带派不老铁》（S17）Lv.1–Lv.5 触发冷却、高空大脚踩踏伤害与冲击半径表。
+const _DAIPAI_COOLDOWNS: Array[float] = [9.2, 8.2, 7.2, 6.4, 5.6]
+const _DAIPAI_DAMAGES: Array[float] = [76.0, 104.0, 136.0, 174.0, 218.0]
+const _DAIPAI_RADII: Array[float] = [175.0, 195.0, 215.0, 235.0, 260.0]
+## 《查无此人》（S18）Lv.1–Lv.5 触发冷却、锁定目标数、普通怪斩杀血线、抹除伤害与主角隐匿无敌时长表。
+const _NO_SUCH_COOLDOWNS: Array[float] = [11.5, 10.4, 9.3, 8.2, 7.2]
+const _NO_SUCH_TARGETS: Array[int] = [3, 4, 5, 6, 7]
+const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.38, 0.44, 0.50, 0.56, 0.62]
+const _NO_SUCH_DAMAGES: Array[float] = [68.0, 94.0, 124.0, 158.0, 198.0]
+const _NO_SUCH_VANISH_SECS: Array[float] = [1.0, 1.15, 1.30, 1.45, 1.65]
 ## 《咧嘴暴击猫》（R19）暴击显现特效冷却（1.15s 防高频刷屏）与每层猫扑溅射基础伤害。
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
 const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 32.0
@@ -214,6 +224,10 @@ signal time_stop_spawned(entity: SkillTimeStopEntity)
 signal run_away_spawned(entity: SkillRunAwayBroEntity)
 ## 《凛冬将至》（S16）在玩家脚下召唤雪王极寒领域时发出的信号。
 signal winter_domain_spawned(domain: SkillWinterDomainEntity)
+## 《带派不老铁》（S17）召唤高空带派大脚老铁踩踏时发出的信号。
+signal daipai_spawned(entity: SkillDaipaiEntity)
+## 《查无此人》（S18）发动档案注销抹除与隐匿相位时发出的信号。
+signal no_such_person_spawned(entity: SkillNoSuchPersonEntity)
 ## 《咧嘴暴击猫》（R19）在暴击位置弹出梗图显灵特效时发出的信号。
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
@@ -256,6 +270,10 @@ var _run_away_level: int = 0
 var _run_away_cooldown: float = 0.0
 var _winter_domain_level: int = 0
 var _winter_domains: Array[SkillWinterDomainEntity] = []
+var _daipai_level: int = 0
+var _daipai_cooldown: float = 0.0
+var _no_such_level: int = 0
+var _no_such_cooldown: float = 0.0
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _auto_skill_stagger_timer: float = 0.0
@@ -504,6 +522,10 @@ func reset_progression() -> void:
 		if dom != null and is_instance_valid(dom):
 			dom.queue_free()
 	_winter_domains.clear()
+	_daipai_level = 0
+	_daipai_cooldown = 0.0
+	_no_such_level = 0
+	_no_such_cooldown = 0.0
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	_auto_skill_stagger_timer = 0.0
@@ -1086,6 +1108,126 @@ func _prune_winter_domains() -> void:
 			alive.append(dom)
 	_winter_domains = alive
 
+## 设置《带派不老铁》（S17）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_daipai_level(lv: int) -> void:
+	var prev: int = _daipai_level
+	_daipai_level = clampi(lv, 0, _DAIPAI_COOLDOWNS.size())
+	if _daipai_level > 0 and prev <= 0:
+		_daipai_cooldown = 0.30
+	elif _daipai_level > 0:
+		_daipai_cooldown = minf(_daipai_cooldown, get_daipai_cooldown())
+
+func get_daipai_level() -> int:
+	return _daipai_level
+
+func get_daipai_cooldown() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_COOLDOWNS.size() - 1)
+	return maxf(_DAIPAI_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.2)
+
+func get_daipai_damage() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_DAMAGES.size() - 1)
+	return _DAIPAI_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_daipai_radius() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_RADII.size() - 1)
+	return _DAIPAI_RADII[idx] * maxf(bonus_range_multiplier, 0.7)
+
+## 立即发动《带派不老铁》：锁定密集敌群从高空砸下透明抠图大脚老铁重踏。
+func trigger_daipai_cast(target_pos_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillDaipaiEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _daipai_level <= 0:
+		return null
+	var target_pos: Vector2 = target_pos_override
+	if not target_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var dense_pos: Vector2 = _select_densest_enemy_position(_player.global_position, 620.0, enemies)
+		if dense_pos.is_finite():
+			target_pos = dense_pos
+		else:
+			var aim_dir: Vector2 = _player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.001 else Vector2.RIGHT
+			target_pos = _player.global_position + aim_dir * 180.0
+	var entity: SkillDaipaiEntity = SkillDaipaiEntity.new()
+	entity.configure(
+		target_pos,
+		_daipai_level,
+		get_daipai_damage(),
+		get_daipai_radius(),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_daipai_cooldown = get_daipai_cooldown()
+	daipai_spawned.emit(entity)
+	return entity
+
+## 设置《查无此人》（S18）技能等级（0=未拥有，1..5=Lv.1..Lv.5）。
+func set_no_such_person_level(lv: int) -> void:
+	var prev: int = _no_such_level
+	_no_such_level = clampi(lv, 0, _NO_SUCH_COOLDOWNS.size())
+	if _no_such_level > 0 and prev <= 0:
+		_no_such_cooldown = 0.40
+	elif _no_such_level > 0:
+		_no_such_cooldown = minf(_no_such_cooldown, get_no_such_person_cooldown())
+
+func get_no_such_person_level() -> int:
+	return _no_such_level
+
+func get_no_such_person_cooldown() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_COOLDOWNS.size() - 1)
+	return maxf(_NO_SUCH_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.8)
+
+func get_no_such_person_target_count() -> int:
+	if _no_such_level <= 0:
+		return 0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_TARGETS.size() - 1)
+	return _NO_SUCH_TARGETS[idx]
+
+func get_no_such_person_execute_ratio() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_EXEC_RATIOS.size() - 1)
+	return _NO_SUCH_EXEC_RATIOS[idx]
+
+func get_no_such_person_damage() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_DAMAGES.size() - 1)
+	return _NO_SUCH_DAMAGES[idx] * maxf(bonus_damage_multiplier, 0.1)
+
+func get_no_such_person_vanish_duration() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_VANISH_SECS.size() - 1)
+	return _NO_SUCH_VANISH_SECS[idx]
+
+## 立即发动《查无此人》：锁定高危/残血敌军盖章档案注销抹除 + 赋予主角隐匿无敌相位。
+func trigger_no_such_person_cast() -> SkillNoSuchPersonEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _no_such_level <= 0:
+		return null
+	var entity: SkillNoSuchPersonEntity = SkillNoSuchPersonEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		_no_such_level,
+		get_no_such_person_target_count(),
+		get_no_such_person_execute_ratio(),
+		get_no_such_person_damage(),
+		get_no_such_person_vanish_duration(),
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_no_such_cooldown = get_no_such_person_cooldown()
+	no_such_person_spawned.emit(entity)
+	return entity
+
 ## 设置《咧嘴暴击猫》（R19）层数（>0 时每次暴击均会在战场上弹出 R19.png 咧嘴猫特效并引爆猫扑溅射）。
 func set_grin_cat_stacks(stacks: int) -> void:
 	_grin_cat_stacks = maxi(stacks, 0)
@@ -1249,6 +1391,22 @@ func step_weapons(
 			_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
 		if _run_away_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
 			if trigger_run_away_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _daipai_level > 0:
+		if _daipai_cooldown > 0.0:
+			_daipai_cooldown = maxf(_daipai_cooldown - dt, 0.0)
+		if _daipai_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_daipai_cast(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _no_such_level > 0:
+		if _no_such_cooldown > 0.0:
+			_no_such_cooldown = maxf(_no_such_cooldown - dt, 0.0)
+		if _no_such_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_no_such_person_cast() != null:
 				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 	return fired_count
