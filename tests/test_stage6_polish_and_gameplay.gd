@@ -434,41 +434,53 @@ func _test_stage3_rainforest_and_viewport_trees() -> String:
 	var eco_ok: bool = (env3 != null and env3.get_rainforest_prop_count() >= 50 and env3.get_border_canopy_count() >= 80)
 	var canopy_ok: bool = (vf3 != null and vf3.layer == 18 and vf3.get_active_stage_id() == RunConfig.StageId.STAGE3_NAILONG_ARENA and vf3.get_canopy_element_count() >= 20)
 
-	# 移动玩家并推进若干渲染帧，验证 2.5D 视差偏移响应与真实渲染无报错
-	p3.global_position = Vector2(520.0, -340.0)
+	# 移动玩家跨越多个菱形格，验证热带雨林地板踩踏发光特效层 z_index 在生态层之上且产生多格足迹残影
+	var fx3: Node2D = a3.get_node_or_null("FloorFxOverlay") as Node2D
+	var fx3_z_ok: bool = (fx3 != null and fx3.z_index > StageEnvironmentLayer.LAYER_Z_INDEX)
+	for step_p: Vector2 in [
+		Vector2(120.0, 120.0),
+		Vector2(210.0, 140.0),
+		Vector2(300.0, 180.0),
+		Vector2(380.0, 220.0),
+	]:
+		p3.global_position = step_p
+		await get_tree().process_frame
+	var trail_cells: int = int(a3.call(&"get_step_trail_count"))
+
 	var wd3: WaveDirector = a3.get_node("WaveDirector") as WaveDirector
 	var cap_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR")
 	if not cap_dir.is_empty():
 		RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
 		a3.call(&"_apply_character_loadout")
 		a3.call(&"_sync_hud_character_identity")
-		p3.global_position = Vector2(210.0, 140.0)
+		p3.global_position = Vector2(380.0, 220.0)
 		var b3: EnemyBase = wd3.force_spawn_boss()
 		if b3 != null:
-			b3.global_position = Vector2(-110.0, 20.0)
+			b3.global_position = Vector2(80.0, 120.0)
 		var warn3: BossWarningOverlay = a3.get_node_or_null("BossWarningOverlay") as BossWarningOverlay
 		if warn3 != null:
 			warn3.cancel()
 		var cam3: CameraController = a3.get_node("CameraController") as CameraController
 		cam3.set_follow_target(p3, true)
-	for _i: int in range(6):
-		vf3.step_frame(0.08)
+	for _i: int in range(2):
+		vf3.step_frame(0.04)
 		await get_tree().process_frame
 	if not cap_dir.is_empty() and DisplayServer.get_name() != "headless":
 		var img3: Image = get_viewport().get_texture().get_image()
 		if img3 != null:
 			img3.save_png(cap_dir.path_join("preview_stage3_rainforest.png"))
-	if not cap_dir.is_empty():
-		p3.global_position = Vector2(520.0, -340.0)
-		for _j: int in range(6):
-			vf3.step_frame(0.08)
-			await get_tree().process_frame
+	p3.global_position = Vector2(520.0, -340.0)
+	for _j: int in range(6):
+		vf3.step_frame(0.08)
+		await get_tree().process_frame
 	var para: Vector2 = vf3.get_parallax_offset()
 	var parallax_ok: bool = (para.x < -2.0 and para.y > 1.0)
 	await _dispose_arena(a3)
 
 	if not shader_ok:
 		return "三关热带雨林地板着色器未激活或未绑定 ShaderMaterial"
+	if not fx3_z_ok or trail_cells < 2:
+		return "三关热带雨林地板踩踏特效层层级或足迹格数异常（z_ok=%s cells=%d）" % [str(fx3_z_ok), trail_cells]
 	if not eco_ok:
 		return "三关雨林地表生态植被或边界树冠数量不足"
 	if not canopy_ok:

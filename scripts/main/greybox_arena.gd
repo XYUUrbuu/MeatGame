@@ -963,7 +963,7 @@ func _on_floor_grid_draw() -> void:
 	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, center_ring_col, 1.8, true)
 	floor_grid.draw_rect(bg_rect, border_col, false, 6.0)
 
-## 动态地板叠加层：仅绘制主角足迹残影与二关过热喷口，彻底消除每帧重建 1300+ 静地砖多边形的卡顿。
+## 动态地板叠加层：绘制三张地图的主角踩踏发光菱形地砖特效与二关过热喷口，彻底消除每帧重建 1300+ 静地砖多边形的卡顿。
 func _on_floor_fx_overlay_draw() -> void:
 	if floor_fx_overlay == null:
 		return
@@ -974,10 +974,28 @@ func _on_floor_fx_overlay_draw() -> void:
 			var c: Vector2i = k as Vector2i
 			var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
 			var poly: PackedVector2Array = _diamond_cell_polygon(c)
+			var border_loop: PackedVector2Array = PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]])
 			var center_p: Vector2 = (poly[0] + poly[2]) * 0.5
-			var ripple_r: float = lerpf(44.0, 18.0, intensity)
-			floor_fx_overlay.draw_circle(center_p, ripple_r * 0.72, Color(0.24, 0.88, 0.44, 0.14 * intensity))
-			floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 24, Color(0.92, 0.96, 0.36, 0.34 * intensity), 2.0, true)
+			var river_y: float = StageEnvironmentLayer.sample_rainforest_river_y(center_p.x)
+			var in_river: bool = absf(center_p.y - river_y) <= 108.0
+			var ripple_r: float = lerpf(54.0, 20.0, intensity)
+			if in_river:
+				# 踩过碧蓝溪流：清澈水光菱形亮格 + 扩散水花双环波纹
+				floor_fx_overlay.draw_colored_polygon(poly, Color(0.22, 0.90, 1.0, 0.44 * intensity))
+				floor_fx_overlay.draw_polyline(border_loop, Color(0.84, 1.98, 2.25, 0.80 * intensity), 2.6, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.92, 2.05, 2.30, 0.72 * intensity), 2.4, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r * 0.62, 0.0, TAU, 22, Color(1.15, 2.15, 2.35, 0.52 * intensity), 1.8, true)
+			else:
+				# 踩过热带雨林林地/石坛：与一二关同等醒目的暖金翠光菱形格 + 荧光波纹与萤火孢子
+				floor_fx_overlay.draw_colored_polygon(poly, Color(0.98, 0.84, 0.24, 0.44 * intensity))
+				floor_fx_overlay.draw_polyline(border_loop, Color(0.46, 1.88, 0.88, 0.84 * intensity), 2.6, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(1.65, 1.92, 0.42, 0.66 * intensity), 2.2, true)
+				var seed_ang: float = float((c.x * 37 + c.y * 73) & 255) * (TAU / 256.0)
+				var drift: float = (1.0 - intensity) * 34.0
+				for s_i: int in range(3):
+					var ang: float = seed_ang + float(s_i) * (TAU / 3.0)
+					var dot_p: Vector2 = center_p + Vector2.from_angle(ang) * (14.0 + drift)
+					floor_fx_overlay.draw_circle(dot_p, lerpf(2.2, 4.4, intensity), Color(1.75, 2.05, 0.56, 0.86 * intensity))
 		return
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
@@ -987,6 +1005,10 @@ func _on_floor_fx_overlay_draw() -> void:
 	if is_stage2:
 		for vent: _ThermalVent in _thermal_vents:
 			_draw_thermal_vent(vent)
+
+## 返回当前地板踩踏残影活跃格子数（供自动化测试校验三关踩踏特效响应）。
+func get_step_trail_count() -> int:
+	return _step_trail.size()
 
 func _on_test_turret_draw() -> void:
 	var core_color: Color = Color(1.85, 0.14, 1.48, 1.0) if _boss_hazard_mode else Color(1.78, 0.20, 0.34, 1.0)
@@ -1105,6 +1127,10 @@ func _init_stage_hazards() -> void:
 			_rainforest_floor_mat.set_shader_parameter(&"time_sec", 0.0)
 	if stage_env_layer != null and is_instance_valid(stage_env_layer):
 		stage_env_layer.reset_visuals()
+	if floor_fx_overlay != null and is_instance_valid(floor_fx_overlay):
+		# 三关雨林地表装饰层位于 z=-70（含中央苔藓石坛与溪流），将足迹特效层提至 -65 确保踩踏光效始终清晰可见
+		floor_fx_overlay.z_index = -65 if (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA) else -79
+		floor_fx_overlay.queue_redraw()
 	if viewport_frame_layer != null and is_instance_valid(viewport_frame_layer):
 		viewport_frame_layer.refresh_stage()
 	if props_container != null:
