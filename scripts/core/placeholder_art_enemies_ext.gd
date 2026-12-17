@@ -5,6 +5,7 @@ extends RefCounted
 static var _turret_enemy_tex: ImageTexture = null
 static var _popup_bomber_tex: ImageTexture = null
 static var _elite_kpi_tex: ImageTexture = null
+static var _elite_penguin_tex: Texture2D = null
 static var _boss_ddl_tex: ImageTexture = null
 static var _boss_ai_core_tex: ImageTexture = null
 static var _ppt_spinner_tex: ImageTexture = null
@@ -15,6 +16,7 @@ static var _boss_nailong_attack_tex: Texture2D = null
 
 const BOSS_NAILONG_IDLE_PATH: String = "res://assets/art/spr_boss_nailong_idle.png"
 const BOSS_NAILONG_ATTACK_PATH: String = "res://assets/art/spr_boss_nailong_attack.png"
+const ELITE_PENGUIN_PATH: String = "res://assets/art/spr_elite_penguin.png"
 
 ## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
 static func get_turret_enemy_texture() -> ImageTexture:
@@ -412,6 +414,88 @@ static func get_vortex_leech_texture() -> ImageTexture:
 
 	_vortex_leech_tex = ImageTexture.create_from_image(img)
 	return _vortex_leech_tex
+
+## 获取新热梗精英怪《高雅企鹅 · 视察官》立绘（优先热加载 spr_elite_penguin.png；缺失时回退 160×160 程序化黑礼帽+墨镜+领带+黑伞细剑企鹅）。
+static func get_elite_penguin_texture() -> Texture2D:
+	if _elite_penguin_tex != null:
+		return _elite_penguin_tex
+	if ResourceLoader.exists(ELITE_PENGUIN_PATH):
+		var res: Resource = ResourceLoader.load(ELITE_PENGUIN_PATH)
+		if res is Texture2D:
+			var loaded: Texture2D = res as Texture2D
+			if loaded.get_width() > 0 and loaded.get_height() > 0:
+				_elite_penguin_tex = loaded
+				return _elite_penguin_tex
+	var abs_p: String = ProjectSettings.globalize_path(ELITE_PENGUIN_PATH)
+	if FileAccess.file_exists(abs_p):
+		var disk_img: Image = Image.load_from_file(abs_p)
+		if disk_img != null and not disk_img.is_empty() and disk_img.get_width() > 0:
+			_elite_penguin_tex = ImageTexture.create_from_image(disk_img)
+			return _elite_penguin_tex
+
+	var img: Image = Image.create(160, 160, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var ink: Color = Color(0.05, 0.05, 0.09, 1.0)
+	var coat: Color = Color(0.12, 0.14, 0.21, 1.0)
+	var coat_hi: Color = Color(0.24, 0.28, 0.38, 1.0)
+	var belly: Color = Color(0.95, 0.96, 0.99, 1.0)
+	var beak: Color = Color(1.0, 0.64, 0.16, 1.0)
+	var tie_red: Color = Color(0.92, 0.18, 0.34, 1.0)
+	var gold: Color = Color(0.98, 0.80, 0.28, 1.0)
+
+	# 橙黄小脚蹼
+	PlaceholderArt._fill_aa_ellipse(img, 54.0, 141.0, 15.0, 7.5, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 54.0, 141.0, 11.5, 4.8, beak)
+	PlaceholderArt._fill_aa_ellipse(img, 86.0, 141.0, 15.0, 7.5, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 86.0, 141.0, 11.5, 4.8, beak)
+
+	# 企鹅圆润黑背燕尾服躯干 + 洁白肚皮
+	PlaceholderArt._fill_aa_ellipse(img, 70.0, 96.0, 42.0, 47.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 70.0, 96.0, 37.0, 42.0, coat)
+	PlaceholderArt._fill_aa_ellipse(img, 62.0, 88.0, 22.0, 28.0, coat_hi)
+	PlaceholderArt._fill_aa_ellipse(img, 74.0, 102.0, 25.0, 34.0, belly)
+
+	# 左侧企鹅翅翼
+	PlaceholderArt._draw_segment(img, Vector2(36.0, 86.0), Vector2(24.0, 114.0), 16.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(36.0, 86.0), Vector2(24.0, 114.0), 10.5, coat)
+
+	# 精致猩红领带 + 金色领带夹
+	PlaceholderArt._draw_segment(img, Vector2(74.0, 78.0), Vector2(74.0, 116.0), 11.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(74.0, 79.0), Vector2(74.0, 114.0), 6.5, tie_red)
+	PlaceholderArt._fill_aa_circle(img, 74.0, 80.0, 5.5, tie_red)
+	PlaceholderArt._fill_aa_round_rect(img, 69.0, 94.0, 10.0, 3.5, 1.5, gold)
+
+	# 圆企鹅头部 + 尖嘴
+	PlaceholderArt._fill_aa_circle(img, 70.0, 58.0, 28.0, ink)
+	PlaceholderArt._fill_aa_circle(img, 70.0, 58.0, 24.0, coat)
+	PlaceholderArt._fill_aa_ellipse(img, 75.0, 64.0, 16.0, 12.0, belly)
+	PlaceholderArt._draw_segment(img, Vector2(84.0, 62.0), Vector2(99.0, 65.0), 10.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(84.0, 62.0), Vector2(96.0, 65.0), 6.2, beak)
+
+	# 酷炫黑墨镜 + 青白反光高光斜条
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 48.0, 36.0, 14.0, 4.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 57.0, 50.0, 13.0, 10.0, 2.5, Color(0.08, 0.10, 0.16, 1.0))
+	PlaceholderArt._fill_aa_round_rect(img, 74.0, 50.0, 13.0, 10.0, 2.5, Color(0.08, 0.10, 0.16, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(59.0, 58.0), Vector2(65.0, 51.0), 2.4, Color(0.62, 0.96, 1.0, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(76.0, 58.0), Vector2(82.0, 51.0), 2.4, Color(0.62, 0.96, 1.0, 1.0))
+
+	# 高雅绅士黑礼帽 + 猩红金边帽带
+	PlaceholderArt._fill_aa_round_rect(img, 42.0, 31.0, 56.0, 9.0, 4.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 45.0, 33.0, 50.0, 5.0, 2.5, coat_hi)
+	PlaceholderArt._fill_aa_round_rect(img, 50.0, 8.0, 40.0, 27.0, 5.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 11.0, 32.0, 22.0, 3.5, coat)
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 26.0, 32.0, 6.0, 2.0, tie_red)
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 25.0, 32.0, 2.0, 1.0, gold)
+
+	# 右侧持握黑色雨伞细剑（水平斜指前方，银白剑尖闪光）
+	PlaceholderArt._draw_segment(img, Vector2(92.0, 96.0), Vector2(148.0, 74.0), 12.0, ink)
+	PlaceholderArt._draw_segment(img, Vector2(96.0, 94.0), Vector2(138.0, 78.0), 7.5, Color(0.14, 0.15, 0.22, 1.0))
+	PlaceholderArt._draw_segment(img, Vector2(136.0, 79.0), Vector2(151.0, 73.0), 4.2, Color(0.92, 0.96, 1.0, 1.0))
+	# 金色伞柄弯钩
+	PlaceholderArt._draw_segment(img, Vector2(88.0, 98.0), Vector2(98.0, 94.0), 6.0, gold)
+
+	_elite_penguin_tex = ImageTexture.create_from_image(img)
+	return _elite_penguin_tex
 
 ## 获取新 Boss《暴走奶龙 · 摸鱼大帝》常态无白边抠图贴图（来自 BOSS1.png）。
 static func get_boss_nailong_idle_texture() -> Texture2D:

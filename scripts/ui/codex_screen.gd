@@ -14,6 +14,7 @@ const WEAPON_CODEX_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w03_muyu.tres",
 	"res://data/weapons/res_wpn_w04_truck.tres",
 	"res://data/weapons/res_wpn_w01_evo.tres",
+	"res://data/weapons/res_wpn_w03_evo.tres",
 ]
 
 signal closed()
@@ -285,6 +286,14 @@ func _populate_enemies() -> void:
 			"tex": PlaceholderArtEnemiesExt.get_elite_kpi_texture(),
 			"bio": "按波次节点巡场的重装西装机甲，发射品红 Boss 弹幕；击杀必掉全图经验磁铁、赛博宝箱与高额金币。",
 			"accent": Color(1.0, 0.74, 0.24, 1.0),
+		},
+		{
+			"id": &"elite_penguin",
+			"name": "精英 · 高雅企鹅视察官",
+			"role": "二/三关精英",
+			"tex": PlaceholderArtEnemiesExt.get_elite_penguin_texture(),
+			"bio": "头戴黑礼帽与墨镜的绅士决斗者：0.65s 红线预警伞剑高速突刺，并会撑开黑伞正面减伤 50% 后散射 6 枚慢速擦弹音符弹；击杀掉落精英赛博宝箱。",
+			"accent": Color(0.86, 0.46, 1.0, 1.0),
 		},
 		{
 			"id": &"boss_ddl",

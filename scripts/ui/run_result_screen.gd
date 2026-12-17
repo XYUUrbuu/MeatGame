@@ -426,6 +426,8 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "键帽冲锋枪"
 		&"W03":
 			return "物理超度木鱼"
+		&"W03_EVO":
+			return "赛博功德钟 · 大超度"
 		&"W04":
 			return "次元大运卡车"
 		&"ULT_LIN_JIABAN":

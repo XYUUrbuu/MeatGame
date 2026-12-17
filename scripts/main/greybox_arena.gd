@@ -265,6 +265,8 @@ func _ready() -> void:
 	if floor_fx_overlay != null:
 		floor_fx_overlay.queue_redraw()
 	test_turret.queue_redraw()
+	AudioManager.set_boss_bgm_mode(false)
+	AudioManager.play_stage_bgm(int(RunConfig.selected_stage))
 	Log.info(_LOG_MODULE, "赛博验证场已就绪（关卡进度 + 终局 Boss + HDR Glow）。按 K 立即召唤 Boss，U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
@@ -350,7 +352,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					TimeManager.toggle_double_speed()
 			KEY_J:
 				trigger_showcase_new_skills()
-				Log.info(_LOG_MODULE, "快捷体验：已解锁并齐发 S07–S10 四大炫酷新绝技！")
+				Log.info(_LOG_MODULE, "快捷体验：已解锁并齐发 S10–S18 特色绝技与 R19 咧嘴暴击猫！")
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
@@ -597,6 +599,7 @@ func _reset_arena() -> void:
 	_boss_victory_pending = false
 	_boss_victory_timer = 0.0
 	AudioManager.set_boss_bgm_mode(false)
+	AudioManager.play_stage_bgm(int(RunConfig.selected_stage))
 	if battlefield_decals != null:
 		battlefield_decals.clear_all()
 	if props_container != null:
@@ -680,7 +683,7 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 	_check_kill_achievements(eid, ctx)
 	if is_boss_kill:
 		return
-	var is_elite_kill: bool = enemy is EnemyEliteKPI
+	var is_elite_kill: bool = (enemy is EnemyEliteKPI) or (enemy is EnemyElitePenguin)
 	if not is_elite_kill and enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
 		if eb.enemy_data != null and eb.enemy_data.is_elite:
@@ -1271,6 +1274,8 @@ func _resolve_enemy_codex_id(enemy: Node2D) -> StringName:
 		return &"boss_ai_core"
 	if enemy is EnemyBossDDL:
 		return &"boss_ddl"
+	if enemy is EnemyElitePenguin:
+		return &"elite_penguin"
 	if enemy is EnemyEliteKPI:
 		return &"elite_kpi"
 	if enemy is EnemyVortexLeech:
@@ -1359,6 +1364,7 @@ func _go_to_main_menu() -> void:
 		TimeManager.release_request(_pause_handle)
 		_pause_handle = -1
 	AudioManager.set_boss_bgm_mode(false)
+	AudioManager.play_default_bgm()
 	TimeManager.reset()
 	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
 
@@ -1366,9 +1372,12 @@ func _on_wave_changed(_wave_index: int, wave_title: String) -> void:
 	if combat_hud != null:
 		combat_hud.show_banner("▶ 波次推进：%s" % wave_title, Color(0.32, 0.94, 1.0, 1.0))
 
-func _on_elite_spawned(_enemy: EnemyBase, _elapsed_sec: float) -> void:
+func _on_elite_spawned(enemy: EnemyBase, _elapsed_sec: float) -> void:
 	if combat_hud != null:
-		combat_hud.show_banner("⚠ 精英登场：KPI 监工正在巡场！", Color(1.0, 0.30, 0.44, 1.0))
+		if enemy is EnemyElitePenguin:
+			combat_hud.show_banner("🐧 精英登场：高雅企鹅 · 视察官正优雅巡场！", Color(0.86, 0.44, 1.0, 1.0))
+		else:
+			combat_hud.show_banner("⚠ 精英登场：KPI 监工正在巡场！", Color(1.0, 0.30, 0.44, 1.0))
 
 func _on_boss_warning_started(boss_name: String) -> void:
 	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
@@ -1429,6 +1438,7 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 	if RunConfig.get_heat_level() >= 2:
 		SaveManager.unlock_achievement("heat_challenger")
 	AudioManager.set_boss_bgm_mode(false)
+	AudioManager.play_stage_bgm(int(RunConfig.selected_stage))
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.05)
 	VFXManager.add_camera_trauma(0.72)
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)

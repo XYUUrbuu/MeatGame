@@ -38,6 +38,7 @@ const _DATA_PPT: EnemyData = preload("res://data/enemies/res_enemy_ppt_spinner.t
 const _DATA_LASER: EnemyData = preload("res://data/enemies/res_enemy_laser_drone.tres")
 const _DATA_VORTEX: EnemyData = preload("res://data/enemies/res_enemy_vortex_leech.tres")
 const _DATA_ELITE_KPI: EnemyData = preload("res://data/enemies/res_enemy_elite_kpi.tres")
+const _DATA_ELITE_PENGUIN: EnemyData = preload("res://data/enemies/res_enemy_elite_penguin.tres")
 const _DATA_BOSS_DDL: EnemyData = preload("res://data/enemies/res_enemy_boss_ddl.tres")
 const _DATA_BOSS_AI_CORE: EnemyData = preload("res://data/enemies/res_enemy_boss_ai_core.tres")
 const _DATA_BOSS_NAILONG: EnemyData = preload("res://data/enemies/res_enemy_boss_nailong.tres")
@@ -69,6 +70,7 @@ var _waves: Array[WaveData] = []
 var _wave_titles: Array[String] = []
 var _elite_schedule_sec: Array[float] = []
 var _next_elite_idx: int = 0
+var _elite_rotation_count: int = 0
 var _current_wave_index: int = -1
 var _budget_pool: float = 0.0
 var _opening_burst_done: bool = false
@@ -135,6 +137,7 @@ func set_rng_seed(seed_value: int) -> void:
 func reset() -> void:
 	configure_stage_duration(RunConfig.get_boss_spawn_sec())
 	_next_elite_idx = 0
+	_elite_rotation_count = 0
 	_current_wave_index = -1
 	_budget_pool = 0.0
 	_opening_burst_done = false
@@ -344,7 +347,7 @@ func relocate_distant_enemies() -> int:
 		var enemy: EnemyBase = child as EnemyBase
 		if not enemy.is_alive() or enemy.is_boss_enemy:
 			continue
-		if enemy is EnemyEliteKPI or (enemy.enemy_data != null and enemy.enemy_data.is_elite):
+		if enemy is EnemyEliteKPI or enemy is EnemyElitePenguin or (enemy.enemy_data != null and enemy.enemy_data.is_elite):
 			continue
 		if enemy.global_position.distance_to(player_pos) <= SOFT_RELOCATE_DISTANCE_PX:
 			continue
@@ -413,7 +416,8 @@ func step_director(combat_delta: float) -> int:
 	while _next_elite_idx < _elite_schedule_sec.size() and elapsed >= _elite_schedule_sec[_next_elite_idx]:
 		_next_elite_idx += 1
 		for _copy_i: int in range(elite_copies):
-			var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+			var elite_data: EnemyData = _select_next_elite_data(false)
+			var elite: EnemyBase = spawn_enemy_data(elite_data)
 			if elite != null:
 				spawned_now += 1
 				elite_spawned.emit(elite, elapsed)
@@ -474,6 +478,8 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 		(enemy as EnemyPptSpinner).set_hazards_container(_hazards_container)
 	elif enemy is EnemyEliteKPI and _hazards_container != null:
 		(enemy as EnemyEliteKPI).set_hazards_container(_hazards_container)
+	elif enemy is EnemyElitePenguin and _hazards_container != null:
+		(enemy as EnemyElitePenguin).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossDDL and _hazards_container != null:
 		(enemy as EnemyBossDDL).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossAICore and _hazards_container != null:
@@ -493,7 +499,7 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 			enemy.current_hp = enemy.max_hp
 		enemy.ability_cooldown_multiplier = float(heat.get("boss_cooldown_mult", 1.0))
 	else:
-		var is_elite: bool = (data != null and data.is_elite) or (enemy is EnemyEliteKPI)
+		var is_elite: bool = (data != null and data.is_elite) or (enemy is EnemyEliteKPI) or (enemy is EnemyElitePenguin)
 		var sc: Dictionary = get_enemy_scaling_for(is_elite)
 		enemy.apply_difficulty_scaling(
 			float(sc.get("hp", 1.0)),
@@ -595,7 +601,8 @@ func _step_endless_director(combat_delta: float) -> int:
 	if _endless_elite_timer <= 0.0:
 		_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
 		for _copy_i: int in range(elite_copies):
-			var elite: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
+			var elite_data: EnemyData = _select_next_elite_data(true)
+			var elite: EnemyBase = spawn_enemy_data(elite_data)
 			if elite != null:
 				spawned_now += 1
 				elite_spawned.emit(elite, _run_state.elapsed_sec)
@@ -628,6 +635,23 @@ func _step_endless_director(combat_delta: float) -> int:
 			live_count += 1
 			spawned_now += 1
 	return spawned_now
+
+## 按当前关卡与轮换计数选择下一次精英怪配置：一关以 KPI 监工为主，二/三关与无尽模式轮换刷新高雅企鹅与 KPI 监工。
+func _select_next_elite_data(is_endless: bool) -> EnemyData:
+	var idx: int = _elite_rotation_count
+	_elite_rotation_count += 1
+	if not is_endless and RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE:
+		return _DATA_ELITE_KPI
+	return _DATA_ELITE_PENGUIN if (idx % 2 == 0) else _DATA_ELITE_KPI
+
+## 立即在主角视野外环生成一名精英怪《高雅企鹅 · 视察官》（供调试与自动化测试使用）。
+func spawn_elite_penguin(explicit_pos: Vector2 = Vector2(INF, INF)) -> EnemyElitePenguin:
+	var spawned: EnemyBase = spawn_enemy_data(_DATA_ELITE_PENGUIN, explicit_pos)
+	if spawned is EnemyElitePenguin:
+		var elapsed: float = _run_state.elapsed_sec if _run_state != null else 0.0
+		elite_spawned.emit(spawned, elapsed)
+		return spawned as EnemyElitePenguin
+	return null
 
 func _spawn_boss_now() -> EnemyBase:
 	var target_boss_data: EnemyData = _DATA_BOSS_DDL

@@ -16,6 +16,7 @@ const WEAPON_ID_KEYCAP_SMG: StringName = &"W02"
 const WEAPON_ID_MUYU: StringName = &"W03"
 const WEAPON_ID_TRUCK: StringName = &"W04"
 const WEAPON_ID_KATANA_EVO: StringName = &"W01_EVO"
+const WEAPON_ID_MUYU_EVO: StringName = &"W03_EVO"
 ## Demo 首批 4 把默认基础武器资源路径。
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
@@ -38,6 +39,10 @@ const _SMG_KNOCKBACK: float = 115.0
 const _SMG_SPREAD_RAD: float = 0.035
 const _MUYU_KNOCKBACK: float = 145.0
 const _MUYU_RANGE_GROWTH_PER_LV: float = 0.12
+const _MUYU_EVO_GRAND_BELL_DMG_MULT: float = 1.55
+const _MUYU_EVO_GRAND_BELL_RADIUS_MULT: float = 1.24
+const _MUYU_EVO_HEAL_PER_HIT: float = 1.5
+const _MUYU_EVO_MAX_HEAL_PER_CAST: float = 10.0
 const _TRUCK_BASE_HALF_WIDTH: float = 45.0
 const _TRUCK_WIDTH_GROWTH_PER_LV: float = 0.12
 const _TRUCK_BASE_SPEED: float = 740.0
@@ -204,6 +209,8 @@ signal crit_sword_wave_spawned(projectile: PlayerProjectile, parent_ctx: AttackC
 signal truck_spawned(projectile: PlayerProjectile, ctx: AttackContext)
 ## W03 敲响物理超度木鱼脉冲时发出的本地信号。
 signal muyu_pulsed(origin: Vector2, radius_px: float, hit_count: int)
+## W03_EVO 每第 3 敲触发「功德圆满大钟震」时发出的本地信号（含清弹数与受上限保护的回血量）。
+signal muyu_evo_grand_bell(origin: Vector2, radius_px: float, hit_count: int, cleared_hazards: int, healed_hp: float)
 ## 武器新增或升阶时发出的本地信号。
 signal weapon_level_changed(weapon_id: StringName, new_level: int)
 ## 《一切献给虎破王》抛投出抠图人物投射物时发出的信号。
@@ -251,6 +258,7 @@ var _run_state: RunState = null
 var _slots: Array[_WeaponSlot] = []
 var _katana_swing_sign: float = 1.0
 var _katana_evo_swing_count: int = 0
+var _muyu_evo_knock_count: int = 0
 var _keycap_color_index: int = 0
 var _hupowang_level: int = 0
 var _hupowang_cooldown: float = 0.0
@@ -501,6 +509,7 @@ func reset_progression() -> void:
 	bonus_projectile_size_multiplier = 1.0
 	bonus_range_multiplier = 1.0
 	_katana_evo_swing_count = 0
+	_muyu_evo_knock_count = 0
 	_hupowang_level = 0
 	_hupowang_cooldown = 0.0
 	_super_pie_level = 0
@@ -1471,6 +1480,8 @@ func _execute_slot(
 	_sync_player_held_sprite(data.id)
 	if data.id == WEAPON_ID_KATANA_EVO:
 		return _cast_katana_evo(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.id == WEAPON_ID_MUYU_EVO:
+		return _cast_muyu_evo(slot, scaled_damage, total_crit, _player.global_position, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 0 or data.id == WEAPON_ID_KATANA:
 		return _cast_katana(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 2 or data.id == WEAPON_ID_MUYU:
@@ -1706,6 +1717,105 @@ func _cast_muyu(
 		)
 		EventBus.weapon_cast.emit(data.id, center, Vector2.RIGHT)
 	muyu_pulsed.emit(center, radius, hit_count)
+	return true
+
+func _cast_muyu_evo(
+	slot: _WeaponSlot,
+	damage: float,
+	crit_chance: float,
+	center: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var data: WeaponData = slot.data
+	_muyu_evo_knock_count += 1
+	var is_grand_bell: bool = (_muyu_evo_knock_count % 3) == 0
+	var base_radius: float = data.range_px * (1.0 + float(slot.level - 1) * _MUYU_RANGE_GROWTH_PER_LV) * maxf(bonus_range_multiplier, 0.5)
+	var radius: float = base_radius * (_MUYU_EVO_GRAND_BELL_RADIUS_MULT if is_grand_bell else 1.0)
+	var deal_damage: float = damage * (_MUYU_EVO_GRAND_BELL_DMG_MULT if is_grand_bell else 1.0)
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		WEAPON_ID_MUYU_EVO,
+		deal_damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+
+	var hit_count: int = 0
+	var kb_force: float = _MUYU_KNOCKBACK * (2.15 if is_grand_bell else 1.35)
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var enemy_radius: float = float(enemy.call(&"get_hit_radius_px")) if enemy.has_method(&"get_hit_radius_px") else 18.0
+		var to_enemy: Vector2 = enemy.global_position - center
+		var dist: float = to_enemy.length()
+		if dist > radius + enemy_radius:
+			continue
+		var push_dir: Vector2 = (to_enemy / dist) if dist > 0.001 else Vector2.RIGHT
+		if enemy.has_method(&"apply_knockback"):
+			enemy.call(&"apply_knockback", push_dir * kb_force)
+		var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, enemy, forced_crit_roll, forced_super_crit_roll)
+		if res.accepted:
+			hit_count += 1
+			if is_grand_bell and enemy is EnemyBase and (enemy as EnemyBase).stagger_enabled:
+				(enemy as EnemyBase).add_stagger_damage(32.0)
+
+	var cleared_hazards: int = 0
+	var healed_hp: float = 0.0
+	if is_grand_bell:
+		if is_inside_tree():
+			var r_sq: float = radius * radius
+			for h_node: Node in get_tree().get_nodes_in_group(HazardBase.HAZARD_GROUP):
+				if h_node is HazardBase and is_instance_valid(h_node):
+					var hz: HazardBase = h_node as HazardBase
+					if hz.is_boss or hz.is_contact_hazard:
+						continue
+					if center.distance_squared_to(hz.global_position) <= r_sq:
+						cleared_hazards += 1
+						if PoolManager.is_managed_node(hz):
+							PoolManager.release_node(hz)
+						else:
+							hz.queue_free()
+		if hit_count > 0 and _player != null and is_instance_valid(_player) and not _player.is_dead:
+			var want_heal: float = minf(float(hit_count) * _MUYU_EVO_HEAL_PER_HIT, _MUYU_EVO_MAX_HEAL_PER_CAST)
+			healed_hp = _player.heal(want_heal)
+
+	if is_inside_tree():
+		# 双波段金青功德震荡波（内青翠波 + 外煌金波）
+		VFXManager.spawn_aura_pulse(
+			center,
+			radius * 0.78,
+			Color(0.32, 2.18, 1.92, 0.90),
+			Color(1.95, 1.72, 0.36, 0.85),
+			0.32
+		)
+		VFXManager.spawn_aura_pulse(
+			center,
+			radius,
+			Color(2.15, 1.82, 0.32, 0.96) if is_grand_bell else Color(1.88, 1.98, 0.44, 0.90),
+			Color(0.36, 2.15, 1.88, 0.90),
+			0.46 if is_grand_bell else 0.36
+		)
+		var muyu_vfx: _MuyuKnockVFX = _MuyuKnockVFX.new()
+		muyu_vfx.tex = get_muyu_vfx_texture()
+		muyu_vfx.scale = Vector2(1.32, 1.32) if is_grand_bell else Vector2(1.12, 1.12)
+		muyu_vfx.global_position = center + Vector2(0.0, -58.0)
+		var muyu_host: Node = _player.get_parent() if _player != null and is_instance_valid(_player) and _player.get_parent() != null else self
+		muyu_host.add_child(muyu_vfx)
+		var pop_text: String = "功德圆满!" if is_grand_bell else "功德+99"
+		var pop_col: Color = Color(1.0, 0.90, 0.24, 1.0) if is_grand_bell else Color(1.45, 2.25, 1.12, 1.0)
+		VFXManager.spawn_comic_pop(center + Vector2(_rng.randf_range(-20.0, 20.0), -98.0), pop_text, pop_col, 30 if is_grand_bell else 22)
+		if is_grand_bell:
+			VFXManager.add_camera_trauma(0.22)
+			AudioManager.play_sfx(&"sfx_weapon_evolve", 0.04, -1.5, 0.12)
+		EventBus.weapon_cast.emit(WEAPON_ID_MUYU_EVO, center, Vector2.RIGHT)
+
+	muyu_pulsed.emit(center, radius, hit_count)
+	if is_grand_bell:
+		muyu_evo_grand_bell.emit(center, radius, hit_count, cleared_hazards, healed_hp)
 	return true
 
 func _cast_truck(

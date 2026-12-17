@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = &"W03_EVO"
+archetype = 2
+base_damage = 38.0
+base_cooldown = 1.05
+range_px = 230.0
+max_level = 5
+tags = Array[StringName]([&"summon", &"meme", &"sustain"])
+evolution_key_relic_id = &""
+display_name = "赛博功德钟 · 物理大超度"
+description_bbcode = "【超进化】周期鸣响双波段金青功德震荡波（基础半径 [color=#4dff88]+35%[/color]、攻频更快），造成 [color=#4dff88]38[/color] 点范围重创。\n每第 [color=#ffd84d]3[/color] 敲触发「功德圆满大钟震」：[color=#4dff88]1.55×[/color] 伤害、强击退、[color=#7eeeff]清除范围内普通敌弹[/color]，并按命中数回复生命（单次上限 [color=#4dff88]10 HP[/color]）！"
+evolution_preview = "已完成终极形态超进化：大范围双波段金青钟波 + 每 3 敲清弹续航大超度。"
