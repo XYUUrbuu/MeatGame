@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_stage8_next_polish.gd" id="1_test"]
+
+[node name="TestStage8NextPolish" type="Node"]
+script = ExtResource("1_test")
