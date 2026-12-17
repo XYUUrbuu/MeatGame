@@ -504,7 +504,7 @@ func activate_nah_id_win_split(escape_dir: Vector2 = Vector2.ZERO) -> SkillNahId
 		VFXManager.spawn_aura_pulse(global_position, 96.0, Color(0.95, 1.65, 1.95, 0.82), Color(0.28, 0.95, 1.65, 0.72), 0.30)
 		VFXManager.trigger_screen_flash(0.16, 0.08, Color(0.86, 0.96, 1.0, 1.0))
 		VFXManager.add_camera_trauma(0.24)
-		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.0, 0.04)
+		AudioManager.play_sfx(&"sfx_skill_body_split", 0.04, 1.0, 0.08)
 
 	body_split_triggered.emit(legs)
 	queue_redraw()

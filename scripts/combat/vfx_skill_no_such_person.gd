@@ -220,7 +220,7 @@ func _execute_stamp() -> void:
 
 	if _damaged_count > 0:
 		VFXManager.add_camera_trauma(0.18)
-		AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 1.0, 0.04)
+		AudioManager.play_sfx(&"sfx_skill_stamp_erase", 0.04, 1.0, 0.08)
 	stamped.emit(_erased_count, _damaged_count)
 
 func _draw() -> void:

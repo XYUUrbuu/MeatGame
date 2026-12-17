@@ -144,7 +144,7 @@ func _activate_escape_once() -> void:
 			0.38
 		)
 		VFXManager.add_camera_trauma(0.22)
-		AudioManager.play_sfx(&"sfx_dash", 0.08, 1.0, 0.04)
+		AudioManager.play_sfx(&"sfx_skill_escape_smoke", 0.06, 1.0, 0.08)
 	_blasts.append(Vector3(global_position.x, global_position.y, 0.34))
 	_drop_mine_at(global_position)
 

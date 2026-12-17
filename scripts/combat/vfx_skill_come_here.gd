@@ -98,7 +98,7 @@ func _ready() -> void:
 			Color(2.15, 0.34, 0.42, 1.0),
 			0.34
 		)
-		AudioManager.play_sfx(&"sfx_graze", 0.08, 1.5, 0.05)
+		AudioManager.play_sfx(&"sfx_skill_taunt_pull", 0.06, 1.0, 0.08)
 	queue_redraw()
 
 func _init_wind_streaks() -> void:

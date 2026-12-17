@@ -99,7 +99,7 @@ func _ready() -> void:
 			Color(0.32, 1.15, 2.25, 0.85),
 			0.45
 		)
-		AudioManager.play_sfx(&"sfx_level_up", 0.03, 0.8, 0.04)
+		AudioManager.play_sfx(&"sfx_skill_frost_domain", 0.05, 0.8, 0.08)
 	# 落地首帧立即触发一次寒气震荡与减速，让玩家选完卡瞬间就能看到冰域生效
 	_tick_timer = 0.0
 	queue_redraw()

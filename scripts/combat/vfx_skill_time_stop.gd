@@ -112,7 +112,7 @@ func _activate_time_stop_once() -> void:
 			0.48
 		)
 		VFXManager.add_camera_trauma(0.24)
-		AudioManager.play_sfx(&"sfx_ult_cutin", 0.10, -2.0, 0.04)
+		AudioManager.play_sfx(&"sfx_skill_time_stop", 0.04, 0.5, 0.10)
 	time_stop_started.emit(stop_duration_sec, _frozen_enemies.size())
 
 func _process(delta: float) -> void:

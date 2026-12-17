@@ -13,6 +13,10 @@ const BGM_CANDIDATES: Array[String] = [
 	"bgm_battle_cyberpunk.ogg",
 	"bgm_battle_synth.wav",
 ]
+const STAGE3_BGM_CANDIDATES: Array[String] = [
+	"bgm_stage3_rainforest.ogg",
+	"bgm_stage3_rainforest.wav",
+]
 const BOSS_BGM_CANDIDATES: Array[String] = [
 	"bgm_boss_cyberpunk.ogg",
 	"bgm_boss_battle.wav",
@@ -35,6 +39,8 @@ var _stream_cache: Dictionary = {}
 var _last_play_msec: Dictionary = {}
 var _boss_bgm_active: bool = false
 var _using_dedicated_boss_track: bool = false
+var _current_stage_id: int = 0
+var _current_bgm_key: String = ""
 var _xp_combo_step: int = 0
 var _xp_last_pickup_msec: int = -99999
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -115,8 +121,42 @@ func play_default_bgm() -> bool:
 	for filename: String in BGM_CANDIDATES:
 		var stream: AudioStream = _load_audio_file(BGM_DIR + filename)
 		if stream != null:
+			_current_bgm_key = filename
+			if DisplayServer.get_name() == "headless":
+				return true
 			return play_bgm(stream)
 	return false
+
+## 按关卡 ID 切换分场景战斗 BGM（第三关奶龙雨林优先播放热带雨林曲，其余关卡沿用赛博合成器战斗曲）。
+func play_stage_bgm(stage_id: int) -> bool:
+	_current_stage_id = stage_id
+	if _boss_bgm_active:
+		return true
+	var candidates: Array[String] = []
+	if stage_id == int(RunConfig.StageId.STAGE3_NAILONG_ARENA):
+		for f: String in STAGE3_BGM_CANDIDATES:
+			candidates.append(f)
+	for f: String in BGM_CANDIDATES:
+		candidates.append(f)
+	for filename: String in candidates:
+		var stream: AudioStream = _load_audio_file(BGM_DIR + filename)
+		if stream != null:
+			_current_bgm_key = filename
+			if DisplayServer.get_name() == "headless":
+				return true
+			if _bgm_player != null and _bgm_player.stream == stream and _bgm_player.playing:
+				_apply_current_bgm_params()
+				return true
+			return play_bgm(stream)
+	return false
+
+## 返回当前逻辑选定的 BGM 文件名（用于实机与无头单元测试校验曲目切换）。
+func get_current_bgm_key() -> String:
+	return _current_bgm_key
+
+## 检查指定音效 ID 是否能在 assets/audio/sfx/ 解析出有效音频流。
+func has_sfx(sfx_id: StringName) -> bool:
+	return _resolve_sfx_stream(sfx_id) != null
 
 func play_bgm(stream: AudioStream) -> bool:
 	if _bgm_player == null or stream == null:
@@ -147,15 +187,19 @@ func set_boss_bgm_mode(active: bool) -> void:
 		return
 	if active:
 		var boss_stream: AudioStream = null
+		var boss_filename: String = ""
 		for filename: String in BOSS_BGM_CANDIDATES:
 			boss_stream = _load_audio_file(BGM_DIR + filename)
 			if boss_stream != null:
+				boss_filename = filename
 				break
-		if boss_stream != null and DisplayServer.get_name() != "headless":
-			if not _using_dedicated_boss_track or _bgm_player.stream != boss_stream or not _bgm_player.playing:
-				_using_dedicated_boss_track = true
-				_bgm_player.stream = boss_stream
-				_bgm_player.play()
+		if boss_stream != null:
+			_current_bgm_key = boss_filename
+			_using_dedicated_boss_track = true
+			if DisplayServer.get_name() != "headless":
+				if _bgm_player.stream != boss_stream or not _bgm_player.playing:
+					_bgm_player.stream = boss_stream
+					_bgm_player.play()
 		else:
 			_using_dedicated_boss_track = false
 		_bgm_player.pitch_scale = BOSS_BGM_PITCH_SCALE
@@ -163,8 +207,7 @@ func set_boss_bgm_mode(active: bool) -> void:
 		_bgm_player.pitch_scale = 1.0
 		if _using_dedicated_boss_track:
 			_using_dedicated_boss_track = false
-			if DisplayServer.get_name() != "headless":
-				play_default_bgm()
+			play_stage_bgm(_current_stage_id)
 	_apply_current_bgm_params()
 
 func is_boss_bgm_active() -> bool:
@@ -276,7 +319,7 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 			play_sfx(&"sfx_wpn_katana", 0.08, -2.0, 0.06)
 		&"W02":
 			play_sfx(&"sfx_wpn_keycap", 0.12, -5.0, 0.05)
-		&"W03":
+		&"W03", &"W03_EVO":
 			play_sfx(&"sfx_wpn_muyu", 0.04, -1.0, 0.08)
 		&"W04":
 			play_sfx(&"sfx_wpn_truck", 0.05, 0.0, 0.15)

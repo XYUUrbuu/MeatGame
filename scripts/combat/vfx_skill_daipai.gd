@@ -165,10 +165,10 @@ func _execute_stomp(is_aftershock: bool) -> void:
 		VFXManager.add_camera_trauma(0.16 if is_aftershock else 0.26)
 		if not is_aftershock:
 			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -134.0), "带派不老铁!", Color(1.0, 0.88, 0.24, 1.0), 34)
-			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.05, 0.5, 0.05)
+			AudioManager.play_sfx(&"sfx_skill_daipai_stomp", 0.05, 1.0, 0.08)
 		else:
 			VFXManager.spawn_comic_pop(global_position + Vector2(22.0, -78.0), "老铁双击!", Color(1.0, 0.52, 0.30, 1.0), 26)
-			AudioManager.play_sfx(&"sfx_hit_crit", 0.05, 0.0, 0.05)
+			AudioManager.play_sfx(&"sfx_skill_daipai_stomp", 0.09, -1.5, 0.08)
 
 	_total_hits += hits
 	stomped.emit(hits, is_aftershock)

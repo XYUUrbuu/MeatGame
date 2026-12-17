@@ -137,7 +137,7 @@ func _apply_self_care_once() -> void:
 			Color(2.15, 1.80, 0.56, 1.0),
 			0.40
 		)
-		AudioManager.play_sfx(&"sfx_level_up", 0.08, -2.5, 0.06)
+		AudioManager.play_sfx(&"sfx_skill_love_shield", 0.05, 0.5, 0.08)
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
