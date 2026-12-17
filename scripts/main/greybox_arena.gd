@@ -980,22 +980,22 @@ func _on_floor_fx_overlay_draw() -> void:
 			var in_river: bool = absf(center_p.y - river_y) <= 108.0
 			var ripple_r: float = lerpf(54.0, 20.0, intensity)
 			if in_river:
-				# 踩过碧蓝溪流：清澈水光菱形亮格 + 扩散水花双环波纹
-				floor_fx_overlay.draw_colored_polygon(poly, Color(0.22, 0.90, 1.0, 0.44 * intensity))
-				floor_fx_overlay.draw_polyline(border_loop, Color(0.84, 1.98, 2.25, 0.80 * intensity), 2.6, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.92, 2.05, 2.30, 0.72 * intensity), 2.4, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r * 0.62, 0.0, TAU, 22, Color(1.15, 2.15, 2.35, 0.52 * intensity), 1.8, true)
+				# 踩过碧蓝溪流：柔和淡雅的水光菱形亮格 + 轻透扩散水花双环波纹
+				floor_fx_overlay.draw_colored_polygon(poly, Color(0.24, 0.78, 0.94, 0.22 * intensity))
+				floor_fx_overlay.draw_polyline(border_loop, Color(0.56, 0.92, 1.0, 0.34 * intensity), 1.4, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.70, 0.95, 1.0, 0.30 * intensity), 1.4, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r * 0.62, 0.0, TAU, 22, Color(0.82, 0.97, 1.0, 0.20 * intensity), 1.1, true)
 			else:
-				# 踩过热带雨林林地/石坛：与一二关同等醒目的暖金翠光菱形格 + 荧光波纹与萤火孢子
-				floor_fx_overlay.draw_colored_polygon(poly, Color(0.98, 0.84, 0.24, 0.44 * intensity))
-				floor_fx_overlay.draw_polyline(border_loop, Color(0.46, 1.88, 0.88, 0.84 * intensity), 2.6, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(1.65, 1.92, 0.42, 0.66 * intensity), 2.2, true)
+				# 踩过热带雨林林地/石坛：柔和淡雅的金翠菱形足迹 + 轻柔波纹与微光萤火孢子
+				floor_fx_overlay.draw_colored_polygon(poly, Color(0.62, 0.84, 0.36, 0.20 * intensity))
+				floor_fx_overlay.draw_polyline(border_loop, Color(0.54, 0.92, 0.62, 0.34 * intensity), 1.4, true)
+				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.86, 0.94, 0.46, 0.26 * intensity), 1.4, true)
 				var seed_ang: float = float((c.x * 37 + c.y * 73) & 255) * (TAU / 256.0)
 				var drift: float = (1.0 - intensity) * 34.0
 				for s_i: int in range(3):
 					var ang: float = seed_ang + float(s_i) * (TAU / 3.0)
 					var dot_p: Vector2 = center_p + Vector2.from_angle(ang) * (14.0 + drift)
-					floor_fx_overlay.draw_circle(dot_p, lerpf(2.2, 4.4, intensity), Color(1.75, 2.05, 0.56, 0.86 * intensity))
+					floor_fx_overlay.draw_circle(dot_p, lerpf(1.4, 2.6, intensity), Color(0.96, 1.0, 0.62, 0.42 * intensity))
 		return
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
