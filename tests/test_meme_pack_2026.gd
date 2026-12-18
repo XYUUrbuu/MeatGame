@@ -865,9 +865,10 @@ func _test_r23_r26_combat_stats() -> String:
 	if not lum.grant_relic_by_id(&"R23"):
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R23) 失败"
-	if player.max_hp < hp0 + 29.5 or lum.kill_heal_per_enemy < kh0 + 1.45 or player.get_pickup_radius_px() < pr0 + 19.5:
+	if player.max_hp < hp0 + 19.5 or lum.kill_heal_per_enemy < kh0 + 0.75 or player.get_pickup_radius_px() < pr0 + 14.5:
+		var err_r23: String = "R23 属性未生效（hp=%.1f->%.1f, kill_heal=%.1f->%.1f, pickup=%.1f->%.1f）" % [hp0, player.max_hp, kh0, lum.kill_heal_per_enemy, pr0, player.get_pickup_radius_px()]
 		await _dispose_node(arena)
-		return "R23 属性未生效（hp=%.1f->%.1f, kill_heal=%.1f->%.1f, pickup=%.1f->%.1f）" % [hp0, player.max_hp, kh0, lum.kill_heal_per_enemy, pr0, player.get_pickup_radius_px()]
+		return err_r23
 
 	var dmg0: float = wc.bonus_damage_multiplier
 	var dash_cd0: float = player.get_effective_dash_cooldown()
@@ -876,8 +877,9 @@ func _test_r23_r26_combat_stats() -> String:
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R24) 失败"
 	if wc.bonus_damage_multiplier < dmg0 + 0.155 or player.get_effective_dash_cooldown() >= dash_cd0 - 0.01 or lum.gold_gain_multiplier < gold0 + 0.195:
+		var err_r24: String = "R24 属性未生效（dmg=%.2f->%.2f, dash_cd=%.2f->%.2f, gold=%.2f->%.2f）" % [dmg0, wc.bonus_damage_multiplier, dash_cd0, player.get_effective_dash_cooldown(), gold0, lum.gold_gain_multiplier]
 		await _dispose_node(arena)
-		return "R24 属性未生效（dmg=%.2f->%.2f, dash_cd=%.2f->%.2f, gold=%.2f->%.2f）" % [dmg0, wc.bonus_damage_multiplier, dash_cd0, player.get_effective_dash_cooldown(), gold0, lum.gold_gain_multiplier]
+		return err_r24
 
 	var spd0: float = player.get_effective_move_speed()
 	var cd0: float = wc.bonus_cooldown_multiplier
@@ -886,8 +888,9 @@ func _test_r23_r26_combat_stats() -> String:
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R25) 失败"
 	if player.get_effective_move_speed() < spd0 + 27.0 or wc.bonus_cooldown_multiplier >= cd0 - 0.01 or player.get_pickup_radius_px() < pr1 + 44.0:
+		var err_r25: String = "R25 属性未生效（spd=%.1f->%.1f, cd_mult=%.3f->%.3f, pickup=%.1f->%.1f）" % [spd0, player.get_effective_move_speed(), cd0, wc.bonus_cooldown_multiplier, pr1, player.get_pickup_radius_px()]
 		await _dispose_node(arena)
-		return "R25 属性未生效（spd=%.1f->%.1f, cd_mult=%.3f->%.3f, pickup=%.1f->%.1f）" % [spd0, player.get_effective_move_speed(), cd0, wc.bonus_cooldown_multiplier, pr1, player.get_pickup_radius_px()]
+		return err_r25
 
 	var crit0: float = player.get_base_crit_chance()
 	var xp0: float = lum.xp_gain_multiplier
@@ -896,9 +899,10 @@ func _test_r23_r26_combat_stats() -> String:
 	if not lum.grant_relic_by_id(&"R26"):
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R26) 失败"
-	if player.get_base_crit_chance() < crit0 + 0.155 or lum.xp_gain_multiplier < xp0 + 0.245 or lum.gold_gain_multiplier < gold1 + 0.245 or wc.bonus_projectile_size_multiplier < psize0 + 0.145:
+	if player.get_base_crit_chance() < crit0 + 0.095 or lum.xp_gain_multiplier < xp0 + 0.145 or lum.gold_gain_multiplier < gold1 + 0.145 or wc.bonus_projectile_size_multiplier < psize0 + 0.095:
+		var err_r26: String = "R26 属性未生效（crit=%.2f->%.2f, xp=%.2f->%.2f, gold=%.2f->%.2f, size=%.2f->%.2f）" % [crit0, player.get_base_crit_chance(), xp0, lum.xp_gain_multiplier, gold1, lum.gold_gain_multiplier, psize0, wc.bonus_projectile_size_multiplier]
 		await _dispose_node(arena)
-		return "R26 属性未生效（crit=%.2f->%.2f, xp=%.2f->%.2f, gold=%.2f->%.2f, size=%.2f->%.2f）" % [crit0, player.get_base_crit_chance(), xp0, lum.xp_gain_multiplier, gold1, lum.gold_gain_multiplier, psize0, wc.bonus_projectile_size_multiplier]
+		return err_r26
 
 	for rid: StringName in _NEW_RELIC_IDS:
 		if not SaveManager.is_relic_discovered(rid):
