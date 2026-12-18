@@ -8,8 +8,12 @@ const CUTIN_REASON: StringName = &"player_ultimate"
 const CHARACTER_ID: StringName = &"lin_jiaban"
 const BASE_ULT_DAMAGE: float = 220.0
 const ULT_RADIUS_PX: float = 920.0
-const KILL_ENERGY_NORMAL: float = 1.5
-const KILL_ENERGY_ELITE: float = 10.0
+const KILL_ENERGY_NORMAL: float = 0.60
+const KILL_ENERGY_NORMAL_QUICK: float = 0.90
+const KILL_ENERGY_ELITE: float = 8.0
+const ULT_COOLDOWN_SEC: float = 22.0
+const POST_CAST_LOCKOUT_SEC: float = 2.0
+const BOSS_ULT_MAX_HP_RATIO: float = 0.12
 
 signal ultimate_impact_executed(enemies_hit: int, hazards_cleared: int)
 
@@ -21,6 +25,8 @@ var _cutin_overlay: UltimateCutinOverlay = null
 var _cutin_handle: int = -1
 var _is_casting: bool = false
 var _resolving_impact: bool = false
+var _cooldown_remaining: float = 0.0
+var _energy_lockout_remaining: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -60,8 +66,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if triggered and try_cast_ultimate():
 		get_viewport().set_input_as_handled()
 
+func _process(delta: float) -> void:
+	if _is_casting or _player == null or _player.is_dead:
+		return
+	var engine_scale: float = Engine.time_scale
+	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
+	if combat_delta <= 0.0:
+		return
+	if _cooldown_remaining > 0.0:
+		_cooldown_remaining = maxf(_cooldown_remaining - combat_delta, 0.0)
+	if _energy_lockout_remaining > 0.0:
+		_energy_lockout_remaining = maxf(_energy_lockout_remaining - combat_delta, 0.0)
+
+func get_cooldown_remaining() -> float:
+	return _cooldown_remaining
+
 func is_ready() -> bool:
-	return _run_state != null and _run_state.ult_energy >= MAX_ULT_ENERGY and not _is_casting and _player != null and not _player.is_dead
+	return _run_state != null and _run_state.ult_energy >= MAX_ULT_ENERGY and _cooldown_remaining <= 0.0 and not _is_casting and _player != null and not _player.is_dead
 
 func is_casting() -> bool:
 	return _is_casting
@@ -76,6 +98,8 @@ func try_cast_ultimate() -> bool:
 		return false
 	_is_casting = true
 	_run_state.ult_energy = 0.0
+	_cooldown_remaining = ULT_COOLDOWN_SEC
+	_energy_lockout_remaining = POST_CAST_LOCKOUT_SEC
 	var prev_casts: int = int(_run_state.telemetry.get("ult_cast_count", 0))
 	_run_state.telemetry["ult_cast_count"] = prev_casts + 1
 
@@ -121,6 +145,8 @@ func finish_cutin_now() -> void:
 		_on_cutin_finished()
 
 func reset() -> void:
+	_cooldown_remaining = 0.0
+	_energy_lockout_remaining = 0.0
 	_release_cutin_state()
 	if _cutin_overlay != null:
 		_cutin_overlay.cancel()
@@ -158,9 +184,12 @@ func _on_cutin_finished() -> void:
 			if node is EnemyBase and (node as EnemyBase).is_alive():
 				var e: EnemyBase = node as EnemyBase
 				if origin.distance_to(e.global_position) <= ULT_RADIUS_PX:
+					var target_dmg: float = ult_dmg
+					if e.is_boss_enemy:
+						target_dmg = minf(ult_dmg, maxf(e.max_hp * BOSS_ULT_MAX_HP_RATIO, 1.0))
 					var ctx: AttackContext = DamagePipeline.create_primary_context(
 						&"ULT_LIN_JIABAN",
-						ult_dmg,
+						target_dmg,
 						1.0,
 						DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 						false
@@ -184,7 +213,7 @@ func _release_cutin_state() -> void:
 		_player.set_ult_cutin_active(false)
 
 func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) -> void:
-	if _is_casting or _resolving_impact or _run_state == null:
+	if _is_casting or _resolving_impact or _energy_lockout_remaining > 0.0 or _run_state == null:
 		return
 	if ctx != null and ctx.source_id == &"ULT_LIN_JIABAN":
 		return
@@ -193,4 +222,5 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) ->
 		var eb: EnemyBase = enemy as EnemyBase
 		if eb.enemy_data != null and eb.enemy_data.is_elite:
 			is_elite = true
-	add_energy(KILL_ENERGY_ELITE if is_elite else KILL_ENERGY_NORMAL)
+	var normal_gain: float = KILL_ENERGY_NORMAL_QUICK if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else KILL_ENERGY_NORMAL
+	add_energy(KILL_ENERGY_ELITE if is_elite else normal_gain)

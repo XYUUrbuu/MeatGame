@@ -29,8 +29,9 @@ const RUSH_SPAWN_COUNT: int = 10
 const RUSH_SPEED_MULT: float = 1.25
 const RUSH_REWARD_MULT: float = 1.80
 
-const MARKET_LIFETIME_SEC: float = 25.0
-const MARKET_INTERACT_RADIUS_PX: float = 76.0
+const MARKET_LIFETIME_SEC: float = 32.0
+const MARKET_INTERACT_RADIUS_PX: float = 96.0
+const STANDARD_10M_MARKET_MILESTONES: Array[float] = [150.0, 330.0, 510.0]
 const ALTAR_LIFETIME_SEC: float = 26.0
 const ALTAR_INTERACT_RADIUS_PX: float = 78.0
 
@@ -61,6 +62,7 @@ var _capture_progress: float = 0.0
 var _prop_node: Node2D = null
 var _prop_phase: float = 0.0
 var _rush_enemies: Array[EnemyBase] = []
+var _next_market_milestone_idx: int = 0
 
 func _ready() -> void:
 	_rng.randomize()
@@ -85,6 +87,7 @@ func set_rng_seed(seed_value: int) -> void:
 func reset() -> void:
 	_cleanup_active_event()
 	_last_kind = EventKind.NONE
+	_next_market_milestone_idx = 0
 	_next_event_timer = _rng.randf_range(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC)
 
 func _process(delta: float) -> void:
@@ -106,6 +109,10 @@ func step_events(combat_delta: float) -> void:
 	if _active_kind == EventKind.NONE:
 		# Boss 存活期间不开启新的随机突发事件
 		if _wave_director != null and _wave_director.is_boss_active():
+			return
+		if _should_trigger_scheduled_market():
+			_next_market_milestone_idx += 1
+			trigger_event(EventKind.BLACK_MARKET)
 			return
 		_next_event_timer -= dt
 		if _next_event_timer <= 0.0:
@@ -223,6 +230,13 @@ func interact_gamble_altar() -> bool:
 	_schedule_next_event()
 	gamble_altar_interact_requested.emit()
 	return true
+
+func _should_trigger_scheduled_market() -> bool:
+	if _run_state == null or RunConfig.selected_mode != RunConfig.StageMode.STANDARD_10M:
+		return false
+	if _next_market_milestone_idx >= STANDARD_10M_MARKET_MILESTONES.size():
+		return false
+	return _run_state.elapsed_sec >= STANDARD_10M_MARKET_MILESTONES[_next_market_milestone_idx]
 
 func _trigger_random_non_repeating() -> void:
 	var pool: Array[EventKind] = [EventKind.CAPTURE_ZONE, EventKind.OVERTIME_RUSH, EventKind.BLACK_MARKET, EventKind.GAMBLE_ALTAR]

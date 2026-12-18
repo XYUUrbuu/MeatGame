@@ -327,7 +327,7 @@ func try_create_derived_context(
 		dispatch.merged_overflow_damage = merged_damage
 		if not _frame_cap_warned:
 			_frame_cap_warned = true
-			Log.warn(
+			Log.info(
 				_LOG_MODULE,
 				"每帧全局派生触发达到上限 %d，后续请求跳过 VFX 并按 %.0f%% 合并结算。"
 				% [MAX_TRIGGERS_PER_FRAME, OVERFLOW_DAMAGE_RATIO * 100.0]

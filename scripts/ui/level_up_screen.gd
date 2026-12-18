@@ -250,10 +250,18 @@ func _ensure_reroll_button() -> void:
 func _refresh_reroll_button() -> void:
 	if _reroll_button == null:
 		return
-	var left: int = _manager.rerolls_remaining if _manager != null else 0
-	_reroll_button.text = "刷新卡池 [R] (剩余 %d)" % left
-	_reroll_button.disabled = left <= 0
-	_reroll_button.visible = _manager != null
+	if _manager == null:
+		_reroll_button.visible = false
+		return
+	var left: int = _manager.rerolls_remaining
+	if left > 0:
+		_reroll_button.text = "刷新卡池 [R] (剩余 %d)" % left
+		_reroll_button.disabled = false
+	else:
+		var cost: int = _manager.get_next_gold_reroll_cost()
+		_reroll_button.text = "金币刷新 [R] (%d 金币)" % cost
+		_reroll_button.disabled = not _manager.can_reroll_draft()
+	_reroll_button.visible = true
 
 func _on_reroll_pressed() -> void:
 	if not _is_open or _manager == null:
