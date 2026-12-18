@@ -251,9 +251,9 @@ func _test_weapon_w04_truck() -> void:
 func _test_active_skills_s01_s02() -> void:
 	_expect(InputMap.has_action(&"skill_1"), "project.godot 必须注册输入动作 skill_1 (Q)")
 	_expect(InputMap.has_action(&"skill_2"), "project.godot 必须注册输入动作 skill_2 (E)")
-	_expect_approx(_S01_DATA.cooldown, 18.0, 0.001, "S01 冷却应为 18.0s")
+	_expect_approx(_S01_DATA.cooldown, 12.0, 0.001, "S01 冷却应为 12.0s")
 	_expect_approx(_S01_DATA.duration, 6.0, 0.001, "S01 持续应为 6.0s")
-	_expect_approx(_S02_DATA.cooldown, 24.0, 0.001, "S02 冷却应为 24.0s")
+	_expect_approx(_S02_DATA.cooldown, 16.0, 0.001, "S02 冷却应为 16.0s")
 	_expect_approx(_S02_DATA.duration, 5.0, 0.001, "S02 持续应为 5.0s")
 
 	var player: PlayerController = _PLAYER_SCENE.instantiate() as PlayerController
@@ -287,7 +287,7 @@ func _test_active_skills_s01_s02() -> void:
 	_expect_approx(player.get_effective_move_speed(), base_speed, 0.01, "S01 结束后移速必须精准还原")
 	_expect(not player.coffee_aura_active, "S01 结束后暖金光晕应关闭")
 	_expect_approx(weapons.get_effective_weapon_cooldown(&"W01"), base_cd, 0.001, "S01 结束后武器冷却必须精准还原")
-	_expect_approx(skills.get_cooldown_remaining(&"S01"), 12.0, 0.01, "S01 剩余冷却应为 18 - 6 = 12.0s")
+	_expect_approx(skills.get_cooldown_remaining(&"S01"), 6.0, 0.01, "S01 剩余冷却应为 12 - 6 = 6.0s")
 
 	# 2. S02 领域展开·静音结界：普通怪减速 50%、清除非 Boss 普通弹幕（保留 Boss 弹与圈外弹）
 	var enemy_in: EnemySlime = _SLIME_SCENE.instantiate() as EnemySlime

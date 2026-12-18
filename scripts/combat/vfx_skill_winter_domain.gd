@@ -8,10 +8,11 @@ const SNOW_KING_PATH: String = "res://assets/art/vfx_s16_snow_king.png"
 const TICK_INTERVAL_SEC: float = 0.45
 const ACTOR_DISPLAY_PX: float = 104.0
 const _LEVEL_RADII: Array[float] = [360.0, 390.0, 420.0, 450.0, 480.0]
-const _LEVEL_DAMAGES: Array[float] = [24.0, 34.0, 44.0, 54.0, 64.0]
+const _LEVEL_DAMAGES: Array[float] = [18.0, 25.0, 33.0, 42.0, 52.0]
 const _LEVEL_SLOW_MULTS: Array[float] = [0.55, 0.50, 0.46, 0.43, 0.40]
 
 static var _cached_snow_king_tex: Texture2D = null
+static var _active_domains: Array[SkillWinterDomainEntity] = []
 
 var _level: int = 1
 var _damage_mult: float = 1.0
@@ -75,6 +76,8 @@ func upgrade_level(p_level: int, p_damage_mult: float = 1.0, p_crit_chance: floa
 		_actor_layer.queue_redraw()
 
 func _ready() -> void:
+	if not _active_domains.has(self):
+		_active_domains.append(self)
 	if _snow_king_tex == null:
 		_snow_king_tex = get_snow_king_cutout_texture()
 	if _flakes.is_empty():
@@ -104,6 +107,19 @@ func _ready() -> void:
 	_tick_timer = 0.0
 	queue_redraw()
 	_actor_layer.queue_redraw()
+
+func _exit_tree() -> void:
+	_active_domains.erase(self)
+
+func _is_covered_by_earlier_domain(eb: EnemyBase) -> bool:
+	for other: SkillWinterDomainEntity in _active_domains:
+		if other == self:
+			return false
+		if not is_instance_valid(other) or not other.is_inside_tree():
+			continue
+		if other.global_position.distance_squared_to(eb.global_position) <= other._radius_px * other._radius_px:
+			return true
+	return false
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
@@ -136,6 +152,8 @@ func step_domain(
 		_pulse_age = 0.0
 		for eb: EnemyBase in targets:
 			if not is_instance_valid(eb) or not eb.is_alive():
+				continue
+			if _is_covered_by_earlier_domain(eb):
 				continue
 			var ctx: AttackContext = DamagePipeline.create_primary_context(
 				&"S16_WINTER_IS_COMING",
