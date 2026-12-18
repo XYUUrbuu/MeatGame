@@ -1164,13 +1164,13 @@ func _test_s18_no_such_person_skill() -> String:
 	low_e1.position = player.global_position + Vector2(150.0, -40.0)
 	enemies_root.add_child(low_e1)
 	low_e1.max_hp = 500.0
-	low_e1.current_hp = 150.0  # 30% <= 44% -> 应直接秒杀注销
+	low_e1.current_hp = 120.0  # 24% <= 30% -> 应直接秒杀注销
 
 	var low_e2: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	low_e2.position = player.global_position + Vector2(160.0, 45.0)
 	enemies_root.add_child(low_e2)
 	low_e2.max_hp = 500.0
-	low_e2.current_hp = 180.0  # 36% <= 44% -> 应直接秒杀注销
+	low_e2.current_hp = 140.0  # 28% <= 30% -> 应直接秒杀注销
 
 	var high_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	high_e.position = player.global_position + Vector2(-160.0, 10.0)
