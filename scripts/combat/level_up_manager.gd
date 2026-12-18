@@ -10,6 +10,8 @@ extends Node
 const DRAFT_CHOICE_COUNT: int = 4
 ## 每局默认免费刷新选卡次数。
 const DEFAULT_REROLLS_PER_RUN: int = 2
+const GOLD_REROLL_BASE_COST: int = 150
+const GOLD_REROLL_STEP_COST: int = 100
 ## 暂停状态栈 reason 标识。
 const PAUSE_REASON: StringName = &"level_up_draft"
 ## 默认测试期武器与遗物池资源路径。
@@ -123,6 +125,7 @@ var total_xp_earned: int = 0
 var orbs_collected: int = 0
 ## 本局剩余免费刷新次数。
 var rerolls_remaining: int = DEFAULT_REROLLS_PER_RUN
+var gold_rerolls_used: int = 0
 ## 每次击杀敌人触发的回复生命值（来自熬夜护心丸 R14）。
 var kill_heal_per_enemy: float = 0.0
 
@@ -154,10 +157,15 @@ func _exit_tree() -> void:
 ## 计算从 level 升至 level + 1 所需的经验值（二次+三次加速递增曲线，越到后面越难升级，按 5 取整）：
 ## Lv.1->35 / Lv.2->70 / Lv.3->130 / Lv.5->315 / Lv.10->1325 / Lv.15->3305 / Lv.20->6520。
 static func get_required_xp(level: int) -> int:
-	var n: int = maxi(level, 1) - 1
+	var lv: int = maxi(level, 1)
+	var n: int = lv - 1
 	var nf: float = float(n)
-	var raw: float = 35.0 + 25.0 * nf + 10.0 * nf * nf + 0.35 * nf * nf * nf
-	return int(roundf(raw / 5.0)) * 5
+	if lv <= 12:
+		var raw: float = 35.0 + 25.0 * nf + 10.0 * nf * nf + 0.35 * nf * nf * nf
+		return int(roundf(raw / 5.0)) * 5
+	var extra: float = nf - 11.0
+	var raw_late: float = 1985.0 + 130.0 * extra + 6.0 * extra * extra
+	return int(roundf(raw_late / 5.0)) * 5
 
 ## 绑定主角、武器控制器与单局运行态，注册经验球对象池并加载默认测试牌池。
 func setup(
@@ -265,7 +273,7 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 		var card: DraftCard = _build_weapon_card(wpn, cur_lv)
 		var base_w: float = _weight_for_rarity(card.rarity)
 		candidates.append(card)
-		weights.append(base_w * (1.45 if cur_lv > 0 else 1.25))
+		weights.append(base_w * (1.85 if cur_lv > 0 else 1.30))
 		seen_ids[wpn.id] = true
 
 	for relic: RelicData in _relic_pool:
@@ -276,8 +284,12 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 		if cur_stacks >= max_s:
 			continue
 		var card: DraftCard = _build_relic_card(relic, cur_stacks)
+		var rel_w: float = _weight_for_rarity(card.rarity)
+		if cur_stacks == 0 and _weapon_controller != null:
+			var evo_boost: float = _get_evolution_key_relic_weight_mult(relic.id)
+			rel_w *= evo_boost
 		candidates.append(card)
-		weights.append(_weight_for_rarity(card.rarity))
+		weights.append(rel_w)
 		seen_ids[relic.id] = true
 
 	for spec: _BoostSpec in _boost_specs:
@@ -332,14 +344,46 @@ func apply_choice(index: int) -> DraftCard:
 	return chosen
 
 ## 消耗 1 次刷新次数重新生成当前 4 张候选票据卡，成功返回 true。
-func reroll_current_draft() -> bool:
-	if not _is_draft_open or rerolls_remaining <= 0:
+func get_next_gold_reroll_cost() -> int:
+	return GOLD_REROLL_BASE_COST + gold_rerolls_used * GOLD_REROLL_STEP_COST
+
+func can_reroll_draft() -> bool:
+	if not _is_draft_open:
 		return false
-	rerolls_remaining -= 1
+	if rerolls_remaining > 0:
+		return true
+	return _run_state != null and _run_state.gold >= get_next_gold_reroll_cost()
+
+func reroll_current_draft() -> bool:
+	if not _is_draft_open:
+		return false
+	if rerolls_remaining > 0:
+		rerolls_remaining -= 1
+	elif _run_state != null and _run_state.gold >= get_next_gold_reroll_cost():
+		_run_state.gold -= get_next_gold_reroll_cost()
+		gold_rerolls_used += 1
+	else:
+		return false
 	_current_choices = generate_draft_choices(DRAFT_CHOICE_COUNT)
 	var target_level: int = _run_state.level if _run_state != null else 1
 	draft_opened.emit(target_level, _current_choices)
 	return true
+
+func _get_evolution_key_relic_weight_mult(relic_id: StringName) -> float:
+	if _weapon_controller == null or relic_id == &"":
+		return 1.0
+	var best_mult: float = 1.0
+	for wpn: WeaponData in _weapon_pool:
+		if wpn == null or wpn.evolution_key_relic_id != relic_id or wpn.evolved_weapon_data == null:
+			continue
+		var lv: int = _weapon_controller.get_weapon_level(wpn.id)
+		if lv >= maxi(wpn.max_level, 1) and not _weapon_controller.is_weapon_evolved(wpn.id):
+			best_mult = maxf(best_mult, 4.2)
+		elif lv >= 3:
+			best_mult = maxf(best_mult, 2.8)
+		elif lv >= 1:
+			best_mult = maxf(best_mult, 1.6)
+	return best_mult
 
 ## 强制激活场上全部活跃经验球高速飞向主角，返回被磁吸的数量。
 func magnetize_all_orbs() -> int:
@@ -440,6 +484,7 @@ func reset() -> void:
 	total_xp_earned = 0
 	orbs_collected = 0
 	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
+	gold_rerolls_used = 0
 	kill_heal_per_enemy = 0.0
 	if _run_state != null:
 		_run_state.elapsed_sec = 0.0

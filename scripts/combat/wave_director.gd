@@ -4,6 +4,7 @@ extends Node
 
 const DEFAULT_MAX_LIVE_ENEMIES: int = 150
 const DEFAULT_RUN_VICTORY_SEC: float = 600.0
+const STANDARD_10M_BOSS_HP_MULT: float = 2.40
 const INITIAL_GRACE_SEC: float = 0.4
 const BOSS_WARNING_DURATION_SEC: float = 1.50
 const SPAWN_MIN_RADIUS_PX: float = 520.0
@@ -494,6 +495,8 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
 	if is_boss:
 		var boss_hp_mult: float = float(heat.get("boss_hp_mult", 1.0))
+		if run_victory_sec >= 480.0:
+			boss_hp_mult *= STANDARD_10M_BOSS_HP_MULT
 		if boss_hp_mult > 1.0001:
 			enemy.max_hp = maxf(enemy.max_hp * boss_hp_mult, 1.0)
 			enemy.current_hp = enemy.max_hp
