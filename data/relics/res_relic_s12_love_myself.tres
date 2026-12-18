@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"skill", &"heal", &"shield", &"meme"])
 display_name = "爱你老己"
-description_bbcode = "每隔 [color=#4dff88]14.0s→8.4s[/color] 给自己点一杯续命奶茶：立即回复 [color=#4dff88]12%→24%[/color] 最大生命（溢出自动转为 [color=#ff94d6]5s 粉金护盾[/color]）、提速 [color=#4dff88]+22%[/color] 并清除身旁普通弹幕，同时发射 [color=#4dff88]4→8 枚[/color] 追踪粉红爱心弹每发造成 [color=#4dff88]30→84[/color] 爆裂伤害！"
+description_bbcode = "每隔 [color=#4dff88]16.5s→11.6s[/color] 给自己点一杯续命奶茶：立即回复 [color=#4dff88]8%→16%[/color] 最大生命（溢出自动转为 [color=#ff94d6]5s 粉金护盾[/color]）、提速 [color=#4dff88]+22%[/color] 并清除身旁普通弹幕，同时发射 [color=#4dff88]4→8 枚[/color] 追踪粉红爱心弹每发造成 [color=#4dff88]22→58[/color] 爆裂伤害！"
 evolution_preview = "拒绝内耗！溢出血量变护盾 + 近身清弹 + 满屏追踪爱心轰炸，越级越能苟也能打！"

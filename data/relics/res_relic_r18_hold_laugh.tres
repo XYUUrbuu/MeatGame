@@ -10,5 +10,5 @@ max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"crit", &"martial"])
 display_name = "憋笑红温"
-description_bbcode = "越憋越绷不住，火力直接拉爆：每层全局武器伤害 [color=#4dff88]+18%[/color]，暴击率 [color=#4dff88]+10%[/color]。\n[color=#ff5c5c]副作用：最大生命 -10（最低 50）。[/color]"
-evolution_preview = "叠满 3 层以 -30 生命换取 +54% 伤害与 +30% 暴击，彻底化身一碰就炸的红温核弹。"
+description_bbcode = "越憋越绷不住，火力直接拉爆：每层全局武器伤害 [color=#4dff88]+18%[/color]，暴击率 [color=#4dff88]+14%[/color]。\n[color=#ff5c5c]副作用：最大生命 -10（最低 50）。[/color]"
+evolution_preview = "叠满 3 层以 -30 生命换取 +54% 伤害与 +42% 暴击，彻底化身一碰就炸的红温核弹。"

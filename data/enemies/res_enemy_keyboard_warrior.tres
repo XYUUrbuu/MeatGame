@@ -10,6 +10,6 @@ is_elite = false
 max_hp = 98.0
 move_speed = 154.0
 contact_damage = 19.0
-exp_value = 2
+exp_value = 9
 spawn_cost = 2.0
 scene = ExtResource("2_scene")

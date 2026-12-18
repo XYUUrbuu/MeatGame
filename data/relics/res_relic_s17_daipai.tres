@@ -7,8 +7,8 @@ script = ExtResource("1_relic")
 id = &"S17_DAIPAI"
 rarity = 2
 max_stacks = 5
-icd = 0.0
-trigger_type = 0
+internal_cooldown = 0.0
+tags = Array[StringName]([&"aoe", &"martial", &"meme"])
 display_name = "带派不老铁"
 description_bbcode = "周期锁定密集敌群，召唤[color=#ff9e44]带派大脚老铁[/color]从高空一脚踩碎地面！\n• 踩踏伤害：[color=#4dff88]76 → 218[/color]（半径 [color=#4dff88]175 → 260px[/color]）\n• 触发冷却：[color=#4dff88]9.2s → 5.6s[/color]\n• 附带强击退、[color=#4dff88]1.8s -65% 重度震缓[/color]与高额失衡削减"
 evolution_preview = "Lv.3 起落地触发二段余震（+55% 追击伤害）；Lv.5 质变：巨脚加码并附加 3.0s +25% 易伤"
