@@ -87,14 +87,15 @@ const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
 const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
 const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
 ## 《爱你老己》（S12）Lv.1–Lv.5 冷却、自愈比例、基础粉金护盾、追踪爱心数量与单发伤害表。
-const _LOVE_MYSELF_COOLDOWNS: Array[float] = [14.0, 12.5, 11.0, 9.6, 8.4]
-const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.12, 0.15, 0.18, 0.21, 0.24]
+const _LOVE_MYSELF_COOLDOWNS: Array[float] = [16.5, 15.2, 14.0, 12.8, 11.6]
+const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.08, 0.10, 0.12, 0.14, 0.16]
 const _LOVE_MYSELF_BASE_SHIELDS: Array[float] = [10.0, 14.0, 18.0, 22.0, 28.0]
 const _LOVE_MYSELF_HEART_COUNTS: Array[int] = [4, 5, 6, 7, 8]
-const _LOVE_MYSELF_DAMAGES: Array[float] = [30.0, 42.0, 55.0, 69.0, 84.0]
+const _LOVE_MYSELF_DAMAGES: Array[float] = [22.0, 30.0, 38.0, 48.0, 58.0]
 ## 《时间差不多咯》（S13）Lv.1–Lv.5 触发冷却、敌方时停时长、时崩爆发伤害与时崩半径表。
-const _TIME_STOP_COOLDOWNS: Array[float] = [20.0, 17.8, 15.6, 13.8, 12.0]
-const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.5, 4.0]
+const _TIME_STOP_COOLDOWNS: Array[float] = [24.0, 22.0, 20.0, 18.0, 16.0]
+const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.3, 3.6]
+const _TIME_STOP_MAX_CYCLE_CD_REDUCTION: float = 3.0
 const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
 const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
 ## 《跑路了兄弟！》（S14）Lv.1–Lv.5 触发冷却、狂飙时长、烟雾震飞半径/伤害、尾气雷伤害与最大投放数表。
@@ -109,14 +110,14 @@ const _DAIPAI_COOLDOWNS: Array[float] = [9.2, 8.2, 7.2, 6.4, 5.6]
 const _DAIPAI_DAMAGES: Array[float] = [76.0, 104.0, 136.0, 174.0, 218.0]
 const _DAIPAI_RADII: Array[float] = [175.0, 195.0, 215.0, 235.0, 260.0]
 ## 《查无此人》（S18）Lv.1–Lv.5 触发冷却、锁定目标数、普通怪斩杀血线、抹除伤害与主角隐匿无敌时长表。
-const _NO_SUCH_COOLDOWNS: Array[float] = [11.5, 10.4, 9.3, 8.2, 7.2]
+const _NO_SUCH_COOLDOWNS: Array[float] = [13.5, 12.4, 11.3, 10.2, 9.2]
 const _NO_SUCH_TARGETS: Array[int] = [3, 4, 5, 6, 7]
-const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.38, 0.44, 0.50, 0.56, 0.62]
-const _NO_SUCH_DAMAGES: Array[float] = [68.0, 94.0, 124.0, 158.0, 198.0]
-const _NO_SUCH_VANISH_SECS: Array[float] = [1.0, 1.15, 1.30, 1.45, 1.65]
+const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.25, 0.30, 0.35, 0.40, 0.45]
+const _NO_SUCH_DAMAGES: Array[float] = [58.0, 80.0, 104.0, 132.0, 165.0]
+const _NO_SUCH_VANISH_SECS: Array[float] = [0.65, 0.75, 0.85, 0.95, 1.05]
 ## 《咧嘴暴击猫》（R19）暴击显现特效冷却（1.15s 防高频刷屏）与每层猫扑溅射基础伤害。
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
-const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 32.0
+const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 24.0
 ## 全局大型自动绝技错峰释放间隔（秒）：避免多个绝技同帧齐爆导致同屏特效过密。
 const AUTO_SKILL_STAGGER_SEC: float = 1.25
 ## W03 卡皮巴拉木鱼透明抠图路径。
@@ -274,6 +275,7 @@ var _love_myself_level: int = 0
 var _love_myself_cooldown: float = 0.0
 var _time_stop_level: int = 0
 var _time_stop_cooldown: float = 0.0
+var _time_stop_cycle_cd_reduced: float = 0.0
 var _run_away_level: int = 0
 var _run_away_cooldown: float = 0.0
 var _winter_domain_level: int = 0
@@ -524,6 +526,7 @@ func reset_progression() -> void:
 	_love_myself_cooldown = 0.0
 	_time_stop_level = 0
 	_time_stop_cooldown = 0.0
+	_time_stop_cycle_cd_reduced = 0.0
 	_run_away_level = 0
 	_run_away_cooldown = 0.0
 	_winter_domain_level = 0
@@ -902,7 +905,7 @@ func get_love_myself_cooldown() -> float:
 	if _love_myself_level <= 0:
 		return 0.0
 	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_COOLDOWNS.size() - 1)
-	return maxf(_LOVE_MYSELF_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.5)
+	return maxf(_LOVE_MYSELF_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 5.5)
 
 func get_love_myself_heal_ratio() -> float:
 	if _love_myself_level <= 0:
@@ -964,7 +967,7 @@ func get_time_stop_cooldown() -> float:
 	if _time_stop_level <= 0:
 		return 0.0
 	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_COOLDOWNS.size() - 1)
-	return maxf(_TIME_STOP_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 4.5)
+	return maxf(_TIME_STOP_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 9.0)
 
 func get_time_stop_duration() -> float:
 	if _time_stop_level <= 0:
@@ -1000,6 +1003,7 @@ func trigger_time_stop_cast() -> SkillTimeStopEntity:
 	var host: Node = _player.get_parent() if _player.get_parent() != null else self
 	host.add_child(entity)
 	_time_stop_cooldown = get_time_stop_cooldown() + get_time_stop_duration()
+	_time_stop_cycle_cd_reduced = 0.0
 	time_stop_spawned.emit(entity)
 	return entity
 
@@ -1190,7 +1194,7 @@ func get_no_such_person_cooldown() -> float:
 	if _no_such_level <= 0:
 		return 0.0
 	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_COOLDOWNS.size() - 1)
-	return maxf(_NO_SUCH_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 2.8)
+	return maxf(_NO_SUCH_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 5.5)
 
 func get_no_such_person_target_count() -> int:
 	if _no_such_level <= 0:
@@ -1257,11 +1261,19 @@ func trigger_grin_cat_vfx_at(world_pos: Vector2, is_super_crit: bool = false) ->
 
 func _on_graze_shorten_time_stop(_hazard_id: int, _is_boss: bool, _energy_gained: float, _world_pos: Vector2) -> void:
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
-		_time_stop_cooldown = maxf(_time_stop_cooldown - 1.2, 0.0)
+		var remain_cap: float = maxf(_TIME_STOP_MAX_CYCLE_CD_REDUCTION - _time_stop_cycle_cd_reduced, 0.0)
+		var cut: float = minf(0.6, remain_cap)
+		if cut > 0.0:
+			_time_stop_cycle_cd_reduced += cut
+			_time_stop_cooldown = maxf(_time_stop_cooldown - cut, 0.0)
 
 func _on_crit_shorten_time_stop(target: Node2D, ctx: AttackContext, is_super_crit: bool) -> void:
 	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _rng.randf() < 0.18:
-		_time_stop_cooldown = maxf(_time_stop_cooldown - 0.85, 0.0)
+		var remain_cap: float = maxf(_TIME_STOP_MAX_CYCLE_CD_REDUCTION - _time_stop_cycle_cd_reduced, 0.0)
+		var cut: float = minf(0.45, remain_cap)
+		if cut > 0.0:
+			_time_stop_cycle_cd_reduced += cut
+			_time_stop_cooldown = maxf(_time_stop_cooldown - cut, 0.0)
 	if _grin_cat_stacks > 0 and _grin_cat_vfx_cooldown <= 0.0001 and target != null and is_instance_valid(target):
 		if ctx == null or ctx.source_id != &"R19_grin_cat":
 			_grin_cat_vfx_cooldown = _GRIN_CAT_VFX_ICD_SEC
