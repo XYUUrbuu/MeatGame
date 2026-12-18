@@ -537,7 +537,9 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 	match relic_id:
 		&"R07":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.12)
+				_player.add_crit_chance_bonus(0.15)
+			if _weapon_controller != null:
+				_weapon_controller.add_damage_multiplier_bonus(0.12)
 		&"R01":
 			if _weapon_controller != null:
 				_weapon_controller.add_cooldown_reduction_ratio(0.10)
@@ -545,7 +547,8 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_player.add_dash_cooldown_reduction_ratio(0.08)
 		&"R02":
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.12)
+				_weapon_controller.add_cooldown_reduction_ratio(0.18)
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
 		&"R03":
 			if _player != null:
 				_player.add_crit_chance_bonus(0.15)
@@ -562,9 +565,8 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			xp_gain_multiplier += 0.20
 		&"R14":
 			if _player != null:
-				_player.add_max_hp(25.0, 25.0)
-				_player.add_move_speed_delta(-8.0)
-			kill_heal_per_enemy += 2.0
+				_player.add_max_hp(40.0, 40.0)
+			kill_heal_per_enemy += 3.0
 			_sync_hidden_relic_fusions()
 		&"R15":
 			if _player != null:
@@ -587,11 +589,11 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			if _weapon_controller != null:
 				_weapon_controller.add_damage_multiplier_bonus(0.18)
 			if _player != null:
-				_player.add_crit_chance_bonus(0.10)
+				_player.add_crit_chance_bonus(0.14)
 				_player.add_max_hp(-10.0, 0.0)
 		&"R19":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.14)
+				_player.add_crit_chance_bonus(0.10)
 				_player.add_move_speed_delta(14.0)
 			if _weapon_controller != null:
 				_weapon_controller.set_grin_cat_stacks(get_relic_stacks(&"R19"))
@@ -610,9 +612,9 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_weapon_controller.add_projectile_size_bonus(0.35)
 		&"R23":
 			if _player != null:
-				_player.add_max_hp(30.0, 25.0)
-				_player.add_pickup_radius_bonus(20.0)
-			kill_heal_per_enemy += 1.5
+				_player.add_max_hp(20.0, 20.0)
+				_player.add_pickup_radius_bonus(15.0)
+			kill_heal_per_enemy += 0.8
 		&"R24":
 			if _weapon_controller != null:
 				_weapon_controller.add_damage_multiplier_bonus(0.16)
@@ -627,11 +629,11 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_weapon_controller.add_cooldown_reduction_ratio(0.12)
 		&"R26":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.16)
-			xp_gain_multiplier += 0.25
-			gold_gain_multiplier += 0.25
+				_player.add_crit_chance_bonus(0.10)
+			xp_gain_multiplier += 0.15
+			gold_gain_multiplier += 0.15
 			if _weapon_controller != null:
-				_weapon_controller.add_projectile_size_bonus(0.15)
+				_weapon_controller.add_projectile_size_bonus(0.10)
 		&"S03_DEATH_DEFY":
 			if _player != null:
 				_player.set_death_defy_level(get_relic_stacks(&"S03_DEATH_DEFY"))
