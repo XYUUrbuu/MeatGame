@@ -229,6 +229,23 @@ func _test_w05_and_evo() -> String:
 		await _dispose_node(arena)
 		return "RunState.damage_by_source 未记录 W05_EVO 输出"
 
+	# 3. 回归测试：击杀低血量敌人后继续推进 0.6s 弹窗不报错、不访问已释放对象
+	var fragile_a: EnemyBase = _spawn_tanky_slime(enemies_box, player.global_position + Vector2(110.0, -40.0), 1.0)
+	var fragile_b: EnemyBase = _spawn_tanky_slime(enemies_box, player.global_position + Vector2(160.0, 40.0), 1.0)
+	fragile_a.set_target(player)
+	fragile_b.set_target(player)
+	spawned_chains.clear()
+	wc.ding_chain_spawned.connect(on_chain)
+	wc.fire_weapon_now(&"W05_EVO", 1.0, 1.0)
+	wc.ding_chain_spawned.disconnect(on_chain)
+	if not spawned_chains.is_empty():
+		var kill_ent: WeaponDingChainEntity = spawned_chains[0]
+		for _kf: int in range(30):
+			if not is_instance_valid(kill_ent):
+				break
+			kill_ent.step_ding_chain(0.05)
+			await get_tree().process_frame
+
 	await _dispose_node(arena)
 	return ""
 

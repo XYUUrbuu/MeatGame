@@ -173,9 +173,13 @@ func _advance_popups(dt: float) -> void:
 		var elapsed: float = float(popup["elapsed"]) + dt
 		if elapsed >= POPUP_DURATION_SEC:
 			continue
-		var tgt: Node2D = popup["target"] as Node2D
-		if tgt != null and is_instance_valid(tgt) and _is_target_alive(tgt):
-			popup["last_pos"] = tgt.global_position
+		var ref_var: Variant = popup.get("target_ref", null)
+		if ref_var is WeakRef:
+			var obj: Variant = (ref_var as WeakRef).get_ref()
+			if obj != null and is_instance_valid(obj) and obj is Node2D:
+				var tgt: Node2D = obj as Node2D
+				if _is_target_alive(tgt):
+					popup["last_pos"] = tgt.global_position
 		popup["elapsed"] = elapsed
 		keep.append(popup)
 	_popups = keep
@@ -221,6 +225,9 @@ func _apply_hit_and_spawn_popup(target: Node2D) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var tid: int = target.get_instance_id()
+	var initial_pos: Vector2 = target.global_position
+	var hit_r: float = _get_target_radius(target)
+	var target_ref: WeakRef = weakref(target)
 	_hit_target_ids[tid] = true
 	var dmg_mult: float = pow(1.0 + BOUNCE_DAMAGE_GROWTH, float(_bounce_index))
 	var deal_dmg: float = base_damage * dmg_mult
@@ -238,10 +245,9 @@ func _apply_hit_and_spawn_popup(target: Node2D) -> void:
 		forced_super_crit_roll
 	)
 
-	var hit_r: float = _get_target_radius(target)
 	_popups.append({
-		"target": target,
-		"last_pos": target.global_position,
+		"target_ref": target_ref,
+		"last_pos": initial_pos,
 		"hit_r": hit_r,
 		"elapsed": 0.0,
 		"index": _bounce_index,
@@ -249,17 +255,18 @@ func _apply_hit_and_spawn_popup(target: Node2D) -> void:
 	_spawned_popup_count += 1
 
 	if res.accepted:
-		if target is EnemyBase and is_instance_valid(target):
+		if is_instance_valid(target) and target is EnemyBase:
 			var eb: EnemyBase = target as EnemyBase
 			eb.apply_vulnerability(VULN_MULTIPLIER, VULN_DURATION_SEC)
 		if is_inside_tree():
 			VFXManager.spawn_hit_spark(
-				target.global_position,
+				initial_pos,
 				Color(2.25, 0.30, 0.38, 1.0) if is_evo else Color(2.15, 0.38, 0.42, 1.0),
 				1.18 if is_evo else 0.95
 			)
 		_total_hits += 1
-		hit_recorded.emit(target, _bounce_index, res.final_damage)
+		var emit_target: Node2D = target if is_instance_valid(target) else null
+		hit_recorded.emit(emit_target, _bounce_index, res.final_damage)
 
 func _finish_bouncing_phase() -> void:
 	_bouncing_done = true
@@ -306,7 +313,7 @@ func _detonate_cyber_web() -> void:
 		if res.accepted:
 			hit_count += 1
 			total_dmg += res.final_damage
-			if enemy is EnemyBase and is_instance_valid(enemy):
+			if is_instance_valid(enemy) and enemy is EnemyBase:
 				(enemy as EnemyBase).apply_vulnerability(VULN_MULTIPLIER, VULN_DURATION_SEC)
 			if is_inside_tree():
 				VFXManager.spawn_hit_spark(pos, Color(2.35, 0.28, 0.42, 1.0), 1.35)
