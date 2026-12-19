@@ -1,23 +1,24 @@
 class_name WeaponDingChainEntity
 extends Node2D
-## 《已读不回 · 夺命连环钉》（W05）与超武《全员已读 · 赛博群轰炸》（W05_EVO）连锁弹射与赛博钉钉网实体：
-## - 高速发射红色「@所有人 / 99+」未读气泡弹体，命中后在 340px 半径内向尚未命中的敌人高速连锁弹射；
-## - W05 Lv.1~5 弹射 3 / 4 / 5 / 6 / 7 次，每次弹射伤害递增 +12%，并施加 2.5s +15% 焦虑易伤（仅刷新时长不叠加）；
-## - W05_EVO 弹射次数提升至 9 次，每次弹射路径在地面保留高亮红线构成「赛博钉钉网」持续 2.6s，到期全网引爆（覆盖网内及线上 56px 宽度）。
+## 《已读不回 · 夺命连环钉》（W05）与超武《全员已读 · 赛博群轰炸》（W05_EVO）范围弹窗点名与赛博钉钉网实体：
+## - 触发时在一定范围内按短错峰节奏依次点名周围敌人，在每个敌人右上角弹出「钉钉机器人 @所有人」透明抠图弹窗（每个弹窗独立存在 0.6s）并立即结算伤害；
+## - W05 Lv.1~5 覆盖 4 / 5 / 6 / 7 / 8 名敌人（首发 + 3~7 次连环点名），每次伤害递增 +12%，并施加 2.5s +15% 焦虑易伤（仅刷新时长不叠加）；
+## - W05_EVO 覆盖上限提升至 10 名敌人（首发 + 9 次连环），并在点名路径保留高亮红线构成「赛博钉钉网」持续 2.6s，到期全网引爆（覆盖网内及线上 56px 宽度）。
 
 const SOURCE_ID_BASE: StringName = &"W05"
 const SOURCE_ID_EVO: StringName = &"W05_EVO"
 const BOUNCE_RADIUS_PX: float = 340.0
+const POPUP_RANGE_PX: float = 480.0
+const POPUP_RANGE_EVO_PX: float = 560.0
+const POPUP_DURATION_SEC: float = 0.60
+const POPUP_STAGGER_SEC: float = 0.055
 const BOUNCE_DAMAGE_GROWTH: float = 0.12
 const VULN_MULTIPLIER: float = 1.15
 const VULN_DURATION_SEC: float = 2.5
-const BUBBLE_SPEED_PX: float = 1120.0
-const BUBBLE_HIT_RADIUS_PX: float = 24.0
 const WEB_DURATION_SEC: float = 2.6
 const WEB_LINE_HALF_WIDTH_PX: float = 28.0
 const WEB_DETONATE_DMG_MULT: float = 1.85
-const FADE_DURATION_SEC: float = 0.34
-const MAX_FLIGHT_TIME_SEC: float = 1.20
+const FADE_DURATION_SEC: float = 0.28
 const DING_VFX_PATH: String = "res://assets/art/vfx_w05_ding_chain.png"
 
 static var _cached_ding_tex: Texture2D = null
@@ -39,7 +40,9 @@ var _fallback_dir: Vector2 = Vector2.RIGHT
 var _hit_target_ids: Dictionary = {}
 var _bounce_index: int = 0
 var _total_hits: int = 0
-var _flight_elapsed: float = 0.0
+var _spawned_popup_count: int = 0
+var _last_hit_pos: Vector2 = Vector2.ZERO
+var _stagger_timer: float = 0.0
 var _bouncing_done: bool = false
 var _web_active: bool = false
 var _web_elapsed: float = 0.0
@@ -47,9 +50,9 @@ var _web_detonated_flag: bool = false
 var _fade_elapsed: float = 0.0
 var _finished: bool = false
 
+var _popups: Array[Dictionary] = []
 var _segments: Array[Dictionary] = []
 var _web_points: Array[Vector2] = []
-var _trail_points: Array[Vector2] = []
 var _override_enemies: Array[Node2D] = []
 var _use_override_enemies: bool = false
 
@@ -84,6 +87,7 @@ func configure(
 	p_use_override_enemies: bool = false
 ) -> void:
 	global_position = p_origin
+	_last_hit_pos = p_origin
 	_current_target = p_initial_target
 	_fallback_dir = p_fallback_dir.normalized() if p_fallback_dir.length_squared() > 0.0001 else Vector2.RIGHT
 	base_damage = maxf(p_damage, 1.0)
@@ -95,9 +99,8 @@ func configure(
 	forced_super_crit_roll = p_forced_super_crit_roll
 	_override_enemies = p_override_enemies.duplicate()
 	_use_override_enemies = p_use_override_enemies
-	z_index = 64
-	_trail_points.clear()
-	_trail_points.append(p_origin)
+	_stagger_timer = 0.0
+	z_index = 68
 
 func _ready() -> void:
 	queue_redraw()
@@ -105,9 +108,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_current_target = null
 	_override_enemies.clear()
+	_popups.clear()
 	_segments.clear()
 	_web_points.clear()
-	_trail_points.clear()
 
 func _process(delta: float) -> void:
 	var engine_scale: float = Engine.time_scale
@@ -117,24 +120,27 @@ func _process(delta: float) -> void:
 		return
 	step_ding_chain(dt)
 
-## 推进未读气泡弹射、赛博钉钉网倒计时与全网引爆（实机与单测共用）。
+## 推进范围内敌人右上角弹窗点名、弹窗 0.6s 生命周期与超武赛博钉钉网引爆（实机与单测共用）。
 func step_ding_chain(dt: float) -> void:
 	if _finished or dt <= 0.0:
 		return
 
+	_advance_popups(dt)
+
 	if not _bouncing_done:
-		_step_bubble_flight(dt)
+		_step_popup_dispatch(dt)
 	elif _web_active and not _web_detonated_flag:
 		_web_elapsed += dt
 		if _web_elapsed >= WEB_DURATION_SEC:
 			_detonate_cyber_web()
 	else:
-		_fade_elapsed += dt
-		if _fade_elapsed >= FADE_DURATION_SEC:
-			_finished = true
-			completed.emit(_total_hits)
-			queue_free()
-			return
+		if _popups.is_empty():
+			_fade_elapsed += dt
+			if _fade_elapsed >= FADE_DURATION_SEC or not is_evo:
+				_finished = true
+				completed.emit(_total_hits)
+				queue_free()
+				return
 	queue_redraw()
 
 func get_total_hits() -> int:
@@ -142,6 +148,15 @@ func get_total_hits() -> int:
 
 func get_bounce_count() -> int:
 	return maxi(_total_hits - 1, 0)
+
+func get_popup_duration_sec() -> float:
+	return POPUP_DURATION_SEC
+
+func get_active_popup_count() -> int:
+	return _popups.size()
+
+func get_spawned_popup_count() -> int:
+	return _spawned_popup_count
 
 func is_web_active() -> bool:
 	return _web_active and not _web_detonated_flag
@@ -152,42 +167,58 @@ func has_web_detonated() -> bool:
 func get_segment_count() -> int:
 	return _segments.size()
 
-func _step_bubble_flight(dt: float) -> void:
-	_flight_elapsed += dt
-	var step_dist: float = BUBBLE_SPEED_PX * dt
+func _advance_popups(dt: float) -> void:
+	var keep: Array[Dictionary] = []
+	for popup: Dictionary in _popups:
+		var elapsed: float = float(popup["elapsed"]) + dt
+		if elapsed >= POPUP_DURATION_SEC:
+			continue
+		var tgt: Node2D = popup["target"] as Node2D
+		if tgt != null and is_instance_valid(tgt) and _is_target_alive(tgt):
+			popup["last_pos"] = tgt.global_position
+		popup["elapsed"] = elapsed
+		keep.append(popup)
+	_popups = keep
 
-	if _current_target != null and is_instance_valid(_current_target) and _is_target_alive(_current_target):
-		var target_pos: Vector2 = _current_target.global_position
-		var to_t: Vector2 = target_pos - global_position
-		var dist: float = to_t.length()
-		var hit_r: float = BUBBLE_HIT_RADIUS_PX + _get_target_radius(_current_target)
-		if dist <= step_dist + hit_r:
-			var prev_pos: Vector2 = global_position
-			global_position = target_pos
-			_record_segment(prev_pos, target_pos)
-			_apply_hit_and_advance(_current_target)
-			return
-		var dir: Vector2 = to_t / maxf(dist, 0.001)
-		global_position += dir * step_dist
-		_append_trail(global_position)
-	else:
-		# 当前目标失效，尝试就近寻找下一个未命中目标；若无则沿方向飞行并尽快结束
-		var next_t: Node2D = _find_next_target(global_position, BOUNCE_RADIUS_PX)
-		if next_t != null:
-			_current_target = next_t
-			return
-		global_position += _fallback_dir * step_dist
-		_append_trail(global_position)
-		if _flight_elapsed >= 0.35 or _total_hits > 0:
-			_finish_bouncing_phase()
-			return
+func _step_popup_dispatch(dt: float) -> void:
+	_stagger_timer -= dt
+	if _stagger_timer > 0.0:
+		return
 
-	if _flight_elapsed >= MAX_FLIGHT_TIME_SEC:
+	var target: Node2D = _pick_next_target()
+	if target == null:
 		_finish_bouncing_phase()
+		return
 
-func _apply_hit_and_advance(target: Node2D) -> void:
+	var prev_pos: Vector2 = _last_hit_pos
+	var target_pos: Vector2 = target.global_position
+	if _total_hits > 0 or is_evo:
+		_record_segment(prev_pos, target_pos)
+	_last_hit_pos = target_pos
+	_apply_hit_and_spawn_popup(target)
+
+	if _bounce_index >= max_bounces:
+		_finish_bouncing_phase()
+		return
+
+	_bounce_index += 1
+	_stagger_timer = POPUP_STAGGER_SEC
+
+func _pick_next_target() -> Node2D:
+	if _total_hits == 0 and _current_target != null and is_instance_valid(_current_target) and _is_target_alive(_current_target):
+		if not _hit_target_ids.has(_current_target.get_instance_id()):
+			var chosen: Node2D = _current_target
+			_current_target = null
+			return chosen
+	_current_target = null
+	var search_range: float = POPUP_RANGE_EVO_PX if is_evo else POPUP_RANGE_PX
+	var next_in_range: Node2D = _find_next_target(global_position, search_range)
+	if next_in_range != null:
+		return next_in_range
+	return _find_next_target(_last_hit_pos, BOUNCE_RADIUS_PX)
+
+func _apply_hit_and_spawn_popup(target: Node2D) -> void:
 	if target == null or not is_instance_valid(target):
-		_finish_bouncing_phase()
 		return
 	var tid: int = target.get_instance_id()
 	_hit_target_ids[tid] = true
@@ -206,6 +237,17 @@ func _apply_hit_and_advance(target: Node2D) -> void:
 		forced_crit_roll,
 		forced_super_crit_roll
 	)
+
+	var hit_r: float = _get_target_radius(target)
+	_popups.append({
+		"target": target,
+		"last_pos": target.global_position,
+		"hit_r": hit_r,
+		"elapsed": 0.0,
+		"index": _bounce_index,
+	})
+	_spawned_popup_count += 1
+
 	if res.accepted:
 		if target is EnemyBase and is_instance_valid(target):
 			var eb: EnemyBase = target as EnemyBase
@@ -214,37 +256,10 @@ func _apply_hit_and_advance(target: Node2D) -> void:
 			VFXManager.spawn_hit_spark(
 				target.global_position,
 				Color(2.25, 0.30, 0.38, 1.0) if is_evo else Color(2.15, 0.38, 0.42, 1.0),
-				1.15 if is_evo else 0.90
+				1.18 if is_evo else 0.95
 			)
-			if _bounce_index == 0:
-				VFXManager.spawn_comic_pop(
-					target.global_position + Vector2(0.0, -36.0),
-					"@所有人" if is_evo else "钉!",
-					Color(1.0, 0.34, 0.42, 1.0),
-					22 if is_evo else 18
-				)
-			elif _bounce_index % 2 == 0:
-				VFXManager.spawn_comic_pop(
-					target.global_position + Vector2(0.0, -34.0),
-					"99+%d" % _bounce_index,
-					Color(1.0, 0.56, 0.46, 1.0),
-					17
-				)
 		_total_hits += 1
 		hit_recorded.emit(target, _bounce_index, res.final_damage)
-
-	if _bounce_index >= max_bounces:
-		_finish_bouncing_phase()
-		return
-
-	var next_target: Node2D = _find_next_target(global_position, BOUNCE_RADIUS_PX)
-	if next_target == null:
-		_finish_bouncing_phase()
-		return
-
-	_bounce_index += 1
-	_current_target = next_target
-	_flight_elapsed = 0.0
 
 func _finish_bouncing_phase() -> void:
 	_bouncing_done = true
@@ -342,18 +357,10 @@ func _compute_web_centroid() -> Vector2:
 	return sum / float(_web_points.size())
 
 func _record_segment(from_pos: Vector2, to_pos: Vector2) -> void:
-	if _total_hits == 0 and not is_evo:
-		_segments.append({"a": from_pos, "b": to_pos})
-		return
 	if _web_points.is_empty():
 		_web_points.append(from_pos)
 	_web_points.append(to_pos)
 	_segments.append({"a": from_pos, "b": to_pos})
-
-func _append_trail(world_pos: Vector2) -> void:
-	_trail_points.append(world_pos)
-	if _trail_points.size() > 14:
-		_trail_points.pop_front()
 
 func _find_next_target(from_pos: Vector2, radius: float) -> Node2D:
 	var enemies: Array[Node2D] = _gather_enemies()
@@ -394,58 +401,92 @@ func _get_target_radius(node: Node2D) -> float:
 
 func _draw() -> void:
 	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
-	var fade: float = 1.0 if not _bouncing_done or _web_active else clampf(1.0 - _fade_elapsed / FADE_DURATION_SEC, 0.0, 1.0)
-	var a_scale: float = op * fade
-	if a_scale <= 0.01:
+	if op <= 0.01:
 		return
 
-	# 1. 绘制连锁轨迹 / 赛博钉钉网红线
-	var pulse: float = 0.5 + 0.5 * sin((_web_elapsed + _flight_elapsed) * 16.0)
+	var line_fade: float = 1.0 if (not _bouncing_done or _web_active or not _popups.is_empty()) else clampf(1.0 - _fade_elapsed / FADE_DURATION_SEC, 0.0, 1.0)
+	var line_alpha: float = op * line_fade
+	var pulse: float = 0.5 + 0.5 * sin((_web_elapsed + float(_spawned_popup_count) * 0.13) * 16.0)
 	var urgent: float = clampf(_web_elapsed / WEB_DURATION_SEC, 0.0, 1.0) if _web_active else 0.0
-	for seg: Dictionary in _segments:
-		var la: Vector2 = (seg["a"] as Vector2) - global_position
-		var lb: Vector2 = (seg["b"] as Vector2) - global_position
-		if is_evo:
-			# 56px 宽带半透明警告底光 + 高亮霓虹红核心激光线
-			draw_line(la, lb, Color(1.65, 0.14, 0.24, (0.12 + 0.14 * urgent) * a_scale), WEB_LINE_HALF_WIDTH_PX * 2.0, true)
-			draw_line(la, lb, Color(2.25, 0.22, 0.34, (0.72 + 0.24 * pulse) * a_scale), 4.6 + 2.4 * urgent, true)
-			draw_line(la, lb, Color(2.55, 0.88, 0.86, 0.88 * a_scale), 1.8, true)
-			draw_circle(lb, 7.0 + 3.0 * pulse, Color(2.35, 0.32, 0.42, 0.85 * a_scale))
-		else:
-			draw_line(la, lb, Color(2.15, 0.28, 0.36, 0.65 * a_scale), 3.4, true)
-			draw_line(la, lb, Color(2.50, 0.85, 0.85, 0.80 * a_scale), 1.4, true)
 
-	# 2. 绘制高速飞行中的「钉钉机器人 @所有人」抠图弹体（缺失时回退程序化未读红泡）
-	if not _bouncing_done:
-		var ding_tex: Texture2D = get_ding_vfx_texture()
+	# 1. 绘制连环点名脉冲线 / 超武「赛博钉钉网」
+	if line_alpha > 0.01:
+		for seg: Dictionary in _segments:
+			var la: Vector2 = (seg["a"] as Vector2) - global_position
+			var lb: Vector2 = (seg["b"] as Vector2) - global_position
+			if is_evo:
+				draw_line(la, lb, Color(1.65, 0.14, 0.24, (0.12 + 0.14 * urgent) * line_alpha), WEB_LINE_HALF_WIDTH_PX * 2.0, true)
+				draw_line(la, lb, Color(2.25, 0.22, 0.34, (0.72 + 0.24 * pulse) * line_alpha), 4.6 + 2.4 * urgent, true)
+				draw_line(la, lb, Color(2.55, 0.88, 0.86, 0.88 * line_alpha), 1.8, true)
+				draw_circle(lb, 7.0 + 3.0 * pulse, Color(2.35, 0.32, 0.42, 0.85 * line_alpha))
+			else:
+				draw_line(la, lb, Color(2.05, 0.32, 0.42, 0.38 * line_alpha), 2.8, true)
+				draw_line(la, lb, Color(2.45, 0.86, 0.88, 0.55 * line_alpha), 1.2, true)
+
+	# 2. 在每个受击敌人右上角绘制独立持续 0.6s 的「钉钉机器人 @所有人」弹窗
+	var ding_tex: Texture2D = get_ding_vfx_texture()
+	var base_w: float = 152.0 if is_evo else 134.0
+	var aspect: float = 150.0 / 384.0
+	if ding_tex != null and ding_tex.get_width() > 0:
+		aspect = float(ding_tex.get_height()) / float(ding_tex.get_width())
+	var base_h: float = base_w * aspect
+
+	for popup: Dictionary in _popups:
+		var elapsed: float = float(popup["elapsed"])
+		var t: float = clampf(elapsed / POPUP_DURATION_SEC, 0.0, 1.0)
+		var world_pos: Vector2 = popup["last_pos"] as Vector2
+		var hit_r: float = float(popup["hit_r"])
+		var local_enemy: Vector2 = world_pos - global_position
+
+		# Q 弹进场 (0~0.09s) -> 清晰停留 (0.09~0.46s) -> 上浮淡出 (0.46~0.60s)
+		var pop_scale: float = 1.0
+		var pop_alpha: float = 0.96
+		var float_y: float = 0.0
+		if elapsed < 0.09:
+			var k: float = elapsed / 0.09
+			pop_scale = lerpf(0.35, 1.15, k)
+			pop_alpha = lerpf(0.25, 0.98, k)
+		elif elapsed < 0.16:
+			var k2: float = (elapsed - 0.09) / 0.07
+			pop_scale = lerpf(1.15, 1.0, k2)
+		elif elapsed > 0.46:
+			var k3: float = clampf((elapsed - 0.46) / 0.14, 0.0, 1.0)
+			pop_alpha = lerpf(0.96, 0.0, k3)
+			float_y = -14.0 * k3
+		var final_a: float = op * pop_alpha
+		if final_a <= 0.01:
+			continue
+
+		var draw_w: float = base_w * pop_scale
+		var draw_h: float = base_h * pop_scale
+		# 固定锚在敌人右上角，留出清晰间距避免遮挡角色本体
+		var anchor_center: Vector2 = local_enemy + Vector2(hit_r + draw_w * 0.44 + 8.0, -(hit_r + draw_h * 0.58 + 10.0) + float_y)
+		var bubble_bl: Vector2 = anchor_center + Vector2(-draw_w * 0.42, draw_h * 0.42)
+		var enemy_tr: Vector2 = local_enemy + Vector2(hit_r * 0.65, -hit_r * 0.65)
+
+		# 敌人右上角到弹窗左下角的引导小连线与冲击小圆环
+		var accent_col: Color = Color(2.35, 0.24, 0.36, 0.85 * final_a) if is_evo else Color(0.25, 0.72, 2.20, 0.82 * final_a)
+		draw_line(enemy_tr, bubble_bl, accent_col, 2.4, true)
+		if elapsed < 0.22:
+			var ring_t: float = elapsed / 0.22
+			var ring_r: float = lerpf(hit_r * 0.7, hit_r * 1.9, ring_t)
+			draw_arc(local_enemy, ring_r, 0.0, TAU, 20, Color(2.35, 0.30, 0.42, (1.0 - ring_t) * 0.75 * op), 2.6, true)
+
+		var rect: Rect2 = Rect2(anchor_center - Vector2(draw_w * 0.5, draw_h * 0.5), Vector2(draw_w, draw_h))
 		if ding_tex != null:
-			var draw_w: float = 112.0 if is_evo else 92.0
-			var tex_w: float = maxf(float(ding_tex.get_width()), 1.0)
-			var tex_h: float = maxf(float(ding_tex.get_height()), 1.0)
-			var draw_h: float = draw_w * (tex_h / tex_w)
-			var wobble: float = sin(_flight_elapsed * 22.0) * 0.08
-			var glow_col: Color = Color(2.25, 0.22, 0.36, 0.26 * a_scale) if is_evo else Color(1.95, 0.30, 0.42, 0.22 * a_scale)
-			draw_set_transform(Vector2.ZERO, wobble, Vector2.ONE)
-			# 轻柔霓虹外发光底衬，保证暗场高可读且不遮挡敌方弹幕
-			draw_rect(Rect2(-draw_w * 0.54, -draw_h * 0.54, draw_w * 1.08, draw_h * 1.08), glow_col, true)
-			var tint: Color = Color(1.08, 0.94, 0.96, 0.96 * a_scale) if is_evo else Color(1.0, 1.0, 1.0, 0.96 * a_scale)
-			draw_texture_rect(ding_tex, Rect2(-draw_w * 0.5, -draw_h * 0.5, draw_w, draw_h), false, tint)
-			# 右上角未读红点脉冲
-			var badge_pos: Vector2 = Vector2(draw_w * 0.48, -draw_h * 0.44)
-			draw_circle(badge_pos, 6.2 + 1.4 * pulse, Color(2.45, 0.20, 0.28, 0.96 * a_scale))
-			draw_arc(badge_pos, 6.2 + 1.4 * pulse, 0.0, TAU, 16, Color(2.50, 2.40, 2.40, 0.92 * a_scale), 1.4, true)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# 柔和深底衬 + 醒目描边光晕，确保亮/暗地图都清晰可见
+			var pad_rect: Rect2 = rect.grow(5.0)
+			var back_col: Color = Color(0.08, 0.10, 0.18, 0.68 * final_a)
+			var rim_col: Color = Color(2.35, 0.24, 0.38, 0.90 * final_a) if is_evo else Color(0.28, 0.72, 2.30, 0.86 * final_a)
+			draw_rect(pad_rect, back_col, true)
+			draw_rect(pad_rect, rim_col, false, 2.4 if is_evo else 1.8, true)
+			var tint: Color = Color(1.06, 0.96, 0.98, final_a) if is_evo else Color(1.0, 1.0, 1.0, final_a)
+			draw_texture_rect(ding_tex, rect, false, tint)
+			# 弹窗右上角脉冲红点
+			var dot_pos: Vector2 = Vector2(pad_rect.end.x - 2.0, pad_rect.position.y + 2.0)
+			var dot_r: float = (6.8 + 1.6 * sin(t * TAU * 2.0)) * pop_scale
+			draw_circle(dot_pos, dot_r, Color(2.45, 0.20, 0.28, final_a))
+			draw_arc(dot_pos, dot_r, 0.0, TAU, 16, Color(2.50, 2.45, 2.45, 0.92 * final_a), 1.5, true)
 		else:
-			var r: float = 17.0 if is_evo else 14.0
-			draw_circle(Vector2.ZERO, r + 6.0, Color(2.20, 0.20, 0.30, 0.30 * a_scale))
-			draw_circle(Vector2.ZERO, r, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
-			draw_arc(Vector2.ZERO, r, 0.0, TAU, 24, Color(2.50, 0.82, 0.84, 0.98 * a_scale), 2.4, true)
-			var tail: PackedVector2Array = PackedVector2Array([
-				Vector2(-r * 0.65, r * 0.45),
-				Vector2(-r * 1.15, r * 1.05),
-				Vector2(-r * 0.15, r * 0.78),
-			])
-			draw_colored_polygon(tail, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
-			draw_circle(Vector2(r * 0.68, -r * 0.68), 5.5, Color(2.40, 2.35, 2.35, 0.96 * a_scale))
-			draw_circle(Vector2(r * 0.68, -r * 0.68), 3.2, Color(2.35, 0.22, 0.30, 0.98 * a_scale))
-			draw_arc(Vector2.ZERO, r * 0.42, 0.0, TAU, 16, Color(2.50, 2.45, 2.45, 0.95 * a_scale), 2.0, true)
+			draw_rect(rect, Color(0.92, 0.20, 0.30, final_a), true)
+			draw_rect(rect, Color(2.50, 0.86, 0.88, final_a), false, 2.2, true)

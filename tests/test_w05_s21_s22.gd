@@ -127,16 +127,25 @@ func _test_w05_and_evo() -> String:
 		return "W05 未成功发射连锁气泡弹体"
 
 	var chain_ent: WeaponDingChainEntity = spawned_chains[0]
+	if absf(chain_ent.get_popup_duration_sec() - 0.60) > 0.005:
+		wc.ding_chain_spawned.disconnect(on_chain)
+		await _dispose_node(arena)
+		return "W05 右上角弹窗存续时长应为 0.6s，实际 %.2f" % chain_ent.get_popup_duration_sec()
 	chain_ent.hit_recorded.connect(func(_t: Node2D, _bidx: int, dmg: float) -> void:
 		hit_damages.append(dmg)
 	)
+	chain_ent.step_ding_chain(0.02)
+	if chain_ent.get_active_popup_count() < 1:
+		wc.ding_chain_spawned.disconnect(on_chain)
+		await _dispose_node(arena)
+		return "W05 触发后未在敌人右上角生成弹窗"
 	for _step: int in range(80):
 		if not is_instance_valid(chain_ent):
 			break
 		chain_ent.step_ding_chain(0.04)
 	await get_tree().process_frame
 
-	# Lv.1 首次命中 + 3 次弹射 = 4 次命中
+	# Lv.1 首次命中 + 3 次连环点名 = 4 次命中
 	if hit_damages.size() != 4:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
