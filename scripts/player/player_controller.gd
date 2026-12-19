@@ -190,6 +190,8 @@ var _death_defy_overlay_base_scale: float = 0.22
 ## 临时粉金护盾值（如 S12《爱你老己》溢出治疗转化的护盾，优先吸收受击伤害）。
 var temp_shield_hp: float = 0.0
 var _temp_shield_timer: float = 0.0
+var _temp_crit_bonus: float = 0.0
+var _temp_crit_timer: float = 0.0
 ## 最大冲刺充能次数。
 var max_dash_charges: int = 1
 ## 当前可用冲刺充能次数。
@@ -295,7 +297,7 @@ func get_hit_flash_material() -> ShaderMaterial:
 
 ## 返回主角当前基础暴击率（不含临时擦弹专注加成）。
 func get_base_crit_chance() -> float:
-	return base_crit_chance
+	return base_crit_chance + (_temp_crit_bonus if _temp_crit_timer > _EPSILON else 0.0)
 
 ## 返回当前生效的经验球磁吸拾取半径（px）。
 func get_pickup_radius_px() -> float:
@@ -366,6 +368,17 @@ func add_pickup_radius_bonus(delta_px: float) -> void:
 func add_crit_chance_bonus(delta_crit: float) -> void:
 	base_crit_chance = maxf(base_crit_chance + delta_crit, 0.0)
 
+## 赋予限时暴击率增益（如 S22 疯狂暴击时刻：8.0s 暴击率 +60%）。
+func apply_temp_crit_boost(bonus_crit: float, duration_sec: float) -> void:
+	if is_dead or bonus_crit <= 0.0 or duration_sec <= 0.0:
+		return
+	_temp_crit_bonus = maxf(_temp_crit_bonus, bonus_crit)
+	_temp_crit_timer = maxf(_temp_crit_timer, duration_sec)
+
+## 查询当前限时暴击率增益。
+func get_temp_crit_bonus() -> float:
+	return _temp_crit_bonus if _temp_crit_timer > _EPSILON else 0.0
+
 ## 调整最大生命值（最低保留 MIN_MAX_HP_FLOOR），可选同步回复指定生命值。
 func add_max_hp(delta_hp: float, heal_amount: float = 0.0) -> void:
 	max_hp = maxf(max_hp + delta_hp, MIN_MAX_HP_FLOOR)
@@ -430,6 +443,8 @@ func reset_stat_modifiers() -> void:
 	coffee_aura_active = false
 	temp_shield_hp = 0.0
 	_temp_shield_timer = 0.0
+	_temp_crit_bonus = 0.0
+	_temp_crit_timer = 0.0
 	death_defy_level = 0
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
@@ -1117,6 +1132,10 @@ func _tick_timers(dt: float) -> void:
 		_temp_shield_timer = _decrement_timer(_temp_shield_timer, dt)
 		if _temp_shield_timer <= _EPSILON:
 			temp_shield_hp = 0.0
+	if _temp_crit_timer > 0.0:
+		_temp_crit_timer = _decrement_timer(_temp_crit_timer, dt)
+		if _temp_crit_timer <= _EPSILON:
+			_temp_crit_bonus = 0.0
 	if _death_defy_invuln_timer > 0.0:
 		_death_defy_invuln_timer = _decrement_timer(_death_defy_invuln_timer, dt)
 		current_hp = maxf(current_hp, 1.0)

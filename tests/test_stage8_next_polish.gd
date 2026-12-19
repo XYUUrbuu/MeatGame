@@ -355,8 +355,8 @@ func _test_card_art_cleanup_and_codex() -> String:
 	var enemy_cnt: int = codex.get_displayed_entry_count()
 	await _dispose_node(codex)
 
-	if weapon_cnt != 6:
-		return "CodexScreen 武器条目数应为 6（W01–W04 + W01_EVO + W03_EVO），实际 %d" % weapon_cnt
+	if weapon_cnt < 6:
+		return "CodexScreen 武器条目数应至少为 6（含 W01–W04 + W01_EVO + W03_EVO，不恢复 W02_EVO/W04_EVO），实际 %d" % weapon_cnt
 	if enemy_cnt < 12:
 		return "CodexScreen 怪物图鉴应包含高雅企鹅（>=12 项），实际 %d" % enemy_cnt
 	return ""

@@ -15,14 +15,17 @@ const WEAPON_ID_KATANA: StringName = &"W01"
 const WEAPON_ID_KEYCAP_SMG: StringName = &"W02"
 const WEAPON_ID_MUYU: StringName = &"W03"
 const WEAPON_ID_TRUCK: StringName = &"W04"
+const WEAPON_ID_DING_CHAIN: StringName = &"W05"
 const WEAPON_ID_KATANA_EVO: StringName = &"W01_EVO"
 const WEAPON_ID_MUYU_EVO: StringName = &"W03_EVO"
-## Demo 首批 4 把默认基础武器资源路径。
+const WEAPON_ID_DING_CHAIN_EVO: StringName = &"W05_EVO"
+## 默认基础武器资源路径。
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
 	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
 	"res://data/weapons/res_wpn_w03_muyu.tres",
 	"res://data/weapons/res_wpn_w04_truck.tres",
+	"res://data/weapons/res_wpn_w05_ding_chain.tres",
 ]
 
 const _KATANA_HALF_ARC_RAD: float = 1.18
@@ -115,6 +118,19 @@ const _NO_SUCH_TARGETS: Array[int] = [3, 4, 5, 6, 7]
 const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.25, 0.30, 0.35, 0.40, 0.45]
 const _NO_SUCH_DAMAGES: Array[float] = [58.0, 80.0, 104.0, 132.0, 165.0]
 const _NO_SUCH_VANISH_SECS: Array[float] = [0.65, 0.75, 0.85, 0.95, 1.05]
+## 《已读不回 · 夺命连环钉》（W05）Lv.1–Lv.5 弹射次数与精确冷却表（1.85s → 1.25s）；超武固定 9 次弹射。
+const _W05_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 7]
+const _W05_COOLDOWNS: Array[float] = [1.85, 1.70, 1.55, 1.40, 1.25]
+const _W05_EVO_BOUNCE_COUNT: int = 9
+## 《你小子真刑 · 电子手铐》（S21）Lv.1–Lv.3 冷却、最大拴住敌人数、持续时长与伤害传导比例表。
+const _HANDCUFF_COOLDOWNS: Array[float] = [14.0, 12.5, 11.0]
+const _HANDCUFF_MAX_LINKED: Array[int] = [4, 5, 6]
+const _HANDCUFF_DURATIONS: Array[float] = [4.0, 4.5, 5.0]
+const _HANDCUFF_TRANSFER_RATIOS: Array[float] = [0.25, 0.32, 0.40]
+## 《疯狂星期四 · V 我 50》（S22）Lv.1–Lv.3 空投冷却、炸鸡流星雨发数与全家桶护盾表。
+const _CRAZY_THURSDAY_COOLDOWNS: Array[float] = [20.0, 18.0, 16.0]
+const _CRAZY_THURSDAY_METEORS: Array[int] = [12, 16, 20]
+const _CRAZY_THURSDAY_SHIELDS: Array[float] = [30.0, 45.0, 60.0]
 ## 《咧嘴暴击猫》（R19）暴击显现特效冷却（1.15s 防高频刷屏）与每层猫扑溅射基础伤害。
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
 const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 24.0
@@ -236,6 +252,12 @@ signal winter_domain_spawned(domain: SkillWinterDomainEntity)
 signal daipai_spawned(entity: SkillDaipaiEntity)
 ## 《查无此人》（S18）发动档案注销抹除与隐匿相位时发出的信号。
 signal no_such_person_spawned(entity: SkillNoSuchPersonEntity)
+## 《已读不回 · 夺命连环钉》（W05 / W05_EVO）发射未读气泡弹体时发出的信号。
+signal ding_chain_spawned(entity: WeaponDingChainEntity)
+## 《你小子真刑 · 电子手铐》（S21）触发红蓝警戒锁链时发出的信号。
+signal handcuff_link_spawned(entity: SkillHandcuffLinkEntity)
+## 《疯狂星期四 · V 我 50》（S22）空投全家桶交互箱时发出的信号。
+signal crazy_thursday_spawned(entity: SkillCrazyThursdayEntity)
 ## 《咧嘴暴击猫》（R19）在暴击位置弹出梗图显灵特效时发出的信号。
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
@@ -256,6 +278,7 @@ var bonus_range_multiplier: float = 1.0
 
 var _player: PlayerController = null
 var _run_state: RunState = null
+var _level_up_manager: LevelUpManager = null
 var _slots: Array[_WeaponSlot] = []
 var _katana_swing_sign: float = 1.0
 var _katana_evo_swing_count: int = 0
@@ -284,6 +307,13 @@ var _daipai_level: int = 0
 var _daipai_cooldown: float = 0.0
 var _no_such_level: int = 0
 var _no_such_cooldown: float = 0.0
+var _handcuff_level: int = 0
+var _handcuff_cooldown: float = 0.0
+var _crazy_thursday_level: int = 0
+var _crazy_thursday_cooldown: float = 0.0
+var _active_crazy_thursday_crate: SkillCrazyThursdayEntity = null
+var _temp_atk_speed_cd_mult: float = 1.0
+var _temp_atk_speed_timer: float = 0.0
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _auto_skill_stagger_timer: float = 0.0
@@ -343,6 +373,10 @@ func setup(p_player: PlayerController) -> void:
 func bind_run_state(p_run_state: RunState) -> void:
 	_run_state = p_run_state
 	_sync_run_state_weapons()
+
+## 显式绑定 LevelUpManager（供 S22 白嫖盲盒抽取未满级普通遗物）。
+func bind_level_up_manager(p_lum: LevelUpManager) -> void:
+	_level_up_manager = p_lum
 
 ## 确保 PoolManager 中已注册玩家投射物对象池（上限 250，对齐 SSOT）。
 func ensure_projectile_pool() -> void:
@@ -501,6 +535,30 @@ static func get_truck_half_width(level: int) -> float:
 static func get_truck_speed(level: int) -> float:
 	return _TRUCK_BASE_SPEED + float(maxi(level, 1) - 1) * _TRUCK_SPEED_BONUS_PER_LV
 
+## 查询 W05 / W05_EVO 在指定等级下的连锁弹射次数（Lv.1~5: 3/4/5/6/7；EVO: 9）。
+static func get_ding_chain_bounce_count(level: int, is_evo: bool = false) -> int:
+	if is_evo:
+		return _W05_EVO_BOUNCE_COUNT
+	var idx: int = clampi(level - 1, 0, _W05_BOUNCE_COUNTS.size() - 1)
+	return _W05_BOUNCE_COUNTS[idx]
+
+## 查询 W05 在指定等级下的基础冷却时间（1.85s → 1.25s）。
+static func get_ding_chain_base_cooldown(level: int) -> float:
+	var idx: int = clampi(level - 1, 0, _W05_COOLDOWNS.size() - 1)
+	return _W05_COOLDOWNS[idx]
+
+## 赋予限时攻速增益（如 S22 疯狂暴击时刻：8.0s 攻速 +25%，即冷却倍率 0.80）。
+func apply_temp_attack_speed_boost(speed_bonus_ratio: float, duration_sec: float) -> void:
+	if speed_bonus_ratio <= 0.0 or duration_sec <= 0.0:
+		return
+	var cd_mult: float = 1.0 / (1.0 + speed_bonus_ratio)
+	_temp_atk_speed_cd_mult = minf(_temp_atk_speed_cd_mult, cd_mult)
+	_temp_atk_speed_timer = maxf(_temp_atk_speed_timer, duration_sec)
+
+## 查询当前限时攻速对应的冷却倍率（常态 1.0）。
+func get_temp_attack_speed_cooldown_multiplier() -> float:
+	return _temp_atk_speed_cd_mult if _temp_atk_speed_timer > 0.00001 else 1.0
+
 ## 重置全部武器等级、超进化状态、全局倍率修正与冷却，并同步回 RunState.weapons。
 func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
@@ -538,6 +596,15 @@ func reset_progression() -> void:
 	_daipai_cooldown = 0.0
 	_no_such_level = 0
 	_no_such_cooldown = 0.0
+	_handcuff_level = 0
+	_handcuff_cooldown = 0.0
+	_crazy_thursday_level = 0
+	_crazy_thursday_cooldown = 0.0
+	if _active_crazy_thursday_crate != null and is_instance_valid(_active_crazy_thursday_crate):
+		_active_crazy_thursday_crate.queue_free()
+	_active_crazy_thursday_crate = null
+	_temp_atk_speed_cd_mult = 1.0
+	_temp_atk_speed_timer = 0.0
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	_auto_skill_stagger_timer = 0.0
@@ -1241,6 +1308,142 @@ func trigger_no_such_person_cast() -> SkillNoSuchPersonEntity:
 	no_such_person_spawned.emit(entity)
 	return entity
 
+## 设置《你小子真刑 · 电子手铐》（S21）技能等级（0=未拥有，1..3=Lv.1..Lv.3）。
+func set_handcuff_link_level(lv: int) -> void:
+	var prev: int = _handcuff_level
+	_handcuff_level = clampi(lv, 0, _HANDCUFF_COOLDOWNS.size())
+	if _handcuff_level > 0 and prev <= 0:
+		_handcuff_cooldown = 0.35
+	elif _handcuff_level > 0:
+		_handcuff_cooldown = minf(_handcuff_cooldown, get_handcuff_link_cooldown())
+
+func get_handcuff_link_level() -> int:
+	return _handcuff_level
+
+func get_handcuff_link_cooldown() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_COOLDOWNS.size() - 1)
+	return maxf(_HANDCUFF_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 5.0)
+
+func get_handcuff_link_max_linked() -> int:
+	if _handcuff_level <= 0:
+		return 0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_MAX_LINKED.size() - 1)
+	return _HANDCUFF_MAX_LINKED[idx]
+
+func get_handcuff_link_duration() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_DURATIONS.size() - 1)
+	return _HANDCUFF_DURATIONS[idx]
+
+func get_handcuff_link_transfer_ratio() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_TRANSFER_RATIOS.size() - 1)
+	return _HANDCUFF_TRANSFER_RATIOS[idx]
+
+## 立即发动《你小子真刑 · 电子手铐》：锁定主锚点并以红蓝警戒锁链拴住周围敌人并传导真实伤害。
+func trigger_handcuff_link_cast() -> SkillHandcuffLinkEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _handcuff_level <= 0:
+		return null
+	var entity: SkillHandcuffLinkEntity = SkillHandcuffLinkEntity.new()
+	entity.configure(
+		_player.global_position,
+		_handcuff_level,
+		get_handcuff_link_max_linked(),
+		get_handcuff_link_duration(),
+		get_handcuff_link_transfer_ratio()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(entity)
+	_handcuff_cooldown = get_handcuff_link_cooldown()
+	handcuff_link_spawned.emit(entity)
+	return entity
+
+## 设置《疯狂星期四 · V 我 50》（S22）技能等级（0=未拥有，1..3=Lv.1..Lv.3）。
+func set_crazy_thursday_level(lv: int) -> void:
+	var prev: int = _crazy_thursday_level
+	_crazy_thursday_level = clampi(lv, 0, _CRAZY_THURSDAY_COOLDOWNS.size())
+	if _crazy_thursday_level > 0 and prev <= 0:
+		_crazy_thursday_cooldown = 0.45
+	elif _crazy_thursday_level > 0:
+		_crazy_thursday_cooldown = minf(_crazy_thursday_cooldown, get_crazy_thursday_cooldown())
+
+func get_crazy_thursday_level() -> int:
+	return _crazy_thursday_level
+
+func get_crazy_thursday_cooldown() -> float:
+	if _crazy_thursday_level <= 0:
+		return 0.0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_COOLDOWNS.size() - 1)
+	return maxf(_CRAZY_THURSDAY_COOLDOWNS[idx] * bonus_cooldown_multiplier * skill_cooldown_multiplier * maxf(fever_cooldown_multiplier, 0.1), 8.0)
+
+func get_crazy_thursday_meteor_count() -> int:
+	if _crazy_thursday_level <= 0:
+		return 0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_METEORS.size() - 1)
+	return _CRAZY_THURSDAY_METEORS[idx]
+
+func get_crazy_thursday_shield_amount() -> float:
+	if _crazy_thursday_level <= 0:
+		return 0.0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_SHIELDS.size() - 1)
+	return _CRAZY_THURSDAY_SHIELDS[idx]
+
+func get_active_crazy_thursday_crate() -> SkillCrazyThursdayEntity:
+	if _active_crazy_thursday_crate != null and is_instance_valid(_active_crazy_thursday_crate) and _active_crazy_thursday_crate.is_crate_active():
+		return _active_crazy_thursday_crate
+	return null
+
+## 立即在主角周围 220~420px 可通行区域空投 1 个「V 我 50 全家桶」交互箱（场上最多同时存在 1 个）。
+func trigger_crazy_thursday_airdrop(pos_override: Vector2 = Vector2.INF) -> SkillCrazyThursdayEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _crazy_thursday_level <= 0:
+		return null
+	if get_active_crazy_thursday_crate() != null:
+		return null
+	var drop_pos: Vector2 = pos_override if pos_override.is_finite() else _pick_walkable_airdrop_pos(_player.global_position, 220.0, 420.0)
+	var crate: SkillCrazyThursdayEntity = SkillCrazyThursdayEntity.new()
+	crate.configure(
+		drop_pos,
+		_player,
+		self,
+		_level_up_manager,
+		_run_state,
+		_crazy_thursday_level,
+		get_crazy_thursday_meteor_count(),
+		get_crazy_thursday_shield_amount(),
+		bonus_damage_multiplier,
+		_player.get_base_crit_chance()
+	)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(crate)
+	_active_crazy_thursday_crate = crate
+	_crazy_thursday_cooldown = get_crazy_thursday_cooldown()
+	crazy_thursday_spawned.emit(crate)
+	return crate
+
+func _pick_walkable_airdrop_pos(origin: Vector2, min_r: float, max_r: float) -> Vector2:
+	var limit: float = 1260.0
+	var is_rainforest: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+	for _attempt: int in range(16):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(min_r, max_r)
+		var cand: Vector2 = origin + Vector2.from_angle(ang) * dist
+		cand.x = clampf(cand.x, -limit, limit)
+		cand.y = clampf(cand.y, -limit, limit)
+		if is_rainforest:
+			var river_y: float = StageEnvironmentLayer.sample_rainforest_river_y(cand.x)
+			if absf(cand.y - river_y) < 110.0:
+				continue
+		if cand.distance_to(origin) >= min_r * 0.8:
+			return cand
+	var fallback: Vector2 = origin + Vector2(min_r + 40.0, 0.0)
+	fallback.x = clampf(fallback.x, -limit, limit)
+	fallback.y = clampf(fallback.y, -limit, limit)
+	return fallback
+
 ## 设置《咧嘴暴击猫》（R19）层数（>0 时每次暴击均会在战场上弹出 R19.png 咧嘴猫特效并引爆猫扑溅射）。
 func set_grin_cat_stacks(stacks: int) -> void:
 	_grin_cat_stacks = maxi(stacks, 0)
@@ -1329,6 +1532,11 @@ func step_weapons(
 	if _player == null or not is_instance_valid(_player) or _player.is_dead:
 		return 0
 	var dt: float = maxf(combat_delta, 0.0)
+	if _temp_atk_speed_timer > 0.0:
+		_temp_atk_speed_timer = maxf(_temp_atk_speed_timer - dt, 0.0)
+		if _temp_atk_speed_timer <= 0.00001:
+			_temp_atk_speed_timer = 0.0
+			_temp_atk_speed_cd_mult = 1.0
 	var fired_count: int = 0
 	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
 
@@ -1430,6 +1638,21 @@ func step_weapons(
 			if trigger_no_such_person_cast() != null:
 				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
+
+	if _handcuff_level > 0:
+		if _handcuff_cooldown > 0.0:
+			_handcuff_cooldown = maxf(_handcuff_cooldown - dt, 0.0)
+		if _handcuff_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_handcuff_link_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _crazy_thursday_level > 0:
+		if _crazy_thursday_cooldown > 0.0:
+			_crazy_thursday_cooldown = maxf(_crazy_thursday_cooldown - dt, 0.0)
+		if _crazy_thursday_cooldown <= 0.00001 and get_active_crazy_thursday_crate() == null:
+			if trigger_crazy_thursday_airdrop() != null:
+				fired_count += 1
 	return fired_count
 
 func _pick_hupowang_target(enemies: Array[Node2D]) -> Vector2:
@@ -1494,6 +1717,8 @@ func _execute_slot(
 		return _cast_katana_evo(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.id == WEAPON_ID_MUYU_EVO:
 		return _cast_muyu_evo(slot, scaled_damage, total_crit, _player.global_position, enemies, forced_crit_roll, forced_super_crit_roll)
+	if data.id == WEAPON_ID_DING_CHAIN or data.id == WEAPON_ID_DING_CHAIN_EVO:
+		return _cast_ding_chain(slot, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 0 or data.id == WEAPON_ID_KATANA:
 		return _cast_katana(data, scaled_damage, total_crit, origin, aim_dir, enemies, forced_crit_roll, forced_super_crit_roll)
 	if data.archetype == 2 or data.id == WEAPON_ID_MUYU:
@@ -2010,6 +2235,56 @@ func _cast_katana_evo(
 		crit_sword_wave_spawned.emit(wave, ctx)
 	return true
 
+func _cast_ding_chain(
+	slot: _WeaponSlot,
+	damage: float,
+	crit_chance: float,
+	origin: Vector2,
+	aim_dir: Vector2,
+	enemies: Array[Node2D],
+	forced_crit_roll: float,
+	forced_super_crit_roll: float
+) -> bool:
+	var data: WeaponData = slot.data
+	var is_evo: bool = (data.id == WEAPON_ID_DING_CHAIN_EVO) or slot.evolved
+	var max_bounces: int = get_ding_chain_bounce_count(slot.level, is_evo)
+	var range_limit: float = get_effective_weapon_range(data.id)
+	var nearest: Node2D = null
+	var best_d2: float = range_limit * range_limit
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var d2: float = origin.distance_squared_to(enemy.global_position)
+		if d2 <= best_d2:
+			best_d2 = d2
+			nearest = enemy
+	var launch_dir: Vector2 = (nearest.global_position - origin).normalized() if (nearest != null and nearest.global_position.distance_squared_to(origin) > 1.0) else aim_dir
+	var shot_count: int = 1 + bonus_projectile_count
+	var host: Node = _player.get_parent() if _player != null and is_instance_valid(_player) and _player.get_parent() != null else self
+	for i: int in range(shot_count):
+		var angle_off: float = (float(i) - float(shot_count - 1) * 0.5) * 0.14
+		var entity: WeaponDingChainEntity = WeaponDingChainEntity.new()
+		entity.configure(
+			origin,
+			nearest,
+			launch_dir.rotated(angle_off),
+			damage,
+			crit_chance,
+			max_bounces,
+			is_evo,
+			forced_crit_roll,
+			forced_super_crit_roll,
+			[],
+			false
+		)
+		host.add_child(entity)
+		ding_chain_spawned.emit(entity)
+	if is_inside_tree():
+		EventBus.weapon_cast.emit(data.id, origin, launch_dir)
+	return true
+
 func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: Array[Node2D]) -> Vector2:
 	var in_range: Array[Node2D] = []
 	var range_sq: float = max_range * max_range
@@ -2074,7 +2349,11 @@ func _find_slot(weapon_id: StringName) -> _WeaponSlot:
 	return null
 
 func _compute_raw_cooldown(slot: _WeaponSlot) -> float:
-	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * maxf(bonus_cooldown_multiplier, 0.1) * maxf(skill_cooldown_multiplier, 0.1) * maxf(fever_cooldown_multiplier, 0.1)
+	var temp_cd: float = get_temp_attack_speed_cooldown_multiplier()
+	var global_mult: float = maxf(bonus_cooldown_multiplier, 0.1) * maxf(skill_cooldown_multiplier, 0.1) * maxf(fever_cooldown_multiplier, 0.1) * temp_cd
+	if slot.data != null and slot.data.id == WEAPON_ID_DING_CHAIN and not slot.evolved:
+		return maxf(get_ding_chain_base_cooldown(slot.level) * global_mult, 0.01)
+	var cd_mult: float = get_weapon_cooldown_multiplier(slot.level) * global_mult
 	return maxf(slot.data.base_cooldown * cd_mult, 0.01)
 
 func _sync_run_state_weapons() -> void:

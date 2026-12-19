@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S21_HANDCUFF_LINK"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"control", &"chain", &"meme"])
+display_name = "你小子真刑 · 电子手铐"
+description_bbcode = "周期锁定场上血量最高的精英或 Boss 为主锚点，用发光红蓝警戒锁链拴住周围 [color=#4dff88]420px[/color] 内至多 [color=#4dff88]4 / 5 / 6[/color] 名敌人（持续 [color=#4dff88]4.0 / 4.5 / 5.0s[/color]，冷却 [color=#4dff88]14.0 / 12.5 / 11.0s[/color]）。\n• 禁锢减速：被拴目标移速 [color=#7eeeff]-35%[/color] 且被软约束在距主锚点 [color=#4dff88]240px[/color] 内（Boss 仅减速不强拉）\n• 伤害传导：任意被拴目标受击时，其余存活被拴目标同步承受 [color=#ffd84d]25% / 32% / 40%[/color] 真实传导伤害"
+evolution_preview = "升至 Lv.3 满阶：锁链上限 6 人、持续 5.0s、伤害传导高达 40% 且冷却缩至 11.0s！"

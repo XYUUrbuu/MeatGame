@@ -430,6 +430,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "赛博功德钟 · 大超度"
 		&"W04":
 			return "次元大运卡车"
+		&"W05":
+			return "已读不回 · 夺命连环钉"
+		&"W05_EVO":
+			return "全员已读 · 赛博群轰炸"
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·绝命截稿"
 		&"S04_HUPOWANG":
@@ -456,6 +460,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "带派不老铁"
 		&"S18_NO_SUCH_PERSON":
 			return "查无此人"
+		&"S21_HANDCUFF_LINK":
+			return "你小子真刑 · 电子手铐"
+		&"S22_CRAZY_THURSDAY":
+			return "疯狂星期四 · V 我 50"
 		&"R19_grin_cat":
 			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":

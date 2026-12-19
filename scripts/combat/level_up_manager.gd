@@ -20,6 +20,7 @@ const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
 	"res://data/weapons/res_wpn_w03_muyu.tres",
 	"res://data/weapons/res_wpn_w04_truck.tres",
+	"res://data/weapons/res_wpn_w05_ding_chain.tres",
 ]
 const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r07_red_scarf.tres",
@@ -54,6 +55,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s16_winter_is_coming.tres",
 	"res://data/relics/res_relic_s17_daipai.tres",
 	"res://data/relics/res_relic_s18_no_such_person.tres",
+	"res://data/relics/res_relic_s21_handcuff_link.tres",
+	"res://data/relics/res_relic_s22_crazy_thursday.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -179,8 +182,10 @@ func setup(
 	_weapon_controller = p_weapon_controller
 	_run_state = p_run_state
 	_orb_parent = p_orb_parent
-	if _weapon_controller != null and _run_state != null:
-		_weapon_controller.bind_run_state(_run_state)
+	if _weapon_controller != null:
+		_weapon_controller.bind_level_up_manager(self)
+		if _run_state != null:
+			_weapon_controller.bind_run_state(_run_state)
 	XPOrb.ensure_pool()
 	if load_defaults and _weapon_pool.is_empty() and _relic_pool.is_empty():
 		load_default_pools()
@@ -723,6 +728,12 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S18_NO_SUCH_PERSON":
 			if _weapon_controller != null:
 				_weapon_controller.set_no_such_person_level(get_relic_stacks(&"S18_NO_SUCH_PERSON"))
+		&"S21_HANDCUFF_LINK":
+			if _weapon_controller != null:
+				_weapon_controller.set_handcuff_link_level(get_relic_stacks(&"S21_HANDCUFF_LINK"))
+		&"S22_CRAZY_THURSDAY":
+			if _weapon_controller != null:
+				_weapon_controller.set_crazy_thursday_level(get_relic_stacks(&"S22_CRAZY_THURSDAY"))
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:
@@ -793,8 +804,8 @@ func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
 	if card.is_upgrade:
 		var prev_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(current_level)))
 		var next_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(next_level)))
-		var prev_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(current_level)
-		var next_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level)
+		var prev_cd: float = WeaponController.get_ding_chain_base_cooldown(current_level) if wpn.id == WeaponController.WEAPON_ID_DING_CHAIN else (wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(current_level))
+		var next_cd: float = WeaponController.get_ding_chain_base_cooldown(next_level) if wpn.id == WeaponController.WEAPON_ID_DING_CHAIN else (wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level))
 		var base_desc: String = wpn.description_bbcode
 		var delta_line: String = "\n• 伤害：%d → [color=#4dff88]%d[/color]\n• 冷却：%.2fs → [color=#4dff88]%.2fs[/color]" % [prev_dmg, next_dmg, prev_cd, next_cd]
 		if wpn.id == WeaponController.WEAPON_ID_MUYU or wpn.archetype == 2:
@@ -805,6 +816,10 @@ func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
 			var prev_w: int = int(roundf(WeaponController.get_truck_half_width(current_level) * 2.0))
 			var next_w: int = int(roundf(WeaponController.get_truck_half_width(next_level) * 2.0))
 			delta_line += "\n• 车宽：%dpx → [color=#4dff88]%dpx[/color]" % [prev_w, next_w]
+		elif wpn.id == WeaponController.WEAPON_ID_DING_CHAIN:
+			var prev_b: int = WeaponController.get_ding_chain_bounce_count(current_level, false)
+			var next_b: int = WeaponController.get_ding_chain_bounce_count(next_level, false)
+			delta_line += "\n• 弹射：%d 次 → [color=#4dff88]%d 次[/color]" % [prev_b, next_b]
 		card.description_bbcode = base_desc + delta_line
 	else:
 		card.description_bbcode = wpn.description_bbcode if not wpn.description_bbcode.is_empty() else "解锁新武器参与自动循环攻击。"
@@ -829,7 +844,7 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	elif relic.id == &"S15_NAH_ID_WIN":
 		card.badge_text = "×1 (限选1次)"
 		card.category_label = "限定梗技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON" or relic.id == &"S21_HANDCUFF_LINK" or relic.id == &"S22_CRAZY_THURSDAY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S10_DRAGON_DANMAKU_CARP":

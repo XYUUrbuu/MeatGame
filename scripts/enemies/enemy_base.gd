@@ -147,7 +147,7 @@ func set_external_speed_multiplier(mult: float) -> void:
 func apply_frost_slow(mult: float, duration_sec: float = 0.45) -> void:
 	if is_dead or duration_sec <= 0.0:
 		return
-	var floor_mult: float = 0.68 if is_boss_enemy else 0.30
+	var floor_mult: float = 0.65 if is_boss_enemy else 0.30
 	var clamped: float = clampf(mult, floor_mult, 1.0)
 	var was_slowed: bool = _frost_slow_timer > _EPSILON
 	_frost_slow_multiplier = minf(_frost_slow_multiplier, clamped) if was_slowed else clamped
@@ -234,22 +234,32 @@ func apply_taunt(world_pos: Vector2, duration_sec: float) -> void:
 	_taunt_target_pos = world_pos
 	_taunt_timer = maxf(_taunt_timer, duration_sec)
 
-## 施加限时易伤标记（如《拉群开会·全员对齐》，使受击伤害乘以 mult）。
+## 施加限时易伤标记（如《拉群开会·全员对齐》与 W05 焦虑易伤，使受击伤害乘以 mult，不叠层仅刷新时长）。
 func apply_vulnerability(mult: float, duration_sec: float) -> void:
 	if is_dead or duration_sec <= 0.0:
 		return
 	_vulnerable_mult = maxf(_vulnerable_mult, clampf(mult, 1.0, 3.0))
 	_vulnerable_timer = maxf(_vulnerable_timer, duration_sec)
 
+## 查询当前易伤倍率（未处于易伤状态返回 1.0）。
+func get_vulnerability_multiplier() -> float:
+	return _vulnerable_mult if _vulnerable_timer > _EPSILON else 1.0
+
+## 查询当前易伤剩余秒数。
+func get_vulnerability_remaining() -> float:
+	return maxf(_vulnerable_timer, 0.0)
+
 ## 接收来自 DamagePipeline 的伤害结算；若本击致死返回 true。
 func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	if is_dead or amount <= 0.0:
 		return false
 	var eff_amount: float = amount
-	if is_stagger_broken():
-		eff_amount *= STAGGER_VULN_MULTIPLIER
-	if _vulnerable_timer > _EPSILON:
-		eff_amount *= _vulnerable_mult
+	var is_true_dmg: bool = ctx != null and ctx.is_true_damage
+	if not is_true_dmg:
+		if is_stagger_broken():
+			eff_amount *= STAGGER_VULN_MULTIPLIER
+		if _vulnerable_timer > _EPSILON:
+			eff_amount *= _vulnerable_mult
 	current_hp = maxf(current_hp - eff_amount, 0.0)
 	_on_damaged_feedback()
 	if stagger_enabled and not is_stagger_broken() and current_hp > _EPSILON:

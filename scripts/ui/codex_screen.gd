@@ -13,8 +13,10 @@ const WEAPON_CODEX_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
 	"res://data/weapons/res_wpn_w03_muyu.tres",
 	"res://data/weapons/res_wpn_w04_truck.tres",
+	"res://data/weapons/res_wpn_w05_ding_chain.tres",
 	"res://data/weapons/res_wpn_w01_evo.tres",
 	"res://data/weapons/res_wpn_w03_evo.tres",
+	"res://data/weapons/res_wpn_w05_evo.tres",
 ]
 
 signal closed()

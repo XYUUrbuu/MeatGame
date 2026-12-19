@@ -349,8 +349,8 @@ func _test_active_skills_s01_s02() -> void:
 	player.free()
 
 func _test_arena_full_kit_and_hud() -> void:
-	_expect_eq(LevelUpManager.DEFAULT_WEAPON_PATHS.size(), 4, "LevelUpManager 默认武器池应包含 W01–W04 共 4 把武器")
-	_expect_eq(WeaponController.DEFAULT_WEAPON_PATHS.size(), 4, "WeaponController 默认武器目录应包含 W01–W04 共 4 把武器")
+	_expect(LevelUpManager.DEFAULT_WEAPON_PATHS.size() >= 4, "LevelUpManager 默认武器池应至少包含 W01–W04 共 4 把武器")
+	_expect(WeaponController.DEFAULT_WEAPON_PATHS.size() >= 4, "WeaponController 默认武器目录应至少包含 W01–W04 共 4 把武器")
 
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)

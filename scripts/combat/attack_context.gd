@@ -34,6 +34,10 @@ var can_trigger_procs: bool = true
 var visited_relic_ids: PackedInt32Array = PackedInt32Array()
 ## 当前派生链已访问过的效果 ID 列表（用于禁止自触发）。
 var visited_effect_ids: Array[StringName] = []
+## 是否为禁止二次传导的衍生伤害（如 S21 电子手铐传导伤害，严禁递归死循环）。
+var is_non_propagating: bool = false
+## 是否为真实伤害（跳过易伤/破防等额外承伤倍率缩放）。
+var is_true_damage: bool = false
 
 ## 深拷贝当前攻击上下文，避免同层并行派生分支共享 visited 集合。
 func clone() -> AttackContext:
@@ -50,4 +54,6 @@ func clone() -> AttackContext:
 	copy.can_trigger_procs = can_trigger_procs
 	copy.visited_relic_ids = visited_relic_ids.duplicate()
 	copy.visited_effect_ids = visited_effect_ids.duplicate()
+	copy.is_non_propagating = is_non_propagating
+	copy.is_true_damage = is_true_damage
 	return copy
