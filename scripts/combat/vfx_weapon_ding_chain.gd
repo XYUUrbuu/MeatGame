@@ -18,6 +18,9 @@ const WEB_LINE_HALF_WIDTH_PX: float = 28.0
 const WEB_DETONATE_DMG_MULT: float = 1.85
 const FADE_DURATION_SEC: float = 0.34
 const MAX_FLIGHT_TIME_SEC: float = 1.20
+const DING_VFX_PATH: String = "res://assets/art/vfx_w05_ding_chain.png"
+
+static var _cached_ding_tex: Texture2D = null
 
 signal hit_recorded(target: Node2D, bounce_index: int, final_damage: float)
 signal web_detonated(hit_count: int, total_damage: float)
@@ -49,6 +52,23 @@ var _web_points: Array[Vector2] = []
 var _trail_points: Array[Vector2] = []
 var _override_enemies: Array[Node2D] = []
 var _use_override_enemies: bool = false
+
+## 返回 W05「已读不回 · 夺命连环钉」攻击特效透明抠图贴图（vfx_w05_ding_chain.png）。
+static func get_ding_vfx_texture() -> Texture2D:
+	if _cached_ding_tex != null:
+		return _cached_ding_tex
+	if ResourceLoader.exists(DING_VFX_PATH):
+		var loaded: Resource = ResourceLoader.load(DING_VFX_PATH)
+		if loaded is Texture2D:
+			_cached_ding_tex = loaded as Texture2D
+			return _cached_ding_tex
+	var abs_p: String = ProjectSettings.globalize_path(DING_VFX_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_ding_tex = ImageTexture.create_from_image(img)
+			return _cached_ding_tex
+	return null
 
 func configure(
 	p_origin: Vector2,
@@ -395,23 +415,37 @@ func _draw() -> void:
 			draw_line(la, lb, Color(2.15, 0.28, 0.36, 0.65 * a_scale), 3.4, true)
 			draw_line(la, lb, Color(2.50, 0.85, 0.85, 0.80 * a_scale), 1.4, true)
 
-	# 2. 绘制高速飞行中的「@所有人 / 99+」未读红泡弹体
+	# 2. 绘制高速飞行中的「钉钉机器人 @所有人」抠图弹体（缺失时回退程序化未读红泡）
 	if not _bouncing_done:
-		var r: float = 17.0 if is_evo else 14.0
-		# 外层霓虹红光晕
-		draw_circle(Vector2.ZERO, r + 6.0, Color(2.20, 0.20, 0.30, 0.30 * a_scale))
-		# 气泡主体
-		draw_circle(Vector2.ZERO, r, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 24, Color(2.50, 0.82, 0.84, 0.98 * a_scale), 2.4, true)
-		# 左下角聊天气泡尖角
-		var tail: PackedVector2Array = PackedVector2Array([
-			Vector2(-r * 0.65, r * 0.45),
-			Vector2(-r * 1.15, r * 1.05),
-			Vector2(-r * 0.15, r * 0.78),
-		])
-		draw_colored_polygon(tail, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
-		# 右上角白色 99+ 提示小点
-		draw_circle(Vector2(r * 0.68, -r * 0.68), 5.5, Color(2.40, 2.35, 2.35, 0.96 * a_scale))
-		draw_circle(Vector2(r * 0.68, -r * 0.68), 3.2, Color(2.35, 0.22, 0.30, 0.98 * a_scale))
-		# 中心 "@" 高亮圆环示意
-		draw_arc(Vector2.ZERO, r * 0.42, 0.0, TAU, 16, Color(2.50, 2.45, 2.45, 0.95 * a_scale), 2.0, true)
+		var ding_tex: Texture2D = get_ding_vfx_texture()
+		if ding_tex != null:
+			var draw_w: float = 112.0 if is_evo else 92.0
+			var tex_w: float = maxf(float(ding_tex.get_width()), 1.0)
+			var tex_h: float = maxf(float(ding_tex.get_height()), 1.0)
+			var draw_h: float = draw_w * (tex_h / tex_w)
+			var wobble: float = sin(_flight_elapsed * 22.0) * 0.08
+			var glow_col: Color = Color(2.25, 0.22, 0.36, 0.26 * a_scale) if is_evo else Color(1.95, 0.30, 0.42, 0.22 * a_scale)
+			draw_set_transform(Vector2.ZERO, wobble, Vector2.ONE)
+			# 轻柔霓虹外发光底衬，保证暗场高可读且不遮挡敌方弹幕
+			draw_rect(Rect2(-draw_w * 0.54, -draw_h * 0.54, draw_w * 1.08, draw_h * 1.08), glow_col, true)
+			var tint: Color = Color(1.08, 0.94, 0.96, 0.96 * a_scale) if is_evo else Color(1.0, 1.0, 1.0, 0.96 * a_scale)
+			draw_texture_rect(ding_tex, Rect2(-draw_w * 0.5, -draw_h * 0.5, draw_w, draw_h), false, tint)
+			# 右上角未读红点脉冲
+			var badge_pos: Vector2 = Vector2(draw_w * 0.48, -draw_h * 0.44)
+			draw_circle(badge_pos, 6.2 + 1.4 * pulse, Color(2.45, 0.20, 0.28, 0.96 * a_scale))
+			draw_arc(badge_pos, 6.2 + 1.4 * pulse, 0.0, TAU, 16, Color(2.50, 2.40, 2.40, 0.92 * a_scale), 1.4, true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			var r: float = 17.0 if is_evo else 14.0
+			draw_circle(Vector2.ZERO, r + 6.0, Color(2.20, 0.20, 0.30, 0.30 * a_scale))
+			draw_circle(Vector2.ZERO, r, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
+			draw_arc(Vector2.ZERO, r, 0.0, TAU, 24, Color(2.50, 0.82, 0.84, 0.98 * a_scale), 2.4, true)
+			var tail: PackedVector2Array = PackedVector2Array([
+				Vector2(-r * 0.65, r * 0.45),
+				Vector2(-r * 1.15, r * 1.05),
+				Vector2(-r * 0.15, r * 0.78),
+			])
+			draw_colored_polygon(tail, Color(0.96, 0.16, 0.24, 0.96 * a_scale))
+			draw_circle(Vector2(r * 0.68, -r * 0.68), 5.5, Color(2.40, 2.35, 2.35, 0.96 * a_scale))
+			draw_circle(Vector2(r * 0.68, -r * 0.68), 3.2, Color(2.35, 0.22, 0.30, 0.98 * a_scale))
+			draw_arc(Vector2.ZERO, r * 0.42, 0.0, TAU, 16, Color(2.50, 2.45, 2.45, 0.95 * a_scale), 2.0, true)

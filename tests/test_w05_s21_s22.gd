@@ -427,6 +427,10 @@ func _test_art_and_codex() -> String:
 		if icon == null or icon.get_width() != 64 or icon.get_height() != 64:
 			return "HUD 图标裁切 %s 异常" % String(id)
 
+	var ding_vfx: Texture2D = WeaponDingChainEntity.get_ding_vfx_texture()
+	if ding_vfx == null or ding_vfx.get_width() <= 0 or ding_vfx.get_height() <= 0:
+		return "W05 攻击特效抠图 vfx_w05_ding_chain.png 加载失败"
+
 	# 图鉴收录与 SaveManager 发现记录校验
 	SaveManager.record_discovered_weapon(&"W05", false)
 	SaveManager.record_discovered_weapon(&"W05_EVO", false)
