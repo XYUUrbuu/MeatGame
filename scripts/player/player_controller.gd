@@ -387,13 +387,20 @@ func add_max_hp(delta_hp: float, heal_amount: float = 0.0) -> void:
 	else:
 		current_hp = minf(current_hp, max_hp)
 
-## 回复主角生命值（不超过 max_hp）。
+## 溢出治疗转化为临时护盾的比例（由「整活续航 2 阶」羁绊赋予 0.60，默认 0.0）。
+var overheal_to_shield_ratio: float = 0.0
+
+## 回复主角生命值（不超过 max_hp；若启用溢出转护盾，多余治疗按比例转为临时护盾）。
 func heal(amount: float) -> float:
 	if is_dead or amount <= 0.0:
 		return 0.0
 	var before: float = current_hp
 	current_hp = minf(current_hp + amount, max_hp)
-	return current_hp - before
+	var gained: float = current_hp - before
+	var overflow: float = maxf(amount - gained, 0.0)
+	if overflow > 0.01 and overheal_to_shield_ratio > 0.0:
+		add_temp_shield(overflow * overheal_to_shield_ratio, 6.0)
+	return gained
 
 ## 赋予临时护盾（上限为 max_hp * 0.65，优先抵挡受击伤害，到期自动消散）。
 func add_temp_shield(amount: float, duration_sec: float = 5.0) -> float:
@@ -439,6 +446,7 @@ func reset_stat_modifiers() -> void:
 	_slow_timer = 0.0
 	fever_speed_multiplier = 1.0
 	has_revive_armor_fusion = false
+	overheal_to_shield_ratio = 0.0
 	_external_pull_velocity = Vector2.ZERO
 	coffee_aura_active = false
 	temp_shield_hp = 0.0

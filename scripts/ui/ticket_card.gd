@@ -35,10 +35,13 @@ var slot_index: int = 0
 var card_data: LevelUpManager.DraftCard = null
 ## 当前是否处于悬停/键盘选中高亮态。
 var is_selected: bool = false
+## 当前是否已被玩家锁定（锁定后下次刷新/升级必出）。
+var is_locked: bool = false
 
 var _keycap_label: Label = null
 var _badge_panel: PanelContainer = null
 var _badge_label: Label = null
+var _lock_badge: Label = null
 var _art_frame: PanelContainer = null
 var _art_rect: TextureRect = null
 var _title_label: Label = null
@@ -118,6 +121,13 @@ func set_card(p_index: int, p_data: LevelUpManager.DraftCard) -> void:
 	card_data = p_data
 	if is_node_ready():
 		_refresh_visuals()
+
+## 设置当前卡片是否处于锁定态并刷新右上角金色锁标。
+func set_locked(locked: bool) -> void:
+	is_locked = locked
+	if _lock_badge != null:
+		_lock_badge.visible = locked
+	queue_redraw()
 
 ## 设置当前卡片是否处于悬停/键盘聚焦高亮态。
 func set_selected(selected: bool) -> void:
@@ -276,6 +286,20 @@ func _build_children() -> void:
 	_category_label.add_theme_color_override(&"font_outline_color", Color(0.02, 0.03, 0.05, 1.0))
 	_category_label.add_theme_constant_override(&"outline_size", 4)
 	add_child(_category_label)
+
+	_lock_badge = Label.new()
+	_lock_badge.name = "LockBadge"
+	_lock_badge.text = "🔒 已锁定"
+	_lock_badge.position = Vector2(CARD_WIDTH - 102.0, 18.0)
+	_lock_badge.size = Vector2(88.0, 24.0)
+	_lock_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lock_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lock_badge.add_theme_font_size_override(&"font_size", 13)
+	_lock_badge.add_theme_color_override(&"font_color", Color(1.0, 0.90, 0.30, 1.0))
+	_lock_badge.add_theme_color_override(&"font_outline_color", Color(0.04, 0.04, 0.08, 1.0))
+	_lock_badge.add_theme_constant_override(&"outline_size", 4)
+	_lock_badge.visible = is_locked
+	add_child(_lock_badge)
 
 func _refresh_visuals() -> void:
 	if card_data == null:

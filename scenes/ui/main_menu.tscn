@@ -169,7 +169,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_brand_tag")
 layout_mode = 2
 theme_override_colors/font_color = Color(0.05, 0.03, 0.08, 1)
 theme_override_font_sizes/font_size = 14
-text = "MEME ROGUELITE // VER 0.3"
+text = "MEME ROGUELITE // VER 1.0"
 
 [node name="SubTagLabel" type="Label" parent="MainSplit/LeftColumn/LogoBlock/TagRow"]
 layout_mode = 2

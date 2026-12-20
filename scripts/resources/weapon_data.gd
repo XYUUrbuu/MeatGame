@@ -18,6 +18,8 @@ extends Resource
 @export var tags: Array[StringName] = []
 ## 触发超进化所需的钥匙遗物 ID。
 @export var evolution_key_relic_id: StringName = &""
+## 可选兼容替代钥匙遗物 ID 列表（避免多把武器强绑定同一把钥匙遗物）。
+@export var evolution_alt_relic_ids: Array[StringName] = []
 ## 超进化后的目标武器配置。
 @export var evolved_weapon_data: WeaponData = null
 

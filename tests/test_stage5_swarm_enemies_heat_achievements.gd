@@ -277,8 +277,8 @@ func _test_achievements_and_wall() -> String:
 		return "解锁成就后 CombatHUD 应立即展示右上角 Toast"
 	if not persisted_unlock or persisted_gold != 30:
 		return "成就解锁与金币持久化重载失败 (unlocked=%s, gold=%d)" % [str(persisted_unlock), persisted_gold]
-	if card_cnt != 12:
-		return "AchievementScreen 应渲染全部 12 张成就卡，实际 %d" % card_cnt
+	if card_cnt != SaveManager.ACHIEVEMENT_CATALOG.size():
+		return "AchievementScreen 应渲染全部 %d 张成就卡，实际 %d" % [SaveManager.ACHIEVEMENT_CATALOG.size(), card_cnt]
 	return ""
 
 func _test_ju_fufu_character() -> String:

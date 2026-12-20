@@ -8,7 +8,7 @@ extends Control
 ## - 右栏：悬浮生涯胶囊栏 + 旋转科技法阵/速度线/公转初始武器全息展台（320×320 呼吸浮动 Q 版立绘）+ 潮牌名牌卡与 3 圆点快切指示器。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
-const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  橘福福参战  //  暴走奶龙驾到  //  一切献给虎破王  //  他出了一个名刀司命  //  加班热度协议开启  //  摸鱼能量过载中  //  STAGE 5 READY  "
+const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  年终述职 BOSS RUSH 开放  //  W05 夺命连环钉  //  老板查岗 123木头人  //  砍一刀 0.01% 金箱  //  橘福福参战  //  暴走奶龙驾到  //  VER 1.0 READY  "
 const _BOTTOM_TICKER_TEXT: String = "  WASD 移动  //  SPACE 冲刺擦弹  //  Q · E 主动技能  //  R 觉醒奥义  //  K 召唤终局Boss  //  F3 调试浮层  //  ENTER 立即出击  "
 
 @onready var bg_shader_rect: ColorRect = $BgShaderRect
@@ -416,10 +416,15 @@ func _refresh_all() -> void:
 func _refresh_career_bar() -> void:
 	var codex_total: int = SaveManager.discovered_weapons.size() + SaveManager.discovered_relics.size()
 	if career_summary_label != null:
-		career_summary_label.text = "💰 金币 %d   |   👑 Boss 击破 %d   |   📖 图鉴收录 %d" % [
+		var rush_suffix: String = ""
+		if SaveManager.best_boss_rush_sec > 0.0:
+			var r_sec: int = int(floorf(SaveManager.best_boss_rush_sec))
+			rush_suffix = "   |   🏆 述职最快 %02d:%02d" % [r_sec / 60, r_sec % 60]
+		career_summary_label.text = "💰 金币 %d   |   👑 Boss 击破 %d   |   📖 图鉴收录 %d%s" % [
 			SaveManager.total_gold,
 			SaveManager.boss_kills,
 			codex_total,
+			rush_suffix,
 		]
 	if _shop_sub_label != null:
 		_shop_sub_label.text = "余额 %d 金币" % SaveManager.total_gold

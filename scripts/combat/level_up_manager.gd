@@ -10,6 +10,10 @@ extends Node
 const DRAFT_CHOICE_COUNT: int = 4
 ## 每局默认免费刷新选卡次数。
 const DEFAULT_REROLLS_PER_RUN: int = 2
+## 每局默认永久拉黑（Banish）次数，防止卡池稀释抽不到目标流派。
+const DEFAULT_BANISHES_PER_RUN: int = 3
+## 常规升级池允许同时新学的自动绝技种类上限（已学绝技仍可继续升至满级，避免后期十技齐发糊屏）。
+const MAX_AUTO_SKILL_SLOTS: int = 5
 const GOLD_REROLL_BASE_COST: int = 150
 const GOLD_REROLL_STEP_COST: int = 100
 ## 暂停状态栈 reason 标识。
@@ -129,6 +133,8 @@ var orbs_collected: int = 0
 ## 本局剩余免费刷新次数。
 var rerolls_remaining: int = DEFAULT_REROLLS_PER_RUN
 var gold_rerolls_used: int = 0
+## 本局剩余永久拉黑（Banish）次数。
+var banishes_remaining: int = DEFAULT_BANISHES_PER_RUN
 ## 每次击杀敌人触发的回复生命值（来自熬夜护心丸 R14）。
 var kill_heal_per_enemy: float = 0.0
 
@@ -141,6 +147,8 @@ var _relic_pool: Array[RelicData] = []
 var _boost_specs: Array[_BoostSpec] = []
 var _fallback_specs: Array[_BoostSpec] = []
 var _boost_stacks: Dictionary = {}
+var _banished_ids: Dictionary = {}
+var _locked_card_id: StringName = &""
 var _pending_level_ups: Array[int] = []
 var _current_choices: Array[DraftCard] = []
 var _pause_handle: int = -1
@@ -254,19 +262,22 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 
 	var forced_evolutions: Array[DraftCard] = []
 	for wpn: WeaponData in _weapon_pool:
-		if wpn == null or wpn.id == &"" or wpn.evolution_key_relic_id == &"" or wpn.evolved_weapon_data == null:
+		if wpn == null or wpn.id == &"" or wpn.evolved_weapon_data == null:
 			continue
 		if _weapon_controller == null:
 			continue
 		var cur_lv_evo: int = _weapon_controller.get_weapon_level(wpn.id)
 		var max_lv_evo: int = maxi(wpn.max_level, 1)
-		if cur_lv_evo >= max_lv_evo and not _weapon_controller.is_weapon_evolved(wpn.id) and get_relic_stacks(wpn.evolution_key_relic_id) > 0:
+		if cur_lv_evo >= max_lv_evo and not _weapon_controller.is_weapon_evolved(wpn.id) and _has_evolution_key_relic(wpn):
 			var evo_card: DraftCard = _build_evolution_card(wpn)
 			forced_evolutions.append(evo_card)
 			seen_ids[evo_card.id] = true
 
+	var owned_auto_skills: int = _count_owned_auto_skills()
+	var locked_candidate: DraftCard = null
+
 	for wpn: WeaponData in _weapon_pool:
-		if wpn == null or wpn.id == &"" or seen_ids.has(wpn.id):
+		if wpn == null or wpn.id == &"" or seen_ids.has(wpn.id) or _banished_ids.has(wpn.id):
 			continue
 		var cur_lv: int = _weapon_controller.get_weapon_level(wpn.id) if _weapon_controller != null else 0
 		var max_lv: int = maxi(wpn.max_level, 1)
@@ -276,34 +287,50 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 		if cur_lv == 0 and slot_count >= WeaponController.MAX_WEAPON_SLOTS:
 			continue
 		var card: DraftCard = _build_weapon_card(wpn, cur_lv)
-		var base_w: float = _weight_for_rarity(card.rarity)
+		var base_w: float = _weight_for_rarity(card.rarity) * _get_synergy_affinity_mult(wpn.tags)
+		if _locked_card_id != &"" and card.id == _locked_card_id:
+			locked_candidate = card
+			seen_ids[wpn.id] = true
+			continue
 		candidates.append(card)
 		weights.append(base_w * (1.85 if cur_lv > 0 else 1.30))
 		seen_ids[wpn.id] = true
 
 	for relic: RelicData in _relic_pool:
-		if relic == null or relic.id == &"" or seen_ids.has(relic.id):
+		if relic == null or relic.id == &"" or seen_ids.has(relic.id) or _banished_ids.has(relic.id):
 			continue
 		var cur_stacks: int = get_relic_stacks(relic.id)
 		var max_s: int = maxi(relic.max_stacks, 1)
 		if cur_stacks >= max_s:
 			continue
+		if cur_stacks == 0 and is_auto_skill_relic_id(relic.id) and owned_auto_skills >= MAX_AUTO_SKILL_SLOTS:
+			continue
 		var card: DraftCard = _build_relic_card(relic, cur_stacks)
-		var rel_w: float = _weight_for_rarity(card.rarity)
+		var rel_w: float = _weight_for_rarity(card.rarity) * _get_synergy_affinity_mult(relic.tags)
 		if cur_stacks == 0 and _weapon_controller != null:
 			var evo_boost: float = _get_evolution_key_relic_weight_mult(relic.id)
 			rel_w *= evo_boost
+		elif cur_stacks > 0 and is_auto_skill_relic_id(relic.id):
+			rel_w *= 1.35
+		if _locked_card_id != &"" and card.id == _locked_card_id:
+			locked_candidate = card
+			seen_ids[relic.id] = true
+			continue
 		candidates.append(card)
 		weights.append(rel_w)
 		seen_ids[relic.id] = true
 
 	for spec: _BoostSpec in _boost_specs:
-		if seen_ids.has(spec.id):
+		if seen_ids.has(spec.id) or _banished_ids.has(spec.id):
 			continue
 		var cur_stacks: int = get_boost_stacks(spec.id)
 		if cur_stacks >= spec.max_stacks:
 			continue
 		var card: DraftCard = _build_boost_card(spec, cur_stacks)
+		if _locked_card_id != &"" and card.id == _locked_card_id:
+			locked_candidate = card
+			seen_ids[spec.id] = true
+			continue
 		candidates.append(card)
 		weights.append(_weight_for_rarity(card.rarity))
 		seen_ids[spec.id] = true
@@ -313,6 +340,8 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 	for evo_c: DraftCard in forced_evolutions:
 		if picked.size() < target_count:
 			picked.append(evo_c)
+	if locked_candidate != null and picked.size() < target_count and not _contains_card_id(picked, locked_candidate.id):
+		picked.append(locked_candidate)
 	while picked.size() < target_count and not candidates.is_empty():
 		var chosen_idx: int = _pick_weighted_index(weights)
 		picked.append(candidates[chosen_idx])
@@ -334,6 +363,8 @@ func apply_choice(index: int) -> DraftCard:
 	if not _is_draft_open or index < 0 or index >= _current_choices.size():
 		return null
 	var chosen: DraftCard = _current_choices[index]
+	if chosen.id == _locked_card_id:
+		_locked_card_id = &""
 	_apply_card_effect(chosen)
 	draft_applied.emit(chosen)
 	_emit_xp_changed()
@@ -379,16 +410,139 @@ func _get_evolution_key_relic_weight_mult(relic_id: StringName) -> float:
 		return 1.0
 	var best_mult: float = 1.0
 	for wpn: WeaponData in _weapon_pool:
-		if wpn == null or wpn.evolution_key_relic_id != relic_id or wpn.evolved_weapon_data == null:
+		if wpn == null or wpn.evolved_weapon_data == null:
+			continue
+		var is_primary: bool = (wpn.evolution_key_relic_id == relic_id)
+		var is_alt: bool = wpn.evolution_alt_relic_ids.has(relic_id)
+		if not is_primary and not is_alt:
 			continue
 		var lv: int = _weapon_controller.get_weapon_level(wpn.id)
+		var key_scale: float = 1.0 if is_primary else 0.78
 		if lv >= maxi(wpn.max_level, 1) and not _weapon_controller.is_weapon_evolved(wpn.id):
-			best_mult = maxf(best_mult, 4.2)
+			best_mult = maxf(best_mult, 4.2 * key_scale)
 		elif lv >= 3:
-			best_mult = maxf(best_mult, 2.8)
+			best_mult = maxf(best_mult, 2.8 * key_scale)
 		elif lv >= 1:
-			best_mult = maxf(best_mult, 1.6)
+			best_mult = maxf(best_mult, 1.6 * key_scale)
 	return best_mult
+
+func _has_evolution_key_relic(wpn: WeaponData) -> bool:
+	if wpn == null:
+		return false
+	if wpn.evolution_key_relic_id != &"" and get_relic_stacks(wpn.evolution_key_relic_id) > 0:
+		return true
+	for alt_id: StringName in wpn.evolution_alt_relic_ids:
+		if alt_id != &"" and get_relic_stacks(alt_id) > 0:
+			return true
+	return false
+
+## 判断遗物 ID 是否属于占槽位的自动释放绝技（S04–S22，排除保命被动 S03 与限定腰斩 S15）。
+static func is_auto_skill_relic_id(relic_id: StringName) -> bool:
+	var s: String = String(relic_id)
+	if not s.begins_with("S"):
+		return false
+	return relic_id != &"S03_DEATH_DEFY" and relic_id != &"S15_NAH_ID_WIN"
+
+func _count_owned_auto_skills() -> int:
+	if _run_state == null:
+		return 0
+	var cnt: int = 0
+	for entry: Dictionary in _run_state.relics:
+		var r: RelicData = entry.get("data", null) as RelicData
+		if r != null and is_auto_skill_relic_id(r.id) and int(entry.get("stacks", 0)) > 0:
+			cnt += 1
+	return cnt
+
+func _get_synergy_affinity_mult(tags: Array[StringName]) -> float:
+	if _run_state == null or tags.is_empty():
+		return 1.0
+	var syn: Dictionary = _run_state.active_synergies
+	if syn.is_empty():
+		return 1.0
+	for t: StringName in tags:
+		if (t == &"martial" or t == &"crit") and int(syn.get(SynergyManager.SYNERGY_CRIT_BLADE, 0)) > 0:
+			return 1.28
+		if (t == &"rapid" or t == &"lightning") and int(syn.get(SynergyManager.SYNERGY_THUNDER_BARRAGE, 0)) > 0:
+			return 1.28
+		if (t == &"summon" or t == &"meme" or t == &"sustain") and int(syn.get(SynergyManager.SYNERGY_MEME_SUSTAIN, 0)) > 0:
+			return 1.28
+		if (t == &"control" or t == &"timestop" or t == &"pull" or t == &"taunt") and int(syn.get(SynergyManager.SYNERGY_CONTROL_SLACKER, 0)) > 0:
+			return 1.28
+	return 1.0
+
+## 查询当前第 index 张候选卡是否允许被本局拉黑（Banish）。
+func can_banish_choice(index: int) -> bool:
+	if not _is_draft_open or banishes_remaining <= 0 or index < 0 or index >= _current_choices.size():
+		return false
+	var card: DraftCard = _current_choices[index]
+	if card == null or card.kind == CardKind.EVOLUTION:
+		return false
+	if String(card.id).begins_with("fb_"):
+		return false
+	return true
+
+## 消耗 1 次拉黑次数将第 index 张候选卡移出本局牌池，并原地补抽 1 张不重复新卡。
+func banish_choice(index: int) -> bool:
+	if not can_banish_choice(index):
+		return false
+	var removed: DraftCard = _current_choices[index]
+	_banished_ids[removed.id] = true
+	if _locked_card_id == removed.id:
+		_locked_card_id = &""
+	banishes_remaining -= 1
+
+	var existing_ids: Dictionary = {}
+	for i: int in range(_current_choices.size()):
+		if i != index and _current_choices[i] != null:
+			existing_ids[_current_choices[i].id] = true
+	var fresh_pool: Array[DraftCard] = generate_draft_choices(DRAFT_CHOICE_COUNT + 4)
+	var replacement: DraftCard = null
+	for cand: DraftCard in fresh_pool:
+		if cand != null and not existing_ids.has(cand.id) and cand.id != removed.id:
+			replacement = cand
+			break
+	if replacement != null:
+		_current_choices[index] = replacement
+	else:
+		_current_choices = generate_draft_choices(DRAFT_CHOICE_COUNT)
+	var target_level: int = _run_state.level if _run_state != null else 1
+	draft_opened.emit(target_level, _current_choices.duplicate())
+	return true
+
+## 切换锁定第 index 张候选卡（锁定后该卡会在下一次刷新或升级时必出），返回最新锁定状态。
+func toggle_lock_choice(index: int) -> bool:
+	if not _is_draft_open or index < 0 or index >= _current_choices.size():
+		return false
+	var card: DraftCard = _current_choices[index]
+	if card == null or card.kind == CardKind.EVOLUTION:
+		return false
+	if _locked_card_id == card.id:
+		_locked_card_id = &""
+		return false
+	_locked_card_id = card.id
+	return true
+
+func get_locked_card_id() -> StringName:
+	return _locked_card_id
+
+func is_card_banished(card_id: StringName) -> bool:
+	return _banished_ids.has(card_id)
+
+func get_banished_count() -> int:
+	return _banished_ids.size()
+
+func get_owned_auto_skill_count() -> int:
+	return _count_owned_auto_skills()
+
+## 连续压入 count 次战前速成构筑 4 选 1 队列（供 Boss Rush 开局快速成型使用）。
+func queue_bonus_drafts(count: int) -> void:
+	var n: int = maxi(count, 0)
+	if n <= 0:
+		return
+	for _i: int in range(n):
+		_pending_level_ups.append(0)
+	if not _is_draft_open and not _pending_level_ups.is_empty():
+		_open_next_draft()
 
 ## 强制激活场上全部活跃经验球高速飞向主角，返回被磁吸的数量。
 func magnetize_all_orbs() -> int:
@@ -481,6 +635,8 @@ func reset() -> void:
 	_is_draft_open = false
 	_release_pause_if_held()
 	_boost_stacks.clear()
+	_banished_ids.clear()
+	_locked_card_id = &""
 	xp_gain_multiplier = 1.0
 	gold_gain_multiplier = 1.0
 	event_xp_multiplier = 1.0
@@ -490,6 +646,7 @@ func reset() -> void:
 	orbs_collected = 0
 	rerolls_remaining = DEFAULT_REROLLS_PER_RUN
 	gold_rerolls_used = 0
+	banishes_remaining = DEFAULT_BANISHES_PER_RUN
 	kill_heal_per_enemy = 0.0
 	if _run_state != null:
 		_run_state.elapsed_sec = 0.0

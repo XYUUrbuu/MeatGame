@@ -682,6 +682,7 @@ func _step_boss_inspection(dt: float) -> void:
 				VFXManager.spawn_comic_pop(pos + Vector2(0.0, -84.0), "装忙成功! 2×XP+护盾", Color(0.32, 1.0, 0.72, 1.0), 32)
 				AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.5, 0.04)
 			_last_boss_inspection_passed = true
+			SaveManager.unlock_achievement("boss_inspection_pro")
 			_cleanup_active_event()
 			_schedule_next_event()
 			_show_right_slide_banner("🛡️ 老板查岗通过！", "原地装忙成功：获得 12s 双倍经验 ×2.0 + 45 点临时护盾！", Color(0.26, 1.0, 0.68, 1.0), _tex_boss_cam)
@@ -758,6 +759,7 @@ func _step_bargain_chest(_dt: float) -> void:
 func _on_bargain_chest_cracked(world_pos: Vector2) -> void:
 	if _active_kind != EventKind.BARGAIN_CHEST:
 		return
+	SaveManager.unlock_achievement("bargain_chest_breaker")
 	if _run_state != null:
 		_run_state.gold += BARGAIN_BONUS_GOLD
 	var granted_relic: RelicData = _grant_missing_evolution_key_relic()

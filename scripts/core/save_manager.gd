@@ -181,6 +181,70 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 		"accent": Color(1.0, 0.22, 0.38, 1.0),
 		"category": "challenge",
 	},
+	{
+		"id": "boss_nailong_slayer",
+		"title": "雨林驯龙师",
+		"desc": "击杀第三关终局 Boss「暴走奶龙 · 摸鱼大帝」",
+		"reward_gold": 90,
+		"accent": Color(1.0, 0.82, 0.20, 1.0),
+		"category": "boss",
+	},
+	{
+		"id": "elite_penguin_hunter",
+		"title": "高雅克星",
+		"desc": "累计击杀 ≥ 3 只精英「高雅企鹅视察官」",
+		"reward_gold": 60,
+		"accent": Color(0.84, 0.44, 1.0, 1.0),
+		"category": "hunter",
+	},
+	{
+		"id": "w05_ding_master",
+		"title": "已读乱回",
+		"desc": "完成 W05 超进化【全员已读 · 赛博群轰炸】",
+		"reward_gold": 65,
+		"accent": Color(0.24, 0.88, 1.0, 1.0),
+		"category": "skill",
+	},
+	{
+		"id": "nah_id_win_survivor",
+		"title": "腰斩战神",
+		"desc": "触发 S15【会赢的！】半身形态并赢下本局",
+		"reward_gold": 75,
+		"accent": Color(1.0, 0.46, 0.24, 1.0),
+		"category": "skill",
+	},
+	{
+		"id": "boss_inspection_pro",
+		"title": "摸鱼影帝",
+		"desc": "在「老板查岗」红灯期装忙完美通过考核",
+		"reward_gold": 45,
+		"accent": Color(0.26, 0.98, 0.66, 1.0),
+		"category": "event",
+	},
+	{
+		"id": "bargain_chest_breaker",
+		"title": "拼夕夕终结者",
+		"desc": "限时内成功砍爆「砍一刀宝箱」最后 0.01%",
+		"reward_gold": 55,
+		"accent": Color(1.0, 0.78, 0.22, 1.0),
+		"category": "event",
+	},
+	{
+		"id": "endless_5min",
+		"title": "永不退缩打工人",
+		"desc": "在无尽加班模式坚持至第 5 分钟",
+		"reward_gold": 120,
+		"accent": Color(0.84, 0.36, 1.0, 1.0),
+		"category": "challenge",
+	},
+	{
+		"id": "boss_rush_clear",
+		"title": "年终述职 S 级",
+		"desc": "通关《年终述职 · Boss Rush》三王车轮战",
+		"reward_gold": 150,
+		"accent": Color(1.0, 0.88, 0.28, 1.0),
+		"category": "challenge",
+	},
 ]
 
 signal data_changed()
@@ -193,6 +257,8 @@ var runs_played: int = 0
 var boss_kills: int = 0
 var best_elapsed_sec: float = 0.0
 var total_kills: int = 0
+var boss_rush_clears: int = 0
+var best_boss_rush_sec: float = 0.0
 
 var unlocked_characters: Array[String] = []
 var unlocked_stages: Array[String] = []
@@ -335,6 +401,8 @@ func record_run_result(
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
+		"boss_rush_clears": boss_rush_clears,
+		"best_boss_rush_sec": best_boss_rush_sec,
 		"unlocked_stage2": unlocked_stage2_now,
 		"unlocked_stage3": unlocked_stage3_now,
 	}
@@ -476,6 +544,18 @@ func record_hupowang_kill(count: int = 1, persist: bool = false) -> int:
 		save_now()
 	return hupowang_kills
 
+## 记录《年终述职 · Boss Rush》三王连战通关成绩与最快竞速时间；刷新个人纪录返回 true。
+func record_boss_rush_clear(clear_sec: float) -> bool:
+	var sec: float = maxf(clear_sec, 0.1)
+	boss_rush_clears += 1
+	var is_new_best: bool = (best_boss_rush_sec <= 0.0) or (sec < best_boss_rush_sec)
+	if is_new_best:
+		best_boss_rush_sec = sec
+	unlock_achievement("boss_rush_clear")
+	save_now()
+	data_changed.emit()
+	return is_new_best
+
 ## 汇总当前局外天赋赋予进局主角与构筑系统的属性加成快照。
 func get_player_stat_bonuses() -> Dictionary:
 	var hp_lv: int = get_upgrade_level("hp")
@@ -572,6 +652,8 @@ func load_save() -> bool:
 	boss_kills = maxi(int(data.get("boss_kills", 0)), 0)
 	best_elapsed_sec = maxf(float(data.get("best_elapsed_sec", 0.0)), 0.0)
 	total_kills = maxi(int(data.get("total_kills", 0)), 0)
+	boss_rush_clears = maxi(int(data.get("boss_rush_clears", 0)), 0)
+	best_boss_rush_sec = maxf(float(data.get("best_boss_rush_sec", 0.0)), 0.0)
 
 	var saved_upgrades: Variant = data.get("upgrades", {})
 	if saved_upgrades is Dictionary:
@@ -618,6 +700,8 @@ func save_now() -> bool:
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
+		"boss_rush_clears": boss_rush_clears,
+		"best_boss_rush_sec": best_boss_rush_sec,
 		"unlocked_characters": unlocked_characters.duplicate(),
 		"unlocked_stages": unlocked_stages.duplicate(),
 		"discovered_weapons": discovered_weapons.duplicate(),
@@ -653,6 +737,8 @@ func _reset_memory_only() -> void:
 	boss_kills = 0
 	best_elapsed_sec = 0.0
 	total_kills = 0
+	boss_rush_clears = 0
+	best_boss_rush_sec = 0.0
 	unlocked_characters = [RunConfig.CHAR_KEY_LIN]
 	unlocked_stages = [RunConfig.STAGE_KEY_OFFICE]
 	discovered_weapons = []
