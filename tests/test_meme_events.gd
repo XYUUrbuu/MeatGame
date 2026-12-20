@@ -91,8 +91,15 @@ func _test_boss_inspection_pass() -> String:
 	var xp_mult: float = lvl_mgr.event_xp_multiplier
 	var buff_left: float = ev_dir.get_boss_xp_buff_remaining()
 	var shield_hp: float = player.get_temp_shield_hp()
+	var has_watch_tex: bool = ev_dir.get_boss_watch_texture() != null
+	var has_angry_tex: bool = ev_dir.get_boss_angry_texture() != null
+	var angry_spawned_on_pass: bool = ev_dir.was_boss_angry_catch_vfx_spawned()
 	arena.free()
 
+	if not has_watch_tex or not has_angry_tex:
+		return "老板查岗新素材1/新素材2抠图纹理未加载 (watch=%s, angry=%s)" % [str(has_watch_tex), str(has_angry_tex)]
+	if angry_spawned_on_pass:
+		return "原地装忙通过时不应触发新素材2暴怒抓包演出"
 	if not started or phase_warn != 1 or not hud_warn.contains("老板查岗"):
 		return "黄灯预警阶段异常 (started=%s, phase=%d, hud=%s)" % [str(started), phase_warn, hud_warn]
 	if phase_red != 2 or not hud_red.contains("红灯"):
@@ -124,11 +131,14 @@ func _test_boss_inspection_fail() -> String:
 
 	var hp_after: float = player.current_hp
 	var passed: bool = ev_dir.did_last_boss_inspection_pass()
+	var angry_vfx_triggered: bool = ev_dir.was_boss_angry_catch_vfx_spawned()
 	var kind_after: ArenaEventDirector.EventKind = ev_dir.get_active_event_kind()
 	arena.free()
 
-	if hp_after >= hp_before - 1.0 or passed or kind_after != ArenaEventDirector.EventKind.NONE:
-		return "红灯乱动未触发激光惩罚 (hp: %.1f -> %.1f, passed=%s, kind=%d)" % [hp_before, hp_after, str(passed), int(kind_after)]
+	if hp_after >= hp_before - 1.0 or passed or kind_after != ArenaEventDirector.EventKind.NONE or not angry_vfx_triggered:
+		return "红灯乱动未触发新素材2暴怒抓包与激光惩罚 (hp: %.1f -> %.1f, passed=%s, kind=%d, angry_vfx=%s)" % [
+			hp_before, hp_after, str(passed), int(kind_after), str(angry_vfx_triggered)
+		]
 	return ""
 
 func _test_bargain_chest_evo_relic() -> String:

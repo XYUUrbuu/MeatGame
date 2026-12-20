@@ -77,6 +77,8 @@ const SLIDE_BANNER_HEIGHT_PX: float = 88.0
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
 const _TEX_BOSS_CAM_PATH: String = "res://assets/art/vfx_evt_boss_cam.svg"
+const _TEX_BOSS_WATCH_PATH: String = "res://assets/art/vfx_evt_boss_inspect_watch.png"
+const _TEX_BOSS_ANGRY_PATH: String = "res://assets/art/vfx_evt_boss_inspect_angry.png"
 const _TEX_BARGAIN_CHEST_PATH: String = "res://assets/art/vfx_evt_bargain_chest.svg"
 const _TEX_PANTRY_COFFEE_PATH: String = "res://assets/art/vfx_evt_pantry_coffee.svg"
 
@@ -114,6 +116,7 @@ var _boss_phase_timer: float = 0.0
 var _boss_red_anchor_pos: Vector2 = Vector2.ZERO
 var _boss_xp_buff_timer: float = 0.0
 var _last_boss_inspection_passed: bool = false
+var _last_boss_angry_vfx_spawned: bool = false
 var _boss_monitor_layer: CanvasLayer = null
 var _boss_monitor_style: StyleBoxFlat = null
 var _boss_monitor_label: Label = null
@@ -132,18 +135,31 @@ var _slide_banner_tween: Tween = null
 var _last_slide_banner_title: String = ""
 
 var _tex_boss_cam: Texture2D = null
+var _tex_boss_watch: Texture2D = null
+var _tex_boss_angry: Texture2D = null
 var _tex_bargain_chest: Texture2D = null
 var _tex_pantry_coffee: Texture2D = null
 
 func _ready() -> void:
 	_rng.randomize()
 	_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
-	if ResourceLoader.exists(_TEX_BOSS_CAM_PATH):
-		_tex_boss_cam = load(_TEX_BOSS_CAM_PATH) as Texture2D
-	if ResourceLoader.exists(_TEX_BARGAIN_CHEST_PATH):
-		_tex_bargain_chest = load(_TEX_BARGAIN_CHEST_PATH) as Texture2D
-	if ResourceLoader.exists(_TEX_PANTRY_COFFEE_PATH):
-		_tex_pantry_coffee = load(_TEX_PANTRY_COFFEE_PATH) as Texture2D
+	_tex_boss_cam = _load_event_texture(_TEX_BOSS_CAM_PATH)
+	_tex_boss_watch = _load_event_texture(_TEX_BOSS_WATCH_PATH)
+	_tex_boss_angry = _load_event_texture(_TEX_BOSS_ANGRY_PATH)
+	_tex_bargain_chest = _load_event_texture(_TEX_BARGAIN_CHEST_PATH)
+	_tex_pantry_coffee = _load_event_texture(_TEX_PANTRY_COFFEE_PATH)
+
+static func _load_event_texture(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = ResourceLoader.load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_p) and (res_path.ends_with(".png") or res_path.ends_with(".webp") or res_path.ends_with(".jpg")):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
 
 func setup(
 	p_player: PlayerController,
@@ -172,6 +188,7 @@ func reset() -> void:
 	_events_triggered_count = 0
 	_next_market_milestone_idx = 0
 	_last_boss_inspection_passed = false
+	_last_boss_angry_vfx_spawned = false
 	_last_bargain_reward_type = &""
 	_last_pantry_cleared_bullets = 0
 	_last_slide_banner_title = ""
@@ -278,8 +295,9 @@ func trigger_event(kind: EventKind) -> bool:
 		EventKind.BOSS_INSPECTION:
 			_event_time_left = BOSS_WARN_SEC + BOSS_RED_LIGHT_SEC
 			_start_boss_inspection()
-			_show_right_slide_banner("📹 老板查岗（123木头人）！", "2.5s 后亮红灯！红灯 1.5s 原地别动拿双倍经验+护盾，乱动吃激光！", Color(1.0, 0.22, 0.32, 1.0), _tex_boss_cam)
-			event_started.emit(kind, "📹 老板查岗！2.5 秒后红灯亮起，红灯 1.5s 原地装忙不动赢双倍经验+护盾！", _event_time_left)
+			var watch_icon: Texture2D = _tex_boss_watch if _tex_boss_watch != null else _tex_boss_cam
+			_show_right_slide_banner("👀 老板查岗（123木头人）！", "2.5s 后亮红灯！红灯 1.5s 原地别动拿双倍经验+护盾，乱动直接被抓！", Color(1.0, 0.22, 0.32, 1.0), watch_icon)
+			event_started.emit(kind, "👀 老板查岗！2.5 秒后红灯亮起，红灯 1.5s 原地装忙不动赢双倍经验+护盾！", _event_time_left)
 			return true
 		EventKind.BARGAIN_CHEST:
 			_event_time_left = BARGAIN_LIFETIME_SEC
@@ -332,6 +350,18 @@ func get_boss_xp_buff_remaining() -> float:
 ## 返回最近一次老板查岗是否装忙通过。
 func did_last_boss_inspection_pass() -> bool:
 	return _last_boss_inspection_passed
+
+## 返回老板查岗倒计时盯防人物抠图纹理（新素材1）。
+func get_boss_watch_texture() -> Texture2D:
+	return _tex_boss_watch
+
+## 返回老板查岗红灯乱动抓包暴怒抠图纹理（新素材2）。
+func get_boss_angry_texture() -> Texture2D:
+	return _tex_boss_angry
+
+## 返回最近一次老板查岗是否触发了新素材2暴怒抓包特写演出。
+func was_boss_angry_catch_vfx_spawned() -> bool:
+	return _last_boss_angry_vfx_spawned
 
 ## 返回当前活跃的砍一刀巨型金箱目标节点（未激活时为 null）。
 func get_bargain_chest_node() -> BargainChestTarget:
@@ -609,6 +639,7 @@ func _start_boss_inspection() -> void:
 	_boss_phase_timer = BOSS_WARN_SEC
 	_boss_red_anchor_pos = _player.global_position
 	_last_boss_inspection_passed = false
+	_last_boss_angry_vfx_spawned = false
 
 	var node: Node2D = Node2D.new()
 	node.name = "BossInspectionProp"
@@ -652,13 +683,14 @@ func _step_boss_inspection(dt: float) -> void:
 		var moved_dist: float = _player.global_position.distance_to(_boss_red_anchor_pos)
 		var speed_now: float = _player.velocity.length()
 		if moved_dist > BOSS_MOVE_TOLERANCE_PX or speed_now > BOSS_MOVE_SPEED_THRESHOLD:
-			# 红灯期乱动 -> 老板激光点名惩罚！
+			# 红灯期乱动 -> 切换为新素材2暴怒抓包特写 + 老板激光点名惩罚！
 			var hit_pos: Vector2 = _player.global_position
 			var dmg: float = maxf(_player.max_hp * BOSS_LASER_DAMAGE_RATIO, BOSS_LASER_MIN_DAMAGE)
 			_player.take_damage(dmg, &"event_boss_laser")
 			_spawn_boss_laser_vfx(hit_pos)
+			_spawn_boss_angry_catch_vfx(hit_pos)
 			if is_inside_tree():
-				VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -84.0), "摸鱼被抓! 激光点名!", Color(1.0, 0.20, 0.30, 1.0), 34)
+				VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -96.0), "摸鱼被抓! 还敢乱动!", Color(1.0, 0.20, 0.30, 1.0), 36)
 				VFXManager.spawn_hit_spark(hit_pos, Color(2.4, 0.28, 0.36, 1.0), 1.95)
 				VFXManager.trigger_screen_flash(0.28, 0.14, Color(1.0, 0.12, 0.22, 1.0))
 				VFXManager.add_camera_trauma(0.48)
@@ -666,7 +698,8 @@ func _step_boss_inspection(dt: float) -> void:
 			_last_boss_inspection_passed = false
 			_cleanup_active_event()
 			_schedule_next_event()
-			_show_right_slide_banner("🚨 查岗被抓！激光点名！", "红灯期乱动被监控激光锁定扣血，下次记得装忙别动！", Color(1.0, 0.18, 0.28, 1.0), _tex_boss_cam)
+			var angry_icon: Texture2D = _tex_boss_angry if _tex_boss_angry != null else _tex_boss_cam
+			_show_right_slide_banner("🤬 查岗被抓！还敢乱动！", "红灯期乱动被老板当场抓包激光扣血，下次记得装忙别动！", Color(1.0, 0.18, 0.28, 1.0), angry_icon)
 			event_expired.emit(EventKind.BOSS_INSPECTION)
 			return
 
@@ -685,7 +718,8 @@ func _step_boss_inspection(dt: float) -> void:
 			SaveManager.unlock_achievement("boss_inspection_pro")
 			_cleanup_active_event()
 			_schedule_next_event()
-			_show_right_slide_banner("🛡️ 老板查岗通过！", "原地装忙成功：获得 12s 双倍经验 ×2.0 + 45 点临时护盾！", Color(0.26, 1.0, 0.68, 1.0), _tex_boss_cam)
+			var pass_icon: Texture2D = _tex_boss_watch if _tex_boss_watch != null else _tex_boss_cam
+			_show_right_slide_banner("🛡️ 老板查岗通过！", "原地装忙成功：获得 12s 双倍经验 ×2.0 + 45 点临时护盾！", Color(0.26, 1.0, 0.68, 1.0), pass_icon)
 			event_completed.emit(
 				EventKind.BOSS_INSPECTION,
 				"🛡️ 老板查岗通过！装忙成功：获得 %.0fs 双倍经验 + %.0f 点临时护盾！" % [BOSS_XP_BUFF_DURATION_SEC, BOSS_SHIELD_HP]
@@ -721,6 +755,60 @@ func _spawn_boss_laser_vfx(target_pos: Vector2) -> void:
 	var tw: Tween = laser.create_tween()
 	tw.tween_property(laser, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(laser.queue_free)
+
+## 红灯期乱动被抓时，在原漂浮监控位弹射新素材2（暴怒指镜人物抠图）进行高频震颤特写演出。
+func _spawn_boss_angry_catch_vfx(target_pos: Vector2) -> void:
+	if not is_inside_tree():
+		return
+	var tex: Texture2D = _tex_boss_angry if _tex_boss_angry != null else _tex_boss_watch
+	if tex == null:
+		return
+	_last_boss_angry_vfx_spawned = true
+
+	var pop_root: Node2D = Node2D.new()
+	pop_root.name = "BossInspectionAngryCatchVFX"
+	pop_root.position = target_pos + Vector2(0.0, -172.0)
+	pop_root.z_index = 92
+
+	# 底层猩红漫画冲击爆发光环
+	var burst_bg: Node2D = Node2D.new()
+	burst_bg.draw.connect(func() -> void:
+		burst_bg.draw_circle(Vector2.ZERO, 96.0, Color(1.0, 0.12, 0.24, 0.42))
+		burst_bg.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 36, Color(1.0, 0.24, 0.34, 0.96), 4.5, true)
+		for i: int in range(12):
+			var ang: float = TAU * float(i) / 12.0
+			burst_bg.draw_line(
+				Vector2.from_angle(ang) * 74.0,
+				Vector2.from_angle(ang) * 116.0,
+				Color(1.0, 0.88, 0.24, 0.90),
+				3.2
+			)
+	)
+	pop_root.add_child(burst_bg)
+	burst_bg.queue_redraw()
+
+	var spr: Sprite2D = Sprite2D.new()
+	spr.texture = tex
+	var w_tex: float = float(maxi(tex.get_width(), 1))
+	var base_s: float = 176.0 / w_tex
+	spr.scale = Vector2(base_s, base_s)
+	pop_root.add_child(spr)
+
+	var host: Node = _props_container if _props_container != null else self
+	host.add_child(pop_root)
+
+	pop_root.scale = Vector2(0.32, 0.32)
+	var base_pos: Vector2 = pop_root.position
+	var tw: Tween = pop_root.create_tween()
+	tw.tween_property(pop_root, "scale", Vector2(1.24, 1.24), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pop_root, "position", base_pos + Vector2(-10.0, -4.0), 0.05)
+	tw.tween_property(pop_root, "position", base_pos + Vector2(10.0, 4.0), 0.05)
+	tw.tween_property(pop_root, "position", base_pos + Vector2(-8.0, 3.0), 0.05)
+	tw.tween_property(pop_root, "position", base_pos + Vector2(8.0, -3.0), 0.05)
+	tw.tween_property(pop_root, "position", base_pos, 0.06)
+	tw.tween_property(pop_root, "scale", Vector2(1.08, 1.08), 0.28)
+	tw.tween_property(pop_root, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
+	tw.tween_callback(pop_root.queue_free)
 
 # ==============================================================================
 # 事件 F：砍一刀宝箱（0.01% 血条）
@@ -1117,10 +1205,11 @@ func _spawn_boss_monitor_ui() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override(&"separation", 12)
-	if _tex_boss_cam != null:
+	var monitor_icon_tex: Texture2D = _tex_boss_watch if _tex_boss_watch != null else _tex_boss_cam
+	if monitor_icon_tex != null:
 		var icon: TextureRect = TextureRect.new()
-		icon.texture = _tex_boss_cam
-		icon.custom_minimum_size = Vector2(40.0, 40.0)
+		icon.texture = monitor_icon_tex
+		icon.custom_minimum_size = Vector2(44.0, 44.0)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(icon)
@@ -1296,15 +1385,23 @@ func _on_boss_inspection_draw(node: Node2D) -> void:
 	if is_red:
 		node.draw_line(Vector2(-72.0, 16.0), Vector2(72.0, 16.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
 		node.draw_line(Vector2(0.0, -18.0), Vector2(0.0, 50.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
-	# 顶部监控摄像头图标（放大至 72×72）
-	var cam_pos: Vector2 = Vector2(sweep_x, -210.0)
-	if _tex_boss_cam != null:
-		node.draw_texture_rect(_tex_boss_cam, Rect2(cam_pos + Vector2(-36.0, -36.0), Vector2(72.0, 72.0)), false, Color.WHITE)
+	# 顶部悬浮漂浮物：倒计时结束前及红灯盯防期使用新素材1（皱眉盯梢人物透明抠图）替换原摄像头
+	var bob_y: float = sin(_prop_phase * 1.5) * 6.0
+	var cam_pos: Vector2 = Vector2(sweep_x, -214.0 + bob_y)
+	var float_tex: Texture2D = _tex_boss_watch if _tex_boss_watch != null else _tex_boss_cam
+	if float_tex != null:
+		var draw_size: float = (122.0 + 10.0 * pulse) if is_red else (106.0 + 4.0 * pulse)
+		var half: float = draw_size * 0.5
+		# 人物背后轻微光晕圈，增强在深色战场上的辨识度
+		node.draw_circle(cam_pos, half * 0.92, Color(1.0, 0.14, 0.24, 0.34) if is_red else Color(1.0, 0.86, 0.22, 0.22))
+		node.draw_arc(cam_pos, half * 0.94, 0.0, TAU, 32, ring_col, 3.0 if is_red else 2.2, true)
+		var tint: Color = Color(1.12, 0.94, 0.94, 1.0) if is_red else Color.WHITE
+		node.draw_texture_rect(float_tex, Rect2(cam_pos + Vector2(-half, -half), Vector2(draw_size, draw_size)), false, tint)
 	else:
 		node.draw_circle(cam_pos, 22.0, ring_col)
 	var font: Font = ThemeDB.fallback_font
-	var tag: String = "🚨 红灯别动! %.1fs" % _boss_phase_timer if is_red else "📹 老板查岗 %.1fs" % _boss_phase_timer
-	node.draw_string(font, Vector2(-88.0, -138.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 176.0, 19, ring_col)
+	var tag: String = "🚨 红灯别动! %.1fs" % _boss_phase_timer if is_red else "👀 老板盯着你 %.1fs" % _boss_phase_timer
+	node.draw_string(font, Vector2(-92.0, -140.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 184.0, 19, ring_col)
 
 func _on_pantry_safe_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_pantry_progress / PANTRY_REQUIRED_SEC, 0.0, 1.0)
