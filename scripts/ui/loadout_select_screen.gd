@@ -665,7 +665,7 @@ func _build_boss_rush_mode_button() -> void:
 	_mode_boss_rush_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_boss_rush_button.add_theme_font_size_override(&"font_size", 13)
 	_mode_boss_rush_button.text = "👑 年终述职 · Boss Rush"
-	_mode_boss_rush_button.tooltip_text = "开局连抽 8 张构筑卡 + 150 金币，连续挑战三大终局 Boss（DDL 裁决机 → AI 核心 → 暴走奶龙）！"
+	_mode_boss_rush_button.tooltip_text = "开局武器 Lv.3 + 5 连精选抽 + 120 金币！动态切换三大主场连战强化版三王（P2 精英夹击 + 90s 速杀免单券 + 中场黑市 + SSS 绩效评级）！"
 	_mode_boss_rush_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.BOSS_RUSH))
 	mode_hbox.add_child(_mode_boss_rush_button)
 
@@ -1215,7 +1215,7 @@ func _refresh_brief_summary() -> void:
 		if SaveManager.best_boss_rush_sec > 0.0:
 			var b_sec: int = int(roundf(SaveManager.best_boss_rush_sec))
 			best_str = "  ·  最快纪录 %02d:%02d" % [b_sec / 60, b_sec % 60]
-		brief_hint_label.text = "%s  ·  年终述职三王车轮战（开局8连抽）%s%s" % [
+		brief_hint_label.text = "%s  ·  年终述职三王车轮战（武器Lv.3+5连抽 · 切图+中场黑市）%s%s" % [
 			String(ccfg.get("name", "林加班")),
 			best_str,
 			suffix,

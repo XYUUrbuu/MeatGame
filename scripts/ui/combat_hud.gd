@@ -1242,11 +1242,25 @@ func _refresh_stage_and_boss_bars() -> void:
 			else:
 				_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
 		if _boss_phase_label != null:
-			_boss_phase_label.text = "🔥 P2 过载狂暴！" if p >= 2 else "P1 警戒中"
-			_boss_phase_label.add_theme_color_override(
-				&"font_color",
-				Color(1.0, 0.30, 0.92, 1.0) if p >= 2 else Color(1.0, 0.56, 0.72, 1.0)
-			)
+			if _wave_director != null and is_instance_valid(_wave_director) and _wave_director.is_boss_rush_mode():
+				var audit_tag: String = _wave_director.get_boss_rush_audit_title()
+				if _wave_director.is_boss_rush_round_enraged():
+					_boss_phase_label.text = "🔥 超期红温狂暴!! · %s" % audit_tag
+					_boss_phase_label.add_theme_color_override(&"font_color", Color(1.0, 0.18, 0.30, 1.0))
+				else:
+					var par_left: int = int(ceilf(_wave_director.get_boss_rush_par_remaining_sec()))
+					var p_str: String = "P2过载" if p >= 2 else "P1"
+					_boss_phase_label.text = "%s · %s · 速杀 %ds" % [p_str, audit_tag, par_left]
+					_boss_phase_label.add_theme_color_override(
+						&"font_color",
+						Color(1.0, 0.34, 0.88, 1.0) if p >= 2 else (Color(1.0, 0.42, 0.30, 1.0) if par_left <= 15 else Color(1.0, 0.88, 0.36, 1.0))
+					)
+			else:
+				_boss_phase_label.text = "🔥 P2 过载狂暴！" if p >= 2 else "P1 警戒中"
+				_boss_phase_label.add_theme_color_override(
+					&"font_color",
+					Color(1.0, 0.30, 0.92, 1.0) if p >= 2 else Color(1.0, 0.56, 0.72, 1.0)
+				)
 		if _boss_hp_text_label != null:
 			_boss_hp_text_label.text = "%d / %d" % [int(ceilf(_active_boss.current_hp)), int(roundf(_active_boss.max_hp))]
 		if _boss_hp_canvas != null:
@@ -1270,7 +1284,7 @@ func _refresh_stage_and_boss_bars() -> void:
 				_stage_title_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.48, 1.0))
 			if _stage_pct_label != null:
 				if _wave_director.is_boss_rush_intermission():
-					_stage_pct_label.text = "休整 %.1fs" % _wave_director.get_boss_rush_intermission_remaining()
+					_stage_pct_label.text = "开宝箱/逛黑市 %.1fs [K开战]" % _wave_director.get_boss_rush_intermission_remaining()
 					_stage_pct_label.add_theme_color_override(&"font_color", Color(0.36, 1.0, 0.70, 1.0))
 				else:
 					_stage_pct_label.text = "ROUND %d/%d" % [

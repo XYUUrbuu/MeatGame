@@ -91,7 +91,8 @@ func show_result(
 	stage_progress_pct: float = 0.0,
 	already_in_endless: bool = false,
 	gold_to_credit: int = -1,
-	boss_rush_new_record: bool = false
+	boss_rush_new_record: bool = false,
+	boss_rush_report: Dictionary = {}
 ) -> void:
 	if _is_open:
 		return
@@ -107,7 +108,8 @@ func show_result(
 	var mins: int = elapsed_i / 60
 	var secs: int = elapsed_i % 60
 	if is_boss_rush and is_victory and boss_defeated:
-		title_label.text = "👑 年终述职 S 级通过 · 三王全破！"
+		var br_title: String = String(boss_rush_report.get("title", "👑 年终述职 S 级通过 · 三王全破！"))
+		title_label.text = br_title
 	elif is_victory and boss_defeated:
 		title_label.text = "终局 Boss 已击破 · 准点下班！"
 	elif is_victory:
@@ -154,7 +156,24 @@ func show_result(
 	if bool(_last_recorded_summary.get("unlocked_stage3", false)):
 		unlock_note += "\n[color=#4dff88]🌴 已自动解锁新关卡：第三关 · 奶龙热带雨林秘境！[/color]"
 	if is_boss_rush and is_victory and boss_defeated:
-		unlock_note += "\n[color=#ffd859]👑 年终述职 Boss Rush 通关奖励：+%d 金币！[/color]" % RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD
+		var br_grade: String = String(boss_rush_report.get("grade", "S"))
+		var br_col: String = String(boss_rush_report.get("color", "#ffd859"))
+		var br_bonus: int = int(boss_rush_report.get("bonus_gold", RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD))
+		var br_sk: int = int(boss_rush_report.get("speed_kills", 0))
+		var br_hits: int = int(boss_rush_report.get("hits_taken", 0))
+		var r_times: Array = boss_rush_report.get("round_times", []) as Array
+		var r_parts: Array[String] = []
+		for ri: int in range(r_times.size()):
+			r_parts.append("R%d %.1fs" % [ri + 1, float(r_times[ri])])
+		var r_str: String = ("  |  " + " · ".join(r_parts)) if not r_parts.is_empty() else ""
+		unlock_note += "\n[color=%s]👑 年终述职绩效【%s】· 速杀 %d/3 · 受击 %d 次 · 年终奖 +%d 金币%s[/color]" % [
+			br_col,
+			br_grade,
+			br_sk,
+			br_hits,
+			br_bonus,
+			r_str,
+		]
 		if boss_rush_new_record:
 			unlock_note += "\n[color=#4dff88]✨ 刷新最快年终述职纪录：%02d:%02d！[/color]" % [mins, secs]
 	if heat_level > 0:

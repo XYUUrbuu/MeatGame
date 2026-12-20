@@ -9,9 +9,12 @@ enum StageMode {
 }
 
 const BOSS_RUSH_TOTAL_ROUNDS: int = 3
-const BOSS_RUSH_START_DRAFTS: int = 8
-const BOSS_RUSH_START_GOLD: int = 150
-const BOSS_RUSH_INTERMISSION_GOLD: int = 60
+const BOSS_RUSH_START_DRAFTS: int = 5
+const BOSS_RUSH_START_WEAPON_LEVEL: int = 3
+const BOSS_RUSH_START_GOLD: int = 120
+const BOSS_RUSH_INTERMISSION_GOLD: int = 80
+const BOSS_RUSH_PAR_TIME_SEC: float = 90.0
+const BOSS_RUSH_SPEED_KILL_BONUS_GOLD: int = 45
 const BOSS_RUSH_CLEAR_BONUS_GOLD: int = 180
 
 enum CharacterId {
@@ -100,6 +103,79 @@ static func is_boss_rush_mode() -> bool:
 ## 显式设置当前对局节奏模式。
 static func set_mode(mode: StageMode) -> void:
 	selected_mode = mode
+
+## 返回 Boss Rush 指定轮次（1..3）的考核词缀、主场地图与强化数值配置。
+static func get_boss_rush_round_spec(round_idx: int) -> Dictionary:
+	match round_idx:
+		2:
+			return {
+				"round": 2,
+				"stage_id": StageId.STAGE2_SERVER_ROOM,
+				"audit_name": "二审 · 算力超频",
+				"audit_desc": "切入服务器机房 · Boss 血量 2.45× / 技能冷却 -24% · P2 召唤高雅企鹅视察官",
+				"hp_mult": 2.45,
+				"cd_mult": 0.76,
+				"proj_speed_mult": 1.18,
+				"move_speed_mult": 1.14,
+				"dmg_mult": 1.25,
+				"escort_hp_mult": 2.10,
+			}
+		3:
+			return {
+				"round": 3,
+				"stage_id": StageId.STAGE3_NAILONG_ARENA,
+				"audit_name": "终审 · 全员总考",
+				"audit_desc": "切入热带雨林秘境 · Boss 血量 3.20× / 技能冷却 -32% · P2 召唤双精英监考官",
+				"hp_mult": 3.20,
+				"cd_mult": 0.68,
+				"proj_speed_mult": 1.26,
+				"move_speed_mult": 1.20,
+				"dmg_mult": 1.35,
+				"escort_hp_mult": 3.00,
+			}
+		_:
+			return {
+				"round": 1,
+				"stage_id": StageId.STAGE1_CYBER_OFFICE,
+				"audit_name": "一审 · 需求叠压",
+				"audit_desc": "赛博写字楼主场 · Boss 血量 1.90× / 技能冷却 -16% · P2 召唤 KPI 监工护卫",
+				"hp_mult": 1.90,
+				"cd_mult": 0.84,
+				"proj_speed_mult": 1.10,
+				"move_speed_mult": 1.08,
+				"dmg_mult": 1.15,
+				"escort_hp_mult": 1.35,
+			}
+
+## 根据 Boss Rush 总用时、受击次数与 90s 内速杀轮数评定年终述职绩效等级与年终奖金币。
+static func evaluate_boss_rush_grade(total_sec: float, hits_taken: int, speed_kills: int) -> Dictionary:
+	if speed_kills >= BOSS_RUSH_TOTAL_ROUNDS and hits_taken <= 2 and total_sec <= 180.0:
+		return {
+			"grade": "SSS",
+			"bonus_gold": 260,
+			"title": "👑 年终特优 SSS · 卷爆三王！",
+			"color": "#ffd859",
+		}
+	if speed_kills >= 2 and total_sec <= 240.0:
+		return {
+			"grade": "S",
+			"bonus_gold": BOSS_RUSH_CLEAR_BONUS_GOLD,
+			"title": "👑 年终述职 S 级通过 · 三王全破！",
+			"color": "#4dff88",
+		}
+	if speed_kills >= 1 or total_sec <= 300.0:
+		return {
+			"grade": "A",
+			"bonus_gold": 120,
+			"title": "🏆 年终述职 A 级达标 · 三王全破！",
+			"color": "#52f0ff",
+		}
+	return {
+		"grade": "B",
+		"bonus_gold": 80,
+		"title": "💼 年终述职 B 级险胜 · 三王全破！",
+		"color": "#d28cff",
+	}
 
 ## 返回当前模式的中文展示名称。
 static func get_mode_label() -> String:

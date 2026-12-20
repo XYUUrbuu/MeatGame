@@ -316,10 +316,12 @@ func _test_achievements_hud_and_loadout() -> String:
 	return ""
 
 func _test_boss_rush_full_gauntlet() -> String:
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	RunConfig.set_mode(RunConfig.StageMode.BOSS_RUSH)
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var draft_ui: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
@@ -329,6 +331,8 @@ func _test_boss_rush_full_gauntlet() -> String:
 	var run_state: RunState = arena.call(&"get_run_state") as RunState
 
 	var started_br: bool = wd.is_boss_rush_mode()
+	var start_wpn_lv3: bool = wc.get_weapon_level(&"W01") >= RunConfig.BOSS_RUSH_START_WEAPON_LEVEL
+	var start_ult_ok: bool = run_state.ult_energy >= 49.0
 	var start_gold_ok: bool = run_state.gold >= RunConfig.BOSS_RUSH_START_GOLD
 	var ev_disabled: bool = not ev_dir.enabled
 	var opening_draft_open: bool = draft_ui.is_open()
@@ -340,10 +344,14 @@ func _test_boss_rush_full_gauntlet() -> String:
 			drafts_completed += 1
 	var unpaused_after_drafts: bool = TimeManager.combat_scale > 0.99
 
-	# 第 1 轮：DDL 裁决机
+	# 第 1 轮：强化版 DDL 裁决机（1.90x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
 	run_state.elapsed_sec = 42.5
 	var b1: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r1_ok: bool = (b1 is EnemyBossDDL) and wd.get_boss_rush_round() == 1
+	var r1_hp_ok: bool = (b1 is EnemyBossDDL) and b1.max_hp >= 4600.0 * 1.85 and wd.get_boss_rush_round() == 1
+	var r1_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
+	b1.current_hp = b1.max_hp * 0.40
+	wd.step_director(0.25)
+	var r1_p2_elite_spawned: bool = wd.get_live_enemy_count() >= 2
 	player.current_hp = player.max_hp * 0.40
 	var hp_before_inter: float = player.current_hp
 	var gold_before_inter: int = run_state.gold
@@ -352,47 +360,63 @@ func _test_boss_rush_full_gauntlet() -> String:
 	var r1_intermission_ok: bool = (
 		not result_ui.is_open()
 		and wd.is_boss_rush_intermission()
+		and wd.was_last_boss_rush_round_speed_kill()
+		and run_state.black_market_free_vouchers >= 1
+		and arena.call(&"get_boss_rush_intermission_market_node") != null
 		and player.current_hp > hp_before_inter
-		and run_state.gold >= gold_before_inter + RunConfig.BOSS_RUSH_INTERMISSION_GOLD
+		and run_state.gold >= gold_before_inter + RunConfig.BOSS_RUSH_INTERMISSION_GOLD + RunConfig.BOSS_RUSH_SPEED_KILL_BONUS_GOLD
 	)
 	hud.refresh_status()
 	var inter_hud_title: String = hud.get_stage_title_text()
 
-	# 第 2 轮：AI 降本增效核心
+	# 第 2 轮：强化版 AI 降本增效核心（2.45x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
 	run_state.elapsed_sec = 98.0
 	var b2: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r2_ok: bool = (b2 is EnemyBossAICore) and wd.get_boss_rush_round() == 2
+	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 5500.0 * 2.40 and wd.get_boss_rush_round() == 2
+	var r2_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+	var b2_speed_before_enrage: float = b2.move_speed
+	wd.step_director(RunConfig.BOSS_RUSH_PAR_TIME_SEC + 1.0)
+	var r2_enrage_ok: bool = wd.is_boss_rush_round_enraged() and b2.move_speed > b2_speed_before_enrage * 1.15
 	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
 	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
 
-	# 第 3 轮：暴走奶龙 -> 通关胜利结算 + 最快纪录持久化 + 成就解锁
+	# 第 3 轮：强化版暴走奶龙（3.20x HP + 自动切入三关热带雨林秘境 + 终局绩效评定与纪录持久化）
 	run_state.elapsed_sec = 165.0
 	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r3_ok: bool = (b3 is EnemyBossNailong) and wd.get_boss_rush_round() == 3
+	var r3_hp_ok: bool = (b3 is EnemyBossNailong) and b3.max_hp >= 6200.0 * 3.15 and wd.get_boss_rush_round() == 3
+	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
 	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
 
 	var victory_open: bool = result_ui.is_open() and result_ui.was_victory()
 	var endless_hidden_in_br: bool = not result_ui.endless_button.visible
+	var stats_has_grade: bool = result_ui.get_stats_text().contains("年终述职绩效")
 	var clears_cnt: int = SaveManager.boss_rush_clears
 	var best_sec: float = SaveManager.best_boss_rush_sec
 	var br_ach: bool = SaveManager.is_achievement_unlocked("boss_rush_clear")
 	var nailong_ach: bool = SaveManager.is_achievement_unlocked("boss_nailong_slayer")
 	arena.free()
+	var stage_restored: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
 
-	if not started_br or not start_gold_ok or not ev_disabled or not opening_draft_open:
-		return "Boss Rush 初始化异常 (br=%s, gold=%s, ev_off=%s, draft_open=%s)" % [
-			str(started_br), str(start_gold_ok), str(ev_disabled), str(opening_draft_open)
+	if not started_br or not start_wpn_lv3 or not start_ult_ok or not start_gold_ok or not ev_disabled or not opening_draft_open:
+		return "Boss Rush 初始化异常 (br=%s, lv3=%s, ult=%s, gold=%s, ev_off=%s, draft_open=%s)" % [
+			str(started_br), str(start_wpn_lv3), str(start_ult_ok), str(start_gold_ok), str(ev_disabled), str(opening_draft_open)
 		]
 	if drafts_completed != RunConfig.BOSS_RUSH_START_DRAFTS or not unpaused_after_drafts:
-		return "开局 8 连抽构筑未完整结算 (done=%d, unpaused=%s)" % [drafts_completed, str(unpaused_after_drafts)]
-	if not r1_ok or not r1_intermission_ok or not inter_hud_title.contains("年终述职"):
-		return "第 1 轮 DDL 或中场休整异常 (r1=%s, inter=%s, hud=%s)" % [str(r1_ok), str(r1_intermission_ok), inter_hud_title]
-	if not r2_ok or not r2_intermission_ok:
-		return "第 2 轮 AI 核心或中场休整异常 (r2=%s, inter2=%s)" % [str(r2_ok), str(r2_intermission_ok)]
-	if not r3_ok or not victory_open or not endless_hidden_in_br:
-		return "第 3 轮奶龙或最终胜利结算异常 (r3=%s, vic=%s, no_endless=%s)" % [str(r3_ok), str(victory_open), str(endless_hidden_in_br)]
-	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach:
-		return "Boss Rush 纪录或成就持久化异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s)" % [
-			clears_cnt, best_sec, str(br_ach), str(nailong_ach)
+		return "开局 5 连抽构筑未完整结算 (done=%d, unpaused=%s)" % [drafts_completed, str(unpaused_after_drafts)]
+	if not r1_hp_ok or not r1_stage_ok or not r1_p2_elite_spawned or not r1_intermission_ok or not inter_hud_title.contains("年终述职"):
+		return "第 1 轮强化 DDL / P2 援军 / 中场黑市异常 (hp=%s, stg=%s, elite=%s, inter=%s, hud=%s)" % [
+			str(r1_hp_ok), str(r1_stage_ok), str(r1_p2_elite_spawned), str(r1_intermission_ok), inter_hud_title
+		]
+	if not r2_hp_ok or not r2_stage_ok or not r2_enrage_ok or not r2_intermission_ok:
+		return "第 2 轮强化 AI 核心 / 机房切图 / 90s 狂暴异常 (hp=%s, stg=%s, enrage=%s, inter2=%s)" % [
+			str(r2_hp_ok), str(r2_stage_ok), str(r2_enrage_ok), str(r2_intermission_ok)
+		]
+	if not r3_hp_ok or not r3_stage_ok or not victory_open or not endless_hidden_in_br or not stats_has_grade:
+		return "第 3 轮强化奶龙 / 雨林切图 / 绩效结算异常 (hp=%s, stg=%s, vic=%s, no_endless=%s, grade=%s)" % [
+			str(r3_hp_ok), str(r3_stage_ok), str(victory_open), str(endless_hidden_in_br), str(stats_has_grade)
+		]
+	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach or not stage_restored:
+		return "Boss Rush 纪录/成就/关卡恢复异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s, restored=%s)" % [
+			clears_cnt, best_sec, str(br_ach), str(nailong_ach), str(stage_restored)
 		]
 	return ""

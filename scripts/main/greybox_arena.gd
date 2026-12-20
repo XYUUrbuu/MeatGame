@@ -114,6 +114,11 @@ var _boss_victory_timer: float = 0.0
 var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
 var _chests_opened_this_run: int = 0
+var _boss_rush_stage_saved: bool = false
+var _saved_stage_before_boss_rush: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
+var _boss_rush_hits_taken: int = 0
+var _boss_rush_market_node: Node2D = null
+var _boss_rush_market_phase: float = 0.0
 var floor_fx_overlay: Node2D = null
 var stage_env_layer: StageEnvironmentLayer = null
 var viewport_frame_layer: StageViewportFrameLayer = null
@@ -221,6 +226,10 @@ func _ready() -> void:
 		wave_director.boss_rush_round_started.connect(_on_boss_rush_round_started)
 	if not wave_director.boss_rush_intermission_started.is_connected(_on_boss_rush_intermission_started):
 		wave_director.boss_rush_intermission_started.connect(_on_boss_rush_intermission_started)
+	if not wave_director.boss_rush_reinforcement_spawned.is_connected(_on_boss_rush_reinforcement_spawned):
+		wave_director.boss_rush_reinforcement_spawned.connect(_on_boss_rush_reinforcement_spawned)
+	if not wave_director.boss_rush_enrage_triggered.is_connected(_on_boss_rush_enrage_triggered):
+		wave_director.boss_rush_enrage_triggered.connect(_on_boss_rush_enrage_triggered)
 	if not wave_director.endless_tier_changed.is_connected(_on_endless_tier_changed):
 		wave_director.endless_tier_changed.connect(_on_endless_tier_changed)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
@@ -276,6 +285,9 @@ func _ready() -> void:
 	Log.info(_LOG_MODULE, "赛博验证场已就绪（关卡进度 + 终局 Boss + HDR Glow）。按 K 立即召唤 Boss，U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
+	if _boss_rush_stage_saved:
+		RunConfig.selected_stage = _saved_stage_before_boss_rush
+		_boss_rush_stage_saved = false
 	if EventBus.graze_success.is_connected(_on_graze_success):
 		EventBus.graze_success.disconnect(_on_graze_success)
 	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
@@ -401,6 +413,7 @@ func _process(delta: float) -> void:
 			floor_fx_overlay.queue_redraw()
 		_update_thermal_vents(combat_delta)
 		_update_vending_spawner(combat_delta)
+		_update_boss_rush_intermission_market(combat_delta)
 
 	paused_label.visible = false
 	if debug_margin.visible:
@@ -612,6 +625,11 @@ func _reset_arena() -> void:
 	if props_container != null:
 		for p: Node in props_container.get_children():
 			p.queue_free()
+	_boss_rush_market_node = null
+	_boss_rush_hits_taken = 0
+	if _boss_rush_stage_saved:
+		RunConfig.selected_stage = _saved_stage_before_boss_rush
+		_boss_rush_stage_saved = false
 	_step_trail.clear()
 	_vending_spawn_timer = 18.0
 	level_up_manager.reset()
@@ -713,6 +731,8 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 		spawn_cyber_chest(world_pos + Vector2(36.0, 0.0))
 
 func _on_player_damaged(amount: float, remaining_hp: float, source_id: StringName) -> void:
+	if wave_director != null and wave_director.is_boss_rush_mode() and amount > 0.0:
+		_boss_rush_hits_taken += 1
 	if _run_state != null:
 		_run_state.record_player_hit(source_id, amount, remaining_hp)
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
@@ -755,9 +775,21 @@ func _show_victory_result_now() -> void:
 		if player != null and player.is_upper_body_only:
 			SaveManager.unlock_achievement("nah_id_win_survivor")
 		var boss_rush_new_record: bool = false
+		var boss_rush_report: Dictionary = {}
 		if wave_director.is_boss_rush_mode():
-			_run_state.gold += RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD
+			var grade_info: Dictionary = RunConfig.evaluate_boss_rush_grade(
+				_run_state.elapsed_sec,
+				_boss_rush_hits_taken,
+				wave_director.get_boss_rush_speed_kills()
+			)
+			var bonus_gold: int = int(grade_info.get("bonus_gold", RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD))
+			_run_state.gold += bonus_gold
 			boss_rush_new_record = SaveManager.record_boss_rush_clear(_run_state.elapsed_sec)
+			boss_rush_report = grade_info.duplicate()
+			boss_rush_report["speed_kills"] = wave_director.get_boss_rush_speed_kills()
+			boss_rush_report["hits_taken"] = _boss_rush_hits_taken
+			boss_rush_report["round_times"] = wave_director.get_boss_rush_round_times()
+			boss_rush_report["is_new_record"] = boss_rush_new_record
 		run_result_screen.show_result(
 			true,
 			_run_state,
@@ -768,7 +800,8 @@ func _show_victory_result_now() -> void:
 			wave_director.get_stage_progress() * 100.0,
 			wave_director.is_endless_mode(),
 			-1,
-			boss_rush_new_record
+			boss_rush_new_record,
+			boss_rush_report
 		)
 		_gold_credited_this_run = _run_state.gold
 
@@ -1431,6 +1464,10 @@ func _on_elite_spawned(enemy: EnemyBase, _elapsed_sec: float) -> void:
 			combat_hud.show_banner("⚠ 精英登场：KPI 监工正在巡场！", Color(1.0, 0.30, 0.44, 1.0))
 
 func _on_boss_warning_started(boss_name: String) -> void:
+	if wave_director != null and wave_director.is_boss_rush_mode():
+		var spec: Dictionary = RunConfig.get_boss_rush_round_spec(maxi(wave_director.get_boss_rush_round(), 1))
+		_switch_boss_rush_arena_theme(spec.get("stage_id", RunConfig.StageId.STAGE1_CYBER_OFFICE) as RunConfig.StageId)
+		_clear_boss_rush_intermission_market()
 	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, 0.0, 0.05)
 	AudioManager.set_boss_bgm_mode(true)
 	VFXManager.add_camera_trauma(0.35)
@@ -1511,7 +1548,7 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 		if not (wave_director.is_boss_rush_mode() and not wave_director.is_boss_defeated()):
 			combat_hud.show_banner("🏆 终局 Boss 已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
 
-## 若当前选择为《年终述职 · Boss Rush（三王车轮战）》，初始化开局 8 连抽构筑、150 启动金币与补给贩卖机。
+## 若当前选择为《年终述职 · Boss Rush（三王车轮战）》，初始化主场写字楼、起手武器 Lv.3、50% 奥义、120 启动金币与精简 5 连抽构筑。
 func _start_boss_rush_if_selected() -> void:
 	if not RunConfig.is_boss_rush_mode():
 		if arena_event_director != null:
@@ -1519,50 +1556,171 @@ func _start_boss_rush_if_selected() -> void:
 		return
 	if arena_event_director != null:
 		arena_event_director.enabled = false
+	if not _boss_rush_stage_saved:
+		_saved_stage_before_boss_rush = RunConfig.selected_stage
+		_boss_rush_stage_saved = true
+	_boss_rush_hits_taken = 0
+	_switch_boss_rush_arena_theme(RunConfig.StageId.STAGE1_CYBER_OFFICE)
+
+	# 合理化起手体验：初始武器直接预升至 Lv.3 + 50% 奥义起手 + 精简 5 连精选抽，告别无聊重复点 8 次 Lv.1
+	for entry: Dictionary in _run_state.weapons:
+		var wdata: WeaponData = entry.get("data", null) as WeaponData
+		if wdata == null:
+			continue
+		while weapon_controller.get_weapon_level(wdata.id) < RunConfig.BOSS_RUSH_START_WEAPON_LEVEL:
+			var prev_lv: int = weapon_controller.get_weapon_level(wdata.id)
+			weapon_controller.upgrade_or_add_weapon(wdata)
+			if weapon_controller.get_weapon_level(wdata.id) <= prev_lv:
+				break
+	if ultimate_controller != null:
+		ultimate_controller.add_energy(50.0)
 	_run_state.gold += RunConfig.BOSS_RUSH_START_GOLD
-	spawn_vending_machine(player.position + Vector2(220.0, -90.0))
 	wave_director.start_boss_rush()
 	level_up_manager.queue_bonus_drafts(RunConfig.BOSS_RUSH_START_DRAFTS)
 	if combat_hud != null:
+		combat_hud.refresh_build_icons()
 		combat_hud.show_banner(
-			"👑 年终述职 · Boss Rush 开启！连抽 %d 张构筑卡后迎战三王车轮战！" % RunConfig.BOSS_RUSH_START_DRAFTS,
+			"👑 年终述职开启！初始武器 Lv.%d + %d 连抽构筑，90s 内速杀三王赢 SSS 年终奖！" % [
+				RunConfig.BOSS_RUSH_START_WEAPON_LEVEL,
+				RunConfig.BOSS_RUSH_START_DRAFTS,
+			],
 			Color(1.0, 0.86, 0.26, 1.0),
-			3.2
+			3.4
 		)
 		combat_hud.refresh_status()
 
+## Boss Rush 每轮动态切换对应 Boss 的主场地图视觉、场地互动机关与 BGM（R1 写字楼 → R2 机房 → R3 热带雨林）。
+func _switch_boss_rush_arena_theme(stage_id: RunConfig.StageId) -> void:
+	if RunConfig.selected_stage == stage_id and not _step_trail.is_empty():
+		return
+	RunConfig.selected_stage = stage_id
+	_step_trail.clear()
+	_init_stage_hazards()
+	if floor_grid != null:
+		floor_grid.queue_redraw()
+	if floor_fx_overlay != null:
+		floor_fx_overlay.queue_redraw()
+	AudioManager.play_stage_bgm(int(stage_id))
+
 func _on_boss_rush_round_started(round_index: int, total_rounds: int, boss_name: String) -> void:
+	var spec: Dictionary = RunConfig.get_boss_rush_round_spec(round_index)
+	_switch_boss_rush_arena_theme(spec.get("stage_id", RunConfig.StageId.STAGE1_CYBER_OFFICE) as RunConfig.StageId)
+	_clear_boss_rush_intermission_market()
+	var audit_name: String = String(spec.get("audit_name", ""))
 	if combat_hud != null:
 		combat_hud.show_banner(
-			"👑 年终述职 · 第 %d/%d 轮：【%s】登场！" % [round_index, total_rounds, boss_name],
+			"👑 R%d/%d【%s】· %s 登场！（90s 内速杀送黑市免单券）" % [round_index, total_rounds, audit_name, boss_name],
 			Color(1.0, 0.30, 0.56, 1.0),
-			2.8
+			3.2
 		)
+
+func _on_boss_rush_reinforcement_spawned(_round_index: int, label: String) -> void:
+	AudioManager.play_sfx(&"sfx_ult_cutin", 0.04, -1.0, 0.05)
+	VFXManager.add_camera_trauma(0.40)
+	if combat_hud != null:
+		combat_hud.show_banner("⚠ " + label, Color(1.0, 0.28, 0.72, 1.0), 3.0)
+
+func _on_boss_rush_enrage_triggered(_round_index: int, boss_name: String) -> void:
+	AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 0.5, 0.05)
+	VFXManager.add_camera_trauma(0.50)
+	VFXManager.trigger_screen_flash(0.24, 0.12, Color(1.0, 0.14, 0.24, 1.0))
+	if combat_hud != null:
+		combat_hud.show_banner("🔥 考核超时！%s 进入全面红温狂暴（移速/弹速/频率全面暴涨）！" % boss_name, Color(1.0, 0.18, 0.28, 1.0), 3.4)
 
 func _on_boss_rush_intermission_started(completed_round: int, total_rounds: int, duration_sec: float) -> void:
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
-	player.heal(player.max_hp * 0.35)
-	_run_state.gold += RunConfig.BOSS_RUSH_INTERMISSION_GOLD
-	var limit: float = ARENA_HALF_PX - 120.0
-	var chest_pos: Vector2 = player.global_position + Vector2(110.0, 0.0)
+	player.heal(player.max_hp * 0.40)
+	var reward_gold: int = RunConfig.BOSS_RUSH_INTERMISSION_GOLD
+	var speed_kill: bool = wave_director.was_last_boss_rush_round_speed_kill()
+	if speed_kill:
+		reward_gold += RunConfig.BOSS_RUSH_SPEED_KILL_BONUS_GOLD
+		_run_state.black_market_free_vouchers += 1
+	_run_state.gold += reward_gold
+	var limit: float = ARENA_HALF_PX - 150.0
+	var chest_pos: Vector2 = player.global_position + Vector2(125.0, 0.0)
 	chest_pos.x = clampf(chest_pos.x, -limit, limit)
 	chest_pos.y = clampf(chest_pos.y, -limit, limit)
 	spawn_cyber_chest(chest_pos)
+
+	var market_pos: Vector2 = player.global_position + Vector2(-135.0, 0.0)
+	market_pos.x = clampf(market_pos.x, -limit, limit)
+	market_pos.y = clampf(market_pos.y, -limit, limit)
+	_spawn_boss_rush_intermission_market(market_pos)
+
 	for i: int in range(6):
 		var ang: float = TAU * float(i) / 6.0
-		level_up_manager.spawn_xp_orb(player.global_position, 12, Vector2.from_angle(ang) * 140.0)
+		level_up_manager.spawn_xp_orb(player.global_position, 14, Vector2.from_angle(ang) * 140.0)
 	if combat_hud != null:
+		var speed_tag: String = "⚡ 速杀嘉奖：额外 +%d 金 + 黑市免单券×1！" % RunConfig.BOSS_RUSH_SPEED_KILL_BONUS_GOLD if speed_kill else ""
 		combat_hud.show_banner(
-			"🏆 第 %d/%d 轮通关！恢复 35%% HP · 金币 +%d · 掉落赛博宝箱！%.1fs 后迎战下一王" % [
+			"🏆 R%d/%d 通关！%s 开宝箱 & 逛中场黑市（%.0fs，按 K 提前开战）" % [
 				completed_round,
 				total_rounds,
-				RunConfig.BOSS_RUSH_INTERMISSION_GOLD,
+				speed_tag,
 				duration_sec,
 			],
 			Color(0.32, 1.0, 0.68, 1.0),
-			3.6
+			4.0
 		)
 		combat_hud.refresh_status()
+
+## 返回当前 Boss Rush 中场黑市补给站节点（供单元测试验证）。
+func get_boss_rush_intermission_market_node() -> Node2D:
+	if _boss_rush_market_node != null and is_instance_valid(_boss_rush_market_node):
+		return _boss_rush_market_node
+	return null
+
+func _spawn_boss_rush_intermission_market(world_pos: Vector2) -> void:
+	_clear_boss_rush_intermission_market()
+	var node: Node2D = Node2D.new()
+	node.name = "BossRushIntermissionMarket"
+	node.position = world_pos
+	node.z_index = 46
+	node.draw.connect(_on_boss_rush_market_draw.bind(node))
+	if props_container != null:
+		props_container.add_child(node)
+	else:
+		add_child(node)
+	_boss_rush_market_node = node
+	_boss_rush_market_phase = 0.0
+	node.queue_redraw()
+
+func _clear_boss_rush_intermission_market() -> void:
+	if _boss_rush_market_node != null and is_instance_valid(_boss_rush_market_node):
+		_boss_rush_market_node.queue_free()
+	_boss_rush_market_node = null
+
+func _update_boss_rush_intermission_market(dt: float) -> void:
+	if _boss_rush_market_node == null or not is_instance_valid(_boss_rush_market_node):
+		return
+	_boss_rush_market_phase += dt * 4.5
+	_boss_rush_market_node.queue_redraw()
+	if player != null and not player.is_dead and not black_market_screen.is_open() and not chest_open_screen.is_open():
+		if player.global_position.distance_squared_to(_boss_rush_market_node.global_position) <= 86.0 * 86.0:
+			_clear_boss_rush_intermission_market()
+			_on_black_market_interact()
+
+func _on_boss_rush_market_draw(node: Node2D) -> void:
+	var pulse: float = 0.55 + 0.45 * sin(_boss_rush_market_phase)
+	var bob: float = sin(_boss_rush_market_phase * 0.9) * 3.0
+	var beam: PackedVector2Array = PackedVector2Array([
+		Vector2(-24.0, 0.0),
+		Vector2(24.0, 0.0),
+		Vector2(42.0, -180.0),
+		Vector2(-42.0, -180.0),
+	])
+	node.draw_colored_polygon(beam, Color(0.80, 0.30, 1.0, 0.22 + 0.10 * pulse))
+	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.46))
+	node.draw_arc(Vector2.ZERO, 62.0, 0.0, TAU, 36, Color(0.88, 0.38, 1.0, 0.92), 3.2, true)
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	node.draw_rect(Rect2(-26.0, -48.0 + bob, 52.0, 68.0), Color(0.04, 0.02, 0.08, 1.0), true)
+	node.draw_rect(Rect2(-23.0, -45.0 + bob, 46.0, 62.0), Color(0.26, 0.10, 0.44, 1.0), true)
+	node.draw_rect(Rect2(-21.0, -43.0 + bob, 42.0, 10.0), Color(1.0, 0.84, 0.24, 1.0), true)
+	var font: Font = ThemeDB.fallback_font
+	node.draw_string(font, Vector2(-12.0, -2.0 + bob), "$", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 28, CyberUITheme.GOLD_NEON)
+	var has_voucher: bool = _run_state != null and _run_state.black_market_free_vouchers > 0
+	var tag: String = "🕶 中场黑市(免单券!)" if has_voucher else "🕶 中场黑市补给"
+	node.draw_string(font, Vector2(-72.0, -56.0 + bob), tag, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 14, Color(1.0, 0.90, 0.42, 1.0) if has_voucher else Color(0.92, 0.66, 1.0, 1.0))
 
 ## 在指定世界坐标生成一只精英赛博宝箱（靠近自动打开霓虹老虎机开箱界面）。
 func spawn_cyber_chest(world_pos: Vector2) -> CyberChest:
@@ -1610,6 +1768,8 @@ func _on_black_market_purchased(summary: String) -> void:
 
 func _update_vending_spawner(dt: float) -> void:
 	if props_container == null or player == null or player.is_dead:
+		return
+	if wave_director != null and wave_director.is_boss_rush_mode():
 		return
 	_vending_spawn_timer -= dt
 	if _vending_spawn_timer > 0.0:
