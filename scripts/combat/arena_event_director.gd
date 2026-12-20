@@ -1,6 +1,6 @@
 class_name ArenaEventDirector
 extends Node
-## 局内突发随机事件导演（常规战斗期间每 50–65 秒随机触发一次，连续两次不重复）：
+## 局内突发随机事件导演（开局 20–26s 首次触发，之后每 30–40 秒随机触发一次，连续两次不重复）：
 ## - 事件 A：摸鱼空投圈（Capture Zone，站圈 4.0s 奖励 +45 金币 + 8 颗高额经验晶体 + 20% 回血，18s 过期）；
 ## - 事件 B：全员红温潮（Overtime Rush，12s 限时生成高速红温怪 + 收益 ×1.8 倍，结束/全歼送全图经验磁铁）；
 ## - 事件 C：移动黑市贩卖机（Black Market Drop，持续 32s，靠近弹出局内金币二选一交易面板）；
@@ -20,8 +20,10 @@ enum EventKind {
 	PANTRY_SAFE_ZONE = 7,
 }
 
-const MIN_INTERVAL_SEC: float = 50.0
-const MAX_INTERVAL_SEC: float = 65.0
+const FIRST_EVENT_MIN_SEC: float = 20.0
+const FIRST_EVENT_MAX_SEC: float = 26.0
+const MIN_INTERVAL_SEC: float = 30.0
+const MAX_INTERVAL_SEC: float = 40.0
 
 const CAPTURE_RADIUS_PX: float = 135.0
 const CAPTURE_REQUIRED_SEC: float = 4.0
@@ -65,9 +67,17 @@ const PANTRY_REQUIRED_SEC: float = 6.0
 const PANTRY_LIFETIME_SEC: float = 22.0
 const PANTRY_REWARD_GOLD: int = 95
 
+# 右侧滑入式事件提示条动画参数（从右侧冒出 -> 停顿 3.0s -> 慢慢推回右侧消失）
+const SLIDE_BANNER_IN_SEC: float = 0.38
+const SLIDE_BANNER_HOLD_SEC: float = 3.0
+const SLIDE_BANNER_OUT_SEC: float = 0.65
+const SLIDE_BANNER_WIDTH_PX: float = 470.0
+const SLIDE_BANNER_HEIGHT_PX: float = 88.0
+
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
 const _TEX_BOSS_CAM_PATH: String = "res://assets/art/vfx_evt_boss_cam.svg"
+const _TEX_BARGAIN_CHEST_PATH: String = "res://assets/art/vfx_evt_bargain_chest.svg"
 const _TEX_PANTRY_COFFEE_PATH: String = "res://assets/art/vfx_evt_pantry_coffee.svg"
 
 signal event_started(kind: EventKind, title: String, duration_sec: float)
@@ -86,12 +96,14 @@ var _wave_director: WaveDirector = null
 var _props_container: Node2D = null
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-var _next_event_timer: float = 55.0
+var _next_event_timer: float = 22.0
+var _events_triggered_count: int = 0
 var _active_kind: EventKind = EventKind.NONE
 var _last_kind: EventKind = EventKind.NONE
 var _event_time_left: float = 0.0
 var _capture_progress: float = 0.0
 var _prop_node: Node2D = null
+var _guide_arrow_node: Node2D = null
 var _prop_phase: float = 0.0
 var _rush_enemies: Array[EnemyBase] = []
 var _next_market_milestone_idx: int = 0
@@ -105,6 +117,7 @@ var _last_boss_inspection_passed: bool = false
 var _boss_monitor_layer: CanvasLayer = null
 var _boss_monitor_style: StyleBoxFlat = null
 var _boss_monitor_label: Label = null
+var _boss_edge_canvas: Control = null
 
 var _bargain_chest: BargainChestTarget = null
 var _last_bargain_reward_type: StringName = &""
@@ -112,14 +125,23 @@ var _last_bargain_reward_type: StringName = &""
 var _pantry_progress: float = 0.0
 var _last_pantry_cleared_bullets: int = 0
 
+# 右侧滑入式高显眼事件横幅
+var _slide_banner_layer: CanvasLayer = null
+var _slide_banner_panel: PanelContainer = null
+var _slide_banner_tween: Tween = null
+var _last_slide_banner_title: String = ""
+
 var _tex_boss_cam: Texture2D = null
+var _tex_bargain_chest: Texture2D = null
 var _tex_pantry_coffee: Texture2D = null
 
 func _ready() -> void:
 	_rng.randomize()
-	_next_event_timer = _rng.randf_range(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC)
+	_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
 	if ResourceLoader.exists(_TEX_BOSS_CAM_PATH):
 		_tex_boss_cam = load(_TEX_BOSS_CAM_PATH) as Texture2D
+	if ResourceLoader.exists(_TEX_BARGAIN_CHEST_PATH):
+		_tex_bargain_chest = load(_TEX_BARGAIN_CHEST_PATH) as Texture2D
 	if ResourceLoader.exists(_TEX_PANTRY_COFFEE_PATH):
 		_tex_pantry_coffee = load(_TEX_PANTRY_COFFEE_PATH) as Texture2D
 
@@ -142,15 +164,18 @@ func set_rng_seed(seed_value: int) -> void:
 func reset() -> void:
 	_boss_xp_buff_timer = 0.0
 	_cleanup_active_event()
+	_clear_slide_banner()
 	if _level_up_manager != null:
 		_level_up_manager.event_xp_multiplier = 1.0
 		_level_up_manager.event_gold_multiplier = 1.0
 	_last_kind = EventKind.NONE
+	_events_triggered_count = 0
 	_next_market_milestone_idx = 0
 	_last_boss_inspection_passed = false
 	_last_bargain_reward_type = &""
 	_last_pantry_cleared_bullets = 0
-	_next_event_timer = _rng.randf_range(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC)
+	_last_slide_banner_title = ""
+	_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
 
 func _process(delta: float) -> void:
 	if not enabled or _player == null or not is_instance_valid(_player) or _player.is_dead:
@@ -192,6 +217,7 @@ func step_events(combat_delta: float) -> void:
 
 	_prop_phase += dt * 4.5
 	_event_time_left = maxf(_event_time_left - dt, 0.0)
+	_update_guide_arrow()
 
 	match _active_kind:
 		EventKind.CAPTURE_ZONE:
@@ -216,6 +242,7 @@ func trigger_event(kind: EventKind) -> bool:
 	_cleanup_active_event()
 	_active_kind = kind
 	_last_kind = kind
+	_events_triggered_count += 1
 	_prop_phase = 0.0
 	_capture_progress = 0.0
 	_pantry_progress = 0.0
@@ -224,36 +251,48 @@ func trigger_event(kind: EventKind) -> bool:
 		EventKind.CAPTURE_ZONE:
 			_event_time_left = CAPTURE_LIFETIME_SEC
 			_spawn_capture_zone_prop()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("📡 摸鱼空投圈降临！", "站圈 4 秒赢取 +45 金币、8 颗高额经验与回血！", Color(0.24, 0.96, 1.0, 1.0), null)
 			event_started.emit(kind, "📡 突发事件：摸鱼空投圈降临！站圈 4 秒赢取暴富补给！", CAPTURE_LIFETIME_SEC)
 			return true
 		EventKind.OVERTIME_RUSH:
 			_event_time_left = RUSH_DURATION_SEC
 			_start_overtime_rush()
+			_show_right_slide_banner("🔥 全员红温潮来袭！", "12 秒内经验与金币收益 ×1.8 倍，结束触发全图磁铁！", Color(1.0, 0.36, 0.28, 1.0), null)
 			event_started.emit(kind, "🔥 突发事件：全员红温潮！12 秒内经验与金币收益 ×1.8 倍！", RUSH_DURATION_SEC)
 			return true
 		EventKind.BLACK_MARKET:
 			_event_time_left = MARKET_LIFETIME_SEC
 			_spawn_black_market_prop()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("🕶 移动黑市空投！", "靠近消耗金币或黑市免单券兑换高阶遗物！", Color(0.84, 0.42, 1.0, 1.0), null)
 			event_started.emit(kind, "🕶 突发事件：移动黑市贩卖机空投！靠近消耗金币兑换神装！", MARKET_LIFETIME_SEC)
 			return true
 		EventKind.GAMBLE_ALTAR:
 			_event_time_left = ALTAR_LIFETIME_SEC
 			_spawn_gamble_altar_prop()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("⚖ 资本家赌命祭坛！", "靠近签署高风险高回报契约！", Color(1.0, 0.24, 0.44, 1.0), null)
 			event_started.emit(kind, "⚖ 突发事件：资本家赌命祭坛降临！靠近签署高风险高回报契约！", ALTAR_LIFETIME_SEC)
 			return true
 		EventKind.BOSS_INSPECTION:
 			_event_time_left = BOSS_WARN_SEC + BOSS_RED_LIGHT_SEC
 			_start_boss_inspection()
+			_show_right_slide_banner("📹 老板查岗（123木头人）！", "2.5s 后亮红灯！红灯 1.5s 原地别动拿双倍经验+护盾，乱动吃激光！", Color(1.0, 0.22, 0.32, 1.0), _tex_boss_cam)
 			event_started.emit(kind, "📹 老板查岗！2.5 秒后红灯亮起，红灯 1.5s 原地装忙不动赢双倍经验+护盾！", _event_time_left)
 			return true
 		EventKind.BARGAIN_CHEST:
 			_event_time_left = BARGAIN_LIFETIME_SEC
 			_spawn_bargain_chest()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("🪓 砍一刀巨型金箱（99.99%）！", "15 秒内高频连击砍爆最后 0.01%，必掉超武前置遗物或黑市免单券！", Color(1.0, 0.84, 0.20, 1.0), _tex_bargain_chest)
 			event_started.emit(kind, "🪓 砍一刀宝箱空降！15 秒内高频连击砍爆最后 0.01%，必掉超武前置遗物或黑市免单券！", BARGAIN_LIFETIME_SEC)
 			return true
 		EventKind.PANTRY_SAFE_ZONE:
 			_event_time_left = PANTRY_LIFETIME_SEC
 			_spawn_pantry_safe_zone_prop()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("☕ 茶水间摸鱼安全区刷新！", "圈内待满 6 秒直接清空全场敌方弹幕并爆 +95 大量金币！", Color(0.24, 1.0, 0.68, 1.0), _tex_pantry_coffee)
 			event_started.emit(kind, "☕ 加班倒计时：茶水间摸鱼圈刷新！圈内待满 6 秒清空敌方弹幕并爆大量金币！", PANTRY_LIFETIME_SEC)
 			return true
 	return false
@@ -318,6 +357,14 @@ func get_pantry_progress() -> float:
 func get_last_pantry_cleared_bullets() -> int:
 	return _last_pantry_cleared_bullets
 
+## 返回右侧滑入式事件提示条当前是否可见（供测试验证）。
+func is_slide_banner_visible() -> bool:
+	return _slide_banner_panel != null and is_instance_valid(_slide_banner_panel) and _slide_banner_panel.visible
+
+## 返回最近一次右侧滑入式提示条标题（供测试验证）。
+func get_last_slide_banner_title() -> String:
+	return _last_slide_banner_title
+
 func is_overtime_rush_active() -> bool:
 	return _active_kind == EventKind.OVERTIME_RUSH
 
@@ -380,17 +427,33 @@ func _should_trigger_scheduled_market() -> bool:
 	return _run_state.elapsed_sec >= STANDARD_10M_MARKET_MILESTONES[_next_market_milestone_idx]
 
 func _trigger_random_non_repeating() -> void:
-	var pool: Array[EventKind] = [
-		EventKind.CAPTURE_ZONE,
-		EventKind.OVERTIME_RUSH,
-		EventKind.BLACK_MARKET,
-		EventKind.GAMBLE_ALTAR,
-		EventKind.BOSS_INSPECTION,
-		EventKind.BARGAIN_CHEST,
-		EventKind.PANTRY_SAFE_ZONE,
-	]
+	# 前 2 次随机事件优先从三大特色梗玩法中不重复抽取，确保每局都能高频体验到新玩法
+	var pool: Array[EventKind] = []
+	if _events_triggered_count < 2:
+		pool = [
+			EventKind.BOSS_INSPECTION,
+			EventKind.BARGAIN_CHEST,
+			EventKind.PANTRY_SAFE_ZONE,
+		]
+	else:
+		# 后续全池轮换，三大特色梗玩法拥有双倍权重
+		pool = [
+			EventKind.CAPTURE_ZONE,
+			EventKind.OVERTIME_RUSH,
+			EventKind.BLACK_MARKET,
+			EventKind.GAMBLE_ALTAR,
+			EventKind.BOSS_INSPECTION,
+			EventKind.BOSS_INSPECTION,
+			EventKind.BARGAIN_CHEST,
+			EventKind.BARGAIN_CHEST,
+			EventKind.PANTRY_SAFE_ZONE,
+			EventKind.PANTRY_SAFE_ZONE,
+		]
 	if _last_kind != EventKind.NONE:
-		pool.erase(_last_kind)
+		while pool.has(_last_kind):
+			pool.erase(_last_kind)
+	if pool.is_empty():
+		pool = [EventKind.BOSS_INSPECTION, EventKind.BARGAIN_CHEST, EventKind.PANTRY_SAFE_ZONE]
 	var picked: EventKind = pool[_rng.randi_range(0, pool.size() - 1)]
 	trigger_event(picked)
 
@@ -550,7 +613,7 @@ func _start_boss_inspection() -> void:
 	var node: Node2D = Node2D.new()
 	node.name = "BossInspectionProp"
 	node.position = _player.global_position
-	node.z_index = 62
+	node.z_index = 70
 	node.draw.connect(_on_boss_inspection_draw.bind(node))
 	if _props_container != null:
 		_props_container.add_child(node)
@@ -560,7 +623,10 @@ func _start_boss_inspection() -> void:
 	node.queue_redraw()
 	_spawn_boss_monitor_ui()
 	if is_inside_tree():
-		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 1.0, 0.04)
+		VFXManager.spawn_aura_pulse(_player.global_position, 220.0, Color(1.0, 0.84, 0.20, 0.96), Color(1.0, 0.20, 0.30, 0.90), 0.45)
+		VFXManager.trigger_screen_flash(0.18, 0.10, Color(1.0, 0.82, 0.20, 1.0))
+		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -86.0), "📹 老板查岗!", Color(1.0, 0.88, 0.24, 1.0), 34)
+		AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 1.0, 0.04)
 
 func _step_boss_inspection(dt: float) -> void:
 	if _prop_node != null and is_instance_valid(_prop_node):
@@ -575,9 +641,11 @@ func _step_boss_inspection(dt: float) -> void:
 			_boss_phase_timer = BOSS_RED_LIGHT_SEC
 			_boss_red_anchor_pos = _player.global_position
 			if is_inside_tree():
-				VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -76.0), "🚨红灯! 别动!", Color(1.0, 0.24, 0.36, 1.0), 30)
-				VFXManager.trigger_screen_flash(0.14, 0.08, Color(1.0, 0.16, 0.28, 1.0))
-				AudioManager.play_sfx(&"sfx_hit_crit", 0.03, 0.5, 0.04)
+				VFXManager.spawn_aura_pulse(_player.global_position, 280.0, Color(1.0, 0.14, 0.26, 0.98), Color(1.0, 0.86, 0.26, 0.90), 0.40)
+				VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -90.0), "🚨 红灯! 别动!", Color(1.0, 0.22, 0.34, 1.0), 36)
+				VFXManager.trigger_screen_flash(0.24, 0.12, Color(1.0, 0.12, 0.24, 1.0))
+				VFXManager.add_camera_trauma(0.28)
+				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 0.5, 0.04)
 		return
 
 	if _boss_phase == 2:
@@ -590,14 +658,15 @@ func _step_boss_inspection(dt: float) -> void:
 			_player.take_damage(dmg, &"event_boss_laser")
 			_spawn_boss_laser_vfx(hit_pos)
 			if is_inside_tree():
-				VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -78.0), "摸鱼被抓! 激光点名!", Color(1.0, 0.20, 0.30, 1.0), 30)
-				VFXManager.spawn_hit_spark(hit_pos, Color(2.2, 0.28, 0.36, 1.0), 1.65)
-				VFXManager.trigger_screen_flash(0.24, 0.12, Color(1.0, 0.12, 0.22, 1.0))
-				VFXManager.add_camera_trauma(0.42)
+				VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -84.0), "摸鱼被抓! 激光点名!", Color(1.0, 0.20, 0.30, 1.0), 34)
+				VFXManager.spawn_hit_spark(hit_pos, Color(2.4, 0.28, 0.36, 1.0), 1.95)
+				VFXManager.trigger_screen_flash(0.28, 0.14, Color(1.0, 0.12, 0.22, 1.0))
+				VFXManager.add_camera_trauma(0.48)
 				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)
 			_last_boss_inspection_passed = false
 			_cleanup_active_event()
 			_schedule_next_event()
+			_show_right_slide_banner("🚨 查岗被抓！激光点名！", "红灯期乱动被监控激光锁定扣血，下次记得装忙别动！", Color(1.0, 0.18, 0.28, 1.0), _tex_boss_cam)
 			event_expired.emit(EventKind.BOSS_INSPECTION)
 			return
 
@@ -609,12 +678,13 @@ func _step_boss_inspection(dt: float) -> void:
 			_player.add_temp_shield(BOSS_SHIELD_HP, BOSS_SHIELD_DURATION_SEC)
 			if is_inside_tree():
 				var pos: Vector2 = _player.global_position
-				VFXManager.spawn_aura_pulse(pos, 140.0, Color(0.26, 1.0, 0.68, 0.96), Color(1.0, 0.88, 0.24, 0.94), 0.45)
-				VFXManager.spawn_comic_pop(pos + Vector2(0.0, -78.0), "装忙成功! 2×XP+护盾", Color(0.32, 1.0, 0.72, 1.0), 28)
+				VFXManager.spawn_aura_pulse(pos, 220.0, Color(0.26, 1.0, 0.68, 0.98), Color(1.0, 0.88, 0.24, 0.96), 0.50)
+				VFXManager.spawn_comic_pop(pos + Vector2(0.0, -84.0), "装忙成功! 2×XP+护盾", Color(0.32, 1.0, 0.72, 1.0), 32)
 				AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.5, 0.04)
 			_last_boss_inspection_passed = true
 			_cleanup_active_event()
 			_schedule_next_event()
+			_show_right_slide_banner("🛡️ 老板查岗通过！", "原地装忙成功：获得 12s 双倍经验 ×2.0 + 45 点临时护盾！", Color(0.26, 1.0, 0.68, 1.0), _tex_boss_cam)
 			event_completed.emit(
 				EventKind.BOSS_INSPECTION,
 				"🛡️ 老板查岗通过！装忙成功：获得 %.0fs 双倍经验 + %.0f 点临时护盾！" % [BOSS_XP_BUFF_DURATION_SEC, BOSS_SHIELD_HP]
@@ -626,29 +696,29 @@ func _spawn_boss_laser_vfx(target_pos: Vector2) -> void:
 	var laser: Node2D = Node2D.new()
 	laser.name = "BossInspectionLaserVFX"
 	laser.position = target_pos
-	laser.z_index = 80
+	laser.z_index = 85
 	laser.draw.connect(func() -> void:
 		var outer: PackedVector2Array = PackedVector2Array([
-			Vector2(-26.0, -480.0),
-			Vector2(26.0, -480.0),
-			Vector2(34.0, 12.0),
-			Vector2(-34.0, 12.0),
+			Vector2(-38.0, -640.0),
+			Vector2(38.0, -640.0),
+			Vector2(48.0, 18.0),
+			Vector2(-48.0, 18.0),
 		])
 		var inner: PackedVector2Array = PackedVector2Array([
-			Vector2(-10.0, -480.0),
-			Vector2(10.0, -480.0),
-			Vector2(14.0, 12.0),
-			Vector2(-14.0, 12.0),
+			Vector2(-14.0, -640.0),
+			Vector2(14.0, -640.0),
+			Vector2(18.0, 18.0),
+			Vector2(-18.0, 18.0),
 		])
-		laser.draw_colored_polygon(outer, Color(1.0, 0.14, 0.26, 0.68))
-		laser.draw_colored_polygon(inner, Color(1.0, 0.92, 0.94, 0.95))
-		laser.draw_circle(Vector2.ZERO, 42.0, Color(1.0, 0.22, 0.34, 0.58))
+		laser.draw_colored_polygon(outer, Color(1.0, 0.14, 0.26, 0.78))
+		laser.draw_colored_polygon(inner, Color(1.0, 0.94, 0.96, 0.98))
+		laser.draw_circle(Vector2.ZERO, 60.0, Color(1.0, 0.20, 0.32, 0.68))
 	)
 	var host: Node = _props_container if _props_container != null else self
 	host.add_child(laser)
 	laser.queue_redraw()
 	var tw: Tween = laser.create_tween()
-	tw.tween_property(laser, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_OUT)
+	tw.tween_property(laser, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(laser.queue_free)
 
 # ==============================================================================
@@ -656,7 +726,7 @@ func _spawn_boss_laser_vfx(target_pos: Vector2) -> void:
 # ==============================================================================
 func _spawn_bargain_chest() -> void:
 	_last_bargain_reward_type = &""
-	var pos: Vector2 = _pick_nearby_pos(200.0, 310.0)
+	var pos: Vector2 = _pick_nearby_pos(180.0, 280.0)
 	var chest: BargainChestTarget = BargainChestTarget.new()
 	chest.name = "BargainChestEventTarget"
 	chest.position = pos
@@ -669,7 +739,12 @@ func _spawn_bargain_chest() -> void:
 	_bargain_chest = chest
 	_prop_node = chest
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(pos, 120.0, Color(1.0, 0.86, 0.22, 0.94), Color(1.0, 0.26, 0.42, 0.88), 0.40)
+		VFXManager.spawn_aura_pulse(pos, 240.0, Color(1.0, 0.88, 0.20, 0.98), Color(1.0, 0.22, 0.40, 0.94), 0.55)
+		VFXManager.spawn_hit_spark(pos, Color(2.2, 1.8, 0.35, 1.0), 1.9)
+		VFXManager.trigger_screen_flash(0.16, 0.09, Color(1.0, 0.88, 0.26, 1.0))
+		VFXManager.trigger_screen_shockwave(pos, 0.045, 0.36, Color(1.0, 0.84, 0.22, 1.0))
+		VFXManager.spawn_comic_pop(pos + Vector2(0.0, -110.0), "🪓 砍一刀金箱 99.99%!", Color(1.0, 0.92, 0.26, 1.0), 32)
+		AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 
 func _step_bargain_chest(_dt: float) -> void:
 	if _bargain_chest == null or not is_instance_valid(_bargain_chest) or _bargain_chest.is_dead:
@@ -687,38 +762,43 @@ func _on_bargain_chest_cracked(world_pos: Vector2) -> void:
 		_run_state.gold += BARGAIN_BONUS_GOLD
 	var granted_relic: RelicData = _grant_missing_evolution_key_relic()
 	var summary: String = ""
+	var banner_sub: String = ""
 	if granted_relic != null:
 		_last_bargain_reward_type = &"evolution_key_relic"
 		var rname: String = granted_relic.display_name if not granted_relic.display_name.is_empty() else String(granted_relic.id)
 		summary = "🪓 砍一刀成功！0.01%% 砍爆：必掉超武前置遗物【%s】 + %d 金币！" % [rname, BARGAIN_BONUS_GOLD]
+		banner_sub = "掉落超武前置遗物【%s】 + %d 金币！" % [rname, BARGAIN_BONUS_GOLD]
 	else:
 		_last_bargain_reward_type = &"black_market_voucher"
 		if _run_state != null:
 			_run_state.black_market_free_vouchers += 1
 		summary = "🪓 砍一刀成功！0.01%% 砍爆：获得【黑市免单券 ×1】 + %d 金币！" % BARGAIN_BONUS_GOLD
+		banner_sub = "获得【黑市免单券 ×1】（黑市 0 金币白嫖）+ %d 金币！" % BARGAIN_BONUS_GOLD
 
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(world_pos, 165.0, Color(1.0, 0.88, 0.22, 0.98), Color(1.0, 0.28, 0.46, 0.94), 0.50)
-		VFXManager.spawn_hit_spark(world_pos, Color(2.2, 1.8, 0.35, 1.0), 1.8)
-		VFXManager.spawn_comic_pop(world_pos + Vector2(0.0, -76.0), "砍爆 0.01%!!", Color(1.0, 0.92, 0.28, 1.0), 34)
-		VFXManager.add_camera_trauma(0.32)
+		VFXManager.spawn_aura_pulse(world_pos, 260.0, Color(1.0, 0.88, 0.22, 0.98), Color(1.0, 0.28, 0.46, 0.96), 0.55)
+		VFXManager.spawn_hit_spark(world_pos, Color(2.4, 1.9, 0.38, 1.0), 2.1)
+		VFXManager.trigger_screen_shockwave(world_pos, 0.055, 0.40, Color(1.0, 0.88, 0.24, 1.0))
+		VFXManager.spawn_comic_pop(world_pos + Vector2(0.0, -86.0), "砍爆 0.01%!!", Color(1.0, 0.92, 0.28, 1.0), 36)
+		VFXManager.add_camera_trauma(0.36)
 		AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 
 	_bargain_chest = null
 	_prop_node = null
 	_cleanup_active_event()
 	_schedule_next_event()
+	_show_right_slide_banner("🎉 砍爆 0.01% 金箱！", banner_sub, Color(1.0, 0.86, 0.22, 1.0), _tex_bargain_chest)
 	event_completed.emit(EventKind.BARGAIN_CHEST, summary)
 
 # ==============================================================================
 # 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6s 清敌方弹幕 + 掉大量金币）
 # ==============================================================================
 func _spawn_pantry_safe_zone_prop() -> void:
-	var pos: Vector2 = _pick_nearby_pos(250.0, 410.0)
+	var pos: Vector2 = _pick_nearby_pos(220.0, 340.0)
 	var node: Node2D = Node2D.new()
 	node.name = "PantrySafeZoneProp"
 	node.position = pos
-	node.z_index = -9
+	node.z_index = -8
 	node.draw.connect(_on_pantry_safe_zone_draw.bind(node))
 	if _props_container != null:
 		_props_container.add_child(node)
@@ -726,6 +806,11 @@ func _spawn_pantry_safe_zone_prop() -> void:
 		add_child(node)
 	_prop_node = node
 	node.queue_redraw()
+	if is_inside_tree():
+		VFXManager.spawn_aura_pulse(pos, 260.0, Color(0.24, 1.0, 0.68, 0.98), Color(1.0, 0.88, 0.28, 0.92), 0.55)
+		VFXManager.trigger_screen_flash(0.15, 0.09, Color(0.24, 1.0, 0.68, 1.0))
+		VFXManager.spawn_comic_pop(pos + Vector2(0.0, -88.0), "☕ 茶水间摸鱼圈!", Color(0.32, 1.0, 0.72, 1.0), 32)
+		AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.5, 0.04)
 
 func _step_pantry_safe_zone(dt: float) -> void:
 	if _prop_node == null or not is_instance_valid(_prop_node):
@@ -744,12 +829,14 @@ func _step_pantry_safe_zone(dt: float) -> void:
 		if _run_state != null:
 			_run_state.gold += PANTRY_REWARD_GOLD
 		if is_inside_tree():
-			VFXManager.spawn_aura_pulse(zone_pos, 460.0, Color(0.24, 1.0, 0.72, 0.96), Color(1.0, 0.88, 0.28, 0.94), 0.55)
-			VFXManager.spawn_hit_spark(zone_pos, Color(1.8, 1.5, 0.35, 1.0), 1.6)
-			VFXManager.spawn_comic_pop(zone_pos + Vector2(0.0, -72.0), "摸鱼成功! 清弹幕 +%d金" % PANTRY_REWARD_GOLD, Color(0.32, 1.0, 0.74, 1.0), 30)
+			VFXManager.spawn_aura_pulse(zone_pos, 560.0, Color(0.24, 1.0, 0.72, 0.98), Color(1.0, 0.88, 0.28, 0.96), 0.60)
+			VFXManager.spawn_hit_spark(zone_pos, Color(1.9, 1.6, 0.35, 1.0), 1.9)
+			VFXManager.trigger_screen_shockwave(zone_pos, 0.060, 0.42, Color(0.28, 1.0, 0.74, 1.0))
+			VFXManager.spawn_comic_pop(zone_pos + Vector2(0.0, -84.0), "摸鱼成功! 清弹幕 +%d金" % PANTRY_REWARD_GOLD, Color(0.32, 1.0, 0.74, 1.0), 34)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.8, 0.04)
 		_cleanup_active_event()
 		_schedule_next_event()
+		_show_right_slide_banner("☕ 茶水间摸鱼成功！", "清空全场 %d 发敌方弹幕并爆出 +%d 摸鱼大金币！" % [cleared_bullets, PANTRY_REWARD_GOLD], Color(0.26, 1.0, 0.70, 1.0), _tex_pantry_coffee)
 		event_completed.emit(
 			EventKind.PANTRY_SAFE_ZONE,
 			"☕ 茶水间摸鱼完成！清空 %d 发敌方弹幕并获得 +%d 摸鱼大金币！" % [cleared_bullets, PANTRY_REWARD_GOLD]
@@ -790,11 +877,15 @@ func _cleanup_active_event() -> void:
 	if _prop_node != null and is_instance_valid(_prop_node):
 		_prop_node.queue_free()
 	_prop_node = null
+	if _guide_arrow_node != null and is_instance_valid(_guide_arrow_node):
+		_guide_arrow_node.queue_free()
+	_guide_arrow_node = null
 	if _boss_monitor_layer != null and is_instance_valid(_boss_monitor_layer):
 		_boss_monitor_layer.queue_free()
 	_boss_monitor_layer = null
 	_boss_monitor_style = null
 	_boss_monitor_label = null
+	_boss_edge_canvas = null
 	_rush_enemies.clear()
 	_active_kind = EventKind.NONE
 	_event_time_left = 0.0
@@ -803,6 +894,189 @@ func _cleanup_active_event() -> void:
 	_boss_phase = 0
 	_boss_phase_timer = 0.0
 
+# ==============================================================================
+# 右侧滑入式高显眼事件提示条（从右侧冒出 -> 停顿 3.0s -> 慢慢推回右侧消失）
+# ==============================================================================
+func _show_right_slide_banner(title: String, subtitle: String, accent_col: Color, icon_tex: Texture2D) -> void:
+	_last_slide_banner_title = title
+	if not is_inside_tree():
+		return
+	_clear_slide_banner()
+
+	var layer_node: CanvasLayer = CanvasLayer.new()
+	layer_node.name = "ArenaEventSlideBannerLayer"
+	layer_node.layer = 48
+
+	var root_ctrl: Control = Control.new()
+	root_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer_node.add_child(root_ctrl)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "EventSlideBannerPanel"
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_top = 0.0
+	panel.anchor_bottom = 0.0
+	panel.offset_top = 86.0
+	panel.offset_bottom = 86.0 + SLIDE_BANNER_HEIGHT_PX
+	# 初始藏在屏幕右侧外
+	panel.offset_left = 24.0
+	panel.offset_right = 24.0 + SLIDE_BANNER_WIDTH_PX
+
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.04, 0.14, 0.96)
+	style.border_color = accent_col
+	style.border_width_left = 8
+	style.border_width_top = 3
+	style.border_width_right = 3
+	style.border_width_bottom = 3
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	style.shadow_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.45)
+	style.shadow_size = 14
+	panel.add_theme_stylebox_override(&"panel", style)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 12)
+	hbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+	panel.add_child(hbox)
+
+	if icon_tex != null:
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.texture = icon_tex
+		icon_rect.custom_minimum_size = Vector2(56.0, 56.0)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hbox.add_child(icon_rect)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override(&"separation", 3)
+	hbox.add_child(vbox)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = title
+	title_lbl.add_theme_font_size_override(&"font_size", 21)
+	title_lbl.add_theme_color_override(&"font_color", accent_col.lerp(Color.WHITE, 0.35))
+	title_lbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.01, 0.06, 1.0))
+	title_lbl.add_theme_constant_override(&"outline_size", 5)
+	vbox.add_child(title_lbl)
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.text = subtitle
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_lbl.add_theme_font_size_override(&"font_size", 14)
+	sub_lbl.add_theme_color_override(&"font_color", Color(0.95, 0.96, 1.0, 0.96))
+	sub_lbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.01, 0.06, 1.0))
+	sub_lbl.add_theme_constant_override(&"outline_size", 3)
+	vbox.add_child(sub_lbl)
+
+	root_ctrl.add_child(panel)
+	add_child(layer_node)
+	_slide_banner_layer = layer_node
+	_slide_banner_panel = panel
+
+	# 严格按需求编排：从右侧冒出(0.38s) -> 停顿 3.0s -> 慢慢推回右侧直到消失(0.65s)
+	var rest_left: float = -SLIDE_BANNER_WIDTH_PX - 22.0
+	var rest_right: float = -22.0
+	var exit_left: float = 40.0
+	var exit_right: float = 40.0 + SLIDE_BANNER_WIDTH_PX
+
+	var tw: Tween = create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(panel, "offset_left", rest_left, SLIDE_BANNER_IN_SEC).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "offset_right", rest_right, SLIDE_BANNER_IN_SEC).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(SLIDE_BANNER_HOLD_SEC)
+	tw.chain().set_parallel(true)
+	tw.tween_property(panel, "offset_left", exit_left, SLIDE_BANNER_OUT_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.tween_property(panel, "offset_right", exit_right, SLIDE_BANNER_OUT_SEC).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(_clear_slide_banner)
+	_slide_banner_tween = tw
+
+func _clear_slide_banner() -> void:
+	if _slide_banner_tween != null and is_instance_valid(_slide_banner_tween):
+		_slide_banner_tween.kill()
+	_slide_banner_tween = null
+	if _slide_banner_layer != null and is_instance_valid(_slide_banner_layer):
+		_slide_banner_layer.queue_free()
+	_slide_banner_layer = null
+	_slide_banner_panel = null
+
+# ==============================================================================
+# 主角脚边指向性霓虹指引箭头（确保空降宝箱/摸鱼圈在视野外也能一眼找到）
+# ==============================================================================
+func _spawn_guide_arrow() -> void:
+	if _guide_arrow_node != null and is_instance_valid(_guide_arrow_node):
+		_guide_arrow_node.queue_free()
+	var arrow: Node2D = Node2D.new()
+	arrow.name = "ArenaEventGuideArrow"
+	arrow.z_index = 78
+	arrow.draw.connect(_on_guide_arrow_draw.bind(arrow))
+	if _props_container != null:
+		_props_container.add_child(arrow)
+	else:
+		add_child(arrow)
+	_guide_arrow_node = arrow
+	_update_guide_arrow()
+
+func _update_guide_arrow() -> void:
+	if _guide_arrow_node == null or not is_instance_valid(_guide_arrow_node):
+		return
+	if _player == null or not is_instance_valid(_player) or _prop_node == null or not is_instance_valid(_prop_node):
+		_guide_arrow_node.visible = false
+		return
+	_guide_arrow_node.position = _player.global_position
+	var dist: float = _player.global_position.distance_to(_prop_node.global_position)
+	_guide_arrow_node.visible = dist > 115.0
+	if _guide_arrow_node.visible:
+		_guide_arrow_node.queue_redraw()
+
+func _on_guide_arrow_draw(node: Node2D) -> void:
+	if _prop_node == null or not is_instance_valid(_prop_node) or _player == null or not is_instance_valid(_player):
+		return
+	var delta_v: Vector2 = _prop_node.global_position - _player.global_position
+	var dist: float = delta_v.length()
+	if dist <= 1.0:
+		return
+	var dir: Vector2 = delta_v / dist
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 2.4)
+	var col: Color = Color(1.0, 0.86, 0.22, 0.96)
+	var tag: String = "事件"
+	match _active_kind:
+		EventKind.BARGAIN_CHEST:
+			col = Color(1.0, 0.84, 0.20, 0.98)
+			tag = "🪓 砍一刀金箱"
+		EventKind.PANTRY_SAFE_ZONE:
+			col = Color(0.24, 1.0, 0.68, 0.98)
+			tag = "☕ 茶水间摸鱼圈"
+		EventKind.CAPTURE_ZONE:
+			col = Color(0.24, 0.96, 1.0, 0.96)
+			tag = "📡 空投圈"
+		EventKind.BLACK_MARKET:
+			col = Color(0.84, 0.42, 1.0, 0.96)
+			tag = "🕶 移动黑市"
+		EventKind.GAMBLE_ALTAR:
+			col = Color(1.0, 0.26, 0.44, 0.96)
+			tag = "⚖ 赌命祭坛"
+
+	var orbit_r: float = 92.0 + 10.0 * pulse
+	var tip: Vector2 = dir * (orbit_r + 18.0)
+	var base: Vector2 = dir * (orbit_r - 6.0)
+	var perp: Vector2 = Vector2(-dir.y, dir.x) * 14.0
+	var tri: PackedVector2Array = PackedVector2Array([tip, base + perp, base - perp])
+	node.draw_colored_polygon(tri, col)
+	node.draw_polyline(PackedVector2Array([tip, base + perp, base - perp, tip]), Color(0.04, 0.02, 0.08, 0.95), 2.5, true)
+	var font: Font = ThemeDB.fallback_font
+	var txt_pos: Vector2 = dir * (orbit_r + 34.0) + Vector2(-56.0, 5.0)
+	node.draw_string(font, txt_pos, "%s %dm" % [tag, int(roundf(dist))], HORIZONTAL_ALIGNMENT_CENTER, 112.0, 14, col)
+
 func _spawn_boss_monitor_ui() -> void:
 	if not is_inside_tree():
 		return
@@ -810,41 +1084,51 @@ func _spawn_boss_monitor_ui() -> void:
 		_boss_monitor_layer.queue_free()
 	var layer_node: CanvasLayer = CanvasLayer.new()
 	layer_node.name = "BossInspectionMonitorLayer"
-	layer_node.layer = 42
+	layer_node.layer = 46
+
+	# 全屏边缘红/黄警戒光框（老板查岗期间全屏可见）
+	var edge: Control = Control.new()
+	edge.name = "BossEdgeWarning"
+	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge.draw.connect(_on_boss_edge_draw.bind(edge))
+	layer_node.add_child(edge)
+	_boss_edge_canvas = edge
+
 	var panel: PanelContainer = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	panel.offset_left = -290.0
-	panel.offset_right = 290.0
-	panel.offset_top = 162.0
-	panel.offset_bottom = 212.0
+	panel.offset_left = -330.0
+	panel.offset_right = 330.0
+	panel.offset_top = 156.0
+	panel.offset_bottom = 216.0
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.24, 0.16, 0.03, 0.94)
-	style.border_color = Color(1.0, 0.80, 0.18, 1.0)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 14.0
-	style.content_margin_right = 14.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
+	style.bg_color = Color(0.26, 0.17, 0.03, 0.96)
+	style.border_color = Color(1.0, 0.82, 0.18, 1.0)
+	style.set_border_width_all(4)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 16.0
+	style.content_margin_right = 16.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
 	panel.add_theme_stylebox_override(&"panel", style)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 10)
+	row.add_theme_constant_override(&"separation", 12)
 	if _tex_boss_cam != null:
 		var icon: TextureRect = TextureRect.new()
 		icon.texture = _tex_boss_cam
-		icon.custom_minimum_size = Vector2(32.0, 32.0)
+		icon.custom_minimum_size = Vector2(40.0, 40.0)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(icon)
 	var lbl: Label = Label.new()
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override(&"font_size", 18)
+	lbl.add_theme_font_size_override(&"font_size", 22)
 	lbl.add_theme_color_override(&"font_color", Color(1.0, 0.94, 0.38, 1.0))
 	lbl.add_theme_color_override(&"font_outline_color", Color(0.04, 0.02, 0.06, 1.0))
-	lbl.add_theme_constant_override(&"outline_size", 4)
+	lbl.add_theme_constant_override(&"outline_size", 5)
 	row.add_child(lbl)
 	panel.add_child(row)
 	layer_node.add_child(panel)
@@ -854,18 +1138,33 @@ func _spawn_boss_monitor_ui() -> void:
 	_boss_monitor_label = lbl
 	_refresh_boss_monitor_ui()
 
+func _on_boss_edge_draw(ctrl: Control) -> void:
+	var sz: Vector2 = ctrl.size
+	if sz.x <= 1.0 or sz.y <= 1.0:
+		return
+	var is_red: bool = (_boss_phase == 2)
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (5.0 if is_red else 2.0))
+	var col: Color = Color(1.0, 0.12, 0.24, 0.42 + 0.30 * pulse) if is_red else Color(1.0, 0.80, 0.16, 0.24 + 0.16 * pulse)
+	var thick: float = 14.0 if is_red else 8.0
+	ctrl.draw_rect(Rect2(Vector2.ZERO, Vector2(sz.x, thick)), col, true)
+	ctrl.draw_rect(Rect2(Vector2(0.0, sz.y - thick), Vector2(sz.x, thick)), col, true)
+	ctrl.draw_rect(Rect2(Vector2.ZERO, Vector2(thick, sz.y)), col, true)
+	ctrl.draw_rect(Rect2(Vector2(sz.x - thick, 0.0), Vector2(thick, sz.y)), col, true)
+
 func _refresh_boss_monitor_ui() -> void:
+	if _boss_edge_canvas != null and is_instance_valid(_boss_edge_canvas):
+		_boss_edge_canvas.queue_redraw()
 	if _boss_monitor_style == null or _boss_monitor_label == null:
 		return
 	if _boss_phase == 2:
-		var flash: float = 0.65 + 0.35 * sin(_prop_phase * 4.5)
-		_boss_monitor_style.bg_color = Color(0.46 * flash, 0.04, 0.09, 0.96)
+		var flash: float = 0.65 + 0.35 * sin(_prop_phase * 5.0)
+		_boss_monitor_style.bg_color = Color(0.52 * flash, 0.04, 0.09, 0.98)
 		_boss_monitor_style.border_color = Color(1.0, 0.16, 0.28, 1.0)
 		_boss_monitor_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.96, 1.0))
 		_boss_monitor_label.text = "🚨 红灯亮起！原地装忙别动！剩余 %.1fs" % _boss_phase_timer
 	else:
-		_boss_monitor_style.bg_color = Color(0.24, 0.16, 0.03, 0.94)
-		_boss_monitor_style.border_color = Color(1.0, 0.80, 0.18, 1.0)
+		_boss_monitor_style.bg_color = Color(0.26, 0.17, 0.03, 0.96)
+		_boss_monitor_style.border_color = Color(1.0, 0.82, 0.18, 1.0)
 		_boss_monitor_label.add_theme_color_override(&"font_color", Color(1.0, 0.94, 0.38, 1.0))
 		_boss_monitor_label.text = "🟡 老板查岗监控倒计时 %.1fs · 准备原地装忙！" % _boss_phase_timer
 
@@ -907,7 +1206,6 @@ func _on_capture_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_capture_progress / CAPTURE_REQUIRED_SEC, 0.0, 1.0)
 	var pulse: float = 0.55 + 0.45 * sin(_prop_phase)
 
-	# 亮青/金色霓虹占领圆环 + 进度扇形填充
 	node.draw_circle(Vector2.ZERO, CAPTURE_RADIUS_PX, Color(0.14, 0.88, 1.0, 0.12 + 0.08 * prog))
 	if prog > 0.01:
 		var segs: int = maxi(int(ceilf(prog * 36.0)), 3)
@@ -919,7 +1217,6 @@ func _on_capture_zone_draw(node: Node2D) -> void:
 
 	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX, 0.0, TAU, 52, Color(0.24, 0.96, 1.0, 0.92), 3.6, true)
 	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX * (0.78 + 0.06 * pulse), 0.0, TAU, 44, Color(1.0, 0.88, 0.26, 0.78), 2.2, true)
-	# 中心脉冲光柱
 	var beam: PackedVector2Array = PackedVector2Array([
 		Vector2(-18.0, 0.0),
 		Vector2(18.0, 0.0),
@@ -934,7 +1231,6 @@ func _on_black_market_draw(node: Node2D) -> void:
 	var pulse: float = 0.55 + 0.45 * sin(_prop_phase)
 	var bob: float = sin(_prop_phase * 0.8) * 2.5
 
-	# 紫色霓虹光柱
 	var beam: PackedVector2Array = PackedVector2Array([
 		Vector2(-20.0, 0.0),
 		Vector2(20.0, 0.0),
@@ -942,11 +1238,9 @@ func _on_black_market_draw(node: Node2D) -> void:
 		Vector2(-34.0, -145.0),
 	])
 	node.draw_colored_polygon(beam, Color(0.76, 0.28, 1.0, 0.18 + 0.08 * pulse))
-	# 接地紫色交互环
 	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
 	node.draw_arc(Vector2.ZERO, MARKET_INTERACT_RADIUS_PX * 0.62, 0.0, TAU, 36, Color(0.84, 0.34, 1.0, 0.85), 2.8, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 紫色黑市机身 + 醒目 $ 霓虹标志
 	node.draw_rect(Rect2(-24.0, -44.0 + bob, 48.0, 64.0), Color(0.04, 0.02, 0.08, 1.0), true)
 	node.draw_rect(Rect2(-21.0, -41.0 + bob, 42.0, 58.0), Color(0.24, 0.10, 0.40, 1.0), true)
 	node.draw_rect(Rect2(-19.0, -39.0 + bob, 38.0, 9.0), Color(0.86, 0.30, 1.0, 1.0), true)
@@ -959,7 +1253,6 @@ func _on_gamble_altar_draw(node: Node2D) -> void:
 	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.3)
 	var bob: float = sin(_prop_phase * 0.9) * 3.5
 
-	# 猩红/金色赌命祭坛光柱
 	var beam: PackedVector2Array = PackedVector2Array([
 		Vector2(-24.0, 0.0),
 		Vector2(24.0, 0.0),
@@ -967,12 +1260,10 @@ func _on_gamble_altar_draw(node: Node2D) -> void:
 		Vector2(-40.0, -165.0),
 	])
 	node.draw_colored_polygon(beam, Color(1.0, 0.16, 0.36, 0.18 + 0.10 * pulse))
-	# 接地猩红契约法阵
 	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
 	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.68, 0.0, TAU, 36, Color(1.0, 0.24, 0.42, 0.90), 3.0, true)
 	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.44, 0.0, TAU, 24, Color(1.0, 0.86, 0.24, 0.80), 2.0, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 祭坛石柱与悬浮黄金天平
 	node.draw_rect(Rect2(-24.0, -34.0, 48.0, 50.0), Color(0.06, 0.02, 0.05, 1.0), true)
 	node.draw_rect(Rect2(-20.0, -30.0, 40.0, 42.0), Color(0.30, 0.06, 0.14, 1.0), true)
 	node.draw_rect(Rect2(-22.0, -34.0, 44.0, 8.0), Color(1.0, 0.82, 0.22, 0.96), true)
@@ -982,54 +1273,72 @@ func _on_gamble_altar_draw(node: Node2D) -> void:
 
 func _on_boss_inspection_draw(node: Node2D) -> void:
 	var is_red: bool = (_boss_phase == 2)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (3.2 if is_red else 1.5))
-	var cone_col: Color = Color(1.0, 0.14, 0.24, 0.24 + 0.14 * pulse) if is_red else Color(1.0, 0.82, 0.18, 0.16 + 0.10 * pulse)
-	var ring_col: Color = Color(1.0, 0.18, 0.30, 0.95) if is_red else Color(1.0, 0.84, 0.22, 0.90)
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (4.0 if is_red else 1.8))
+	var cone_col: Color = Color(1.0, 0.12, 0.22, 0.34 + 0.18 * pulse) if is_red else Color(1.0, 0.82, 0.18, 0.22 + 0.12 * pulse)
+	var ring_col: Color = Color(1.0, 0.16, 0.28, 0.98) if is_red else Color(1.0, 0.84, 0.22, 0.94)
 
-	# 顶部探照灯锥体锁定主角
-	var sweep_x: float = 0.0 if is_red else sin(_prop_phase * 1.4) * 32.0
+	# 顶部高亮度探照灯锥体锁定主角
+	var sweep_x: float = 0.0 if is_red else sin(_prop_phase * 1.6) * 42.0
 	var cone: PackedVector2Array = PackedVector2Array([
-		Vector2(sweep_x - 16.0, -185.0),
-		Vector2(sweep_x + 16.0, -185.0),
-		Vector2(54.0, 20.0),
-		Vector2(-54.0, 20.0),
+		Vector2(sweep_x - 22.0, -210.0),
+		Vector2(sweep_x + 22.0, -210.0),
+		Vector2(76.0, 24.0),
+		Vector2(-76.0, 24.0),
 	])
 	node.draw_colored_polygon(cone, cone_col)
-	# 脚下监控锁定圆环
-	node.draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.45))
-	node.draw_arc(Vector2.ZERO, 46.0 + 4.0 * pulse, 0.0, TAU, 36, ring_col, 3.2, true)
+	# 脚下双层监控锁定圆环 + 十字瞄准线
+	node.draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.48))
+	node.draw_arc(Vector2.ZERO, 58.0 + 6.0 * pulse, 0.0, TAU, 40, ring_col, 4.2, true)
+	node.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 32, Color.WHITE, 2.2, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 顶部监控摄像头图标
-	var cam_pos: Vector2 = Vector2(sweep_x, -185.0)
+	if is_red:
+		node.draw_line(Vector2(-72.0, 16.0), Vector2(72.0, 16.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
+		node.draw_line(Vector2(0.0, -18.0), Vector2(0.0, 50.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
+	# 顶部监控摄像头图标（放大至 72×72）
+	var cam_pos: Vector2 = Vector2(sweep_x, -210.0)
 	if _tex_boss_cam != null:
-		node.draw_texture_rect(_tex_boss_cam, Rect2(cam_pos + Vector2(-28.0, -28.0), Vector2(56.0, 56.0)), false, Color.WHITE)
+		node.draw_texture_rect(_tex_boss_cam, Rect2(cam_pos + Vector2(-36.0, -36.0), Vector2(72.0, 72.0)), false, Color.WHITE)
 	else:
-		node.draw_circle(cam_pos, 18.0, ring_col)
+		node.draw_circle(cam_pos, 22.0, ring_col)
 	var font: Font = ThemeDB.fallback_font
-	var tag: String = "🚨 别动! %.1fs" % _boss_phase_timer if is_red else "📹 查岗 %.1fs" % _boss_phase_timer
-	node.draw_string(font, Vector2(-64.0, -122.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 128.0, 16, ring_col)
+	var tag: String = "🚨 红灯别动! %.1fs" % _boss_phase_timer if is_red else "📹 老板查岗 %.1fs" % _boss_phase_timer
+	node.draw_string(font, Vector2(-88.0, -138.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 176.0, 19, ring_col)
 
 func _on_pantry_safe_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_pantry_progress / PANTRY_REQUIRED_SEC, 0.0, 1.0)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.1)
-	var bob: float = sin(_prop_phase * 0.85) * 3.0
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.4)
+	var bob: float = sin(_prop_phase * 0.9) * 4.0
+
+	# 冲天翠绿/金色茶水间信标光柱
+	var beam: PackedVector2Array = PackedVector2Array([
+		Vector2(-38.0, 0.0),
+		Vector2(38.0, 0.0),
+		Vector2(66.0, -320.0),
+		Vector2(-66.0, -320.0),
+	])
+	node.draw_colored_polygon(beam, Color(0.22, 1.0, 0.66, 0.16 + 0.10 * pulse))
 
 	# 翠绿/暖金茶水间摸鱼安全区底色与进度扇形
-	node.draw_circle(Vector2.ZERO, PANTRY_RADIUS_PX, Color(0.10, 0.86, 0.58, 0.14 + 0.10 * prog))
+	node.draw_circle(Vector2.ZERO, PANTRY_RADIUS_PX, Color(0.10, 0.90, 0.60, 0.18 + 0.14 * prog))
 	if prog > 0.01:
-		var segs: int = maxi(int(ceilf(prog * 40.0)), 3)
+		var segs: int = maxi(int(ceilf(prog * 44.0)), 3)
 		var fan: PackedVector2Array = PackedVector2Array([Vector2.ZERO])
 		for i: int in range(segs + 1):
 			var a: float = -PI * 0.5 + TAU * prog * (float(i) / float(segs))
 			fan.append(Vector2.from_angle(a) * (PANTRY_RADIUS_PX - 4.0))
-		node.draw_colored_polygon(fan, Color(0.28, 1.0, 0.68, 0.28))
+		node.draw_colored_polygon(fan, Color(0.28, 1.0, 0.68, 0.36))
 
-	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX, 0.0, TAU, 56, Color(0.24, 1.0, 0.68, 0.94), 3.8, true)
-	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX * (0.82 + 0.05 * pulse), 0.0, TAU, 44, Color(1.0, 0.88, 0.30, 0.82), 2.2, true)
-	# 中心悬浮茶水间咖啡杯图标
+	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX, 0.0, TAU, 60, Color(0.24, 1.0, 0.68, 0.98), 4.8, true)
+	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX * (0.84 + 0.06 * pulse), 0.0, TAU, 48, Color(1.0, 0.90, 0.30, 0.90), 2.8, true)
+	# 外圈旋转虚线段
+	for seg_i: int in range(12):
+		var a0: float = _prop_phase * 0.35 + (TAU * float(seg_i) / 12.0)
+		node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX + 10.0, a0, a0 + 0.24, 6, Color(1.0, 0.92, 0.36, 0.85), 3.0, true)
+
+	# 中心悬浮茶水间咖啡杯图标（放大至 80×80）
 	if _tex_pantry_coffee != null:
-		node.draw_texture_rect(_tex_pantry_coffee, Rect2(-32.0, -48.0 + bob, 64.0, 64.0), false, Color.WHITE)
+		node.draw_texture_rect(_tex_pantry_coffee, Rect2(-40.0, -58.0 + bob, 80.0, 80.0), false, Color.WHITE)
 	else:
-		node.draw_circle(Vector2(0.0, -16.0 + bob), 18.0, Color(0.24, 1.0, 0.68, 0.9))
+		node.draw_circle(Vector2(0.0, -18.0 + bob), 22.0, Color(0.24, 1.0, 0.68, 0.95))
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-72.0, 32.0), "☕ 茶水间摸鱼 %.1f/%.0fs" % [_pantry_progress, PANTRY_REQUIRED_SEC], HORIZONTAL_ALIGNMENT_CENTER, 144.0, 15, Color(0.86, 1.0, 0.72, 1.0))
+	node.draw_string(font, Vector2(-108.0, 42.0), "☕ 茶水间摸鱼 %.1f/%.0fs（清弹幕+95金）" % [_pantry_progress, PANTRY_REQUIRED_SEC], HORIZONTAL_ALIGNMENT_CENTER, 216.0, 16, Color(0.90, 1.0, 0.72, 1.0))

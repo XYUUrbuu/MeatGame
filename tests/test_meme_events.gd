@@ -1,10 +1,11 @@
 extends Node
-## 三大梗玩法局内随机事件自动化验收套件（5 组用例）：
+## 三大梗玩法局内随机事件自动化验收套件（6 组用例）：
 ## 1. 老板查岗（123 木头人）：黄灯 2.5s 监控预警 -> 红灯 1.5s 原地装忙不动 -> 12s 双倍经验 + 45 护盾；
 ## 2. 老板查岗（123 木头人）：红灯期乱动 -> 触发老板激光点名扣血惩罚；
 ## 3. 砍一刀宝箱（0.01% 血条）：18 刀连击砍爆 -> 优先掉落当前持有武器缺失的超武前置遗物；
 ## 4. 砍一刀宝箱（0.01% 血条）：不缺超武前置遗物时必掉黑市免单券 -> 0 金币白嫖移动黑市高阶遗物；
-## 5. 加班倒计时 / 茶水间摸鱼圈：圈内待满 6.0s -> 清空全场敌方弹幕并发放 +95 大量金币。
+## 5. 加班倒计时 / 茶水间摸鱼圈：圈内待满 6.0s -> 清空全场敌方弹幕并发放 +95 大量金币；
+## 6. 自动调度与右侧滑入式提示条：开局 30s 内必然自动刷出新玩法之一并弹出右侧滑入横幅。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_run_case("BargainChest_Crack_Drops_EvoKeyRelic", _test_bargain_chest_evo_relic)
 	_run_case("BargainChest_Crack_Drops_FreeVoucher_And_Market_ZeroGold", _test_bargain_chest_voucher_and_market)
 	_run_case("PantrySafeZone_Hold_6s_ClearsBullets_And_DropsGold", _test_pantry_safe_zone)
+	_run_case("AutoSchedule_Triggers_New_Meme_Event_Within_30s_And_Shows_SlideBanner", _test_auto_schedule_and_slide_banner)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -237,4 +239,34 @@ func _test_pantry_safe_zone() -> String:
 
 	if cleared < 5 or gold_gain < ArenaEventDirector.PANTRY_REWARD_GOLD or kind_after != ArenaEventDirector.EventKind.NONE:
 		return "茶水间摸鱼圈结算异常 (cleared=%d, gold_gain=%d, kind=%d)" % [cleared, gold_gain, int(kind_after)]
+	return ""
+
+func _test_auto_schedule_and_slide_banner() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
+	ev_dir.set_rng_seed(202612)
+	ev_dir.reset()
+
+	# 步进 28s，确认开局 30s 内必然自动触发新玩法之一并弹出右侧滑入提示条
+	var triggered_kind: ArenaEventDirector.EventKind = ArenaEventDirector.EventKind.NONE
+	for _i: int in range(280):
+		ev_dir.step_events(0.1)
+		if ev_dir.get_active_event_kind() != ArenaEventDirector.EventKind.NONE:
+			triggered_kind = ev_dir.get_active_event_kind()
+			break
+
+	var banner_vis: bool = ev_dir.is_slide_banner_visible()
+	var banner_title: String = ev_dir.get_last_slide_banner_title()
+	arena.free()
+
+	var is_new_meme: bool = (
+		triggered_kind == ArenaEventDirector.EventKind.BOSS_INSPECTION
+		or triggered_kind == ArenaEventDirector.EventKind.BARGAIN_CHEST
+		or triggered_kind == ArenaEventDirector.EventKind.PANTRY_SAFE_ZONE
+	)
+	if not is_new_meme:
+		return "开局 28s 内未自动触发三大新玩法之一 (kind=%d)" % int(triggered_kind)
+	if not banner_vis or banner_title.is_empty():
+		return "右侧滑入式提示条未显示 (vis=%s, title=%s)" % [str(banner_vis), banner_title]
 	return ""
