@@ -13,19 +13,19 @@ const GRAZE_REFLECT_SOURCE_ID: StringName = &"graze_reflect"
 
 const LIGHTNING_RANGE_PX: float = 230.0
 const LIGHTNING_MAX_HOPS: int = 3
-const LIGHTNING_DAMAGE_RATIO: float = 0.42
+const LIGHTNING_DAMAGE_RATIO: float = 0.28
 const LIGHTNING_BASE_CHANCE: float = 0.36
 const LIGHTNING_RELIC_CHANCE: float = 0.85
 
 const CORPSE_POP_RADIUS_PX: float = 125.0
-const CORPSE_POP_BASE_DAMAGE: float = 34.0
+const CORPSE_POP_BASE_DAMAGE: float = 24.0
 const CORPSE_POP_BASE_CHANCE: float = 0.25
 const CORPSE_POP_RELIC_CHANCE: float = 0.62
 
 const EXECUTE_HP_RATIO_THRESHOLD: float = 0.18
 const GRAZE_REFLECT_SEARCH_PX: float = 84.0
-const GRAZE_REFLECT_BASE_DAMAGE: float = 46.0
-const GRAZE_REFLECT_BOSS_STAGGER: float = 65.0
+const GRAZE_REFLECT_BASE_DAMAGE: float = 34.0
+const GRAZE_REFLECT_BOSS_STAGGER: float = 42.0
 
 ## 锯齿感电连锁电弧短寿命视觉节点。
 class _LightningArcVFX extends Node2D:
@@ -296,7 +296,7 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> 
 	var neighbors: Array[EnemyBase] = _find_nearby_enemies(world_pos, CORPSE_POP_RADIUS_PX, enemy, 5)
 	if neighbors.is_empty():
 		return
-	var pop_dmg: float = clampf(ctx.base_damage * 0.45, CORPSE_POP_BASE_DAMAGE, 140.0)
+	var pop_dmg: float = clampf(ctx.base_damage * 0.36, CORPSE_POP_BASE_DAMAGE, 90.0)
 	var hit_any: bool = false
 	for nb: EnemyBase in neighbors:
 		var dispatch: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(

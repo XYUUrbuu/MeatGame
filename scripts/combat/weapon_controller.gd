@@ -41,7 +41,7 @@ const _SMG_KNOCKBACK: float = 115.0
 const _SMG_SPREAD_RAD: float = 0.035
 const _MUYU_KNOCKBACK: float = 145.0
 const _MUYU_RANGE_GROWTH_PER_LV: float = 0.12
-const _MUYU_EVO_GRAND_BELL_DMG_MULT: float = 1.55
+const _MUYU_EVO_GRAND_BELL_DMG_MULT: float = 1.32
 const _MUYU_EVO_GRAND_BELL_RADIUS_MULT: float = 1.24
 const _MUYU_EVO_HEAL_PER_HIT: float = 1.5
 const _MUYU_EVO_MAX_HEAL_PER_CAST: float = 10.0
@@ -62,8 +62,8 @@ const _KEYCAP_COLORS: Array[Color] = [
 	Color(1.06, 0.78, 2.30, 1.0),
 ]
 
-const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.55, 1.90, 2.35]
-const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.92, 0.84, 0.76, 0.68]
+const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.18, 1.38, 1.62, 1.90]
+const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.94, 0.88, 0.82, 0.76]
 const _W05_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 7]
 const _W05_COOLDOWNS: Array[float] = [1.85, 1.70, 1.55, 1.40, 1.25]
 const _W05_EVO_BOUNCE_COUNT: int = 9
@@ -962,9 +962,9 @@ func _cast_keycap_smg(
 ) -> bool:
 	var data: WeaponData = slot.data
 	_smg_burst_count += 1
-	# R02 高压电弧线圈 + W02 Lv.5 隐藏武器共鸣「电弧超载」：每第 4 轮额外射出 2 发穿透高压电弧键帽
-	var r02_overdrive: bool = slot.level >= maxi(data.max_level, 5) and _has_relic_stack(&"R02") and (_smg_burst_count % 4 == 0)
-	var shot_count: int = 1 + bonus_projectile_count + (2 if r02_overdrive else 0)
+	# R02 高压电弧线圈 + W02 Lv.5 隐藏武器共鸣「电弧超载」：每第 5 轮额外射出 1 发穿透高压电弧键帽
+	var r02_overdrive: bool = slot.level >= maxi(data.max_level, 5) and _has_relic_stack(&"R02") and (_smg_burst_count % 5 == 0)
+	var shot_count: int = 1 + bonus_projectile_count + (1 if r02_overdrive else 0)
 	var spread: float = 0.0 if forced_crit_roll >= 0.0 else _rng.randf_range(-_SMG_SPREAD_RAD, _SMG_SPREAD_RAD)
 	var base_dir: Vector2 = aim_dir.rotated(spread)
 	var bullet_radius: float = _SMG_BULLET_RADIUS * bonus_projectile_size_multiplier * (1.28 if r02_overdrive else 1.0)
@@ -977,8 +977,8 @@ func _cast_keycap_smg(
 		var shot_dir: Vector2 = base_dir.rotated(fan_off)
 		var ctx: AttackContext = DamagePipeline.create_primary_context(
 			data.id,
-			damage * (1.35 if r02_overdrive else 1.0),
-			minf(crit_chance + (0.20 if r02_overdrive else 0.0), 1.0),
+			damage * (1.22 if r02_overdrive else 1.0),
+			minf(crit_chance + (0.15 if r02_overdrive else 0.0), 1.0),
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			true
 		)
@@ -1203,7 +1203,7 @@ func _cast_truck(
 		var is_ghost_convoy: bool = r04_convoy and i == truck_count - 1
 		var ctx: AttackContext = DamagePipeline.create_primary_context(
 			data.id,
-			damage * (0.65 if is_ghost_convoy else 1.0),
+			damage * (0.60 if is_ghost_convoy else 1.0),
 			crit_chance,
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			true
@@ -1300,7 +1300,7 @@ func _cast_katana_evo(
 				ctx,
 				enemy,
 				&"W01_EVO_rift_burst",
-				damage * 0.65,
+				damage * 0.48,
 				&"w01_evo_rift_burst",
 				-1,
 				0.05,
@@ -1324,7 +1324,7 @@ func _cast_katana_evo(
 		var wave_dir: Vector2 = aim_dir.rotated(angle_offset)
 		var wave_ctx: AttackContext = DamagePipeline.create_primary_context(
 			&"W01_EVO_wave",
-			damage * 0.72,
+			damage * 0.56,
 			crit_chance,
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			false

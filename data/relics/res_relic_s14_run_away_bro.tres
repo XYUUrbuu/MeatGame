@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"skill", &"mobility", &"escape", &"meme"])
 display_name = "跑路了兄弟！"
-description_bbcode = "每隔 [color=#4dff88]14.5s→8.8s[/color] 发动提桶跑路神技：原地引爆 [color=#4dff88]190→270px[/color] 蓝金烟雾弹强力震飞贴脸怪（造成 [color=#4dff88]42→126[/color] 伤害）、返还 [color=#4dff88]50%[/color] 冲刺冷却并狂飙提速 [color=#4dff88]+42%[/color]（持续 [color=#4dff88]3.0→4.2s[/color]），一路向身后狂撒 [color=#4dff88]6→12 枚[/color] 爆裂跑路小人尾气雷炸翻追兵！"
+description_bbcode = "每隔 [color=#4dff88]14.5s→8.8s[/color] 发动提桶跑路神技：原地引爆 [color=#4dff88]190→270px[/color] 蓝金烟雾弹强力震飞贴脸怪（造成 [color=#4dff88]32→92[/color] 伤害）、返还 [color=#4dff88]50%[/color] 冲刺冷却并狂飙提速 [color=#4dff88]+42%[/color]（持续 [color=#4dff88]3.0→4.2s[/color]），一路向身后狂撒 [color=#4dff88]6→12 枚[/color] 爆裂跑路小人尾气雷炸翻追兵！"
 evolution_preview = "打不过就提桶狂飙！一边风筝极速拉扯，一边用满地金蓝尾气雷把整条追兵长龙炸上天！"

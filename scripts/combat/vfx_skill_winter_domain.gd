@@ -5,10 +5,10 @@ extends Node2D
 ## - 以雪王为中心展开大范围冰霜法阵圆环（360 -> 480px），持续对范围内所有敌人造成冰霜伤害并大幅减速（-45% -> -60%）。
 
 const SNOW_KING_PATH: String = "res://assets/art/vfx_s16_snow_king.png"
-const TICK_INTERVAL_SEC: float = 0.45
+const TICK_INTERVAL_SEC: float = 0.65
 const ACTOR_DISPLAY_PX: float = 104.0
 const _LEVEL_RADII: Array[float] = [360.0, 390.0, 420.0, 450.0, 480.0]
-const _LEVEL_DAMAGES: Array[float] = [18.0, 25.0, 33.0, 42.0, 52.0]
+const _LEVEL_DAMAGES: Array[float] = [12.0, 16.0, 21.0, 27.0, 34.0]
 const _LEVEL_SLOW_MULTS: Array[float] = [0.55, 0.50, 0.46, 0.43, 0.40]
 
 static var _cached_snow_king_tex: Texture2D = null

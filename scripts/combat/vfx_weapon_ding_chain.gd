@@ -17,7 +17,7 @@ const VULN_MULTIPLIER: float = 1.15
 const VULN_DURATION_SEC: float = 2.5
 const WEB_DURATION_SEC: float = 2.6
 const WEB_LINE_HALF_WIDTH_PX: float = 28.0
-const WEB_DETONATE_DMG_MULT: float = 1.85
+const WEB_DETONATE_DMG_MULT: float = 1.40
 const FADE_DURATION_SEC: float = 0.28
 const DING_VFX_PATH: String = "res://assets/art/vfx_w05_ding_chain.png"
 

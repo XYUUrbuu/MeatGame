@@ -12,8 +12,8 @@ const SEGMENT_SPACING_PX: float = 15.5
 const SPEED_PX: float = 560.0
 const TURN_RATE_RAD: float = 6.8
 const HIT_RADIUS_PX: float = 34.0
-const PER_TARGET_ICD_SEC: float = 0.35
-const BONUS_CRIT_CHANCE: float = 0.25
+const PER_TARGET_ICD_SEC: float = 0.55
+const BONUS_CRIT_CHANCE: float = 0.15
 const TRAIL_POINT_COUNT: int = 22
 
 signal dragon_finished(total_hits: int, total_damage: float)
@@ -205,13 +205,13 @@ func _check_dragon_bites() -> void:
 			SOURCE_ID,
 			bite_damage,
 			clampf(crit_chance + BONUS_CRIT_CHANCE, 0.0, 1.0),
-			2.15,
+			1.85,
 			true
 		)
 		var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, enemy)
 		if res.accepted and res.final_damage > 0.0:
 			if enemy.stagger_enabled:
-				enemy.add_stagger_damage(22.0)
+				enemy.add_stagger_damage(14.0)
 			if not enemy.is_boss_enemy:
 				enemy.apply_knockback(_heading * 140.0)
 			_total_hits += 1

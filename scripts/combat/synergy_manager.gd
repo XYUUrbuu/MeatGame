@@ -4,8 +4,8 @@ extends Node
 ##
 ## - crit_blade（暴击剑圣流：martial / crit）：暴击率与伤害加成，2 阶暴击回奥义能量；
 ## - thunder_barrage（雷霆弹幕流：rapid / lightning）：全局冷却缩减与伤害加成，2 阶冲刺释放连锁雷电弧；
-## - meme_sustain（整活续航流：summon / meme / sustain）：经验与生命/伤害加成，2 阶溢出治疗 60% 转为临时护盾；
-## - control_slacker（控场摸鱼流：control / timestop / pull / taunt）：冷却与伤害加成，2 阶自动绝技冷却 -15% 且命中受控敌人附加真实追伤。
+## - meme_sustain（整活续航流：summon / meme / sustain）：经验与生命/伤害加成，2 阶溢出治疗 50% 转为临时护盾；
+## - control_slacker（控场摸鱼流：control / timestop / pull / taunt）：冷却与伤害加成，2 阶自动绝技冷却 -12% 且命中受控敌人附加真实追伤。
 
 const SYNERGY_CRIT_BLADE: StringName = &"crit_blade"
 const SYNERGY_THUNDER_BARRAGE: StringName = &"thunder_barrage"
@@ -18,10 +18,10 @@ const CRIT_ULT_ICD_SEC: float = 0.25
 const THUNDER_DASH_ICD_SEC: float = 0.35
 const THUNDER_DASH_RADIUS_PX: float = 260.0
 const THUNDER_DASH_MAX_TARGETS: int = 3
-const THUNDER_DASH_BASE_DAMAGE: float = 34.0
-const CONTROL_EXEC_ICD_SEC: float = 0.35
-const CONTROL_BONUS_DMG_RATIO: float = 0.18
-const MEME_OVERHEAL_SHIELD_RATIO: float = 0.60
+const THUNDER_DASH_BASE_DAMAGE: float = 24.0
+const CONTROL_EXEC_ICD_SEC: float = 0.42
+const CONTROL_BONUS_DMG_RATIO: float = 0.12
+const MEME_OVERHEAL_SHIELD_RATIO: float = 0.50
 
 signal synergies_changed(active_map: Dictionary)
 
@@ -178,16 +178,16 @@ func _apply_synergy_deltas(active_map: Dictionary) -> void:
 	var t_meme: int = int(active_map.get(SYNERGY_MEME_SUSTAIN, 0))
 	var t_ctrl: int = int(active_map.get(SYNERGY_CONTROL_SLACKER, 0))
 
-	var target_crit: float = 0.20 if t_crit >= 2 else (0.10 if t_crit == 1 else 0.0)
+	var target_crit: float = 0.12 if t_crit >= 2 else (0.06 if t_crit == 1 else 0.0)
 	var target_dmg: float = (
-		(0.30 if t_crit >= 2 else (0.15 if t_crit == 1 else 0.0))
-		+ (0.18 if t_thunder >= 2 else 0.0)
-		+ (0.25 if t_meme >= 2 else (0.12 if t_meme == 1 else 0.0))
-		+ (0.20 if t_ctrl >= 2 else (0.10 if t_ctrl == 1 else 0.0))
+		(0.16 if t_crit >= 2 else (0.08 if t_crit == 1 else 0.0))
+		+ (0.10 if t_thunder >= 2 else 0.0)
+		+ (0.14 if t_meme >= 2 else (0.07 if t_meme == 1 else 0.0))
+		+ (0.12 if t_ctrl >= 2 else (0.06 if t_ctrl == 1 else 0.0))
 	)
-	var target_xp: float = 0.30 if t_meme >= 2 else (0.15 if t_meme == 1 else 0.0)
+	var target_xp: float = 0.20 if t_meme >= 2 else (0.10 if t_meme == 1 else 0.0)
 	var target_hp: float = 15.0 if t_meme >= 2 else 0.0
-	var thunder_cd: float = 0.80 if t_thunder >= 2 else (0.90 if t_thunder == 1 else 1.0)
+	var thunder_cd: float = 0.88 if t_thunder >= 2 else (0.94 if t_thunder == 1 else 1.0)
 	var target_cd_mult: float = thunder_cd
 
 	if _player != null:
@@ -199,7 +199,7 @@ func _apply_synergy_deltas(active_map: Dictionary) -> void:
 		if absf(d_hp) > 0.0001:
 			_player.add_max_hp(d_hp, maxf(d_hp, 0.0))
 			_applied_hp_bonus = target_hp
-		# 整活续航 2 阶质变：溢出治疗 60% 转为临时护盾
+		# 整活续航 2 阶质变：溢出治疗 50% 转为临时护盾
 		_player.overheal_to_shield_ratio = MEME_OVERHEAL_SHIELD_RATIO if t_meme >= 2 else 0.0
 
 	if _weapon_controller != null:
@@ -210,8 +210,8 @@ func _apply_synergy_deltas(active_map: Dictionary) -> void:
 		if absf(target_cd_mult - _applied_cd_mult) > 0.0001:
 			_weapon_controller.bonus_cooldown_multiplier = maxf(_weapon_controller.bonus_cooldown_multiplier * (target_cd_mult / _applied_cd_mult), 0.10)
 			_applied_cd_mult = target_cd_mult
-		# 控场摸鱼 2 阶质变：全部自动绝技冷却额外缩减 15%
-		_weapon_controller.get_auto_skill_director().auto_skill_cooldown_multiplier = 0.85 if t_ctrl >= 2 else 1.0
+		# 控场摸鱼 2 阶质变：全部自动绝技冷却额外缩减 12%
+		_weapon_controller.get_auto_skill_director().auto_skill_cooldown_multiplier = 0.88 if t_ctrl >= 2 else 1.0
 
 	if _level_up_manager != null:
 		var d_xp: float = target_xp - _applied_xp_bonus

@@ -744,103 +744,103 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 	match relic_id:
 		&"R07":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.15)
+				_player.add_crit_chance_bonus(0.12)
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.12)
+				_weapon_controller.add_damage_multiplier_bonus(0.08)
 		&"R01":
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.10)
+				_weapon_controller.add_cooldown_reduction_ratio(0.08)
 			if _player != null:
-				_player.add_dash_cooldown_reduction_ratio(0.08)
+				_player.add_dash_cooldown_reduction_ratio(0.07)
 		&"R02":
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.18)
-				_weapon_controller.add_damage_multiplier_bonus(0.10)
+				_weapon_controller.add_cooldown_reduction_ratio(0.12)
+				_weapon_controller.add_damage_multiplier_bonus(0.08)
 		&"R03":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.15)
+				_player.add_crit_chance_bonus(0.10)
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.10)
+				_weapon_controller.add_damage_multiplier_bonus(0.08)
 		&"R04":
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.14)
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
 			if _player != null:
-				_player.add_move_speed_delta(16.0)
+				_player.add_move_speed_delta(15.0)
 		&"R08":
 			if _player != null:
 				_player.add_pickup_radius_bonus(45.0)
 			xp_gain_multiplier += 0.20
 		&"R14":
 			if _player != null:
-				_player.add_max_hp(40.0, 40.0)
-			kill_heal_per_enemy += 3.0
+				_player.add_max_hp(30.0, 30.0)
+			kill_heal_per_enemy += 2.0
 			_sync_hidden_relic_fusions()
 		&"R15":
 			if _player != null:
-				_player.add_dash_cooldown_reduction_ratio(0.15)
-				_player.add_move_speed_delta(22.0)
+				_player.add_dash_cooldown_reduction_ratio(0.12)
+				_player.add_move_speed_delta(20.0)
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.10)
+				_weapon_controller.add_damage_multiplier_bonus(0.07)
 		&"R16":
-			xp_gain_multiplier += 0.25
+			xp_gain_multiplier += 0.20
 			if _player != null:
-				_player.add_pickup_radius_bonus(40.0)
+				_player.add_pickup_radius_bonus(35.0)
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.06)
+				_weapon_controller.add_cooldown_reduction_ratio(0.05)
 		&"R17":
 			if _player != null:
 				_player.add_max_hp(20.0, 20.0)
-				_player.add_pickup_radius_bonus(45.0)
+				_player.add_pickup_radius_bonus(40.0)
 			kill_heal_per_enemy += 1.0
 		&"R18":
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.18)
+				_weapon_controller.add_damage_multiplier_bonus(0.12)
 			if _player != null:
-				_player.add_crit_chance_bonus(0.14)
+				_player.add_crit_chance_bonus(0.09)
 				_player.add_max_hp(-10.0, 0.0)
 		&"R19":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.10)
-				_player.add_move_speed_delta(14.0)
+				_player.add_crit_chance_bonus(0.08)
+				_player.add_move_speed_delta(12.0)
 			if _weapon_controller != null:
 				_weapon_controller.set_grin_cat_stacks(get_relic_stacks(&"R19"))
 		&"R20":
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.12)
-				_weapon_controller.add_cooldown_reduction_ratio(0.10)
+				_weapon_controller.add_damage_multiplier_bonus(0.08)
+				_weapon_controller.add_cooldown_reduction_ratio(0.06)
 			if _player != null:
-				_player.add_max_hp(15.0, 15.0)
-				_player.add_move_speed_delta(12.0)
+				_player.add_max_hp(12.0, 12.0)
+				_player.add_move_speed_delta(10.0)
 		&"R21":
 			if _weapon_controller != null:
 				_weapon_controller.add_bonus_projectile_count(1)
 		&"R22":
 			if _weapon_controller != null:
-				_weapon_controller.add_projectile_size_bonus(0.35)
+				_weapon_controller.add_projectile_size_bonus(0.25)
 		&"R23":
 			if _player != null:
-				_player.add_max_hp(20.0, 20.0)
+				_player.add_max_hp(22.0, 22.0)
 				_player.add_pickup_radius_bonus(15.0)
 			kill_heal_per_enemy += 0.8
 		&"R24":
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.16)
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
 			if _player != null:
-				_player.add_dash_cooldown_reduction_ratio(0.12)
-			gold_gain_multiplier += 0.20
+				_player.add_dash_cooldown_reduction_ratio(0.10)
+			gold_gain_multiplier += 0.18
 		&"R25":
 			if _player != null:
-				_player.add_move_speed_delta(28.0)
-				_player.add_pickup_radius_bonus(45.0)
+				_player.add_move_speed_delta(22.0)
+				_player.add_pickup_radius_bonus(35.0)
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.12)
+				_weapon_controller.add_cooldown_reduction_ratio(0.07)
 		&"R26":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.10)
-			xp_gain_multiplier += 0.15
+				_player.add_crit_chance_bonus(0.07)
+			xp_gain_multiplier += 0.12
 			gold_gain_multiplier += 0.15
 			if _weapon_controller != null:
-				_weapon_controller.add_projectile_size_bonus(0.10)
+				_weapon_controller.add_projectile_size_bonus(0.08)
 		&"S03_DEATH_DEFY":
 			if _player != null:
 				_player.set_death_defy_level(get_relic_stacks(&"S03_DEATH_DEFY"))
@@ -872,10 +872,10 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S15_NAH_ID_WIN":
 			if _player != null:
 				_player.activate_nah_id_win_split()
-				_player.add_crit_chance_bonus(0.20)
-				_player.add_move_speed_delta(_player.move_speed * 0.15)
+				_player.add_crit_chance_bonus(0.12)
+				_player.add_move_speed_delta(_player.move_speed * 0.12)
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.28)
+				_weapon_controller.add_damage_multiplier_bonus(0.18)
 		&"S16_WINTER_IS_COMING":
 			if _weapon_controller != null:
 				_weapon_controller.set_winter_domain_level(get_relic_stacks(&"S16_WINTER_IS_COMING"))
@@ -907,22 +907,22 @@ func _apply_boost_stat_effect(boost_id: StringName) -> void:
 	match boost_id:
 		&"boost_power", &"fb_power":
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.15)
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
 		&"boost_charge", &"fb_charge":
 			if _player != null:
-				_player.add_dash_cooldown_reduction_ratio(0.10)
+				_player.add_dash_cooldown_reduction_ratio(0.08)
 			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.06)
+				_weapon_controller.add_cooldown_reduction_ratio(0.05)
 		&"boost_magnet", &"fb_magnet":
 			if _player != null:
 				_player.add_pickup_radius_bonus(35.0)
 			xp_gain_multiplier += 0.12
 		&"boost_overclock":
 			if _player != null:
-				_player.add_crit_chance_bonus(0.10)
+				_player.add_crit_chance_bonus(0.07)
 				_player.add_max_hp(-10.0, 0.0)
 			if _weapon_controller != null:
-				_weapon_controller.add_damage_multiplier_bonus(0.14)
+				_weapon_controller.add_damage_multiplier_bonus(0.10)
 		&"fb_vitality":
 			if _player != null:
 				_player.add_max_hp(15.0, 15.0)
@@ -1036,14 +1036,14 @@ func _build_boost_card(spec: _BoostSpec, current_stacks: int) -> DraftCard:
 
 func _build_default_boost_specs() -> void:
 	_boost_specs = [
-		_make_boost(&"boost_power", "算力增压", 0, _BOOST_MAX_STACKS, "• 全局武器伤害   [color=#4dff88]+15%[/color]\n直接放大太刀斩击与键帽单发威力。", "可叠加至 ×5，总计 +75% 基础伤害倍率。"),
-		_make_boost(&"boost_charge", "充能加强", 0, _BOOST_MAX_STACKS, "• 冲刺冷却缩减   [color=#4dff88]-10%[/color]\n• 武器冷却缩减   [color=#4dff88]-6%[/color]", "高频冲刺与擦弹联动的核心续航强化。"),
+		_make_boost(&"boost_power", "算力增压", 0, _BOOST_MAX_STACKS, "• 全局武器伤害   [color=#4dff88]+10%[/color]\n直接放大太刀斩击与键帽单发威力。", "可叠加至 ×5，总计 +50% 基础伤害倍率。"),
+		_make_boost(&"boost_charge", "充能加强", 0, _BOOST_MAX_STACKS, "• 冲刺冷却缩减   [color=#4dff88]-8%[/color]\n• 武器冷却缩减   [color=#4dff88]-5%[/color]", "高频冲刺与擦弹联动的核心续航强化。"),
 		_make_boost(&"boost_magnet", "磁力扩容", 0, _BOOST_MAX_STACKS, "• 经验磁吸半径   [color=#4dff88]+35px[/color]\n• 经验获取倍率   [color=#4dff88]+12%[/color]", "显著扩大脚下拾取青蓝提示圈并滚雪球升级。"),
-		_make_boost(&"boost_overclock", "极限摸鱼协议", 1, _BOOST_MAX_STACKS, "• 全局暴击率   [color=#4dff88]+10%[/color]\n• 全局武器伤害   [color=#4dff88]+14%[/color]\n• 最大生命值   [color=#ff5c5c]-10[/color]（最低 50）", "以脆皮风险换取高频太刀剑气与超暴击爆发。"),
+		_make_boost(&"boost_overclock", "极限摸鱼协议", 1, _BOOST_MAX_STACKS, "• 全局暴击率   [color=#4dff88]+7%[/color]\n• 全局武器伤害   [color=#4dff88]+10%[/color]\n• 最大生命值   [color=#ff5c5c]-10[/color]（最低 50）", "以脆皮风险换取高频太刀剑气与超暴击爆发。"),
 	]
 	_fallback_specs = [
-		_make_boost(&"fb_power", "缓存超频 · 火力", 0, 999, "• 全局武器伤害   [color=#4dff88]+15%[/color]", "满池后仍可持续无限叠层强化。"),
-		_make_boost(&"fb_charge", "缓存超频 · 迅捷", 0, 999, "• 冲刺冷却缩减   [color=#4dff88]-10%[/color]\n• 武器冷却缩减   [color=#4dff88]-6%[/color]", "满池后仍可持续无限叠层强化。"),
+		_make_boost(&"fb_power", "缓存超频 · 火力", 0, 999, "• 全局武器伤害   [color=#4dff88]+10%[/color]", "满池后仍可持续无限叠层强化。"),
+		_make_boost(&"fb_charge", "缓存超频 · 迅捷", 0, 999, "• 冲刺冷却缩减   [color=#4dff88]-8%[/color]\n• 武器冷却缩减   [color=#4dff88]-5%[/color]", "满池后仍可持续无限叠层强化。"),
 		_make_boost(&"fb_magnet", "缓存超频 · 牵引", 0, 999, "• 经验磁吸半径   [color=#4dff88]+35px[/color]\n• 经验获取倍率   [color=#4dff88]+12%[/color]", "满池后仍可持续无限叠层强化。"),
 		_make_boost(&"fb_vitality", "缓存超频 · 续命", 0, 999, "• 最大生命值   [color=#4dff88]+15[/color]\n• 立即回复   [color=#4dff88]15 HP[/color]", "满池后仍可持续无限叠层强化。"),
 	]

@@ -6,8 +6,8 @@
 script = ExtResource("1_wpn")
 id = &"W01_EVO"
 archetype = 0
-base_damage = 46.0
-base_cooldown = 0.72
+base_damage = 36.0
+base_cooldown = 0.82
 range_px = 195.0
 max_level = 5
 tags = Array[StringName]([&"martial", &"crit"])

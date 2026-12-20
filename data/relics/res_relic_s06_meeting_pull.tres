@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"S06_MEETING_PULL"
-rarity = 2
+rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"aoe", &"meme", &"control"])

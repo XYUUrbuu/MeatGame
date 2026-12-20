@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R21"
-rarity = 2
-max_stacks = 3
+rarity = 3
+max_stacks = 2
 internal_cooldown = 0.0
 tags = Array[StringName]([&"rapid", &"meme"])
 display_name = "影分身连射"
-description_bbcode = "黑衣三连分身同步齐射：每层令所有投射物武器单次[color=#4dff88]子弹数量 +1[/color]（键帽弹幕、太刀剑气与大运卡车均同步增加并行弹道）。"
-evolution_preview = "叠满 3 层单次额外齐射 +3 发子弹，瞬间铺满全屏霓虹弹幕火力网。"
+description_bbcode = "【传说乘区】黑衣分身同步齐射：每层令所有投射物武器单次[color=#4dff88]子弹数量 +1[/color]（上限 2 层，最多额外 +2 弹道）。"
+evolution_preview = "叠满 2 层单次额外齐射 +2 发并行弹道，质变全屏弹幕覆盖率。"

@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R26"
-rarity = 2
+rarity = 1
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"crit", &"economy", &"meme"])
 display_name = "别吵 · 我在赚大钱"
-description_bbcode = "深夜被窝盯屏暴富玄学：每层暴击率 [color=#4dff88]+10%[/color]，经验与金币获取倍率各 [color=#4dff88]+15%[/color]，所有投射物体积 [color=#4dff88]+10%[/color]。"
+description_bbcode = "埋头狂赚大钱：每层暴击率 [color=#4dff88]+7%[/color]、经验倍率 [color=#4dff88]+12%[/color]、金币倍率 [color=#4dff88]+15%[/color]、子弹体积 [color=#4dff88]+8%[/color]。"
 evolution_preview = "叠满 3 层直接暴富起飞：暴击 +30%、收益 +45%，金光暴击数字刷满全屏！"

@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"crit", &"survival", &"meme"])
 display_name = "查无此人"
-description_bbcode = "自动检索周围 [color=#ff5c7c]3 → 7 名[/color]高危敌军并盖下[color=#ff5c7c]【查无此人】[/color]注销印章！\n• 普通怪血量 ≤ [color=#4dff88]25% → 45%[/color] 直接[color=#ffd84d]档案注销秒杀[/color]\n• 未斩杀及 Boss 承受 [color=#4dff88]58 → 165[/color] 抹除重创 + 3s [color=#4dff88]+25% 易伤[/color]\n• 同步赋予主角 [color=#4dff88]0.65s → 1.05s 隐匿无敌相位[/color]（移速 +22%）"
+description_bbcode = "自动检索周围 [color=#ff5c7c]3 → 7 名[/color]高危敌军并盖下[color=#ff5c7c]【查无此人】[/color]注销印章！\n• 普通怪血量 ≤ [color=#4dff88]20% → 36%[/color] 直接[color=#ffd84d]档案注销秒杀[/color]\n• 未斩杀及 Boss 承受 [color=#4dff88]44 → 114[/color] 抹除重创 + 3s [color=#4dff88]+18% 易伤[/color]\n• 同步赋予主角 [color=#4dff88]0.65s → 1.05s 隐匿无敌相位[/color]（移速 +22%）"
 evolution_preview = "升级提升检索目标数、斩杀阈值与隐匿无敌时长，冷却缩短至 9.2s"

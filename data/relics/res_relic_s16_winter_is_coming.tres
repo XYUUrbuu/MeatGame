@@ -10,5 +10,5 @@ max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"summon", &"control", &"meme"])
 display_name = "凛冬将至"
-description_bbcode = "选中瞬间在当时站立处召唤[color=#7eeeff]雪王[/color]镇守原地，以它为中心展开超大极寒冰域！\n• 极寒范围：[color=#4dff88]360 → 480px[/color]\n• 持续冰霜伤害：[color=#4dff88]18 → 52[/color] / 0.45s\n• 范围内敌人移速 [color=#4dff88]-45% → -60%[/color]"
+description_bbcode = "选中瞬间在当时站立处召唤[color=#7eeeff]雪王[/color]镇守原地，以它为中心展开超大极寒冰域！\n• 极寒范围：[color=#4dff88]360 → 480px[/color]\n• 持续冰霜伤害：[color=#4dff88]12 → 34[/color] / 0.65s\n• 范围内敌人移速 [color=#4dff88]-45% → -60%[/color]"
 evolution_preview = "升级会在当前脚下追加召唤新雪王，并同步扩大全部冰域范围、伤害与减速（最多并存 5 座雪王冰域，重叠区域不重复叠伤）"

@@ -11,22 +11,22 @@ extends Node
 const AUTO_SKILL_STAGGER_SEC: float = 1.25
 
 const _HUPOWANG_COOLDOWNS: Array[float] = [5.00, 4.45, 3.95, 3.45, 3.00]
-const _HUPOWANG_DAMAGES: Array[float] = [40.0, 56.0, 74.0, 96.0, 120.0]
+const _HUPOWANG_DAMAGES: Array[float] = [32.0, 44.0, 58.0, 74.0, 92.0]
 const _HUPOWANG_RADII: Array[float] = [130.0, 144.0, 158.0, 172.0, 186.0]
 
 const _SUPER_PIE_COOLDOWNS: Array[float] = [12.5, 11.2, 10.0, 8.8, 7.6]
-const _SUPER_PIE_DAMAGES: Array[float] = [65.0, 90.0, 118.0, 146.0, 175.0]
+const _SUPER_PIE_DAMAGES: Array[float] = [48.0, 66.0, 86.0, 108.0, 132.0]
 
 const _MEETING_PULL_COOLDOWNS: Array[float] = [13.5, 12.0, 10.6, 9.2, 8.0]
-const _MEETING_PULL_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 105.0]
+const _MEETING_PULL_DAMAGES: Array[float] = [30.0, 42.0, 56.0, 72.0, 90.0]
 const _MEETING_PULL_RADIUS_PX: float = 240.0
 
-const _CYBER_DRAGON_COOLDOWNS: Array[float] = [12.0, 10.8, 9.6, 8.4, 7.4]
-const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 86.0, 108.0]
+const _CYBER_DRAGON_COOLDOWNS: Array[float] = [15.0, 13.8, 12.6, 11.4, 10.2]
+const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [22.0, 29.0, 37.0, 46.0, 56.0]
 const _CYBER_DRAGON_COUNTS: Array[int] = [1, 1, 1, 2, 2]
 
-const _COME_HERE_COOLDOWNS: Array[float] = [13.0, 11.5, 10.0, 8.8, 7.6]
-const _COME_HERE_DAMAGES: Array[float] = [52.0, 74.0, 102.0, 136.0, 178.0]
+const _COME_HERE_COOLDOWNS: Array[float] = [14.5, 13.2, 12.0, 10.8, 9.6]
+const _COME_HERE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 88.0, 110.0]
 const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
 const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
 const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
@@ -35,29 +35,29 @@ const _LOVE_MYSELF_COOLDOWNS: Array[float] = [16.5, 15.2, 14.0, 12.8, 11.6]
 const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.08, 0.10, 0.12, 0.14, 0.16]
 const _LOVE_MYSELF_BASE_SHIELDS: Array[float] = [10.0, 14.0, 18.0, 22.0, 28.0]
 const _LOVE_MYSELF_HEART_COUNTS: Array[int] = [4, 5, 6, 7, 8]
-const _LOVE_MYSELF_DAMAGES: Array[float] = [22.0, 30.0, 38.0, 48.0, 58.0]
+const _LOVE_MYSELF_DAMAGES: Array[float] = [18.0, 24.0, 31.0, 39.0, 48.0]
 
-const _TIME_STOP_COOLDOWNS: Array[float] = [24.0, 22.0, 20.0, 18.0, 16.0]
+const _TIME_STOP_COOLDOWNS: Array[float] = [28.0, 26.0, 24.0, 22.0, 20.0]
 const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.3, 3.6]
 const _TIME_STOP_MAX_CYCLE_CD_REDUCTION: float = 3.0
-const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
+const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [48.0, 64.0, 82.0, 104.0, 128.0]
 const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
 
 const _RUN_AWAY_COOLDOWNS: Array[float] = [14.5, 13.0, 11.5, 10.0, 8.8]
 const _RUN_AWAY_DURATIONS: Array[float] = [3.0, 3.3, 3.6, 3.9, 4.2]
 const _RUN_AWAY_ESCAPE_RADII: Array[float] = [190.0, 210.0, 230.0, 250.0, 270.0]
-const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [42.0, 60.0, 80.0, 102.0, 126.0]
-const _RUN_AWAY_MINE_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 102.0]
+const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [32.0, 44.0, 58.0, 74.0, 92.0]
+const _RUN_AWAY_MINE_DAMAGES: Array[float] = [26.0, 35.0, 46.0, 58.0, 72.0]
 const _RUN_AWAY_MINE_COUNTS: Array[int] = [6, 7, 9, 10, 12]
 
-const _DAIPAI_COOLDOWNS: Array[float] = [9.2, 8.2, 7.2, 6.4, 5.6]
-const _DAIPAI_DAMAGES: Array[float] = [76.0, 104.0, 136.0, 174.0, 218.0]
+const _DAIPAI_COOLDOWNS: Array[float] = [12.5, 11.4, 10.3, 9.2, 8.2]
+const _DAIPAI_DAMAGES: Array[float] = [52.0, 68.0, 86.0, 108.0, 132.0]
 const _DAIPAI_RADII: Array[float] = [175.0, 195.0, 215.0, 235.0, 260.0]
 
-const _NO_SUCH_COOLDOWNS: Array[float] = [13.5, 12.4, 11.3, 10.2, 9.2]
+const _NO_SUCH_COOLDOWNS: Array[float] = [16.5, 15.2, 14.0, 12.8, 11.6]
 const _NO_SUCH_TARGETS: Array[int] = [3, 4, 5, 6, 7]
-const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.25, 0.30, 0.35, 0.40, 0.45]
-const _NO_SUCH_DAMAGES: Array[float] = [58.0, 80.0, 104.0, 132.0, 165.0]
+const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.20, 0.24, 0.28, 0.32, 0.36]
+const _NO_SUCH_DAMAGES: Array[float] = [44.0, 58.0, 74.0, 92.0, 114.0]
 const _NO_SUCH_VANISH_SECS: Array[float] = [0.65, 0.75, 0.85, 0.95, 1.05]
 
 const _HANDCUFF_COOLDOWNS: Array[float] = [14.0, 12.5, 11.0]
@@ -69,8 +69,8 @@ const _CRAZY_THURSDAY_COOLDOWNS: Array[float] = [20.0, 18.0, 16.0]
 const _CRAZY_THURSDAY_METEORS: Array[int] = [12, 16, 20]
 const _CRAZY_THURSDAY_SHIELDS: Array[float] = [30.0, 45.0, 60.0]
 
-const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
-const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 24.0
+const _GRIN_CAT_VFX_ICD_SEC: float = 1.60
+const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 16.0
 
 class _MeetingPullVFX extends Node2D:
 	var focal_pos: Vector2 = Vector2.ZERO

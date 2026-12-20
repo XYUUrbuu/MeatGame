@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R16"
-rarity = 2
+rarity = 0
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"utility", &"rapid"])
 display_name = "虚空知识汲取"
-description_bbcode = "连接虚空终端读取全场经验：每层经验获取倍率 [color=#4dff88]+25%[/color]，经验磁吸半径 [color=#4dff88]+40px[/color]，武器冷却 [color=#4dff88]-6%[/color]。"
+description_bbcode = "疯狂吸收摸鱼知识：每层经验获取 [color=#4dff88]+20%[/color]、拾取半径 [color=#4dff88]+35px[/color]、武器冷却 [color=#4dff88]-5%[/color]。"
 evolution_preview = "叠满 3 层进入全知滚雪球态，经验倍率飙升至 +75%，票据抽卡根本停不下来。"

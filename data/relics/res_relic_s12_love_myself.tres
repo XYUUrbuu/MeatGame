@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"S12_LOVE_MYSELF"
-rarity = 2
+rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"skill", &"heal", &"shield", &"meme"])

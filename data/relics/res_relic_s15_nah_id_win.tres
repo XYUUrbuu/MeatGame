@@ -10,5 +10,5 @@ max_stacks = 1
 internal_cooldown = 0.0
 tags = Array[StringName]([&"crit", &"martial", &"meme"])
 display_name = "会赢的！"
-description_bbcode = "【限选 1 次】选中瞬间腰斩分离——[color=#ff5c5c]下半身当场长腿跑走逃出战场[/color]，仅留上半身悬浮死战到底！\n• 上半身受击判定 [color=#4dff88]-30%[/color]\n• 全伤害 [color=#4dff88]+28%[/color] / 暴击率 [color=#4dff88]+20%[/color] / 移速 [color=#4dff88]+15%[/color]"
+description_bbcode = "【传说限定 · 仅可选 1 次】腰斩分离下半身逃离战场，仅留上半身永久作战：受击盒缩小 [color=#4dff88]-30%[/color]，全局伤害 [color=#4dff88]+18%[/color]，暴击率 [color=#4dff88]+12%[/color]，移速 [color=#4dff88]+12%[/color]。"
 evolution_preview = "2.5 限定形态：每局仅可选择一次，下半身跑路后永久保持上半身悬浮战斗直至本局结束"

@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R03"
-rarity = 2
+rarity = 1
 max_stacks = 1
 internal_cooldown = 0.0
 tags = Array[StringName]([&"martial", &"crit"])
 display_name = "赛博念珠"
-description_bbcode = "【W01 超进化钥匙】全局暴击率提升 [color=#4dff88]+15%[/color]，全局武器伤害提升 [color=#4dff88]+10%[/color]。"
+description_bbcode = "常驻暴击率 [color=#4dff88]+10%[/color]，全局武器伤害 [color=#4dff88]+8%[/color]，并与满级木鱼触发超进化【赛博功德钟】。"
 evolution_preview = "持有本遗物且【折叠机械太刀】达 Lv.5 时，下次升级可超进化为「终焉加班刃 · 次元一闪」。"

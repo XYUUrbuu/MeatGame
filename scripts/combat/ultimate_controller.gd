@@ -13,7 +13,7 @@ const KILL_ENERGY_NORMAL_QUICK: float = 0.90
 const KILL_ENERGY_ELITE: float = 8.0
 const ULT_COOLDOWN_SEC: float = 22.0
 const POST_CAST_LOCKOUT_SEC: float = 2.0
-const BOSS_ULT_MAX_HP_RATIO: float = 0.12
+const BOSS_ULT_MAX_HP_RATIO: float = 0.08
 
 signal ultimate_impact_executed(enemies_hit: int, hazards_cleared: int)
 

@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R24"
-rarity = 2
+rarity = 1
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"offense", &"economy", &"meme"])
 display_name = "打工人吗喽 · 命也是命"
-description_bbcode = "TMD 怎么吗喽也要上班！积怨化为爆发火力：每层全局武器伤害 [color=#4dff88]+16%[/color]，冲刺冷却 [color=#4dff88]-12%[/color]，金币获取倍率 [color=#4dff88]+20%[/color]。"
+description_bbcode = "打工人怨气爆发：每层全局武器伤害 [color=#4dff88]+10%[/color]、冲刺冷却 [color=#4dff88]-10%[/color]、金币倍率 [color=#4dff88]+18%[/color]。"
 evolution_preview = "叠满 3 层怨气拉满：伤害 +48%、高频冲刺走位并额外狂赚 +60% 加班费。"

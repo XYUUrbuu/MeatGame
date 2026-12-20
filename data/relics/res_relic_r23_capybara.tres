@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R23"
-rarity = 1
+rarity = 0
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"survival", &"meme"])
 display_name = "卡皮巴拉 · 情绪稳定"
-description_bbcode = "天塌下来先顶颗橘子泡温泉：每层最大生命 [color=#4dff88]+20[/color] 并回复 [color=#4dff88]20 HP[/color]，击杀回血 [color=#4dff88]+0.8 HP[/color]，经验磁吸半径 [color=#4dff88]+15px[/color]。"
+description_bbcode = "情绪极其稳定：每层最大生命 [color=#4dff88]+22[/color]、拾取半径 [color=#4dff88]+15px[/color]、击杀回复 [color=#4dff88]+0.8 HP[/color]。"
 evolution_preview = "佛系稳态叠满 3 层可额外撑起 +60 HP 与 +2.4/击杀续航，弹幕再密也波澜不惊。"

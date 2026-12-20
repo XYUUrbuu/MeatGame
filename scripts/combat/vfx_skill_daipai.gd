@@ -13,8 +13,8 @@ const TOTAL_DURATION_SEC: float = 0.98
 const KNOCKBACK_FORCE: float = 340.0
 const SLOW_MULTIPLIER: float = 0.35
 const SLOW_DURATION_SEC: float = 1.80
-const AFTERSHOCK_DAMAGE_RATIO: float = 0.55
-const STAGGER_DAMAGE: float = 52.0
+const AFTERSHOCK_DAMAGE_RATIO: float = 0.42
+const STAGGER_DAMAGE: float = 32.0
 
 static var _cached_vfx_tex: Texture2D = null
 
@@ -155,7 +155,7 @@ func _execute_stomp(is_aftershock: bool) -> void:
 				eb.apply_knockback(push_dir * kb)
 				eb.apply_frost_slow(SLOW_MULTIPLIER, SLOW_DURATION_SEC)
 				if skill_level >= 5:
-					eb.apply_vulnerability(1.25, 3.0)
+					eb.apply_vulnerability(1.18, 3.0)
 				if eb.stagger_enabled:
 					eb.add_stagger_damage(STAGGER_DAMAGE * (0.55 if is_aftershock else 1.0))
 

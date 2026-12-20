@@ -10,5 +10,5 @@ max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"economy", &"aoe", &"buff", &"meme"])
 display_name = "疯狂星期四 · V 我 50"
-description_bbcode = "每隔 [color=#4dff88]20 / 18 / 16s[/color] 在主角周围空投 1 个发光的「V 我 50 全家桶」交互箱（停留 18s，拾取半径 88px）。\n• [color=#ffd84d]金币 ≥ 50[/color]：扣 50 金币随机触发大奖：[color=#ff8844]炸鸡流星雨[/color]（12/16/20 发）、[color=#4dff88]全家桶续命[/color]（回 35% 血 + 30/45/60 护盾）、[color=#ff5c8a]疯狂暴击时刻[/color]（8s 暴击 +60% 攻速 +25%）或 [color=#7eeeff]白嫖盲盒[/color]（随机普通遗物）\n• [color=#aaaaaa]金币 < 50[/color]：不扣金币触发「穷鬼免单」小爆炸并掉落 [color=#ffd84d]25[/color] 金币"
+description_bbcode = "每隔 [color=#4dff88]20 / 18 / 16s[/color] 在主角周围空投 1 个发光的「V 我 50 全家桶」交互箱（停留 18s，拾取半径 88px）。\n• [color=#ffd84d]金币 ≥ 50[/color]：扣 50 金币随机触发大奖：[color=#ff8844]炸鸡流星雨[/color]（12/16/20 发）、[color=#4dff88]全家桶续命[/color]（回 35% 血 + 30/45/60 护盾）、[color=#ff5c8a]疯狂暴击时刻[/color]（6.5s 暴击 +35% 攻速 +25%）或 [color=#7eeeff]白嫖盲盒[/color]（随机普通遗物）\n• [color=#aaaaaa]金币 < 50[/color]：不扣金币触发「穷鬼免单」小爆炸并掉落 [color=#ffd84d]25[/color] 金币"
 evolution_preview = "升至 Lv.3 满阶：空投冷却缩至 16s，炸鸡流星雨增至 20 发，续命护盾高达 60 点！"

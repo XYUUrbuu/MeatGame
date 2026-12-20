@@ -14,11 +14,11 @@ const CONSOLATION_RADIUS_PX: float = 185.0
 const CONSOLATION_DAMAGE: float = 48.0
 const CONSOLATION_KNOCKBACK: float = 280.0
 const METEOR_RADIUS_PX: float = 115.0
-const METEOR_BASE_DAMAGE: float = 68.0
+const METEOR_BASE_DAMAGE: float = 38.0
 const METEOR_INTERVAL_SEC: float = 0.08
-const CRIT_BUFF_BONUS: float = 0.60
+const CRIT_BUFF_BONUS: float = 0.35
 const ATTACK_SPEED_BUFF_BONUS: float = 0.25
-const CRIT_BUFF_DURATION_SEC: float = 8.0
+const CRIT_BUFF_DURATION_SEC: float = 6.5
 const HEAL_RATIO: float = 0.35
 const SHIELD_DURATION_SEC: float = 8.0
 
@@ -223,7 +223,7 @@ func _execute_paid_reward(reward_idx: int) -> String:
 			if is_inside_tree():
 				VFXManager.spawn_aura_pulse(global_position, 155.0, Color(2.25, 0.36, 0.68, 0.94), Color(2.35, 1.82, 0.28, 0.90), 0.42)
 				AudioManager.play_sfx(&"sfx_weapon_evolve", 0.04, 0.5, 0.08)
-			return "🔥 疯狂暴击时刻！8 秒暴击率 +60% · 攻速 +25%！"
+			return "🔥 疯狂暴击时刻！6.5 秒暴击率 +35% · 攻速 +25%！"
 		RewardKind.FREE_RELIC:
 			var granted_name: String = _grant_random_normal_relic()
 			if is_inside_tree():

@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_relic")
 id = &"R07"
-rarity = 2
+rarity = 1
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"martial", &"crit"])
 display_name = "热血红围巾"
-description_bbcode = "每层令全局暴击率提升 [color=#4dff88]+15%[/color]、全局武器伤害提升 [color=#4dff88]+12%[/color]，更易触发太刀穿透剑气与红金超暴击。"
+description_bbcode = "每层令全局暴击率提升 [color=#4dff88]+12%[/color]、全局武器伤害提升 [color=#4dff88]+8%[/color]，并与满级太刀触发超进化【终焉加班刃】。"
 evolution_preview = "叠满 3 层提供常驻 +45% 暴击率与 +36% 伤害，配合【擦弹专注】稳步冲刺必暴阈值。"

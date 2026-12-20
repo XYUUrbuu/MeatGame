@@ -10,11 +10,11 @@ const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s18_no_such_person.png"
 const LOCK_RANGE_PX: float = 660.0
 const SCAN_DURATION_SEC: float = 0.42
 const TOTAL_DURATION_SEC: float = 1.06
-const VULN_MULTIPLIER: float = 1.25
+const VULN_MULTIPLIER: float = 1.18
 const VULN_DURATION_SEC: float = 3.0
 const SLOW_MULTIPLIER: float = 0.60
 const SLOW_DURATION_SEC: float = 2.0
-const STAGGER_DAMAGE: float = 48.0
+const STAGGER_DAMAGE: float = 28.0
 const VANISH_SPEED_MULT: float = 1.22
 
 static var _cached_vfx_tex: Texture2D = null
