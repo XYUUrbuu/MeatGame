@@ -43,3 +43,6 @@ func _get_drop_in_art_path() -> String:
 
 func _get_hazard_source_id() -> StringName:
 	return &"enemy_slime"
+
+func _reset_subclass_for_pool() -> void:
+	_hop_phase = float(get_instance_id() % 628) * 0.01

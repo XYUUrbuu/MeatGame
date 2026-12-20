@@ -101,14 +101,12 @@ func _pulse_taunt() -> void:
 		return
 	var r_sq: float = taunt_radius * taunt_radius
 	var count: int = 0
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node is EnemyBase and is_instance_valid(node):
-			var e: EnemyBase = node as EnemyBase
-			if not e.is_alive() or e.is_boss_enemy:
-				continue
-			if global_position.distance_squared_to(e.global_position) <= r_sq:
-				e.apply_taunt(global_position, 0.48)
-				count += 1
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, taunt_radius):
+		if e.is_boss_enemy:
+			continue
+		if global_position.distance_squared_to(e.global_position) <= r_sq:
+			e.apply_taunt(global_position, 0.48)
+			count += 1
 	_taunted_count = maxi(_taunted_count, count)
 
 func _detonate() -> void:
@@ -125,21 +123,19 @@ func _detonate() -> void:
 			crit_multiplier,
 			true
 		)
-		for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if node is EnemyBase and is_instance_valid(node):
-				var e: EnemyBase = node as EnemyBase
-				if not e.is_alive():
-					continue
-				if global_position.distance_to(e.global_position) <= explosion_radius + e.get_hit_radius_px():
-					var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, e)
-					if res.accepted:
-						hit_count += 1
-						total_dmg += res.final_damage
-						var push: Vector2 = e.global_position - global_position
-						push = push.normalized() if push.length_squared() > 1.0 else Vector2.RIGHT
-						e.apply_knockback(push * KNOCKBACK_FORCE)
-						if e.stagger_enabled:
-							e.add_stagger_damage(45.0)
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, explosion_radius):
+			if not e.is_alive():
+				continue
+			if global_position.distance_to(e.global_position) <= explosion_radius + e.get_hit_radius_px():
+				var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, e)
+				if res.accepted:
+					hit_count += 1
+					total_dmg += res.final_damage
+					var push: Vector2 = e.global_position - global_position
+					push = push.normalized() if push.length_squared() > 1.0 else Vector2.RIGHT
+					e.apply_knockback(push * KNOCKBACK_FORCE)
+					if e.stagger_enabled:
+						e.add_stagger_damage(45.0)
 		VFXManager.spawn_aura_pulse(
 			global_position,
 			explosion_radius,

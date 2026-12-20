@@ -152,12 +152,7 @@ func _compute_desired_heading() -> Vector2:
 	var fallback_enemy: EnemyBase = null
 	var fallback_dist_sq: float = 950.0 * 950.0
 
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if not (node is EnemyBase) or not is_instance_valid(node):
-			continue
-		var enemy: EnemyBase = node as EnemyBase
-		if not enemy.is_alive():
-			continue
+	for enemy: EnemyBase in EnemyBase.get_all_alive_enemies(get_tree()):
 		var d_sq: float = head.distance_squared_to(enemy.global_position)
 		if not _target_icds.has(enemy.get_instance_id()):
 			if d_sq < best_ready_dist_sq:
@@ -191,10 +186,9 @@ func _check_dragon_bites() -> void:
 	var neck_pt: Vector2 = _segments[2]
 	var spark_col: Color = Color(2.35, 1.90, 0.36, 1.0) if palette_variant == 0 else Color(0.40, 2.25, 2.55, 1.0)
 
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if not (node is EnemyBase) or not is_instance_valid(node):
-			continue
-		var enemy: EnemyBase = node as EnemyBase
+	var mid_pt: Vector2 = (head_pt + neck_pt) * 0.5
+	var query_r: float = HIT_RADIUS_PX + head_pt.distance_to(neck_pt) * 0.5 + 32.0
+	for enemy: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), mid_pt, query_r):
 		if not enemy.is_alive():
 			continue
 		var tid: int = enemy.get_instance_id()

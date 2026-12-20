@@ -127,6 +127,13 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"vortex_leech"
 
+func _reset_subclass_for_pool() -> void:
+	state = BehaviorState.CHASE
+	_state_timer = 0.45
+	_spin_phase = 0.0
+	_vortex_started_count = 0
+	_pulse_detonated_count = 0
+
 func _draw() -> void:
 	if state == BehaviorState.VORTEX and not is_dead:
 		var prog: float = clampf(1.0 - (_state_timer / VORTEX_DURATION_SEC), 0.0, 1.0)

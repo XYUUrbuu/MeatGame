@@ -1,0 +1,1342 @@
+class_name AutoSkillDirector
+extends Node
+## 自动绝技与暴击显灵调度中心（从 WeaponController 解耦出 S04–S22 与 R19 咧嘴暴击猫）。
+##
+## 职责：
+## - 统一管理全部 13 项自动释放绝技（S04/S05/S06/S10/S11/S12/S13/S14/S16/S17/S18/S21/S22）与 R19 暴击显灵；
+## - 维护 1.25s 全局大型演出错峰门控（AUTO_SKILL_STAGGER_SEC）与控制流羁绊冷却倍率；
+## - 向 CombatHUD 提供实时自动绝技冷却快照（get_hud_cooldown_snapshots）。
+
+## 全局大型自动绝技错峰释放间隔（秒）：避免多个绝技同帧齐爆导致同屏特效过密。
+const AUTO_SKILL_STAGGER_SEC: float = 1.25
+
+const _HUPOWANG_COOLDOWNS: Array[float] = [5.00, 4.45, 3.95, 3.45, 3.00]
+const _HUPOWANG_DAMAGES: Array[float] = [40.0, 56.0, 74.0, 96.0, 120.0]
+const _HUPOWANG_RADII: Array[float] = [130.0, 144.0, 158.0, 172.0, 186.0]
+
+const _SUPER_PIE_COOLDOWNS: Array[float] = [12.5, 11.2, 10.0, 8.8, 7.6]
+const _SUPER_PIE_DAMAGES: Array[float] = [65.0, 90.0, 118.0, 146.0, 175.0]
+
+const _MEETING_PULL_COOLDOWNS: Array[float] = [13.5, 12.0, 10.6, 9.2, 8.0]
+const _MEETING_PULL_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 105.0]
+const _MEETING_PULL_RADIUS_PX: float = 240.0
+
+const _CYBER_DRAGON_COOLDOWNS: Array[float] = [12.0, 10.8, 9.6, 8.4, 7.4]
+const _CYBER_DRAGON_BITE_DAMAGES: Array[float] = [38.0, 52.0, 68.0, 86.0, 108.0]
+const _CYBER_DRAGON_COUNTS: Array[int] = [1, 1, 1, 2, 2]
+
+const _COME_HERE_COOLDOWNS: Array[float] = [13.0, 11.5, 10.0, 8.8, 7.6]
+const _COME_HERE_DAMAGES: Array[float] = [52.0, 74.0, 102.0, 136.0, 178.0]
+const _COME_HERE_RANGES: Array[float] = [920.0, 1000.0, 1080.0, 1160.0, 1240.0]
+const _COME_HERE_PULL_SPEEDS: Array[float] = [780.0, 865.0, 950.0, 1035.0, 1120.0]
+const _COME_HERE_BLAST_RADII: Array[float] = [235.0, 255.0, 275.0, 295.0, 315.0]
+
+const _LOVE_MYSELF_COOLDOWNS: Array[float] = [16.5, 15.2, 14.0, 12.8, 11.6]
+const _LOVE_MYSELF_HEAL_RATIOS: Array[float] = [0.08, 0.10, 0.12, 0.14, 0.16]
+const _LOVE_MYSELF_BASE_SHIELDS: Array[float] = [10.0, 14.0, 18.0, 22.0, 28.0]
+const _LOVE_MYSELF_HEART_COUNTS: Array[int] = [4, 5, 6, 7, 8]
+const _LOVE_MYSELF_DAMAGES: Array[float] = [22.0, 30.0, 38.0, 48.0, 58.0]
+
+const _TIME_STOP_COOLDOWNS: Array[float] = [24.0, 22.0, 20.0, 18.0, 16.0]
+const _TIME_STOP_DURATIONS: Array[float] = [2.2, 2.6, 3.0, 3.3, 3.6]
+const _TIME_STOP_MAX_CYCLE_CD_REDUCTION: float = 3.0
+const _TIME_STOP_SHATTER_DAMAGES: Array[float] = [68.0, 96.0, 130.0, 168.0, 210.0]
+const _TIME_STOP_SHATTER_RADII: Array[float] = [580.0, 640.0, 700.0, 760.0, 820.0]
+
+const _RUN_AWAY_COOLDOWNS: Array[float] = [14.5, 13.0, 11.5, 10.0, 8.8]
+const _RUN_AWAY_DURATIONS: Array[float] = [3.0, 3.3, 3.6, 3.9, 4.2]
+const _RUN_AWAY_ESCAPE_RADII: Array[float] = [190.0, 210.0, 230.0, 250.0, 270.0]
+const _RUN_AWAY_ESCAPE_DAMAGES: Array[float] = [42.0, 60.0, 80.0, 102.0, 126.0]
+const _RUN_AWAY_MINE_DAMAGES: Array[float] = [36.0, 50.0, 66.0, 84.0, 102.0]
+const _RUN_AWAY_MINE_COUNTS: Array[int] = [6, 7, 9, 10, 12]
+
+const _DAIPAI_COOLDOWNS: Array[float] = [9.2, 8.2, 7.2, 6.4, 5.6]
+const _DAIPAI_DAMAGES: Array[float] = [76.0, 104.0, 136.0, 174.0, 218.0]
+const _DAIPAI_RADII: Array[float] = [175.0, 195.0, 215.0, 235.0, 260.0]
+
+const _NO_SUCH_COOLDOWNS: Array[float] = [13.5, 12.4, 11.3, 10.2, 9.2]
+const _NO_SUCH_TARGETS: Array[int] = [3, 4, 5, 6, 7]
+const _NO_SUCH_EXEC_RATIOS: Array[float] = [0.25, 0.30, 0.35, 0.40, 0.45]
+const _NO_SUCH_DAMAGES: Array[float] = [58.0, 80.0, 104.0, 132.0, 165.0]
+const _NO_SUCH_VANISH_SECS: Array[float] = [0.65, 0.75, 0.85, 0.95, 1.05]
+
+const _HANDCUFF_COOLDOWNS: Array[float] = [14.0, 12.5, 11.0]
+const _HANDCUFF_MAX_LINKED: Array[int] = [4, 5, 6]
+const _HANDCUFF_DURATIONS: Array[float] = [4.0, 4.5, 5.0]
+const _HANDCUFF_TRANSFER_RATIOS: Array[float] = [0.25, 0.32, 0.40]
+
+const _CRAZY_THURSDAY_COOLDOWNS: Array[float] = [20.0, 18.0, 16.0]
+const _CRAZY_THURSDAY_METEORS: Array[int] = [12, 16, 20]
+const _CRAZY_THURSDAY_SHIELDS: Array[float] = [30.0, 45.0, 60.0]
+
+const _GRIN_CAT_VFX_ICD_SEC: float = 1.15
+const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 24.0
+
+class _MeetingPullVFX extends Node2D:
+	var focal_pos: Vector2 = Vector2.ZERO
+	var start_points: Array[Vector2] = []
+	var radius: float = 240.0
+	var _timer: float = 0.44
+	const _DURATION: float = 0.44
+
+	func _ready() -> void:
+		z_index = 62
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var engine_scale: float = Engine.time_scale
+		var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+		var dt: float = TimeManager.get_combat_delta(real_delta)
+		if dt <= 0.0:
+			return
+		_timer -= dt
+		if _timer <= 0.0:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u: float = clampf(_timer / _DURATION, 0.0, 1.0)
+		var alpha_scale: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
+		var local_center: Vector2 = focal_pos - global_position
+		draw_arc(local_center, radius * (0.28 + 0.72 * u), 0.0, TAU, 48, Color(1.0, 0.24, 0.48, 0.78 * u * alpha_scale), 3.0, true)
+		draw_circle(local_center, 18.0 * u, Color(1.0, 0.86, 0.28, 0.55 * u * alpha_scale))
+		for pt: Vector2 in start_points:
+			var lp: Vector2 = pt - global_position
+			draw_line(lp, local_center, Color(1.0, 0.28, 0.52, 0.88 * u * alpha_scale), 2.8, true)
+			draw_circle(lp.lerp(local_center, 1.0 - u), 5.0 * u, Color(0.32, 0.96, 1.0, 0.92 * u * alpha_scale))
+
+signal hupowang_thrown(projectile: MemeThrowProjectile)
+signal super_pie_dropped(decoy: MemePieDecoy)
+signal meeting_pull_cast(center: Vector2, pulled_count: int)
+signal cyber_dragons_spawned(dragons: Array[SkillCyberDragonEntity])
+signal come_here_spawned(entity: SkillComeHereEntity)
+signal love_myself_spawned(entity: SkillLoveMyselfEntity)
+signal time_stop_spawned(entity: SkillTimeStopEntity)
+signal run_away_spawned(entity: SkillRunAwayBroEntity)
+signal winter_domain_spawned(domain: SkillWinterDomainEntity)
+signal daipai_spawned(entity: SkillDaipaiEntity)
+signal no_such_person_spawned(entity: SkillNoSuchPersonEntity)
+signal handcuff_link_spawned(entity: SkillHandcuffLinkEntity)
+signal crazy_thursday_spawned(entity: SkillCrazyThursdayEntity)
+signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
+
+## 控制流羁绊等系统赋予的自动绝技专属冷却倍率（常规 1.0，控场摸鱼 2 阶为 0.85）。
+var auto_skill_cooldown_multiplier: float = 1.0
+
+var _owner_wc: Node = null
+var _player: PlayerController = null
+var _run_state: RunState = null
+var _level_up_manager: Node = null
+var _owner_dmg_mult: float = 1.0
+var _owner_cd_mult: float = 1.0
+var _owner_skill_cd_mult: float = 1.0
+var _owner_fever_cd_mult: float = 1.0
+var _owner_range_mult: float = 1.0
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+var _hupowang_level: int = 0
+var _hupowang_cooldown: float = 0.0
+var _super_pie_level: int = 0
+var _super_pie_cooldown: float = 0.0
+var _meeting_pull_level: int = 0
+var _meeting_pull_cooldown: float = 0.0
+var _cyber_dragon_level: int = 0
+var _cyber_dragon_cooldown: float = 0.0
+var _come_here_level: int = 0
+var _come_here_cooldown: float = 0.0
+var _love_myself_level: int = 0
+var _love_myself_cooldown: float = 0.0
+var _time_stop_level: int = 0
+var _time_stop_cooldown: float = 0.0
+var _time_stop_cycle_cd_reduced: float = 0.0
+var _run_away_level: int = 0
+var _run_away_cooldown: float = 0.0
+var _winter_domain_level: int = 0
+var _winter_domains: Array[SkillWinterDomainEntity] = []
+var _daipai_level: int = 0
+var _daipai_cooldown: float = 0.0
+var _no_such_level: int = 0
+var _no_such_cooldown: float = 0.0
+var _handcuff_level: int = 0
+var _handcuff_cooldown: float = 0.0
+var _crazy_thursday_level: int = 0
+var _crazy_thursday_cooldown: float = 0.0
+var _active_crazy_thursday_crate: SkillCrazyThursdayEntity = null
+var _grin_cat_stacks: int = 0
+var _grin_cat_vfx_cooldown: float = 0.0
+var _auto_skill_stagger_timer: float = 0.0
+
+func _ready() -> void:
+	_rng.randomize()
+	if not EventBus.graze_success.is_connected(_on_graze_shorten_time_stop):
+		EventBus.graze_success.connect(_on_graze_shorten_time_stop)
+	if not EventBus.crit_triggered.is_connected(_on_crit_shorten_time_stop):
+		EventBus.crit_triggered.connect(_on_crit_shorten_time_stop)
+
+func _exit_tree() -> void:
+	if EventBus.graze_success.is_connected(_on_graze_shorten_time_stop):
+		EventBus.graze_success.disconnect(_on_graze_shorten_time_stop)
+	if EventBus.crit_triggered.is_connected(_on_crit_shorten_time_stop):
+		EventBus.crit_triggered.disconnect(_on_crit_shorten_time_stop)
+
+func bind_context(
+	p_owner_wc: Node,
+	p_player: PlayerController,
+	p_run_state: RunState,
+	p_level_up_manager: Node
+) -> void:
+	_owner_wc = p_owner_wc
+	_player = p_player
+	_run_state = p_run_state
+	_level_up_manager = p_level_up_manager
+
+func sync_modifiers(
+	p_dmg_mult: float,
+	p_cd_mult: float,
+	p_skill_cd_mult: float,
+	p_fever_cd_mult: float,
+	p_range_mult: float
+) -> void:
+	_owner_dmg_mult = maxf(p_dmg_mult, 0.1)
+	_owner_cd_mult = maxf(p_cd_mult, 0.1)
+	_owner_skill_cd_mult = maxf(p_skill_cd_mult, 0.1)
+	_owner_fever_cd_mult = maxf(p_fever_cd_mult, 0.1)
+	_owner_range_mult = maxf(p_range_mult, 0.5)
+
+func reset_all() -> void:
+	auto_skill_cooldown_multiplier = 1.0
+	_hupowang_level = 0
+	_hupowang_cooldown = 0.0
+	_super_pie_level = 0
+	_super_pie_cooldown = 0.0
+	_meeting_pull_level = 0
+	_meeting_pull_cooldown = 0.0
+	_cyber_dragon_level = 0
+	_cyber_dragon_cooldown = 0.0
+	_come_here_level = 0
+	_come_here_cooldown = 0.0
+	_love_myself_level = 0
+	_love_myself_cooldown = 0.0
+	_time_stop_level = 0
+	_time_stop_cooldown = 0.0
+	_time_stop_cycle_cd_reduced = 0.0
+	_run_away_level = 0
+	_run_away_cooldown = 0.0
+	_winter_domain_level = 0
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		if dom != null and is_instance_valid(dom):
+			dom.queue_free()
+	_winter_domains.clear()
+	_daipai_level = 0
+	_daipai_cooldown = 0.0
+	_no_such_level = 0
+	_no_such_cooldown = 0.0
+	_handcuff_level = 0
+	_handcuff_cooldown = 0.0
+	_crazy_thursday_level = 0
+	_crazy_thursday_cooldown = 0.0
+	if _active_crazy_thursday_crate != null and is_instance_valid(_active_crazy_thursday_crate):
+		_active_crazy_thursday_crate.queue_free()
+	_active_crazy_thursday_crate = null
+	_grin_cat_stacks = 0
+	_grin_cat_vfx_cooldown = 0.0
+	_auto_skill_stagger_timer = 0.0
+
+func _cd_scale() -> float:
+	return (
+		maxf(_owner_cd_mult, 0.1)
+		* maxf(_owner_skill_cd_mult, 0.1)
+		* maxf(_owner_fever_cd_mult, 0.1)
+		* maxf(auto_skill_cooldown_multiplier, 0.25)
+	)
+
+func _dmg_scale() -> float:
+	return maxf(_owner_dmg_mult, 0.1)
+
+func _range_scale(min_floor: float = 0.5) -> float:
+	return maxf(_owner_range_mult, min_floor)
+
+func _resolve_spawn_host() -> Node:
+	if _player != null and is_instance_valid(_player) and _player.get_parent() != null:
+		return _player.get_parent()
+	if _owner_wc != null and is_instance_valid(_owner_wc):
+		return _owner_wc
+	return self
+
+func _gather_enemies(candidate_enemies: Array[Node2D], use_override_enemies: bool) -> Array[Node2D]:
+	if use_override_enemies:
+		return candidate_enemies
+	var list: Array[Node2D] = []
+	var tree_ref: SceneTree = get_tree() if is_inside_tree() else (_owner_wc.get_tree() if (_owner_wc != null and _owner_wc.is_inside_tree()) else null)
+	if tree_ref != null:
+		for eb: EnemyBase in EnemyBase.get_all_alive_enemies(tree_ref):
+			list.append(eb)
+	return list
+
+func _in_tree_any() -> bool:
+	return is_inside_tree() or (_owner_wc != null and _owner_wc.is_inside_tree())
+
+## 返回已拥有自动绝技的实时冷却状态快照（供 CombatHUD 渲染紧凑冷却条）。
+func get_hud_cooldown_snapshots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _time_stop_level > 0:
+		out.append({"id": &"S13_TIME_ALMOST_UP", "label": "时停", "level": _time_stop_level, "remaining": _time_stop_cooldown, "total": get_time_stop_cooldown(), "accent": Color(1.0, 0.86, 0.28, 1.0)})
+	if _no_such_level > 0:
+		out.append({"id": &"S18_NO_SUCH_PERSON", "label": "注销", "level": _no_such_level, "remaining": _no_such_cooldown, "total": get_no_such_person_cooldown(), "accent": Color(0.96, 0.34, 0.56, 1.0)})
+	if _crazy_thursday_level > 0:
+		out.append({"id": &"S22_CRAZY_THURSDAY", "label": "疯四", "level": _crazy_thursday_level, "remaining": _crazy_thursday_cooldown, "total": get_crazy_thursday_cooldown(), "accent": Color(1.0, 0.56, 0.22, 1.0)})
+	if _handcuff_level > 0:
+		out.append({"id": &"S21_HANDCUFF_LINK", "label": "手铐", "level": _handcuff_level, "remaining": _handcuff_cooldown, "total": get_handcuff_link_cooldown(), "accent": Color(0.32, 0.78, 1.0, 1.0)})
+	if _run_away_level > 0:
+		out.append({"id": &"S14_RUN_AWAY_BRO", "label": "跑路", "level": _run_away_level, "remaining": _run_away_cooldown, "total": get_run_away_cooldown(), "accent": Color(1.0, 0.84, 0.26, 1.0)})
+	if _daipai_level > 0:
+		out.append({"id": &"S17_DAIPAI", "label": "带派", "level": _daipai_level, "remaining": _daipai_cooldown, "total": get_daipai_cooldown(), "accent": Color(0.36, 0.96, 0.68, 1.0)})
+	if _love_myself_level > 0:
+		out.append({"id": &"S12_LOVE_MYSELF", "label": "老己", "level": _love_myself_level, "remaining": _love_myself_cooldown, "total": get_love_myself_cooldown(), "accent": Color(1.0, 0.48, 0.78, 1.0)})
+	if _come_here_level > 0:
+		out.append({"id": &"S11_COME_HERE", "label": "过来", "level": _come_here_level, "remaining": _come_here_cooldown, "total": get_come_here_cooldown(), "accent": Color(0.36, 0.94, 1.0, 1.0)})
+	if _cyber_dragon_level > 0:
+		out.append({"id": &"S10_DRAGON_DANMAKU_CARP", "label": "游龙", "level": _cyber_dragon_level, "remaining": _cyber_dragon_cooldown, "total": get_cyber_dragon_cooldown(), "accent": Color(1.0, 0.72, 0.24, 1.0)})
+	if _hupowang_level > 0:
+		out.append({"id": &"S04_HUPOWANG", "label": "虎破", "level": _hupowang_level, "remaining": _hupowang_cooldown, "total": get_hupowang_cooldown(), "accent": Color(1.0, 0.66, 0.18, 1.0)})
+	if _super_pie_level > 0:
+		out.append({"id": &"S05_SUPER_PIE", "label": "大饼", "level": _super_pie_level, "remaining": _super_pie_cooldown, "total": get_super_pie_cooldown(), "accent": Color(1.0, 0.88, 0.30, 1.0)})
+	if _meeting_pull_level > 0:
+		out.append({"id": &"S06_MEETING_PULL", "label": "对齐", "level": _meeting_pull_level, "remaining": _meeting_pull_cooldown, "total": get_meeting_pull_cooldown(), "accent": Color(0.96, 0.36, 0.62, 1.0)})
+	return out
+
+## 返回当前已拥有的自动绝技种类数（用于流派统计与测试校验）。
+func get_owned_auto_skill_count() -> int:
+	var n: int = 0
+	for lv: int in [
+		_hupowang_level, _super_pie_level, _meeting_pull_level, _cyber_dragon_level,
+		_come_here_level, _love_myself_level, _time_stop_level, _run_away_level,
+		_winter_domain_level, _daipai_level, _no_such_level, _handcuff_level, _crazy_thursday_level,
+	]:
+		if lv > 0:
+			n += 1
+	return n
+
+# ------------------------------------------------------------------------------
+# S04 《一切献给虎破王》
+# ------------------------------------------------------------------------------
+func set_hupowang_level(lv: int) -> void:
+	var prev: int = _hupowang_level
+	_hupowang_level = clampi(lv, 0, _HUPOWANG_COOLDOWNS.size())
+	if _hupowang_level > 0 and prev <= 0:
+		_hupowang_cooldown = 0.15
+	elif _hupowang_level > 0:
+		_hupowang_cooldown = minf(_hupowang_cooldown, get_hupowang_cooldown())
+
+func get_hupowang_level() -> int:
+	return _hupowang_level
+
+func get_hupowang_cooldown() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_COOLDOWNS.size() - 1)
+	return maxf(_HUPOWANG_COOLDOWNS[idx] * _cd_scale(), 0.55)
+
+func get_hupowang_damage() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_DAMAGES.size() - 1)
+	return _HUPOWANG_DAMAGES[idx] * _dmg_scale()
+
+func get_hupowang_radius() -> float:
+	if _hupowang_level <= 0:
+		return 0.0
+	var idx: int = clampi(_hupowang_level - 1, 0, _HUPOWANG_RADII.size() - 1)
+	return _HUPOWANG_RADII[idx] * _range_scale(0.5)
+
+func trigger_hupowang_throw(target_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> MemeThrowProjectile:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _hupowang_level <= 0:
+		return null
+	var target_pos: Vector2 = target_override
+	if not target_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		target_pos = _pick_dense_target(enemies)
+	var proj: MemeThrowProjectile = MemeThrowProjectile.new()
+	proj.configure(
+		_player.global_position,
+		target_pos,
+		get_hupowang_damage(),
+		get_hupowang_radius(),
+		_player.get_base_crit_chance(),
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER
+	)
+	_resolve_spawn_host().add_child(proj)
+	_hupowang_cooldown = get_hupowang_cooldown()
+	hupowang_thrown.emit(proj)
+	return proj
+
+# ------------------------------------------------------------------------------
+# S05 《画个超级大饼》
+# ------------------------------------------------------------------------------
+func set_super_pie_level(lv: int) -> void:
+	var prev: int = _super_pie_level
+	_super_pie_level = clampi(lv, 0, _SUPER_PIE_COOLDOWNS.size())
+	if _super_pie_level > 0 and prev <= 0:
+		_super_pie_cooldown = 0.25
+	elif _super_pie_level > 0:
+		_super_pie_cooldown = minf(_super_pie_cooldown, get_super_pie_cooldown())
+
+func get_super_pie_level() -> int:
+	return _super_pie_level
+
+func get_super_pie_cooldown() -> float:
+	if _super_pie_level <= 0:
+		return 0.0
+	var idx: int = clampi(_super_pie_level - 1, 0, _SUPER_PIE_COOLDOWNS.size() - 1)
+	return maxf(_SUPER_PIE_COOLDOWNS[idx] * _cd_scale(), 1.8)
+
+func get_super_pie_damage() -> float:
+	if _super_pie_level <= 0:
+		return 0.0
+	var idx: int = clampi(_super_pie_level - 1, 0, _SUPER_PIE_DAMAGES.size() - 1)
+	return _SUPER_PIE_DAMAGES[idx] * _dmg_scale()
+
+func trigger_super_pie_drop(target_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> MemePieDecoy:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _super_pie_level <= 0:
+		return null
+	var drop_pos: Vector2 = target_override
+	if not drop_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		drop_pos = _pick_dense_target(enemies)
+	var decoy: MemePieDecoy = MemePieDecoy.new()
+	decoy.configure(
+		drop_pos,
+		get_super_pie_damage(),
+		MemePieDecoy.TAUNT_RADIUS_PX * _range_scale(0.6),
+		MemePieDecoy.EXPLOSION_RADIUS_PX * _range_scale(0.6),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(decoy)
+	_super_pie_cooldown = get_super_pie_cooldown()
+	if _in_tree_any():
+		VFXManager.spawn_comic_pop(drop_pos + Vector2(0.0, -44.0), "画个大饼!", Color(1.0, 0.88, 0.24, 1.0), 24)
+		AudioManager.play_sfx(&"sfx_ui_click", 0.06, 0.0, 0.04)
+	super_pie_dropped.emit(decoy)
+	return decoy
+
+# ------------------------------------------------------------------------------
+# S06 《拉群开会 · 全员对齐》
+# ------------------------------------------------------------------------------
+func set_meeting_pull_level(lv: int) -> void:
+	var prev: int = _meeting_pull_level
+	_meeting_pull_level = clampi(lv, 0, _MEETING_PULL_COOLDOWNS.size())
+	if _meeting_pull_level > 0 and prev <= 0:
+		_meeting_pull_cooldown = 0.30
+	elif _meeting_pull_level > 0:
+		_meeting_pull_cooldown = minf(_meeting_pull_cooldown, get_meeting_pull_cooldown())
+
+func get_meeting_pull_level() -> int:
+	return _meeting_pull_level
+
+func get_meeting_pull_cooldown() -> float:
+	if _meeting_pull_level <= 0:
+		return 0.0
+	var idx: int = clampi(_meeting_pull_level - 1, 0, _MEETING_PULL_COOLDOWNS.size() - 1)
+	return maxf(_MEETING_PULL_COOLDOWNS[idx] * _cd_scale(), 2.0)
+
+func get_meeting_pull_damage() -> float:
+	if _meeting_pull_level <= 0:
+		return 0.0
+	var idx: int = clampi(_meeting_pull_level - 1, 0, _MEETING_PULL_DAMAGES.size() - 1)
+	return _MEETING_PULL_DAMAGES[idx] * _dmg_scale()
+
+func trigger_meeting_pull(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> int:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _meeting_pull_level <= 0:
+		return 0
+	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+	var focal: Vector2 = center_override
+	if not focal.is_finite():
+		focal = _pick_dense_target(enemies)
+	var radius: float = _MEETING_PULL_RADIUS_PX * _range_scale(0.6)
+	var dmg: float = get_meeting_pull_damage()
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		&"S06_MEETING_PULL",
+		dmg,
+		_player.get_base_crit_chance(),
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var pulled_points: Array[Vector2] = []
+	var pulled_count: int = 0
+	for node: Node2D in enemies:
+		if node == null or not is_instance_valid(node):
+			continue
+		if node is EnemyBase and not (node as EnemyBase).is_alive():
+			continue
+		if focal.distance_to(node.global_position) > radius:
+			continue
+		pulled_points.append(node.global_position)
+		if node is EnemyBase:
+			var eb: EnemyBase = node as EnemyBase
+			eb.apply_vulnerability(1.5, 2.5)
+			if not eb.is_boss_enemy:
+				var offset_vec: Vector2 = eb.global_position - focal
+				var target_p: Vector2 = focal + (offset_vec.normalized() * minf(offset_vec.length() * 0.22, 28.0) if offset_vec.length_squared() > 1.0 else Vector2.ZERO)
+				eb.global_position = eb.global_position.lerp(target_p, 0.85)
+			if eb.stagger_enabled:
+				eb.add_stagger_damage(30.0)
+		DamagePipeline.process_damage(ctx, node)
+		pulled_count += 1
+
+	_meeting_pull_cooldown = get_meeting_pull_cooldown()
+	if _in_tree_any():
+		var vfx: _MeetingPullVFX = _MeetingPullVFX.new()
+		vfx.global_position = focal
+		vfx.focal_pos = focal
+		vfx.radius = radius
+		vfx.start_points = pulled_points
+		_resolve_spawn_host().add_child(vfx)
+		VFXManager.spawn_comic_pop(focal + Vector2(0.0, -46.0), "全员对齐!", Color(1.0, 0.34, 0.56, 1.0), 26)
+		AudioManager.play_sfx(&"sfx_muyu_hit", 0.08, 0.0, 0.04)
+	meeting_pull_cast.emit(focal, pulled_count)
+	return pulled_count
+
+# ------------------------------------------------------------------------------
+# S10 《赛博锦鲤龙魂 · 游龙斩》
+# ------------------------------------------------------------------------------
+func set_cyber_dragon_level(lv: int) -> void:
+	var prev: int = _cyber_dragon_level
+	_cyber_dragon_level = clampi(lv, 0, _CYBER_DRAGON_COOLDOWNS.size())
+	if _cyber_dragon_level > 0 and prev <= 0:
+		_cyber_dragon_cooldown = 0.25
+	elif _cyber_dragon_level > 0:
+		_cyber_dragon_cooldown = minf(_cyber_dragon_cooldown, get_cyber_dragon_cooldown())
+
+func get_cyber_dragon_level() -> int:
+	return _cyber_dragon_level
+
+func get_cyber_dragon_cooldown() -> float:
+	if _cyber_dragon_level <= 0:
+		return 0.0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_COOLDOWNS.size() - 1)
+	return maxf(_CYBER_DRAGON_COOLDOWNS[idx] * _cd_scale(), 2.2)
+
+func get_cyber_dragon_bite_damage() -> float:
+	if _cyber_dragon_level <= 0:
+		return 0.0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_BITE_DAMAGES.size() - 1)
+	return _CYBER_DRAGON_BITE_DAMAGES[idx] * _dmg_scale()
+
+func get_cyber_dragon_count() -> int:
+	if _cyber_dragon_level <= 0:
+		return 0
+	var idx: int = clampi(_cyber_dragon_level - 1, 0, _CYBER_DRAGON_COUNTS.size() - 1)
+	return _CYBER_DRAGON_COUNTS[idx]
+
+func trigger_cyber_dragon_cast(dir_override: Vector2 = Vector2.ZERO) -> Array[SkillCyberDragonEntity]:
+	var dragons: Array[SkillCyberDragonEntity] = []
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _cyber_dragon_level <= 0:
+		return dragons
+	var count: int = get_cyber_dragon_count()
+	var base_dir: Vector2 = dir_override.normalized() if dir_override.length_squared() > 0.001 else _player.aim_direction
+	if base_dir.length_squared() <= 0.001:
+		base_dir = Vector2.RIGHT
+	var host: Node = _resolve_spawn_host()
+	var bite_dmg: float = get_cyber_dragon_bite_damage()
+	var crit_c: float = _player.get_base_crit_chance()
+
+	for i: int in range(count):
+		var launch_dir: Vector2 = base_dir.rotated(0.55 if i == 0 else -0.55) if count >= 2 else base_dir
+		var dragon: SkillCyberDragonEntity = SkillCyberDragonEntity.new()
+		dragon.configure(_player.global_position + launch_dir * 26.0, launch_dir, bite_dmg, crit_c, i)
+		host.add_child(dragon)
+		dragons.append(dragon)
+
+	_cyber_dragon_cooldown = get_cyber_dragon_cooldown()
+	cyber_dragons_spawned.emit(dragons)
+	return dragons
+
+# ------------------------------------------------------------------------------
+# S11 《你过来啊！》
+# ------------------------------------------------------------------------------
+func set_come_here_level(lv: int) -> void:
+	var prev: int = _come_here_level
+	_come_here_level = clampi(lv, 0, _COME_HERE_COOLDOWNS.size())
+	if _come_here_level > 0 and prev <= 0:
+		_come_here_cooldown = 0.28
+	elif _come_here_level > 0:
+		_come_here_cooldown = minf(_come_here_cooldown, get_come_here_cooldown())
+
+func get_come_here_level() -> int:
+	return _come_here_level
+
+func get_come_here_cooldown() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_COOLDOWNS.size() - 1)
+	return maxf(_COME_HERE_COOLDOWNS[idx] * _cd_scale(), 2.0)
+
+func get_come_here_damage() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_DAMAGES.size() - 1)
+	return _COME_HERE_DAMAGES[idx] * _dmg_scale()
+
+func get_come_here_range() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_RANGES.size() - 1)
+	return _COME_HERE_RANGES[idx] * _range_scale(0.7)
+
+func get_come_here_pull_speed() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_PULL_SPEEDS.size() - 1)
+	return _COME_HERE_PULL_SPEEDS[idx]
+
+func get_come_here_blast_radius() -> float:
+	if _come_here_level <= 0:
+		return 0.0
+	var idx: int = clampi(_come_here_level - 1, 0, _COME_HERE_BLAST_RADII.size() - 1)
+	return _COME_HERE_BLAST_RADII[idx] * _range_scale(0.7)
+
+func trigger_come_here_cast(candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillComeHereEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _come_here_level <= 0:
+		return null
+	var entity: SkillComeHereEntity = SkillComeHereEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_come_here_damage(),
+		get_come_here_range(),
+		get_come_here_pull_speed(),
+		get_come_here_blast_radius(),
+		_player.get_base_crit_chance(),
+		candidate_enemies,
+		use_override_enemies
+	)
+	_resolve_spawn_host().add_child(entity)
+	_come_here_cooldown = get_come_here_cooldown()
+	come_here_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S12 《爱你老己》
+# ------------------------------------------------------------------------------
+func set_love_myself_level(lv: int) -> void:
+	var prev: int = _love_myself_level
+	_love_myself_level = clampi(lv, 0, _LOVE_MYSELF_COOLDOWNS.size())
+	if _love_myself_level > 0 and prev <= 0:
+		_love_myself_cooldown = 0.30
+	elif _love_myself_level > 0:
+		_love_myself_cooldown = minf(_love_myself_cooldown, get_love_myself_cooldown())
+
+func get_love_myself_level() -> int:
+	return _love_myself_level
+
+func get_love_myself_cooldown() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_COOLDOWNS.size() - 1)
+	return maxf(_LOVE_MYSELF_COOLDOWNS[idx] * _cd_scale(), 5.5)
+
+func get_love_myself_heal_ratio() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_HEAL_RATIOS.size() - 1)
+	return _LOVE_MYSELF_HEAL_RATIOS[idx]
+
+func get_love_myself_base_shield() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_BASE_SHIELDS.size() - 1)
+	return _LOVE_MYSELF_BASE_SHIELDS[idx]
+
+func get_love_myself_heart_count() -> int:
+	if _love_myself_level <= 0:
+		return 0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_HEART_COUNTS.size() - 1)
+	return _LOVE_MYSELF_HEART_COUNTS[idx]
+
+func get_love_myself_damage() -> float:
+	if _love_myself_level <= 0:
+		return 0.0
+	var idx: int = clampi(_love_myself_level - 1, 0, _LOVE_MYSELF_DAMAGES.size() - 1)
+	return _LOVE_MYSELF_DAMAGES[idx] * _dmg_scale()
+
+func trigger_love_myself_cast() -> SkillLoveMyselfEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _love_myself_level <= 0:
+		return null
+	var entity: SkillLoveMyselfEntity = SkillLoveMyselfEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_love_myself_heal_ratio(),
+		get_love_myself_base_shield(),
+		get_love_myself_heart_count(),
+		get_love_myself_damage(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_love_myself_cooldown = get_love_myself_cooldown()
+	love_myself_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S13 《时间差不多咯》
+# ------------------------------------------------------------------------------
+func set_time_stop_level(lv: int) -> void:
+	var prev: int = _time_stop_level
+	_time_stop_level = clampi(lv, 0, _TIME_STOP_COOLDOWNS.size())
+	if _time_stop_level > 0 and prev <= 0:
+		_time_stop_cooldown = 0.65
+	elif _time_stop_level > 0:
+		_time_stop_cooldown = minf(_time_stop_cooldown, get_time_stop_cooldown())
+
+func get_time_stop_level() -> int:
+	return _time_stop_level
+
+func get_time_stop_cooldown() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_COOLDOWNS.size() - 1)
+	return maxf(_TIME_STOP_COOLDOWNS[idx] * _cd_scale(), 9.0)
+
+func get_time_stop_duration() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_DURATIONS.size() - 1)
+	return _TIME_STOP_DURATIONS[idx]
+
+func get_time_stop_shatter_damage() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_SHATTER_DAMAGES.size() - 1)
+	return _TIME_STOP_SHATTER_DAMAGES[idx] * _dmg_scale()
+
+func get_time_stop_shatter_radius() -> float:
+	if _time_stop_level <= 0:
+		return 0.0
+	var idx: int = clampi(_time_stop_level - 1, 0, _TIME_STOP_SHATTER_RADII.size() - 1)
+	return _TIME_STOP_SHATTER_RADII[idx] * _range_scale(0.7)
+
+func trigger_time_stop_cast() -> SkillTimeStopEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _time_stop_level <= 0:
+		return null
+	var entity: SkillTimeStopEntity = SkillTimeStopEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_time_stop_duration(),
+		get_time_stop_shatter_damage(),
+		get_time_stop_shatter_radius(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_time_stop_cooldown = get_time_stop_cooldown() + get_time_stop_duration()
+	_time_stop_cycle_cd_reduced = 0.0
+	time_stop_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S14 《跑路了兄弟！》
+# ------------------------------------------------------------------------------
+func set_run_away_level(lv: int) -> void:
+	var prev: int = _run_away_level
+	_run_away_level = clampi(lv, 0, _RUN_AWAY_COOLDOWNS.size())
+	if _run_away_level > 0 and prev <= 0:
+		_run_away_cooldown = 0.35
+	elif _run_away_level > 0:
+		_run_away_cooldown = minf(_run_away_cooldown, get_run_away_cooldown())
+
+func get_run_away_level() -> int:
+	return _run_away_level
+
+func get_run_away_cooldown() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_COOLDOWNS.size() - 1)
+	return maxf(_RUN_AWAY_COOLDOWNS[idx] * _cd_scale(), 2.5)
+
+func get_run_away_duration() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_DURATIONS.size() - 1)
+	return _RUN_AWAY_DURATIONS[idx]
+
+func get_run_away_escape_radius() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_ESCAPE_RADII.size() - 1)
+	return _RUN_AWAY_ESCAPE_RADII[idx] * _range_scale(0.7)
+
+func get_run_away_escape_damage() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_ESCAPE_DAMAGES.size() - 1)
+	return _RUN_AWAY_ESCAPE_DAMAGES[idx] * _dmg_scale()
+
+func get_run_away_mine_damage() -> float:
+	if _run_away_level <= 0:
+		return 0.0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_MINE_DAMAGES.size() - 1)
+	return _RUN_AWAY_MINE_DAMAGES[idx] * _dmg_scale()
+
+func get_run_away_mine_count() -> int:
+	if _run_away_level <= 0:
+		return 0
+	var idx: int = clampi(_run_away_level - 1, 0, _RUN_AWAY_MINE_COUNTS.size() - 1)
+	return _RUN_AWAY_MINE_COUNTS[idx]
+
+func trigger_run_away_cast() -> SkillRunAwayBroEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _run_away_level <= 0:
+		return null
+	var entity: SkillRunAwayBroEntity = SkillRunAwayBroEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		get_run_away_duration(),
+		get_run_away_escape_radius(),
+		get_run_away_escape_damage(),
+		get_run_away_mine_damage(),
+		get_run_away_mine_count(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_run_away_cooldown = get_run_away_cooldown()
+	run_away_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S16 《凛冬将至》
+# ------------------------------------------------------------------------------
+func set_winter_domain_level(lv: int) -> SkillWinterDomainEntity:
+	_winter_domain_level = clampi(lv, 0, 5)
+	_prune_winter_domains()
+	if _winter_domain_level <= 0:
+		return null
+	var crit_c: float = _player.get_base_crit_chance() if _player != null and is_instance_valid(_player) else 0.10
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		dom.upgrade_level(_winter_domain_level, _dmg_scale(), crit_c)
+	if _player == null or not is_instance_valid(_player):
+		return null
+	return trigger_winter_domain_at(_player.global_position)
+
+func get_winter_domain_level() -> int:
+	return _winter_domain_level
+
+func get_active_winter_domains() -> Array[SkillWinterDomainEntity]:
+	_prune_winter_domains()
+	return _winter_domains.duplicate()
+
+func trigger_winter_domain_at(world_pos: Vector2) -> SkillWinterDomainEntity:
+	if _winter_domain_level <= 0:
+		return null
+	_prune_winter_domains()
+	while _winter_domains.size() >= 5:
+		var oldest: SkillWinterDomainEntity = _winter_domains.pop_front()
+		if oldest != null and is_instance_valid(oldest):
+			oldest.queue_free()
+	var crit_c: float = _player.get_base_crit_chance() if _player != null and is_instance_valid(_player) else 0.10
+	var dom: SkillWinterDomainEntity = SkillWinterDomainEntity.new()
+	dom.configure(world_pos, _winter_domain_level, _dmg_scale(), crit_c)
+	_resolve_spawn_host().add_child(dom)
+	_winter_domains.append(dom)
+	winter_domain_spawned.emit(dom)
+	return dom
+
+func _prune_winter_domains() -> void:
+	var alive: Array[SkillWinterDomainEntity] = []
+	for dom: SkillWinterDomainEntity in _winter_domains:
+		if dom != null and is_instance_valid(dom) and not dom.is_queued_for_deletion():
+			alive.append(dom)
+	_winter_domains = alive
+
+# ------------------------------------------------------------------------------
+# S17 《带派不老铁》
+# ------------------------------------------------------------------------------
+func set_daipai_level(lv: int) -> void:
+	var prev: int = _daipai_level
+	_daipai_level = clampi(lv, 0, _DAIPAI_COOLDOWNS.size())
+	if _daipai_level > 0 and prev <= 0:
+		_daipai_cooldown = 0.30
+	elif _daipai_level > 0:
+		_daipai_cooldown = minf(_daipai_cooldown, get_daipai_cooldown())
+
+func get_daipai_level() -> int:
+	return _daipai_level
+
+func get_daipai_cooldown() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_COOLDOWNS.size() - 1)
+	return maxf(_DAIPAI_COOLDOWNS[idx] * _cd_scale(), 2.2)
+
+func get_daipai_damage() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_DAMAGES.size() - 1)
+	return _DAIPAI_DAMAGES[idx] * _dmg_scale()
+
+func get_daipai_radius() -> float:
+	if _daipai_level <= 0:
+		return 0.0
+	var idx: int = clampi(_daipai_level - 1, 0, _DAIPAI_RADII.size() - 1)
+	return _DAIPAI_RADII[idx] * _range_scale(0.7)
+
+func trigger_daipai_cast(target_pos_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillDaipaiEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _daipai_level <= 0:
+		return null
+	var target_pos: Vector2 = target_pos_override
+	if not target_pos.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var dense_pos: Vector2 = _select_densest_enemy_position(_player.global_position, 620.0, enemies)
+		if dense_pos.is_finite():
+			target_pos = dense_pos
+		else:
+			var aim_dir: Vector2 = _player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.001 else Vector2.RIGHT
+			target_pos = _player.global_position + aim_dir * 180.0
+	var entity: SkillDaipaiEntity = SkillDaipaiEntity.new()
+	entity.configure(
+		target_pos,
+		_daipai_level,
+		get_daipai_damage(),
+		get_daipai_radius(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_daipai_cooldown = get_daipai_cooldown()
+	daipai_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S18 《查无此人》
+# ------------------------------------------------------------------------------
+func set_no_such_person_level(lv: int) -> void:
+	var prev: int = _no_such_level
+	_no_such_level = clampi(lv, 0, _NO_SUCH_COOLDOWNS.size())
+	if _no_such_level > 0 and prev <= 0:
+		_no_such_cooldown = 0.40
+	elif _no_such_level > 0:
+		_no_such_cooldown = minf(_no_such_cooldown, get_no_such_person_cooldown())
+
+func get_no_such_person_level() -> int:
+	return _no_such_level
+
+func get_no_such_person_cooldown() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_COOLDOWNS.size() - 1)
+	return maxf(_NO_SUCH_COOLDOWNS[idx] * _cd_scale(), 5.5)
+
+func get_no_such_person_target_count() -> int:
+	if _no_such_level <= 0:
+		return 0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_TARGETS.size() - 1)
+	return _NO_SUCH_TARGETS[idx]
+
+func get_no_such_person_execute_ratio() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_EXEC_RATIOS.size() - 1)
+	return _NO_SUCH_EXEC_RATIOS[idx]
+
+func get_no_such_person_damage() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_DAMAGES.size() - 1)
+	return _NO_SUCH_DAMAGES[idx] * _dmg_scale()
+
+func get_no_such_person_vanish_duration() -> float:
+	if _no_such_level <= 0:
+		return 0.0
+	var idx: int = clampi(_no_such_level - 1, 0, _NO_SUCH_VANISH_SECS.size() - 1)
+	return _NO_SUCH_VANISH_SECS[idx]
+
+func trigger_no_such_person_cast() -> SkillNoSuchPersonEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _no_such_level <= 0:
+		return null
+	var entity: SkillNoSuchPersonEntity = SkillNoSuchPersonEntity.new()
+	entity.configure(
+		_player,
+		_player.global_position,
+		_no_such_level,
+		get_no_such_person_target_count(),
+		get_no_such_person_execute_ratio(),
+		get_no_such_person_damage(),
+		get_no_such_person_vanish_duration(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_no_such_cooldown = get_no_such_person_cooldown()
+	no_such_person_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S21 《你小子真刑 · 电子手铐》
+# ------------------------------------------------------------------------------
+func set_handcuff_link_level(lv: int) -> void:
+	var prev: int = _handcuff_level
+	_handcuff_level = clampi(lv, 0, _HANDCUFF_COOLDOWNS.size())
+	if _handcuff_level > 0 and prev <= 0:
+		_handcuff_cooldown = 0.35
+	elif _handcuff_level > 0:
+		_handcuff_cooldown = minf(_handcuff_cooldown, get_handcuff_link_cooldown())
+
+func get_handcuff_link_level() -> int:
+	return _handcuff_level
+
+func get_handcuff_link_cooldown() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_COOLDOWNS.size() - 1)
+	return maxf(_HANDCUFF_COOLDOWNS[idx] * _cd_scale(), 5.0)
+
+func get_handcuff_link_max_linked() -> int:
+	if _handcuff_level <= 0:
+		return 0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_MAX_LINKED.size() - 1)
+	return _HANDCUFF_MAX_LINKED[idx]
+
+func get_handcuff_link_duration() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_DURATIONS.size() - 1)
+	return _HANDCUFF_DURATIONS[idx]
+
+func get_handcuff_link_transfer_ratio() -> float:
+	if _handcuff_level <= 0:
+		return 0.0
+	var idx: int = clampi(_handcuff_level - 1, 0, _HANDCUFF_TRANSFER_RATIOS.size() - 1)
+	return _HANDCUFF_TRANSFER_RATIOS[idx]
+
+func trigger_handcuff_link_cast() -> SkillHandcuffLinkEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _handcuff_level <= 0:
+		return null
+	var entity: SkillHandcuffLinkEntity = SkillHandcuffLinkEntity.new()
+	entity.configure(
+		_player.global_position,
+		_handcuff_level,
+		get_handcuff_link_max_linked(),
+		get_handcuff_link_duration(),
+		get_handcuff_link_transfer_ratio()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_handcuff_cooldown = get_handcuff_link_cooldown()
+	handcuff_link_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
+# S22 《疯狂星期四 · V 我 50》
+# ------------------------------------------------------------------------------
+func set_crazy_thursday_level(lv: int) -> void:
+	var prev: int = _crazy_thursday_level
+	_crazy_thursday_level = clampi(lv, 0, _CRAZY_THURSDAY_COOLDOWNS.size())
+	if _crazy_thursday_level > 0 and prev <= 0:
+		_crazy_thursday_cooldown = 0.45
+	elif _crazy_thursday_level > 0:
+		_crazy_thursday_cooldown = minf(_crazy_thursday_cooldown, get_crazy_thursday_cooldown())
+
+func get_crazy_thursday_level() -> int:
+	return _crazy_thursday_level
+
+func get_crazy_thursday_cooldown() -> float:
+	if _crazy_thursday_level <= 0:
+		return 0.0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_COOLDOWNS.size() - 1)
+	return maxf(_CRAZY_THURSDAY_COOLDOWNS[idx] * _cd_scale(), 8.0)
+
+func get_crazy_thursday_meteor_count() -> int:
+	if _crazy_thursday_level <= 0:
+		return 0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_METEORS.size() - 1)
+	return _CRAZY_THURSDAY_METEORS[idx]
+
+func get_crazy_thursday_shield_amount() -> float:
+	if _crazy_thursday_level <= 0:
+		return 0.0
+	var idx: int = clampi(_crazy_thursday_level - 1, 0, _CRAZY_THURSDAY_SHIELDS.size() - 1)
+	return _CRAZY_THURSDAY_SHIELDS[idx]
+
+func get_active_crazy_thursday_crate() -> SkillCrazyThursdayEntity:
+	if _active_crazy_thursday_crate != null and is_instance_valid(_active_crazy_thursday_crate) and _active_crazy_thursday_crate.is_crate_active():
+		return _active_crazy_thursday_crate
+	return null
+
+func trigger_crazy_thursday_airdrop(pos_override: Vector2 = Vector2.INF) -> SkillCrazyThursdayEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _crazy_thursday_level <= 0:
+		return null
+	if get_active_crazy_thursday_crate() != null:
+		return null
+	var drop_pos: Vector2 = pos_override if pos_override.is_finite() else _pick_walkable_airdrop_pos(_player.global_position, 220.0, 420.0)
+	var crate: SkillCrazyThursdayEntity = SkillCrazyThursdayEntity.new()
+	crate.configure(
+		drop_pos,
+		_player,
+		_owner_wc,
+		_level_up_manager,
+		_run_state,
+		_crazy_thursday_level,
+		get_crazy_thursday_meteor_count(),
+		get_crazy_thursday_shield_amount(),
+		_dmg_scale(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(crate)
+	_active_crazy_thursday_crate = crate
+	_crazy_thursday_cooldown = get_crazy_thursday_cooldown()
+	crazy_thursday_spawned.emit(crate)
+	return crate
+
+# ------------------------------------------------------------------------------
+# R19 《咧嘴暴击猫》与 EventBus 暴击/擦弹联动
+# ------------------------------------------------------------------------------
+func set_grin_cat_stacks(stacks: int) -> void:
+	_grin_cat_stacks = maxi(stacks, 0)
+
+func get_grin_cat_stacks() -> int:
+	return _grin_cat_stacks
+
+func trigger_grin_cat_vfx_at(world_pos: Vector2, is_super_crit: bool = false) -> RelicGrinCatVFX:
+	if _grin_cat_stacks <= 0 or _player == null or not is_instance_valid(_player):
+		return null
+	var vfx: RelicGrinCatVFX = RelicGrinCatVFX.new()
+	vfx.configure(world_pos, _grin_cat_stacks, is_super_crit)
+	_resolve_spawn_host().add_child(vfx)
+	grin_cat_proc_spawned.emit(vfx)
+	return vfx
+
+func _on_graze_shorten_time_stop(_hazard_id: int, _is_boss: bool, _energy_gained: float, _world_pos: Vector2) -> void:
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
+		var remain_cap: float = maxf(_TIME_STOP_MAX_CYCLE_CD_REDUCTION - _time_stop_cycle_cd_reduced, 0.0)
+		var cut: float = minf(0.6, remain_cap)
+		if cut > 0.0:
+			_time_stop_cycle_cd_reduced += cut
+			_time_stop_cooldown = maxf(_time_stop_cooldown - cut, 0.0)
+
+func _on_crit_shorten_time_stop(target: Node2D, ctx: AttackContext, is_super_crit: bool) -> void:
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _rng.randf() < 0.18:
+		var remain_cap: float = maxf(_TIME_STOP_MAX_CYCLE_CD_REDUCTION - _time_stop_cycle_cd_reduced, 0.0)
+		var cut: float = minf(0.45, remain_cap)
+		if cut > 0.0:
+			_time_stop_cycle_cd_reduced += cut
+			_time_stop_cooldown = maxf(_time_stop_cooldown - cut, 0.0)
+	if _grin_cat_stacks > 0 and _grin_cat_vfx_cooldown <= 0.0001 and target != null and is_instance_valid(target):
+		if ctx == null or ctx.source_id != &"R19_grin_cat":
+			_grin_cat_vfx_cooldown = _GRIN_CAT_VFX_ICD_SEC
+			var impact_pos: Vector2 = target.global_position
+			trigger_grin_cat_vfx_at(impact_pos, is_super_crit)
+			_apply_grin_cat_splash(impact_pos, ctx)
+
+func _apply_grin_cat_splash(center: Vector2, parent_ctx: AttackContext) -> void:
+	var tree_ref: SceneTree = get_tree() if is_inside_tree() else (_owner_wc.get_tree() if (_owner_wc != null and _owner_wc.is_inside_tree()) else null)
+	if tree_ref == null or parent_ctx == null or _grin_cat_stacks <= 0:
+		return
+	var splash_dmg: float = _GRIN_CAT_SPLASH_DMG_PER_STACK * float(_grin_cat_stacks) * _dmg_scale()
+	var r_sq: float = RelicGrinCatVFX.SPLASH_RADIUS_PX * RelicGrinCatVFX.SPLASH_RADIUS_PX
+	var targets: Array[EnemyBase] = []
+	for eb: EnemyBase in EnemyBase.query_nearby_enemies(tree_ref, center, RelicGrinCatVFX.SPLASH_RADIUS_PX):
+		if eb.is_alive() and center.distance_squared_to(eb.global_position) <= r_sq:
+			targets.append(eb)
+	var icd_passed: bool = false
+	for eb: EnemyBase in targets:
+		if not is_instance_valid(eb) or not eb.is_alive():
+			continue
+		var icd_to_check: float = 0.0 if icd_passed else 0.35
+		var derived: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
+			parent_ctx,
+			eb,
+			&"R19_grin_cat",
+			splash_dmg,
+			&"r19_grin_cat",
+			19,
+			icd_to_check,
+			0.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false,
+			1
+		)
+		if derived.allowed and derived.context != null:
+			icd_passed = true
+			DamagePipeline.process_damage(derived.context, eb, 1.0, 1.0)
+		elif not icd_passed:
+			break
+
+## 推进全部自动绝技冷却与错峰释放门控，返回本步释放数量。
+func step_auto_skills(dt: float, enemies: Array[Node2D]) -> int:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead:
+		return 0
+	var fired_count: int = 0
+	if _auto_skill_stagger_timer > 0.0:
+		_auto_skill_stagger_timer = maxf(_auto_skill_stagger_timer - dt, 0.0)
+	if _grin_cat_vfx_cooldown > 0.0:
+		_grin_cat_vfx_cooldown = maxf(_grin_cat_vfx_cooldown - dt, 0.0)
+
+	if _hupowang_level > 0:
+		if _hupowang_cooldown > 0.0:
+			_hupowang_cooldown = maxf(_hupowang_cooldown - dt, 0.0)
+		if _hupowang_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_hupowang_throw(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _super_pie_level > 0:
+		if _super_pie_cooldown > 0.0:
+			_super_pie_cooldown = maxf(_super_pie_cooldown - dt, 0.0)
+		if _super_pie_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_super_pie_drop(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _meeting_pull_level > 0:
+		if _meeting_pull_cooldown > 0.0:
+			_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
+		if _meeting_pull_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_meeting_pull(Vector2.INF, enemies, true) > 0:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _cyber_dragon_level > 0:
+		if _cyber_dragon_cooldown > 0.0:
+			_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
+		if _cyber_dragon_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if not trigger_cyber_dragon_cast().is_empty():
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _come_here_level > 0:
+		if _come_here_cooldown > 0.0:
+			_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
+		if _come_here_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_come_here_cast(enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _love_myself_level > 0:
+		if _love_myself_cooldown > 0.0:
+			_love_myself_cooldown = maxf(_love_myself_cooldown - dt, 0.0)
+		if _love_myself_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and (not enemies.is_empty() or _player.current_hp < _player.max_hp):
+			if trigger_love_myself_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
+		if _time_stop_cooldown > 0.0:
+			_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
+		if _time_stop_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_time_stop_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _run_away_level > 0:
+		if _run_away_cooldown > 0.0:
+			_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
+		if _run_away_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_run_away_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _daipai_level > 0:
+		if _daipai_cooldown > 0.0:
+			_daipai_cooldown = maxf(_daipai_cooldown - dt, 0.0)
+		if _daipai_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_daipai_cast(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _no_such_level > 0:
+		if _no_such_cooldown > 0.0:
+			_no_such_cooldown = maxf(_no_such_cooldown - dt, 0.0)
+		if _no_such_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_no_such_person_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _handcuff_level > 0:
+		if _handcuff_cooldown > 0.0:
+			_handcuff_cooldown = maxf(_handcuff_cooldown - dt, 0.0)
+		if _handcuff_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_handcuff_link_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _crazy_thursday_level > 0:
+		if _crazy_thursday_cooldown > 0.0:
+			_crazy_thursday_cooldown = maxf(_crazy_thursday_cooldown - dt, 0.0)
+		if _crazy_thursday_cooldown <= 0.00001 and get_active_crazy_thursday_crate() == null:
+			if trigger_crazy_thursday_airdrop() != null:
+				fired_count += 1
+
+	return fired_count
+
+func _pick_dense_target(enemies: Array[Node2D]) -> Vector2:
+	var best_pos: Vector2 = _player.global_position + _player.aim_direction * 220.0
+	var best_score: float = -1.0
+	var search_r_sq: float = 640.0 * 640.0
+	var cluster_r_sq: float = 160.0 * 160.0
+	var step: int = maxi(1, enemies.size() / 24)
+	for i: int in range(0, enemies.size(), step):
+		var e: Node2D = enemies[i]
+		if e == null or not is_instance_valid(e):
+			continue
+		var d2: float = _player.global_position.distance_squared_to(e.global_position)
+		if d2 > search_r_sq:
+			continue
+		var neighbors: int = 0
+		for j: int in range(0, enemies.size(), step):
+			var o: Node2D = enemies[j]
+			if o != null and is_instance_valid(o) and e.global_position.distance_squared_to(o.global_position) <= cluster_r_sq:
+				neighbors += 1
+		var score: float = float(neighbors) * 100.0 - sqrt(d2) * 0.12
+		if score > best_score:
+			best_score = score
+			best_pos = e.global_position
+	return best_pos
+
+func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: Array[Node2D]) -> Vector2:
+	var in_range: Array[Node2D] = []
+	var range_sq: float = max_range * max_range
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		if origin.distance_squared_to(enemy.global_position) <= range_sq:
+			in_range.append(enemy)
+	if in_range.is_empty():
+		return Vector2.INF
+	var cluster_sq: float = 170.0 * 170.0
+	var best_pos: Vector2 = in_range[0].global_position
+	var best_score: int = -1
+	var best_dist_sq: float = INF
+	var total_in_range: int = in_range.size()
+	var sample_step: int = maxi(1, total_in_range / 24)
+	for i: int in range(0, total_in_range, sample_step):
+		var candidate: Node2D = in_range[i]
+		var cpos: Vector2 = candidate.global_position
+		var neighbors: int = 0
+		for j: int in range(0, total_in_range, sample_step):
+			var other: Node2D = in_range[j]
+			if cpos.distance_squared_to(other.global_position) <= cluster_sq:
+				neighbors += 1
+		var dist_sq: float = origin.distance_squared_to(cpos)
+		if neighbors > best_score or (neighbors == best_score and dist_sq < best_dist_sq):
+			best_score = neighbors
+			best_dist_sq = dist_sq
+			best_pos = cpos
+	return best_pos
+
+func _pick_walkable_airdrop_pos(origin: Vector2, min_r: float, max_r: float) -> Vector2:
+	var limit: float = 1260.0
+	var is_rainforest: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+	for _attempt: int in range(16):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(min_r, max_r)
+		var cand: Vector2 = origin + Vector2.from_angle(ang) * dist
+		cand.x = clampf(cand.x, -limit, limit)
+		cand.y = clampf(cand.y, -limit, limit)
+		if is_rainforest:
+			var river_y: float = StageEnvironmentLayer.sample_rainforest_river_y(cand.x)
+			if absf(cand.y - river_y) < 110.0:
+				continue
+		if cand.distance_to(origin) >= min_r * 0.8:
+			return cand
+	var fallback: Vector2 = origin + Vector2(min_r + 40.0, 0.0)
+	fallback.x = clampf(fallback.x, -limit, limit)
+	fallback.y = clampf(fallback.y, -limit, limit)
+	return fallback

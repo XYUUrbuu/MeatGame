@@ -173,9 +173,11 @@ func _lock_distant_targets(override_enemies: Array[Node2D], use_override: bool) 
 		for n: Node2D in override_enemies:
 			pool.append(n)
 	elif is_inside_tree():
-		pool = get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP)
+		for eb_q: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, pull_range_px):
+			pool.append(eb_q)
 	elif _anchor_player != null and is_instance_valid(_anchor_player) and _anchor_player.is_inside_tree():
-		pool = _anchor_player.get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP)
+		for eb_p: EnemyBase in EnemyBase.query_nearby_enemies(_anchor_player.get_tree(), global_position, pull_range_px):
+			pool.append(eb_p)
 
 	var candidates: Array[Dictionary] = []
 	var max_r_sq: float = pull_range_px * pull_range_px
@@ -249,12 +251,7 @@ func _detonate_shockwave() -> void:
 			seen[iid] = true
 			candidates.append(eb)
 	if is_inside_tree():
-		for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if not (node is EnemyBase) or not is_instance_valid(node):
-				continue
-			var eb: EnemyBase = node as EnemyBase
-			if not eb.is_alive():
-				continue
+		for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, blast_radius_px):
 			var iid: int = eb.get_instance_id()
 			if not seen.has(iid):
 				seen[iid] = true

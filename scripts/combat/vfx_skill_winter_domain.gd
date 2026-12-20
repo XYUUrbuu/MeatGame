@@ -189,7 +189,8 @@ func _collect_enemies_in_radius(override_enemies: Array[Node2D], use_override: b
 		for n: Node2D in override_enemies:
 			source.append(n)
 	elif is_inside_tree():
-		source = get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP)
+		for eb_q: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, _radius_px):
+			source.append(eb_q)
 	for node: Node in source:
 		if not (node is EnemyBase) or not is_instance_valid(node):
 			continue

@@ -96,9 +96,9 @@ func acquire(key: StringName, parent_override: Node = null) -> Node:
 	var node: Node = null
 
 	while not bucket.available.is_empty():
-		var candidate: Node = bucket.available.pop_back() as Node
-		if is_instance_valid(candidate):
-			node = candidate
+		var candidate_var: Variant = bucket.available.pop_back()
+		if is_instance_valid(candidate_var) and candidate_var is Node:
+			node = candidate_var as Node
 			break
 
 	if node == null:
@@ -166,9 +166,11 @@ func release_all(key: StringName) -> void:
 	if not _pools.has(key):
 		return
 	var bucket: _PoolBucket = _pools[key] as _PoolBucket
+	_prune_invalid_active(bucket)
 	var snapshot: Array[Node] = bucket.active.duplicate()
-	for node: Node in snapshot:
-		release(key, node)
+	for node_var: Variant in snapshot:
+		if is_instance_valid(node_var) and node_var is Node:
+			release(key, node_var as Node)
 
 ## 回收全部已注册对象池中的活跃节点。
 func release_all_pools() -> void:

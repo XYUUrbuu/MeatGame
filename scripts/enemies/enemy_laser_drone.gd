@@ -139,6 +139,14 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"laser_drone"
 
+func _reset_subclass_for_pool() -> void:
+	state = BehaviorState.APPROACH
+	locked_beam_dir = Vector2.RIGHT
+	_state_timer = 0.40
+	_beam_hit_applied = false
+	_fire_count = 0
+	_hover_phase = 0.0
+
 func _draw() -> void:
 	if state == BehaviorState.TELEGRAPH and not is_dead:
 		var prog: float = clampf(1.0 - (_state_timer / TELEGRAPH_DURATION_SEC), 0.0, 1.0)

@@ -179,23 +179,22 @@ func _on_cutin_finished() -> void:
 
 	# 2. 对全屏范围内全部存活敌人造成高额清算伤害
 	if is_inside_tree():
-		var targets: Array[Node] = get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP)
-		for node: Node in targets:
-			if node is EnemyBase and (node as EnemyBase).is_alive():
-				var e: EnemyBase = node as EnemyBase
-				if origin.distance_to(e.global_position) <= ULT_RADIUS_PX:
-					var target_dmg: float = ult_dmg
-					if e.is_boss_enemy:
-						target_dmg = minf(ult_dmg, maxf(e.max_hp * BOSS_ULT_MAX_HP_RATIO, 1.0))
-					var ctx: AttackContext = DamagePipeline.create_primary_context(
-						&"ULT_LIN_JIABAN",
-						target_dmg,
-						1.0,
-						DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-						false
-					)
-					DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
-					hit_count += 1
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
+			if not e.is_alive():
+				continue
+			if origin.distance_to(e.global_position) <= ULT_RADIUS_PX:
+				var target_dmg: float = ult_dmg
+				if e.is_boss_enemy:
+					target_dmg = minf(ult_dmg, maxf(e.max_hp * BOSS_ULT_MAX_HP_RATIO, 1.0))
+				var ctx: AttackContext = DamagePipeline.create_primary_context(
+					&"ULT_LIN_JIABAN",
+					target_dmg,
+					1.0,
+					DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+					false
+				)
+				DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+				hit_count += 1
 
 	VFXManager.spawn_ultimate_slash_storm(origin, ULT_RADIUS_PX * 0.78)
 	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)

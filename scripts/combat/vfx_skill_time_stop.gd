@@ -93,11 +93,9 @@ func _activate_time_stop_once() -> void:
 	TimeManager.request_hostile_time_stop(stop_duration_sec)
 	_frozen_enemies.clear()
 	if is_inside_tree():
-		for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if node is EnemyBase and is_instance_valid(node) and (node as EnemyBase).is_alive():
-				var eb: EnemyBase = node as EnemyBase
-				_frozen_enemies.append(eb)
-				eb.apply_vulnerability(FREEZE_VULN_MULT, stop_duration_sec + 1.5)
+		for eb: EnemyBase in EnemyBase.get_all_alive_enemies(get_tree()):
+			_frozen_enemies.append(eb)
+			eb.apply_vulnerability(FREEZE_VULN_MULT, stop_duration_sec + 1.5)
 		VFXManager.spawn_comic_pop(
 			global_position + Vector2(0.0, -44.0),
 			"时间差不多咯！",
@@ -198,12 +196,10 @@ func _resume_and_shatter() -> void:
 			seen[eb.get_instance_id()] = true
 			targets.append(eb)
 	if is_inside_tree():
-		for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if node is EnemyBase and is_instance_valid(node) and (node as EnemyBase).is_alive():
-				var eb2: EnemyBase = node as EnemyBase
-				if not seen.has(eb2.get_instance_id()):
-					seen[eb2.get_instance_id()] = true
-					targets.append(eb2)
+		for eb2: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, shatter_radius_px):
+			if not seen.has(eb2.get_instance_id()):
+				seen[eb2.get_instance_id()] = true
+				targets.append(eb2)
 
 	for eb: EnemyBase in targets:
 		var dist: float = global_position.distance_to(eb.global_position)

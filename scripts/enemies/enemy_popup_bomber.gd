@@ -84,7 +84,7 @@ func _trigger_detonation() -> void:
 	VFXManager.spawn_hit_spark(global_position, Color(2.05, 0.24, 0.34, 1.0), 1.0)
 	VFXManager.add_camera_trauma(0.32)
 	detonated.emit(global_position, BLAST_RADIUS_PX, hit_player)
-	call_deferred(&"queue_free")
+	call_deferred(&"_despawn_self")
 
 func _update_visuals(_dt: float) -> void:
 	if body_sprite == null:
@@ -113,6 +113,11 @@ func _get_drop_in_art_path() -> String:
 
 func _get_hazard_source_id() -> StringName:
 	return &"enemy_popup_bomber"
+
+func _reset_subclass_for_pool() -> void:
+	state = BehaviorState.CHASE
+	_arm_timer = 0.0
+	_wobble_phase = 0.0
 
 func _draw() -> void:
 	if state == BehaviorState.ARMING and not is_dead:

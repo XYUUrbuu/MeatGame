@@ -115,10 +115,7 @@ func _activate_escape_once() -> void:
 		true
 	)
 	if is_inside_tree():
-		for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if not (node is EnemyBase) or not is_instance_valid(node):
-				continue
-			var eb: EnemyBase = node as EnemyBase
+		for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), global_position, escape_radius_px):
 			if not eb.is_alive():
 				continue
 			var offset: Vector2 = eb.global_position - global_position
@@ -228,13 +225,9 @@ func _drop_mine_at(pos: Vector2) -> void:
 	_mines_dropped += 1
 
 func _collect_alive_enemies() -> Array[EnemyBase]:
-	var result: Array[EnemyBase] = []
 	if not is_inside_tree():
-		return result
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node is EnemyBase and is_instance_valid(node) and (node as EnemyBase).is_alive():
-			result.append(node as EnemyBase)
-	return result
+		return []
+	return EnemyBase.get_all_alive_enemies(get_tree())
 
 func _detonate_mine(m: _TailMine, enemies: Array[EnemyBase]) -> void:
 	m.detonated = true

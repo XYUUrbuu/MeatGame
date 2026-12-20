@@ -280,9 +280,106 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 		remove_from_group(ENEMY_GROUP)
 		remove_from_group(PlayerController.AIM_TARGET_GROUP)
 		_spatial_grid_frame = -1
-		call_deferred(&"queue_free")
+		call_deferred(&"_despawn_self")
 		return true
 	return false
+
+## 延迟退场：若由 PoolManager 托管则归还对象池复用，否则销毁实例（兼容非池化 Boss/精英与单元测试）。
+func _despawn_self() -> void:
+	if not is_instance_valid(self):
+		return
+	if PoolManager.is_managed_node(self):
+		PoolManager.release_node(self)
+	else:
+		queue_free()
+
+## 对象池归还回调：静默碰撞与群组，彻底消除残留逻辑开销。
+func on_pool_released() -> void:
+	is_dead = true
+	current_hp = 0.0
+	_target = null
+	ai_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	stagger_broken_timer = 0.0
+	collision_layer = 0
+	collision_mask = 0
+	if contact_hazard != null:
+		contact_hazard.set_deferred(&"monitorable", false)
+		contact_hazard.set_deferred(&"monitoring", false)
+	if is_in_group(ENEMY_GROUP):
+		remove_from_group(ENEMY_GROUP)
+	if is_in_group(PlayerController.AIM_TARGET_GROUP):
+		remove_from_group(PlayerController.AIM_TARGET_GROUP)
+	_spatial_grid_frame = -1
+
+## 对象池借出回调：恢复碰撞层与可见态，具体属性由 reset_for_pool 完整初始化。
+func on_pool_acquired() -> void:
+	collision_layer = LAYER_ENEMY_BODY
+	collision_mask = LAYER_ENVIRONMENT
+	z_index = ENEMY_Z_INDEX
+	if contact_hazard != null:
+		contact_hazard.monitorable = true
+	_spatial_grid_frame = -1
+
+## 从对象池复生时完整重置血量、异常状态、材质闪白与子类状态机。
+func reset_for_pool(data: EnemyData = null) -> void:
+	if data != null:
+		enemy_data = data
+	is_dead = false
+	external_speed_multiplier = 1.0
+	exp_reward_multiplier = 1.0
+	projectile_speed_multiplier = 1.0
+	ability_cooldown_multiplier = 1.0
+	ai_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	_taunt_target_pos = Vector2.INF
+	_taunt_timer = 0.0
+	_vulnerable_timer = 0.0
+	_vulnerable_mult = 1.0
+	_frost_slow_timer = 0.0
+	_frost_slow_multiplier = 1.0
+	_squash_scale = Vector2.ONE
+	_cached_separation = Vector2.ZERO
+	_separation_tick = 0
+	rotation = 0.0
+	scale = Vector2.ONE
+	modulate = Color.WHITE
+	_apply_enemy_data()
+	if _flash_material != null:
+		_flash_material.set_shader_parameter(&"tint_mix", 0.0)
+		_flash_material.set_shader_parameter(&"flash_amount", 0.0)
+	if body_sprite != null:
+		body_sprite.rotation = 0.0
+		body_sprite.flip_h = false
+		body_sprite.modulate = Color.WHITE
+		body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
+		body_sprite.offset = _base_sprite_offset
+	if contact_hazard != null:
+		contact_hazard.monitorable = true
+		_setup_contact_hazard()
+		contact_hazard.reassign_hazard_id()
+	if not is_in_group(ENEMY_GROUP):
+		add_to_group(ENEMY_GROUP)
+	if not is_in_group(PlayerController.AIM_TARGET_GROUP):
+		add_to_group(PlayerController.AIM_TARGET_GROUP)
+	_spatial_grid_frame = -1
+	_reset_subclass_for_pool()
+	queue_redraw()
+
+## 子类可覆写此方法在对象池复用时重置私有状态机与计时器。
+func _reset_subclass_for_pool() -> void:
+	pass
+
+## 返回共享空间哈希中当前全部存活敌人快照（供技能与目标检索复用，免去重复遍历 SceneTree 组）。
+static func get_all_alive_enemies(tree: SceneTree) -> Array[EnemyBase]:
+	var result: Array[EnemyBase] = []
+	if tree == null:
+		return result
+	_ensure_spatial_grid(tree)
+	for eb: EnemyBase in _spatial_all_alive:
+		if eb != null and is_instance_valid(eb) and eb.is_alive():
+			result.append(eb)
+	return result
 
 ## 强制清空共享空间哈希缓存（用于场景重置与测试隔离）。
 static func clear_spatial_grid_cache() -> void:

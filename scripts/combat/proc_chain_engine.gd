@@ -379,18 +379,14 @@ func _find_grazed_hazard(hazard_id: int, world_pos: Vector2) -> HazardBase:
 func _find_nearest_enemy_for_reflect(origin: Vector2, prefer_boss: bool) -> EnemyBase:
 	var best: EnemyBase = null
 	var best_score: float = INF
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node is EnemyBase and is_instance_valid(node):
-			var eb: EnemyBase = node as EnemyBase
-			if not eb.is_alive():
-				continue
-			var d: float = origin.distance_to(eb.global_position)
-			if d > 880.0:
-				continue
-			var score: float = d * (0.35 if (prefer_boss and eb.is_boss_enemy) else 1.0)
-			if score < best_score:
-				best_score = score
-				best = eb
+	for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, 880.0):
+		var d: float = origin.distance_to(eb.global_position)
+		if d > 880.0:
+			continue
+		var score: float = d * (0.35 if (prefer_boss and eb.is_boss_enemy) else 1.0)
+		if score < best_score:
+			best_score = score
+			best = eb
 	return best
 
 func _find_nearby_enemies(center: Vector2, radius: float, exclude: Node, max_count: int) -> Array[EnemyBase]:

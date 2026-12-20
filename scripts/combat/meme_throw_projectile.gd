@@ -147,29 +147,28 @@ func _detonate() -> void:
 	var hit_count: int = 0
 	var total_dmg: float = 0.0
 	if is_inside_tree():
-		var enemies: Array[Node] = get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP)
-		for node: Node in enemies:
-			if node is EnemyBase and (node as EnemyBase).is_alive():
-				var e: EnemyBase = node as EnemyBase
-				var dist: float = target_pos.distance_to(e.global_position)
-				if dist <= explosion_radius + e.get_hit_radius_px():
-					var ctx: AttackContext = DamagePipeline.create_primary_context(
-						SOURCE_ID,
-						base_damage,
-						crit_chance,
-						crit_multiplier,
-						true
-					)
-					var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, e)
-					if res.accepted:
-						hit_count += 1
-						total_dmg += res.final_damage
-						var dir: Vector2 = (e.global_position - target_pos)
-						if dir.length_squared() < 1.0:
-							dir = Vector2.RIGHT
-						else:
-							dir = dir.normalized()
-						e.apply_knockback(dir * KNOCKBACK_FORCE)
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), target_pos, explosion_radius):
+			if not e.is_alive():
+				continue
+			var dist: float = target_pos.distance_to(e.global_position)
+			if dist <= explosion_radius + e.get_hit_radius_px():
+				var ctx: AttackContext = DamagePipeline.create_primary_context(
+					SOURCE_ID,
+					base_damage,
+					crit_chance,
+					crit_multiplier,
+					true
+				)
+				var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, e)
+				if res.accepted:
+					hit_count += 1
+					total_dmg += res.final_damage
+					var dir: Vector2 = (e.global_position - target_pos)
+					if dir.length_squared() < 1.0:
+						dir = Vector2.RIGHT
+					else:
+						dir = dir.normalized()
+					e.apply_knockback(dir * KNOCKBACK_FORCE)
 
 		VFXManager.spawn_aura_pulse(
 			target_pos,

@@ -389,9 +389,8 @@ func _gather_enemies() -> Array[Node2D]:
 		return _override_enemies
 	var result: Array[Node2D] = []
 	if is_inside_tree():
-		for n: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-			if n is Node2D and is_instance_valid(n):
-				result.append(n as Node2D)
+		for eb: EnemyBase in EnemyBase.get_all_alive_enemies(get_tree()):
+			result.append(eb)
 	return result
 
 func _is_target_alive(node: Node2D) -> bool:

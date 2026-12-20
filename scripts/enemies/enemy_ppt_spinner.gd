@@ -147,6 +147,13 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"ppt_spinner"
 
+func _reset_subclass_for_pool() -> void:
+	state = BehaviorState.REPOSITION
+	locked_aim_dir = Vector2.RIGHT
+	_state_timer = 0.55
+	_boomerangs_thrown = 0
+	_hover_phase = 0.0
+
 func _draw() -> void:
 	if state == BehaviorState.WINDUP and not is_dead:
 		var ratio: float = 1.0 - clampf(_state_timer / WINDUP_DURATION_SEC, 0.0, 1.0)

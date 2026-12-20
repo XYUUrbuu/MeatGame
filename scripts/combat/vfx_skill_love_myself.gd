@@ -245,13 +245,9 @@ func _clear_nearby_normal_bullets() -> int:
 	return cleared
 
 func _collect_alive_enemies() -> Array[EnemyBase]:
-	var result: Array[EnemyBase] = []
 	if not is_inside_tree():
-		return result
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node is EnemyBase and is_instance_valid(node) and (node as EnemyBase).is_alive():
-			result.append(node as EnemyBase)
-	return result
+		return []
+	return EnemyBase.get_all_alive_enemies(get_tree())
 
 func _pick_target(origin: Vector2, enemies: Array[EnemyBase]) -> EnemyBase:
 	var best: EnemyBase = null

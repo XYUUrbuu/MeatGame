@@ -144,12 +144,7 @@ func _acquire_targets() -> void:
 	if not is_inside_tree():
 		return
 
-	var all_enemies: Array[EnemyBase] = []
-	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
-		if node is EnemyBase and is_instance_valid(node):
-			var eb: EnemyBase = node as EnemyBase
-			if eb.is_alive():
-				all_enemies.append(eb)
+	var all_enemies: Array[EnemyBase] = EnemyBase.get_all_alive_enemies(get_tree())
 	if all_enemies.is_empty():
 		return
 

@@ -42,8 +42,8 @@ var damage_multiplier: float = 1.0
 var crit_chance: float = 0.10
 
 var _player: PlayerController = null
-var _weapon_controller: WeaponController = null
-var _level_up_manager: LevelUpManager = null
+var _weapon_controller: Node = null
+var _level_up_manager: Node = null
 var _run_state: RunState = null
 var _elapsed: float = 0.0
 var _crate_active: bool = true
@@ -59,8 +59,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func configure(
 	p_world_pos: Vector2,
 	p_player: PlayerController,
-	p_weapon_controller: WeaponController,
-	p_level_up_manager: LevelUpManager,
+	p_weapon_controller: Node,
+	p_level_up_manager: Node,
 	p_run_state: RunState,
 	p_level: int,
 	p_meteor_count: int,
@@ -218,8 +218,8 @@ func _execute_paid_reward(reward_idx: int) -> String:
 		RewardKind.CRAZY_CRIT:
 			if _player != null and is_instance_valid(_player) and not _player.is_dead:
 				_player.apply_temp_crit_boost(CRIT_BUFF_BONUS, CRIT_BUFF_DURATION_SEC)
-			if _weapon_controller != null and is_instance_valid(_weapon_controller):
-				_weapon_controller.apply_temp_attack_speed_boost(ATTACK_SPEED_BUFF_BONUS, CRIT_BUFF_DURATION_SEC)
+			if _weapon_controller != null and is_instance_valid(_weapon_controller) and _weapon_controller.has_method(&"apply_temp_attack_speed_boost"):
+				_weapon_controller.call(&"apply_temp_attack_speed_boost", ATTACK_SPEED_BUFF_BONUS, CRIT_BUFF_DURATION_SEC)
 			if is_inside_tree():
 				VFXManager.spawn_aura_pulse(global_position, 155.0, Color(2.25, 0.36, 0.68, 0.94), Color(2.35, 1.82, 0.28, 0.90), 0.42)
 				AudioManager.play_sfx(&"sfx_weapon_evolve", 0.04, 0.5, 0.08)
@@ -306,22 +306,29 @@ func _drop_one_chicken_meteor() -> void:
 func _grant_random_normal_relic() -> String:
 	if _level_up_manager == null or not is_instance_valid(_level_up_manager):
 		return ""
-	var pool: Array[RelicData] = _level_up_manager.get_relic_pool()
+	if not _level_up_manager.has_method(&"get_relic_pool"):
+		return ""
+	var pool_var: Variant = _level_up_manager.call(&"get_relic_pool")
+	if not (pool_var is Array):
+		return ""
 	var eligible: Array[RelicData] = []
-	for r: RelicData in pool:
+	for item_var: Variant in (pool_var as Array):
+		if not (item_var is RelicData):
+			continue
+		var r: RelicData = item_var as RelicData
 		if r == null or r.id == &"":
 			continue
 		var id_str: String = String(r.id)
 		# 普通遗物以 R 开头（排除 S* 自动绝技）
 		if not id_str.begins_with("R"):
 			continue
-		var cur_s: int = _level_up_manager.get_relic_stacks(r.id)
+		var cur_s: int = int(_level_up_manager.call(&"get_relic_stacks", r.id))
 		if cur_s < maxi(r.max_stacks, 1):
 			eligible.append(r)
 	if eligible.is_empty():
 		return ""
 	var chosen: RelicData = eligible[_rng.randi_range(0, eligible.size() - 1)]
-	_level_up_manager.grant_relic_by_id(chosen.id)
+	_level_up_manager.call(&"grant_relic_by_id", chosen.id)
 	return chosen.display_name if not chosen.display_name.is_empty() else String(chosen.id)
 
 func _show_banner_or_pop(text: String, accent: Color) -> void:

@@ -148,6 +148,12 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"enemy_keyboard_warrior"
 
+func _reset_subclass_for_pool() -> void:
+	state = BehaviorState.CHASE
+	locked_charge_dir = Vector2.RIGHT
+	_state_timer = 0.0
+	_zigzag_phase = float(get_instance_id() % 628) * 0.01
+
 func _draw() -> void:
 	# 0.55s 蓄力预警阶段绘制高对比度地面虚线轨道
 	if state == BehaviorState.WINDUP and not is_dead:
