@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="camBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3b4363"/>
+      <stop offset="100%" stop-color="#191d2e"/>
+    </linearGradient>
+    <radialGradient id="lensGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff5566"/>
+      <stop offset="55%" stop-color="#d91636"/>
+      <stop offset="100%" stop-color="#33040e"/>
+    </radialGradient>
+  </defs>
+  <!-- Top mounting bracket -->
+  <rect x="52" y="10" width="24" height="14" rx="4" fill="#23283d" stroke="#0b0d16" stroke-width="4"/>
+  <rect x="59" y="22" width="10" height="16" fill="#465073" stroke="#0b0d16" stroke-width="4"/>
+  <!-- Main CCTV housing -->
+  <path d="M22 40 L94 34 L106 78 L34 86 Z" fill="url(#camBody)" stroke="#0b0d16" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Top visor -->
+  <path d="M18 38 L98 30 L103 40 L23 48 Z" fill="#5e6b96" stroke="#0b0d16" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Recording LED -->
+  <circle cx="38" cy="56" r="7" fill="#ff2a44" stroke="#ffffff" stroke-width="2.5"/>
+  <!-- Lens barrel -->
+  <ellipse cx="96" cy="58" rx="16" ry="22" fill="#131624" stroke="#0b0d16" stroke-width="5"/>
+  <ellipse cx="98" cy="58" rx="11" ry="16" fill="url(#lensGlow)" stroke="#ff8899" stroke-width="2"/>
+  <circle cx="94" cy="52" r="3.5" fill="#ffffff" opacity="0.9"/>
+  <!-- Scan stripes -->
+  <line x1="48" y1="68" x2="72" y2="66" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/>
+  <line x1="50" y1="76" x2="68" y2="74" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/>
+  <!-- Warning cone accents -->
+  <path d="M110 44 L124 34 M112 58 L126 58 M110 72 L124 82" stroke="#ff3355" stroke-width="4" stroke-linecap="round"/>
+</svg>

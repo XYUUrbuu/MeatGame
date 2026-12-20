@@ -11,6 +11,8 @@ var level: int = 1
 var exp: int = 0
 ## 当前持有局内金币。
 var gold: int = 0
+## 当前持有的黑市免单券张数（砍爆 0.01% 宝箱获得，可在移动黑市 0 金币白嫖任意一项）。
+var black_market_free_vouchers: int = 0
 ## 当前觉醒奥义能量（满值 100.0）。
 var ult_energy: float = 0.0
 ## 已装备武器栏位列表：[{data: WeaponData, level: int, evolved: bool}]。

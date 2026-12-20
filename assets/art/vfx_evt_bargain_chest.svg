@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="goldLid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff49a"/>
+      <stop offset="45%" stop-color="#ffc82c"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="goldBox" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffcf33"/>
+      <stop offset="60%" stop-color="#e0890b"/>
+      <stop offset="100%" stop-color="#9a4a06"/>
+    </linearGradient>
+    <linearGradient id="redSeal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff4d6d"/>
+      <stop offset="100%" stop-color="#c9184a"/>
+    </linearGradient>
+  </defs>
+  <!-- Sparkles -->
+  <path d="M18 28 L22 18 L26 28 L36 32 L26 36 L22 46 L18 36 L8 32 Z" fill="#fff380"/>
+  <path d="M104 20 L107 12 L110 20 L118 23 L110 26 L107 34 L104 26 L96 23 Z" fill="#fff380"/>
+  <!-- Chest base -->
+  <rect x="20" y="56" width="88" height="54" rx="10" fill="url(#goldBox)" stroke="#1b0d06" stroke-width="5"/>
+  <!-- Chest lid -->
+  <path d="M16 56 C16 32, 34 22, 64 22 C94 22, 112 32, 112 56 Z" fill="url(#goldLid)" stroke="#1b0d06" stroke-width="5"/>
+  <!-- Metal reinforcement bands -->
+  <rect x="34" y="25" width="12" height="85" fill="#ffe566" stroke="#1b0d06" stroke-width="4"/>
+  <rect x="82" y="25" width="12" height="85" fill="#ffe566" stroke="#1b0d06" stroke-width="4"/>
+  <!-- Seam -->
+  <rect x="16" y="52" width="96" height="10" rx="3" fill="#ff9f1c" stroke="#1b0d06" stroke-width="4"/>
+  <!-- Crimson bargain seal / lock -->
+  <circle cx="64" cy="64" r="19" fill="url(#redSeal)" stroke="#1b0d06" stroke-width="4.5"/>
+  <circle cx="64" cy="64" r="14" fill="none" stroke="#ffe566" stroke-width="2.5" stroke-dasharray="5 3"/>
+  <!-- Lightning slash emblem inside seal -->
+  <path d="M67 52 L56 65 L64 65 L61 76 L72 62 L64 62 Z" fill="#fff7ae" stroke="#1b0d06" stroke-width="2" stroke-linejoin="round"/>
+</svg>

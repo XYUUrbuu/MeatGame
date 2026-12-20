@@ -85,20 +85,30 @@ func close_market() -> void:
 	closed.emit()
 
 func buy_heal_and_shield() -> bool:
-	if not _is_open or _run_state == null or _run_state.gold < COST_HEAL_SHIELD:
+	if not _is_open or _run_state == null:
 		return false
-	_run_state.gold -= COST_HEAL_SHIELD
+	var use_voucher: bool = _run_state.black_market_free_vouchers > 0
+	if not use_voucher and _run_state.gold < COST_HEAL_SHIELD:
+		return false
+	if use_voucher:
+		_run_state.black_market_free_vouchers -= 1
+	else:
+		_run_state.gold -= COST_HEAL_SHIELD
 	if _player != null and is_instance_valid(_player):
 		_player.heal(_player.max_hp)
 		_player.grant_shield_invuln(SHIELD_DURATION_SEC)
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.04)
-	var msg: String = "🕶 黑市交易完成：已回满生命并获得 3.0s 霓虹无敌护盾！"
+	var suffix: String = "（已使用黑市免单券）" if use_voucher else ""
+	var msg: String = "🕶 黑市交易完成：已回满生命并获得 3.0s 霓虹无敌护盾！%s" % suffix
 	purchase_completed.emit(msg)
 	close_market()
 	return true
 
 func buy_high_rarity_relic() -> bool:
-	if not _is_open or _run_state == null or _level_up_manager == null or _run_state.gold < COST_HIGH_RELIC:
+	if not _is_open or _run_state == null or _level_up_manager == null:
+		return false
+	var use_voucher: bool = _run_state.black_market_free_vouchers > 0
+	if not use_voucher and _run_state.gold < COST_HIGH_RELIC:
 		return false
 	var candidates: Array[RelicData] = []
 	for r: RelicData in _level_up_manager.get_relic_pool():
@@ -108,22 +118,35 @@ func buy_high_rarity_relic() -> bool:
 			candidates.append(r)
 	if candidates.is_empty():
 		return false
-	_run_state.gold -= COST_HIGH_RELIC
+	if use_voucher:
+		_run_state.black_market_free_vouchers -= 1
+	else:
+		_run_state.gold -= COST_HIGH_RELIC
 	var picked: RelicData = candidates[_rng.randi_range(0, candidates.size() - 1)]
 	_level_up_manager.grant_relic_by_id(picked.id)
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 	var rname: String = picked.display_name if not picked.display_name.is_empty() else String(picked.id)
-	var msg: String = "🕶 黑市走私成功：获得高阶遗物【%s】！" % rname
+	var suffix: String = "（已使用黑市免单券）" if use_voucher else ""
+	var msg: String = "🕶 黑市走私成功：获得高阶遗物【%s】！%s" % [rname, suffix]
 	purchase_completed.emit(msg)
 	close_market()
 	return true
 
 func _refresh_buttons() -> void:
 	var cur_gold: int = _run_state.gold if _run_state != null else 0
-	gold_label.text = "💰 局内金币：%d" % cur_gold
-	var can_heal: bool = cur_gold >= COST_HEAL_SHIELD
+	var vouchers: int = _run_state.black_market_free_vouchers if _run_state != null else 0
+	if vouchers > 0:
+		gold_label.text = "💰 局内金币：%d  |  🎫 免单券：%d" % [cur_gold, vouchers]
+	else:
+		gold_label.text = "💰 局内金币：%d" % cur_gold
+	var can_heal: bool = vouchers > 0 or cur_gold >= COST_HEAL_SHIELD
 	buy_heal_button.disabled = not can_heal
-	buy_heal_button.text = "购买 · %d 金币" % COST_HEAL_SHIELD if can_heal else "金币不足 (%d/%d)" % [cur_gold, COST_HEAL_SHIELD]
+	if vouchers > 0:
+		buy_heal_button.text = "🎫 免单券白嫖 · 0 金币"
+	elif can_heal:
+		buy_heal_button.text = "购买 · %d 金币" % COST_HEAL_SHIELD
+	else:
+		buy_heal_button.text = "金币不足 (%d/%d)" % [cur_gold, COST_HEAL_SHIELD]
 
 	var has_relic_cand: bool = false
 	if _level_up_manager != null:
@@ -131,10 +154,12 @@ func _refresh_buttons() -> void:
 			if r != null and r.rarity >= 1 and _level_up_manager.get_relic_stacks(r.id) < maxi(r.max_stacks, 1):
 				has_relic_cand = true
 				break
-	var can_relic: bool = cur_gold >= COST_HIGH_RELIC and has_relic_cand
+	var can_relic: bool = (vouchers > 0 or cur_gold >= COST_HIGH_RELIC) and has_relic_cand
 	buy_relic_button.disabled = not can_relic
 	if not has_relic_cand:
 		buy_relic_button.text = "高阶遗物已全满"
+	elif vouchers > 0:
+		buy_relic_button.text = "🎫 免单券白嫖 · 0 金币"
 	elif can_relic:
 		buy_relic_button.text = "购买 · %d 金币" % COST_HIGH_RELIC
 	else:
