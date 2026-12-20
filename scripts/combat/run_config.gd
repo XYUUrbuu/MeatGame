@@ -1,11 +1,18 @@
 class_name RunConfig
 extends RefCounted
-## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、3 张主题地图、5 条 Heat 词缀与 3 分钟极速 / 10 分钟标准局）。
+## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、3 张主题地图、5 条 Heat 词缀、3 分钟极速 / 10 分钟标准局与 Boss Rush 三王车轮战）。
 
 enum StageMode {
 	QUICK_3M = 0,
 	STANDARD_10M = 1,
+	BOSS_RUSH = 2,
 }
+
+const BOSS_RUSH_TOTAL_ROUNDS: int = 3
+const BOSS_RUSH_START_DRAFTS: int = 8
+const BOSS_RUSH_START_GOLD: int = 150
+const BOSS_RUSH_INTERMISSION_GOLD: int = 60
+const BOSS_RUSH_CLEAR_BONUS_GOLD: int = 180
 
 enum CharacterId {
 	LIN_JIABAN = 0,
@@ -82,10 +89,22 @@ static var active_gemini_contract: Dictionary = {}
 
 ## 返回当前模式下 Boss 降临的目标时间（秒）。
 static func get_boss_spawn_sec() -> float:
+	if selected_mode == StageMode.BOSS_RUSH:
+		return 180.0
 	return 180.0 if selected_mode == StageMode.QUICK_3M else 600.0
+
+## 查询当前是否处于《年终述职 · Boss Rush（三王车轮战）》模式。
+static func is_boss_rush_mode() -> bool:
+	return selected_mode == StageMode.BOSS_RUSH
+
+## 显式设置当前对局节奏模式。
+static func set_mode(mode: StageMode) -> void:
+	selected_mode = mode
 
 ## 返回当前模式的中文展示名称。
 static func get_mode_label() -> String:
+	if selected_mode == StageMode.BOSS_RUSH:
+		return "年终述职 · Boss Rush（三王车轮战）"
 	if selected_mode == StageMode.QUICK_3M:
 		return "极速试玩 (03:00 降临Boss)"
 	return "标准完整 (10:00 降临Boss)"

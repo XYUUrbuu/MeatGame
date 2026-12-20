@@ -56,6 +56,7 @@ var _player: PlayerController = null
 var _run_state: RunState = null
 var _level_up_manager: LevelUpManager = null
 var _skill_controller: SkillController = null
+var _weapon_controller: WeaponController = null
 var _synergy_manager: SynergyManager = null
 var _wave_director: WaveDirector = null
 var _event_director: ArenaEventDirector = null
@@ -107,6 +108,11 @@ var _fever_panel_style: StyleBoxFlat = null
 var _fever_label: Label = null
 var _fever_canvas: Control = null
 var _fever_border_canvas: Control = null
+
+# 左上角关键自动绝技 / 名刀司命实时冷却胶囊行（零每帧节点分配）
+var _auto_skill_cd_row: HBoxContainer = null
+var _auto_skill_cd_chips: Array[Dictionary] = []
+var _auto_skill_cd_visible_count: int = 0
 
 var _hp_ratio: float = 1.0
 var _dash_ratio: float = 1.0
@@ -219,6 +225,15 @@ func bind_fever_system(p_fever: FeverSystem) -> void:
 	_fever_system = p_fever
 	_refresh_stage_and_boss_bars()
 
+## 绑定武器控制器，用于在左上角紧凑展示已持有关键自动绝技与 S03 名刀司命的实时冷却状态。
+func bind_weapon_controller(p_weapon_controller: WeaponController) -> void:
+	_weapon_controller = p_weapon_controller
+	_refresh_auto_skill_cd_strip()
+
+## 返回当前左上角展示的自动绝技冷却胶囊数量（供单元测试验证）。
+func get_auto_skill_cd_count() -> int:
+	return _auto_skill_cd_visible_count
+
 ## 返回当前 Fever 状态标签文本（供测试验证）。
 func get_fever_label_text() -> String:
 	return _fever_label.text if _fever_label != null else ""
@@ -241,7 +256,14 @@ func set_active_boss(boss: EnemyBase) -> void:
 		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)
 		_boss_hp_trail = _boss_hp_ratio
 		if _boss_name_label != null:
-			_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
+			if _wave_director != null and is_instance_valid(_wave_director) and _wave_director.is_boss_rush_mode():
+				_boss_name_label.text = "👑 [R%d/%d] %s" % [
+					maxi(_wave_director.get_boss_rush_round(), 1),
+					_wave_director.get_boss_rush_total_rounds(),
+					_query_boss_display_name(_active_boss),
+				]
+			else:
+				_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
 	else:
 		_boss_hp_ratio = 0.0
 		_boss_hp_trail = 0.0
@@ -355,6 +377,7 @@ func refresh_status() -> void:
 
 	_refresh_skill_slot_states()
 	_refresh_ult_and_synergies()
+	_refresh_auto_skill_cd_strip()
 	_refresh_stage_and_boss_bars()
 	pause_button.text = "▶" if TimeManager.is_paused() else "II"
 	bars_canvas.queue_redraw()
@@ -980,6 +1003,39 @@ func _build_overlay_widgets() -> void:
 	f_vbox.add_child(_fever_canvas)
 	root_node.add_child(_fever_panel)
 
+	# 5c. 关键自动绝技与 S03 名刀司命实时冷却胶囊条（位于 Fever 条下方，最多紧凑展示 6 枚）
+	_auto_skill_cd_row = HBoxContainer.new()
+	_auto_skill_cd_row.name = "AutoSkillCooldownRow"
+	_auto_skill_cd_row.visible = false
+	_auto_skill_cd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auto_skill_cd_row.position = Vector2(22.0, 240.0)
+	_auto_skill_cd_row.add_theme_constant_override(&"separation", 6)
+	root_node.add_child(_auto_skill_cd_row)
+	_auto_skill_cd_chips.clear()
+	for _ci: int in range(6):
+		var chip: PanelContainer = PanelContainer.new()
+		chip.visible = false
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var csb: StyleBoxFlat = StyleBoxFlat.new()
+		csb.bg_color = Color(0.06, 0.08, 0.14, 0.88)
+		csb.border_color = Color(0.32, 0.90, 1.0, 0.90)
+		csb.set_border_width_all(2)
+		csb.set_corner_radius_all(6)
+		csb.content_margin_left = 7.0
+		csb.content_margin_right = 7.0
+		csb.content_margin_top = 3.0
+		csb.content_margin_bottom = 3.0
+		chip.add_theme_stylebox_override(&"panel", csb)
+		var clbl: Label = Label.new()
+		clbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clbl.add_theme_font_size_override(&"font_size", 11)
+		clbl.add_theme_color_override(&"font_color", Color.WHITE)
+		clbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.07, 1.0))
+		clbl.add_theme_constant_override(&"outline_size", 3)
+		chip.add_child(clbl)
+		_auto_skill_cd_row.add_child(chip)
+		_auto_skill_cd_chips.append({"panel": chip, "style": csb, "label": clbl})
+
 	# 6. 顶部居中非模态播报横幅
 	_banner_panel = PanelContainer.new()
 	_banner_panel.name = "EventBanner"
@@ -1177,7 +1233,14 @@ func _refresh_stage_and_boss_bars() -> void:
 		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)
 		var p: int = _query_boss_phase(_active_boss)
 		if _boss_name_label != null:
-			_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
+			if _wave_director != null and is_instance_valid(_wave_director) and _wave_director.is_boss_rush_mode():
+				_boss_name_label.text = "👑 [R%d/%d] %s" % [
+					maxi(_wave_director.get_boss_rush_round(), 1),
+					_wave_director.get_boss_rush_total_rounds(),
+					_query_boss_display_name(_active_boss),
+				]
+			else:
+				_boss_name_label.text = "👑 " + _query_boss_display_name(_active_boss)
 		if _boss_phase_label != null:
 			_boss_phase_label.text = "🔥 P2 过载狂暴！" if p >= 2 else "P1 警戒中"
 			_boss_phase_label.add_theme_color_override(
@@ -1198,7 +1261,24 @@ func _refresh_stage_and_boss_bars() -> void:
 				_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.66, 0.96))
 			_boss_stagger_canvas.queue_redraw()
 	elif _stage_panel != null and _stage_panel.visible and _wave_director != null:
-		if _wave_director.is_endless_mode():
+		if _wave_director.is_boss_rush_mode():
+			if _stage_panel_style != null:
+				_stage_panel_style.bg_color = Color(0.14, 0.08, 0.04, 0.90)
+				_stage_panel_style.border_color = Color(1.0, 0.84, 0.24, 0.96)
+			if _stage_title_label != null:
+				_stage_title_label.text = _wave_director.get_current_wave_title()
+				_stage_title_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.48, 1.0))
+			if _stage_pct_label != null:
+				if _wave_director.is_boss_rush_intermission():
+					_stage_pct_label.text = "休整 %.1fs" % _wave_director.get_boss_rush_intermission_remaining()
+					_stage_pct_label.add_theme_color_override(&"font_color", Color(0.36, 1.0, 0.70, 1.0))
+				else:
+					_stage_pct_label.text = "ROUND %d/%d" % [
+						maxi(_wave_director.get_boss_rush_round(), 1),
+						_wave_director.get_boss_rush_total_rounds(),
+					]
+					_stage_pct_label.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.28, 1.0))
+		elif _wave_director.is_endless_mode():
 			if _stage_panel_style != null:
 				_stage_panel_style.bg_color = Color(0.11, 0.05, 0.18, 0.90)
 				_stage_panel_style.border_color = Color(0.76, 0.30, 1.0, 0.96)
@@ -1262,6 +1342,48 @@ func _refresh_stage_and_boss_bars() -> void:
 		if _fever_border_canvas != null:
 			_fever_border_canvas.visible = false
 
+func _refresh_auto_skill_cd_strip() -> void:
+	if _auto_skill_cd_row == null:
+		return
+	var entries: Array[Dictionary] = []
+	if _player != null and is_instance_valid(_player) and _player.death_defy_level > 0:
+		entries.append({
+			"id": &"S03_DEATH_DEFY",
+			"label": "名刀",
+			"remaining": _player.get_death_defy_cooldown_remaining(),
+			"total": _player.get_death_defy_cooldown_duration(),
+			"accent": Color(1.0, 0.86, 0.24, 1.0),
+		})
+	if _weapon_controller != null and is_instance_valid(_weapon_controller):
+		for snap: Dictionary in _weapon_controller.get_auto_skill_hud_snapshots():
+			entries.append(snap)
+	var shown: int = mini(entries.size(), _auto_skill_cd_chips.size())
+	_auto_skill_cd_visible_count = shown
+	_auto_skill_cd_row.visible = shown > 0
+	for i: int in range(_auto_skill_cd_chips.size()):
+		var slot: Dictionary = _auto_skill_cd_chips[i]
+		var chip: PanelContainer = slot["panel"] as PanelContainer
+		if i >= shown:
+			chip.visible = false
+			continue
+		chip.visible = true
+		var item: Dictionary = entries[i]
+		var lbl_name: String = String(item.get("label", "绝技"))
+		var rem: float = float(item.get("remaining", 0.0))
+		var accent: Color = item.get("accent", CyberUITheme.CYAN_NEON) as Color
+		var csb: StyleBoxFlat = slot["style"] as StyleBoxFlat
+		var clbl: Label = slot["label"] as Label
+		if rem > 0.05:
+			clbl.text = "%s %.1fs" % [lbl_name, rem]
+			clbl.add_theme_color_override(&"font_color", Color(0.76, 0.82, 0.90, 0.92))
+			csb.border_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.72)
+			csb.bg_color = Color(0.05, 0.06, 0.11, 0.82)
+		else:
+			clbl.text = "%s 就绪" % lbl_name
+			clbl.add_theme_color_override(&"font_color", accent.lightened(0.32))
+			csb.border_color = accent
+			csb.bg_color = Color(accent.r * 0.16, accent.g * 0.16, accent.b * 0.18, 0.92)
+
 ## 返回顶部关卡/无尽进度条当前显示的标题文本（供测试验证）。
 func get_stage_title_text() -> String:
 	return _stage_title_label.text if _stage_title_label != null else ""
@@ -1278,6 +1400,31 @@ func _on_stage_canvas_draw() -> void:
 	var bar_y: float = (h - 10.0) * 0.5
 	var track_rect: Rect2 = Rect2(4.0, bar_y, w - 20.0, 10.0)
 	_stage_canvas.draw_rect(track_rect, Color(0.11, 0.14, 0.22, 0.96), true)
+
+	if _wave_director.is_boss_rush_mode():
+		var total_r: int = maxi(_wave_director.get_boss_rush_total_rounds(), 1)
+		var cur_r: int = clampi(_wave_director.get_boss_rush_round(), 1, total_r)
+		var in_inter: bool = _wave_director.is_boss_rush_intermission()
+		var seg_gap: float = 6.0
+		var seg_w: float = (track_rect.size.x - seg_gap * float(total_r - 1)) / float(total_r)
+		var pulse_br: float = 0.72 + 0.28 * sin(_hud_pulse * 1.8)
+		for r_i: int in range(total_r):
+			var r_num: int = r_i + 1
+			var seg_rect: Rect2 = Rect2(track_rect.position.x + float(r_i) * (seg_w + seg_gap), track_rect.position.y, seg_w, track_rect.size.y)
+			var seg_col: Color = Color(0.14, 0.12, 0.16, 0.92)
+			if r_num < cur_r or (in_inter and r_num <= cur_r):
+				seg_col = Color(0.32, 0.98, 0.62, 1.0)
+			elif r_num == cur_r and not in_inter:
+				seg_col = Color(1.0, 0.78, 0.20, pulse_br)
+			elif in_inter and r_num == cur_r + 1:
+				var inter_prog: float = 1.0 - clampf(_wave_director.get_boss_rush_intermission_remaining() / maxf(WaveDirector.BOSS_RUSH_INTERMISSION_SEC, 0.1), 0.0, 1.0)
+				_stage_canvas.draw_rect(seg_rect, seg_col, true)
+				_stage_canvas.draw_rect(Rect2(seg_rect.position.x + 1.0, seg_rect.position.y + 1.0, maxf((seg_rect.size.x - 2.0) * inter_prog, 2.0), seg_rect.size.y - 2.0), Color(0.28, 0.92, 1.0, 0.95), true)
+				_stage_canvas.draw_rect(seg_rect, Color(0.06, 0.04, 0.02, 1.0), false, 1.8)
+				continue
+			_stage_canvas.draw_rect(seg_rect, seg_col, true)
+			_stage_canvas.draw_rect(seg_rect, Color(0.06, 0.04, 0.02, 1.0), false, 1.8)
+		return
 
 	if _wave_director.is_endless_mode():
 		var pulse: float = 0.78 + 0.22 * sin(_hud_pulse)

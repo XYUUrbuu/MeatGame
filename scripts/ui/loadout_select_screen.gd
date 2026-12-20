@@ -144,6 +144,7 @@ var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
 var _gemini_forge_button: Button = null
 var _gemini_forge_modal: GeminiForgeModal = null
+var _mode_boss_rush_button: Button = null
 var _step_tween: Tween = null
 
 func _ready() -> void:
@@ -176,6 +177,7 @@ func _ready() -> void:
 	launch_button.pressed.connect(_on_stage_primary_pressed)
 	mode_quick_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.QUICK_3M))
 	mode_standard_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.STANDARD_10M))
+	_build_boss_rush_mode_button()
 
 	if not SaveManager.data_changed.is_connected(refresh_view):
 		SaveManager.data_changed.connect(refresh_view)
@@ -467,6 +469,13 @@ func get_pose_preview_button_count() -> int:
 func get_gemini_forge_modal() -> GeminiForgeModal:
 	return _gemini_forge_modal
 
+## 选中对局节奏模式（极速 3 分钟 / 标准 10 分钟 / 年终述职 Boss Rush），供 UI 与自动化测试共用。
+func select_mode(mode: RunConfig.StageMode) -> void:
+	_on_mode_selected(mode)
+
+func get_boss_rush_mode_button() -> Button:
+	return _mode_boss_rush_button
+
 func refresh_view() -> void:
 	if gold_label == null:
 		return
@@ -643,6 +652,22 @@ func _apply_static_theme() -> void:
 	_apply_primary_cta_style(launch_button, _focus_accent, true)
 	gold_pill.add_theme_stylebox_override(&"panel", _make_glass_style(Color(1.0, 1.0, 1.0, 0.04), Color(0.98, 0.86, 0.50, 0.28), 1, 18, 18.0, 7.0))
 	mode_track.add_theme_stylebox_override(&"panel", _make_glass_style(Color(0.03, 0.04, 0.08, 0.52), Color(1.0, 1.0, 1.0, 0.09), 1, 12, 6.0, 6.0))
+
+func _build_boss_rush_mode_button() -> void:
+	if mode_quick_button == null:
+		return
+	var mode_hbox: HBoxContainer = mode_quick_button.get_parent() as HBoxContainer
+	if mode_hbox == null:
+		return
+	_mode_boss_rush_button = Button.new()
+	_mode_boss_rush_button.name = "ModeBossRushButton"
+	_mode_boss_rush_button.custom_minimum_size = Vector2(0.0, 40.0)
+	_mode_boss_rush_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_boss_rush_button.add_theme_font_size_override(&"font_size", 13)
+	_mode_boss_rush_button.text = "👑 年终述职 · Boss Rush"
+	_mode_boss_rush_button.tooltip_text = "开局连抽 8 张构筑卡 + 150 金币，连续挑战三大终局 Boss（DDL 裁决机 → AI 核心 → 暴走奶龙）！"
+	_mode_boss_rush_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.BOSS_RUSH))
+	mode_hbox.add_child(_mode_boss_rush_button)
 
 func _build_gemini_forge_entry() -> void:
 	var top_bar: HBoxContainer = gold_pill.get_parent() as HBoxContainer
@@ -1128,7 +1153,11 @@ func _refresh_stage_panel() -> void:
 
 	var cur_key: String = RunConfig.get_stage_key(_preview_stage)
 	var cur_unlocked: bool = SaveManager.is_stage_unlocked(cur_key)
-	if cur_unlocked:
+	if RunConfig.is_boss_rush_mode():
+		launch_button.text = "👑 迎 战 三 王 述 职"
+		launch_button.disabled = false
+		_apply_primary_cta_style(launch_button, Color(1.0, 0.82, 0.26, 1.0), true)
+	elif cur_unlocked:
 		launch_button.text = "开 始 出 击"
 		launch_button.disabled = false
 		_apply_primary_cta_style(launch_button, stage_accent, true)
@@ -1149,8 +1178,12 @@ func _refresh_stage_panel() -> void:
 func _refresh_mode_segments() -> void:
 	var accent: Color = _stage_palette_accent(_preview_stage)
 	var is_quick: bool = RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M
+	var is_std: bool = RunConfig.selected_mode == RunConfig.StageMode.STANDARD_10M
+	var is_br: bool = RunConfig.selected_mode == RunConfig.StageMode.BOSS_RUSH
 	_apply_minimal_ghost_button(mode_quick_button, accent, is_quick, 8)
-	_apply_minimal_ghost_button(mode_standard_button, accent, not is_quick, 8)
+	_apply_minimal_ghost_button(mode_standard_button, accent, is_std, 8)
+	if _mode_boss_rush_button != null:
+		_apply_minimal_ghost_button(_mode_boss_rush_button, Color(1.0, 0.84, 0.26, 1.0), is_br, 8)
 
 func _refresh_heat_chips() -> void:
 	var heat_lv: int = RunConfig.get_heat_level()
@@ -1173,11 +1206,22 @@ func _refresh_heat_chips() -> void:
 func _refresh_brief_summary() -> void:
 	var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
-	var pace_str: String = "03:00" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10:00"
 	var heat_lv: int = RunConfig.get_heat_level()
 	var suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
 	if RunConfig.has_gemini_contract():
 		suffix += "  ·  %s" % String(RunConfig.active_gemini_contract.get("contract_name", "AI契约")).left(8)
+	if RunConfig.is_boss_rush_mode():
+		var best_str: String = ""
+		if SaveManager.best_boss_rush_sec > 0.0:
+			var b_sec: int = int(roundf(SaveManager.best_boss_rush_sec))
+			best_str = "  ·  最快纪录 %02d:%02d" % [b_sec / 60, b_sec % 60]
+		brief_hint_label.text = "%s  ·  年终述职三王车轮战（开局8连抽）%s%s" % [
+			String(ccfg.get("name", "林加班")),
+			best_str,
+			suffix,
+		]
+		return
+	var pace_str: String = "03:00" if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else "10:00"
 	brief_hint_label.text = "%s  ·  %s  ·  %s%s" % [
 		String(ccfg.get("name", "林加班")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
@@ -1290,16 +1334,17 @@ func _on_char_primary_pressed() -> void:
 		refresh_view()
 
 func _on_stage_primary_pressed() -> void:
-	var skey: String = RunConfig.get_stage_key(_preview_stage)
-	if not SaveManager.is_stage_unlocked(skey):
-		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
-		var cost: int = int(scfg.get("unlock_cost", 0))
-		if SaveManager.try_unlock_stage(skey, cost):
-			RunConfig.selected_stage = _preview_stage
-			AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
-			refresh_view()
-		return
-	RunConfig.selected_stage = _preview_stage
+	if not RunConfig.is_boss_rush_mode():
+		var skey: String = RunConfig.get_stage_key(_preview_stage)
+		if not SaveManager.is_stage_unlocked(skey):
+			var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+			var cost: int = int(scfg.get("unlock_cost", 0))
+			if SaveManager.try_unlock_stage(skey, cost):
+				RunConfig.selected_stage = _preview_stage
+				AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
+				refresh_view()
+			return
+		RunConfig.selected_stage = _preview_stage
 	_ensure_valid_selection()
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
 	_is_open = false

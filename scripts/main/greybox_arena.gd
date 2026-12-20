@@ -217,6 +217,10 @@ func _ready() -> void:
 		wave_director.boss_spawned.connect(_on_boss_spawned)
 	if not wave_director.boss_defeated.is_connected(_on_boss_defeated):
 		wave_director.boss_defeated.connect(_on_boss_defeated)
+	if not wave_director.boss_rush_round_started.is_connected(_on_boss_rush_round_started):
+		wave_director.boss_rush_round_started.connect(_on_boss_rush_round_started)
+	if not wave_director.boss_rush_intermission_started.is_connected(_on_boss_rush_intermission_started):
+		wave_director.boss_rush_intermission_started.connect(_on_boss_rush_intermission_started)
 	if not wave_director.endless_tier_changed.is_connected(_on_endless_tier_changed):
 		wave_director.endless_tier_changed.connect(_on_endless_tier_changed)
 	if not run_result_screen.restart_requested.is_connected(_reset_arena):
@@ -234,6 +238,7 @@ func _ready() -> void:
 			pause_menu.main_menu_requested.connect(_go_to_main_menu)
 
 	combat_hud.bind(player, _run_state, level_up_manager, skill_controller)
+	combat_hud.bind_weapon_controller(weapon_controller)
 	_sync_hud_character_identity()
 	combat_hud.bind_synergy_manager(synergy_manager)
 	combat_hud.bind_wave_director(wave_director)
@@ -267,6 +272,7 @@ func _ready() -> void:
 	test_turret.queue_redraw()
 	AudioManager.set_boss_bgm_mode(false)
 	AudioManager.play_stage_bgm(int(RunConfig.selected_stage))
+	_start_boss_rush_if_selected()
 	Log.info(_LOG_MODULE, "赛博验证场已就绪（关卡进度 + 终局 Boss + HDR Glow）。按 K 立即召唤 Boss，U 满奥义，R 释放奥义，F3 开关调试浮层。")
 
 func _exit_tree() -> void:
@@ -280,6 +286,7 @@ func _exit_tree() -> void:
 	EnemyBase.clear_spatial_grid_cache()
 	AudioManager.set_boss_bgm_mode(false)
 	VFXManager.register_camera(null)
+	WaveDirector.release_all_enemy_pools()
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
 	PoolManager.release_all(XPOrb.POOL_KEY)
@@ -621,11 +628,13 @@ func _reset_arena() -> void:
 	_run_state.reset_damage_stats()
 	DamagePipeline.bind_run_state(_run_state)
 	VFXManager.reset()
+	WaveDirector.release_all_enemy_pools()
 	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	for child: Node in enemies_container.get_children():
-		child.queue_free()
+		if not PoolManager.release_node(child):
+			child.queue_free()
 	for child: Node in get_children():
 		if (
 			child is MemeThrowProjectile
@@ -639,6 +648,9 @@ func _reset_arena() -> void:
 			or child is SkillWinterDomainEntity
 			or child is SkillDaipaiEntity
 			or child is SkillNoSuchPersonEntity
+			or child is SkillHandcuffLinkEntity
+			or child is SkillCrazyThursdayEntity
+			or child is WeaponDingChainEntity
 			or child is RelicGrinCatVFX
 		):
 			child.queue_free()
@@ -669,6 +681,7 @@ func _reset_arena() -> void:
 	floor_grid.queue_redraw()
 	if floor_fx_overlay != null:
 		floor_fx_overlay.queue_redraw()
+	_start_boss_rush_if_selected()
 	Log.info(_LOG_MODULE, "赛博验证场状态与波次升级进度已重置。")
 
 func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _world_pos: Vector2) -> void:
@@ -739,6 +752,12 @@ func _show_victory_result_now() -> void:
 	_boss_victory_pending = false
 	if not run_result_screen.is_open():
 		level_up_screen.hide_draft()
+		if player != null and player.is_upper_body_only:
+			SaveManager.unlock_achievement("nah_id_win_survivor")
+		var boss_rush_new_record: bool = false
+		if wave_director.is_boss_rush_mode():
+			_run_state.gold += RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD
+			boss_rush_new_record = SaveManager.record_boss_rush_clear(_run_state.elapsed_sec)
 		run_result_screen.show_result(
 			true,
 			_run_state,
@@ -747,7 +766,9 @@ func _show_victory_result_now() -> void:
 			wave_director.get_current_wave_title(),
 			wave_director.is_boss_defeated(),
 			wave_director.get_stage_progress() * 100.0,
-			wave_director.is_endless_mode()
+			wave_director.is_endless_mode(),
+			-1,
+			boss_rush_new_record
 		)
 		_gold_credited_this_run = _run_state.gold
 
@@ -774,6 +795,8 @@ func _enter_endless_mode() -> void:
 
 func _on_endless_tier_changed(minute_index: int, scale_mult: float) -> void:
 	level_up_manager.gold_gain_multiplier = _base_gold_multiplier * wave_director.get_endless_gold_multiplier()
+	if minute_index >= 5:
+		SaveManager.unlock_achievement("endless_5min")
 	if minute_index >= 2 and combat_hud != null:
 		combat_hud.show_banner(
 			"∞ 无尽加班第 %d 分钟！敌怪倍率 x%.2f / 金币倍率 x%.2f" % [
@@ -804,6 +827,8 @@ func _check_kill_achievements(eid: StringName, ctx: AttackContext) -> void:
 		SaveManager.unlock_achievement("laser_survivor")
 	elif eid == &"vortex_leech" and SaveManager.get_enemy_kill_count(&"vortex_leech") >= 15:
 		SaveManager.unlock_achievement("vortex_breaker")
+	elif eid == &"elite_penguin" and SaveManager.get_enemy_kill_count(&"elite_penguin") >= 3:
+		SaveManager.unlock_achievement("elite_penguin_hunter")
 
 func _world_to_diamond_cell(pos: Vector2) -> Vector2i:
 	var u: int = int(floorf((pos.x + pos.y) / DIAMOND_STEP_PX))
@@ -1437,7 +1462,13 @@ func _play_boss_warning_banner(boss_name: String) -> void:
 	if boss_warning_overlay == null:
 		return
 	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
-	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+	if boss_name.contains("奶龙"):
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
+	elif boss_name.contains("AI") or boss_name.contains("降本"):
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+	elif boss_name.contains("DDL") or boss_name.contains("甲方"):
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
@@ -1461,6 +1492,8 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 		SaveManager.unlock_achievement("boss_ddl_slayer")
 	elif boss is EnemyBossAICore:
 		SaveManager.unlock_achievement("boss_ai_slayer")
+	elif boss is EnemyBossNailong:
+		SaveManager.unlock_achievement("boss_nailong_slayer")
 	if RunConfig.get_heat_level() >= 2:
 		SaveManager.unlock_achievement("heat_challenger")
 	AudioManager.set_boss_bgm_mode(false)
@@ -1475,7 +1508,61 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 		boss_warning_overlay.play_kill_flash(BossWarningOverlay.KILL_FLASH_DURATION_SEC)
 	if combat_hud != null:
 		combat_hud.set_active_boss(null)
-		combat_hud.show_banner("🏆 终局 Boss 已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
+		if not (wave_director.is_boss_rush_mode() and not wave_director.is_boss_defeated()):
+			combat_hud.show_banner("🏆 终局 Boss 已击破！准点下班！", Color(0.32, 1.0, 0.66, 1.0))
+
+## 若当前选择为《年终述职 · Boss Rush（三王车轮战）》，初始化开局 8 连抽构筑、150 启动金币与补给贩卖机。
+func _start_boss_rush_if_selected() -> void:
+	if not RunConfig.is_boss_rush_mode():
+		if arena_event_director != null:
+			arena_event_director.enabled = true
+		return
+	if arena_event_director != null:
+		arena_event_director.enabled = false
+	_run_state.gold += RunConfig.BOSS_RUSH_START_GOLD
+	spawn_vending_machine(player.position + Vector2(220.0, -90.0))
+	wave_director.start_boss_rush()
+	level_up_manager.queue_bonus_drafts(RunConfig.BOSS_RUSH_START_DRAFTS)
+	if combat_hud != null:
+		combat_hud.show_banner(
+			"👑 年终述职 · Boss Rush 开启！连抽 %d 张构筑卡后迎战三王车轮战！" % RunConfig.BOSS_RUSH_START_DRAFTS,
+			Color(1.0, 0.86, 0.26, 1.0),
+			3.2
+		)
+		combat_hud.refresh_status()
+
+func _on_boss_rush_round_started(round_index: int, total_rounds: int, boss_name: String) -> void:
+	if combat_hud != null:
+		combat_hud.show_banner(
+			"👑 年终述职 · 第 %d/%d 轮：【%s】登场！" % [round_index, total_rounds, boss_name],
+			Color(1.0, 0.30, 0.56, 1.0),
+			2.8
+		)
+
+func _on_boss_rush_intermission_started(completed_round: int, total_rounds: int, duration_sec: float) -> void:
+	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
+	player.heal(player.max_hp * 0.35)
+	_run_state.gold += RunConfig.BOSS_RUSH_INTERMISSION_GOLD
+	var limit: float = ARENA_HALF_PX - 120.0
+	var chest_pos: Vector2 = player.global_position + Vector2(110.0, 0.0)
+	chest_pos.x = clampf(chest_pos.x, -limit, limit)
+	chest_pos.y = clampf(chest_pos.y, -limit, limit)
+	spawn_cyber_chest(chest_pos)
+	for i: int in range(6):
+		var ang: float = TAU * float(i) / 6.0
+		level_up_manager.spawn_xp_orb(player.global_position, 12, Vector2.from_angle(ang) * 140.0)
+	if combat_hud != null:
+		combat_hud.show_banner(
+			"🏆 第 %d/%d 轮通关！恢复 35%% HP · 金币 +%d · 掉落赛博宝箱！%.1fs 后迎战下一王" % [
+				completed_round,
+				total_rounds,
+				RunConfig.BOSS_RUSH_INTERMISSION_GOLD,
+				duration_sec,
+			],
+			Color(0.32, 1.0, 0.68, 1.0),
+			3.6
+		)
+		combat_hud.refresh_status()
 
 ## 在指定世界坐标生成一只精英赛博宝箱（靠近自动打开霓虹老虎机开箱界面）。
 func spawn_cyber_chest(world_pos: Vector2) -> CyberChest:

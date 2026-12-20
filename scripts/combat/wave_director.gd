@@ -30,6 +30,13 @@ const ENDLESS_BASE_BUDGET_MULT: float = 1.15
 const ENDLESS_BUDGET_STEP_PER_MIN: float = 0.22
 const ENDLESS_BASE_GOLD_MULT: float = 1.15
 const ENDLESS_GOLD_STEP_PER_MIN: float = 0.20
+const ENEMY_POOL_MAX_PER_KIND: int = 96
+const BOSS_RUSH_INTERMISSION_SEC: float = 4.5
+const BOSS_RUSH_ESCORT_INTERVAL_SEC: float = 5.5
+const BOSS_RUSH_MAX_ESCORTS: int = 16
+const BOSS_RUSH_HP_MULTS: Array[float] = [0.75, 0.85, 0.95]
+
+static var _registered_enemy_pool_keys: Array[StringName] = []
 
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
@@ -53,6 +60,8 @@ signal boss_defeated(boss: EnemyBase)
 signal run_timer_completed()
 signal endless_started()
 signal endless_tier_changed(minute_index: int, scale_mult: float)
+signal boss_rush_round_started(round_index: int, total_rounds: int, boss_name: String)
+signal boss_rush_intermission_started(completed_round: int, total_rounds: int, duration_sec: float)
 
 ## 是否启用自动波次刷怪（支持灰盒场按 V 随时开关）。
 @export var enabled: bool = true
@@ -89,6 +98,10 @@ var _endless_active: bool = false
 var _endless_elapsed_sec: float = 0.0
 var _endless_minute_tier: int = 0
 var _endless_elite_timer: float = ENDLESS_ELITE_INTERVAL_SEC
+var _boss_rush_active: bool = false
+var _boss_rush_round: int = 0
+var _boss_rush_intermission_timer: float = 0.0
+var _boss_rush_escort_timer: float = BOSS_RUSH_ESCORT_INTERVAL_SEC
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -156,6 +169,10 @@ func reset() -> void:
 	_endless_elapsed_sec = 0.0
 	_endless_minute_tier = 0
 	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
+	_boss_rush_active = false
+	_boss_rush_round = 0
+	_boss_rush_intermission_timer = 0.0
+	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
 
 func get_effective_max_live_enemies() -> int:
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
@@ -165,6 +182,13 @@ func get_current_wave_index() -> int:
 	return _current_wave_index
 
 func get_current_wave_title() -> String:
+	if _boss_rush_active:
+		var total_r: int = RunConfig.BOSS_RUSH_TOTAL_ROUNDS
+		if _boss_rush_intermission_timer > 0.0:
+			var next_r: int = mini(_boss_rush_round + 1, total_r)
+			return "👑 年终述职 · 中场休整（下轮 %d/%d）" % [next_r, total_r]
+		var cur_r: int = clampi(_boss_rush_round, 1, total_r)
+		return "👑 年终述职 · 第 %d/%d 轮（%s）" % [cur_r, total_r, _get_boss_rush_name_for_round(cur_r)]
 	if _endless_active:
 		return "∞ 无尽加班 · 第 %d 分钟（倍率 x%.2f）" % [get_endless_minute(), get_endless_hp_multiplier()]
 	if _boss_spawned_flag and not _boss_defeated_flag:
@@ -177,11 +201,62 @@ func get_current_wave_title() -> String:
 
 ## 返回当前关卡进度（0.0 ~ 1.0），用于顶部关卡进度条渲染。
 func get_stage_progress() -> float:
+	if _boss_rush_active:
+		if _boss_defeated_flag:
+			return 1.0
+		var cleared: int = maxi(_boss_rush_round - 1, 0)
+		return clampf(float(cleared) / float(maxi(RunConfig.BOSS_RUSH_TOTAL_ROUNDS, 1)), 0.0, 1.0)
 	if _endless_active or _boss_spawned_flag or _boss_warning_active or _boss_defeated_flag:
 		return 1.0
 	if _run_state == null:
 		return 0.0
 	return clampf(_run_state.elapsed_sec / maxf(run_victory_sec, 1.0), 0.0, 1.0)
+
+## 启动《年终述职 · Boss Rush（三王车轮战）》：连续迎战 DDL 裁决机 → AI 降本核心 → 暴走奶龙。
+func start_boss_rush() -> void:
+	_boss_rush_active = true
+	_boss_rush_round = 1
+	_boss_rush_intermission_timer = 0.0
+	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
+	_endless_active = false
+	_boss_warning_active = false
+	_boss_warning_timer = 0.0
+	_boss_spawned_flag = false
+	_boss_defeated_flag = false
+	_victory_emitted = false
+	_active_boss = null
+
+func is_boss_rush_mode() -> bool:
+	return _boss_rush_active
+
+func get_boss_rush_round() -> int:
+	return _boss_rush_round
+
+func get_boss_rush_total_rounds() -> int:
+	return RunConfig.BOSS_RUSH_TOTAL_ROUNDS
+
+func is_boss_rush_intermission() -> bool:
+	return _boss_rush_active and _boss_rush_intermission_timer > 0.0
+
+func get_boss_rush_intermission_remaining() -> float:
+	return maxf(_boss_rush_intermission_timer, 0.0)
+
+## 跳过当前 Boss Rush 休整或预警倒计时并立刻召唤本轮/下轮 Boss（供测试与快捷键 K 联动）。
+func advance_boss_rush_intermission_now() -> EnemyBase:
+	if not _boss_rush_active:
+		return force_spawn_boss()
+	if is_boss_active():
+		return _active_boss
+	if _boss_rush_intermission_timer > 0.0:
+		_boss_rush_intermission_timer = 0.0
+		_boss_rush_round = mini(_boss_rush_round + 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
+	if _boss_rush_round <= 0:
+		_boss_rush_round = 1
+	_boss_warning_active = false
+	_boss_warning_timer = 0.0
+	_boss_spawned_flag = true
+	_boss_defeated_flag = false
+	return _spawn_boss_now()
 
 ## 启动无尽加班模式：解除 Boss 胜利停刷状态，持续刷怪并每 60 秒提升怪物血量、预算与金币倍率。
 func start_endless_mode() -> void:
@@ -224,8 +299,10 @@ func get_endless_gold_multiplier() -> float:
 		return 1.0
 	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
-## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.00 -> 7.00 加速陡升，无尽模式每分钟二次叠加）。
+## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.00 -> 7.00 加速陡升，无尽模式每分钟二次叠加，Boss Rush 按轮次阶梯提升）。
 func get_enemy_threat_multiplier() -> float:
+	if _boss_rush_active:
+		return 1.0 + 0.55 * float(maxi(_boss_rush_round - 1, 0))
 	if _endless_active:
 		return get_endless_hp_multiplier()
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
@@ -304,10 +381,12 @@ func get_live_enemy_count() -> int:
 			count += 1
 	return count
 
-## 立即召唤当前关卡对应的终局 Boss（一关 DDL / 二关 AI 核心 / 三关暴走奶龙；供热键 K 或自动化测试使用）。
+## 立即召唤当前关卡对应的终局 Boss（Boss Rush 模式下跳过休整/预警直接召唤当前/下轮 Boss；供热键 K 或自动化测试使用）。
 func force_spawn_boss() -> EnemyBase:
 	if is_boss_active():
 		return _active_boss
+	if _boss_rush_active:
+		return advance_boss_rush_intermission_now()
 	_boss_warning_active = false
 	_boss_warning_timer = 0.0
 	_boss_spawned_flag = true
@@ -365,6 +444,9 @@ func relocate_distant_enemies() -> int:
 func step_director(combat_delta: float) -> int:
 	if not enabled or combat_delta <= 0.0 or _run_state == null or _player == null or _enemies_container == null:
 		return 0
+
+	if _boss_rush_active:
+		return _step_boss_rush_director(combat_delta)
 
 	if _endless_active:
 		return _step_endless_director(combat_delta)
@@ -453,16 +535,44 @@ func step_director(combat_delta: float) -> int:
 			spawned_now += 1
 	return spawned_now
 
-## 按指定 EnemyData 在主角外环安全位置生成敌人并绑定目标、弹幕容器与动态难度/Heat 倍率。
+## 返回常规小怪对应的 PoolManager 池键名。
+static func get_enemy_pool_key(enemy_id: StringName) -> StringName:
+	return StringName("enemy_%s" % String(enemy_id))
+
+## 回收全部已注册常规小怪对象池中的活跃实例（用于场景重置、退出树与测试隔离）。
+static func release_all_enemy_pools() -> void:
+	for k: StringName in _registered_enemy_pool_keys:
+		PoolManager.release_all(k)
+
+static func _is_poolable_enemy_data(data: EnemyData) -> bool:
+	if data == null or data.scene == null or data.id == &"" or data.is_elite:
+		return false
+	return not String(data.id).begins_with("boss_")
+
+## 按指定 EnemyData 在主角外环安全位置生成敌人并绑定目标、弹幕容器与动态难度/Heat 倍率（普通小怪优先走 PoolManager 池化复用）。
 func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)) -> EnemyBase:
 	if data == null or data.scene == null or _enemies_container == null or _player == null:
 		return null
-	var inst: Node = data.scene.instantiate()
-	if not (inst is EnemyBase):
-		inst.queue_free()
-		return null
-	var enemy: EnemyBase = inst as EnemyBase
-	enemy.enemy_data = data
+	var enemy: EnemyBase = null
+	var from_pool: bool = false
+	if _is_poolable_enemy_data(data):
+		var pool_key: StringName = get_enemy_pool_key(data.id)
+		if not PoolManager.has_pool(pool_key):
+			if PoolManager.register_scene_pool(pool_key, data.scene, ENEMY_POOL_MAX_PER_KIND, 0, false):
+				if not _registered_enemy_pool_keys.has(pool_key):
+					_registered_enemy_pool_keys.append(pool_key)
+		var pooled_node: Node = PoolManager.acquire(pool_key, _enemies_container)
+		if pooled_node is EnemyBase:
+			enemy = pooled_node as EnemyBase
+			enemy.reset_for_pool(data)
+			from_pool = true
+	if enemy == null:
+		var inst: Node = data.scene.instantiate()
+		if not (inst is EnemyBase):
+			inst.queue_free()
+			return null
+		enemy = inst as EnemyBase
+		enemy.enemy_data = data
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
 	var pos: Vector2 = explicit_pos
 	if is_inf(pos.x) or is_inf(pos.y):
@@ -491,13 +601,17 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
 	enemy.projectile_speed_multiplier = float(heat.get("projectile_speed_mult", 1.0))
 
-	_enemies_container.add_child(enemy)
+	if not from_pool:
+		_enemies_container.add_child(enemy)
 	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
 	if is_boss:
 		var boss_hp_mult: float = float(heat.get("boss_hp_mult", 1.0))
-		if run_victory_sec >= 480.0:
+		if _boss_rush_active:
+			var r_idx: int = clampi(_boss_rush_round - 1, 0, BOSS_RUSH_HP_MULTS.size() - 1)
+			boss_hp_mult *= BOSS_RUSH_HP_MULTS[r_idx]
+		elif run_victory_sec >= 480.0:
 			boss_hp_mult *= STANDARD_10M_BOSS_HP_MULT
-		if boss_hp_mult > 1.0001:
+		if not is_equal_approx(boss_hp_mult, 1.0):
 			enemy.max_hp = maxf(enemy.max_hp * boss_hp_mult, 1.0)
 			enemy.current_hp = enemy.max_hp
 		enemy.ability_cooldown_multiplier = float(heat.get("boss_cooldown_mult", 1.0))
@@ -656,9 +770,80 @@ func spawn_elite_penguin(explicit_pos: Vector2 = Vector2(INF, INF)) -> EnemyElit
 		return spawned as EnemyElitePenguin
 	return null
 
+func _get_boss_rush_data_for_round(round_idx: int) -> EnemyData:
+	match round_idx:
+		2:
+			return _DATA_BOSS_AI_CORE
+		3:
+			return _DATA_BOSS_NAILONG
+		_:
+			return _DATA_BOSS_DDL
+
+func _get_boss_rush_name_for_round(round_idx: int) -> String:
+	match round_idx:
+		2:
+			return EnemyBossAICore.BOSS_DISPLAY_NAME
+		3:
+			return EnemyBossNailong.BOSS_DISPLAY_NAME
+		_:
+			return EnemyBossDDL.BOSS_DISPLAY_NAME
+
+func _step_boss_rush_director(combat_delta: float) -> int:
+	if _boss_defeated_flag and _boss_rush_round >= RunConfig.BOSS_RUSH_TOTAL_ROUNDS:
+		return 0
+	if _boss_rush_intermission_timer > 0.0:
+		_boss_rush_intermission_timer -= combat_delta
+		if _boss_rush_intermission_timer <= 0.0:
+			_boss_rush_intermission_timer = 0.0
+			_boss_rush_round = mini(_boss_rush_round + 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
+			_boss_warning_active = true
+			_boss_warning_timer = BOSS_WARNING_DURATION_SEC
+			_boss_spawned_flag = false
+			_boss_defeated_flag = false
+			boss_warning_started.emit(_get_boss_rush_name_for_round(_boss_rush_round))
+		return 0
+
+	if not _boss_spawned_flag:
+		if _boss_rush_round <= 0:
+			_boss_rush_round = 1
+		if not _boss_warning_active:
+			_boss_warning_active = true
+			_boss_warning_timer = BOSS_WARNING_DURATION_SEC
+			boss_warning_started.emit(_get_boss_rush_name_for_round(_boss_rush_round))
+			return 0
+		_boss_warning_timer -= combat_delta
+		if _boss_warning_timer <= 0.0:
+			_boss_warning_active = false
+			_boss_spawned_flag = true
+			var boss: EnemyBase = _spawn_boss_now()
+			return 1 if boss != null else 0
+		return 0
+
+	_tick_soft_relocate(combat_delta)
+	_boss_rush_escort_timer -= combat_delta
+	if _boss_rush_escort_timer > 0.0:
+		return 0
+	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
+	var live_non_boss: int = maxi(get_live_enemy_count() - (1 if is_boss_active() else 0), 0)
+	var can_spawn: int = mini(3, maxi(BOSS_RUSH_MAX_ESCORTS - live_non_boss, 0))
+	if can_spawn <= 0:
+		return 0
+	var spawned: int = 0
+	for i: int in range(can_spawn):
+		var escort_data: EnemyData = _DATA_SLIME if (i % 2 == 0) else _DATA_WARRIOR
+		if _boss_rush_round == 2:
+			escort_data = _DATA_POPUP if (i % 2 == 0) else _DATA_TURRET
+		elif _boss_rush_round >= 3:
+			escort_data = _DATA_PPT if (i % 2 == 0) else _DATA_VORTEX
+		if spawn_enemy_data(escort_data) != null:
+			spawned += 1
+	return spawned
+
 func _spawn_boss_now() -> EnemyBase:
 	var target_boss_data: EnemyData = _DATA_BOSS_DDL
-	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+	if _boss_rush_active:
+		target_boss_data = _get_boss_rush_data_for_round(maxi(_boss_rush_round, 1))
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		target_boss_data = _DATA_BOSS_AI_CORE
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
 		target_boss_data = _DATA_BOSS_NAILONG
@@ -678,6 +863,9 @@ func _spawn_boss_now() -> EnemyBase:
 		var b3: EnemyBossNailong = spawned as EnemyBossNailong
 		if not b3.summon_requested.is_connected(_on_boss_summon_requested):
 			b3.summon_requested.connect(_on_boss_summon_requested)
+	if _boss_rush_active:
+		var cur_r: int = clampi(_boss_rush_round, 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
+		boss_rush_round_started.emit(cur_r, RunConfig.BOSS_RUSH_TOTAL_ROUNDS, _get_boss_rush_name_for_round(cur_r))
 	boss_spawned.emit(spawned)
 	return spawned
 
@@ -703,8 +891,19 @@ func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
 	if enemy == _active_boss and not _boss_defeated_flag:
 		var defeated_boss: EnemyBase = _active_boss
-		_boss_defeated_flag = true
 		_active_boss = null
+		if _boss_rush_active and _boss_rush_round < RunConfig.BOSS_RUSH_TOTAL_ROUNDS:
+			_boss_spawned_flag = false
+			_boss_defeated_flag = false
+			_boss_rush_intermission_timer = BOSS_RUSH_INTERMISSION_SEC
+			boss_defeated.emit(defeated_boss)
+			boss_rush_intermission_started.emit(
+				_boss_rush_round,
+				RunConfig.BOSS_RUSH_TOTAL_ROUNDS,
+				BOSS_RUSH_INTERMISSION_SEC
+			)
+			return
+		_boss_defeated_flag = true
 		boss_defeated.emit(defeated_boss)
 		if not _victory_emitted:
 			_victory_emitted = true

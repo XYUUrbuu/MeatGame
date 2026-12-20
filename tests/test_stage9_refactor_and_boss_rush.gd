@@ -1,0 +1,398 @@
+extends Node
+## Stage 9 架构重构 + 构筑体验升级 + 20项成就/HUD冷却条 + 《年终述职 · Boss Rush》自动化验收套件（6 组用例）：
+## 1. AutoSkillDirector 拆分委托 + W01(R07)/W03(R03) 双键超进化解耦 + W02/W04 Lv.5 共鸣；
+## 2. 常规小怪 PoolManager 对象池复用 + EnemyBase 空间哈希网格查询；
+## 3. 选卡体验升级：锁定（Lock）、拉黑（Banish）与自动绝技 5 槽位上限；
+## 4. 羁绊 2 阶机制化（雷电冲刺弧光 / 溢疗转护盾 / 第4羁绊控场摸鱼流减CD+真伤）；
+## 5. 20 项成就目录 + HUD 自动绝技冷却胶囊条 + LoadoutSelectScreen Boss Rush 模式入口；
+## 6. 《年终述职 · Boss Rush（三王车轮战）》全流程：开局8连抽 -> DDL -> 中场休整 -> AI核心 -> 中场休整 -> 奶龙 -> 胜利与纪录持久化。
+
+const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _MAIN_MENU_SCENE: PackedScene = preload("res://scenes/ui/main_menu.tscn")
+const _LOADOUT_SCENE: PackedScene = preload("res://scenes/ui/loadout_select_screen.tscn")
+const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
+const _WEAPON_W02: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
+const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
+const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
+const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
+const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
+const _TMP_SAVE_PATH: String = "user://test_stage9_refactor_boss_rush_tmp.json"
+const _LOG_MODULE: String = "TestStage9"
+
+var _passed: int = 0
+var _failed: int = 0
+
+func _ready() -> void:
+	Log.info(_LOG_MODULE, "========== 开始执行 Stage 9 重构与 Boss Rush 验证 ==========")
+	var prev_path: String = SaveManager.get_save_path()
+	var prev_char: RunConfig.CharacterId = RunConfig.selected_character
+	var prev_stage: RunConfig.StageId = RunConfig.selected_stage
+	var prev_mode: RunConfig.StageMode = RunConfig.selected_mode
+
+	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
+	SaveManager.reset_save(true)
+
+	_run_case("AutoSkillDirector_Resonance_And_DualKey_Evo", _test_autoskill_resonance_and_evo)
+	_run_case("Enemy_Pooling_And_Spatial_Grid", _test_enemy_pooling_and_spatial_grid)
+	_run_case("Draft_Lock_Banish_And_AutoSkill_Cap", _test_draft_lock_banish_and_cap)
+	_run_case("Synergy_Tier2_Procs_And_ControlSlacker", _test_synergy_tier2_and_control_slacker)
+	_run_case("Expanded_Achievements_HUD_CD_And_Loadout_Entry", _test_achievements_hud_and_loadout)
+	_run_case("BossRush_Full_3Boss_Gauntlet_And_Record", _test_boss_rush_full_gauntlet)
+
+	RunConfig.selected_character = prev_char
+	RunConfig.selected_stage = prev_stage
+	RunConfig.selected_mode = prev_mode
+	RunConfig.clear_heat_affixes()
+	RunConfig.clear_gemini_contract()
+	_cleanup_tmp_file()
+	SaveManager.set_save_path(prev_path, true)
+	TimeManager.reset()
+	DamagePipeline.reset()
+	Log.info(_LOG_MODULE, "========== 验证汇总: %d 通过 / %d 失败 ==========" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)
+
+func _run_case(label: String, fn: Callable) -> void:
+	SaveManager.reset_save(true)
+	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	RunConfig.selected_mode = RunConfig.StageMode.QUICK_3M
+	RunConfig.clear_heat_affixes()
+	RunConfig.clear_gemini_contract()
+	TimeManager.reset()
+	DamagePipeline.reset()
+	var t0: int = Time.get_ticks_usec()
+	var res_var: Variant = fn.call()
+	var err: String = res_var as String if (res_var is String) else "测试函数运行时异常中止"
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	if err.is_empty():
+		_passed += 1
+		Log.info(_LOG_MODULE, "[PASS] %s (%.3f ms)" % [label, ms])
+	else:
+		_failed += 1
+		Log.error(_LOG_MODULE, "[FAIL] %s -> %s" % [label, err])
+
+func _cleanup_tmp_file() -> void:
+	var abs_p: String = ProjectSettings.globalize_path(_TMP_SAVE_PATH)
+	if FileAccess.file_exists(abs_p):
+		DirAccess.remove_absolute(abs_p)
+
+func _test_autoskill_resonance_and_evo() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+
+	if wc.auto_skill_director == null:
+		arena.free()
+		return "WeaponController.auto_skill_director 未初始化"
+
+	lvl.grant_relic_by_id(&"S04_HUPOWANG")
+	lvl.grant_relic_by_id(&"S11_COME_HERE")
+	var owned_cnt: int = wc.auto_skill_director.get_owned_auto_skill_count()
+	var snaps: Array[Dictionary] = wc.get_auto_skill_hud_snapshots()
+
+	# 验证 W01 主键切换为 R07 后与 W03(R03) 彻底解耦，互不抢钥匙
+	for _i: int in range(5):
+		wc.upgrade_or_add_weapon(_WEAPON_W01)
+		wc.upgrade_or_add_weapon(_WEAPON_W03)
+		wc.upgrade_or_add_weapon(_WEAPON_W02)
+		wc.upgrade_or_add_weapon(_WEAPON_W04)
+	lvl.grant_relic_by_id(&"R07")
+	lvl.grant_relic_by_id(&"R03")
+	lvl.grant_relic_by_id(&"R02")
+	lvl.grant_relic_by_id(&"R04")
+
+	var w01_ready_by_r07: bool = lvl._has_evolution_key_relic(_WEAPON_W01)
+	var w03_ready_by_r03: bool = lvl._has_evolution_key_relic(_WEAPON_W03)
+	var w01_evo_ok: bool = wc.evolve_weapon(&"W01", _WEAPON_W01.evolved_weapon_data)
+	var w03_evo_ok: bool = wc.evolve_weapon(&"W03", _WEAPON_W03.evolved_weapon_data)
+	var w02_res: bool = wc.is_w02_arc_overload_active()
+	var w04_res: bool = wc.is_w04_dual_convoy_active()
+	arena.free()
+
+	if owned_cnt < 2 or snaps.size() < 2:
+		return "AutoSkillDirector 委托状态异常 (owned=%d, snaps=%d)" % [owned_cnt, snaps.size()]
+	if not w01_ready_by_r07 or not w03_ready_by_r03 or not w01_evo_ok or not w03_evo_ok:
+		return "W01(R07)/W03(R03) 解耦超进化失败 (w01_key=%s, w03_key=%s, w01_evo=%s, w03_evo=%s)" % [
+			str(w01_ready_by_r07), str(w03_ready_by_r03), str(w01_evo_ok), str(w03_evo_ok)
+		]
+	if not w02_res or not w04_res:
+		return "W02+R02 / W04+R04 满级隐藏共鸣未激活 (w02=%s, w04=%s)" % [str(w02_res), str(w04_res)]
+	return ""
+
+func _test_enemy_pooling_and_spatial_grid() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	wd.enabled = false
+
+	var e1: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, player.global_position + Vector2(120.0, 0.0))
+	var e2: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, player.global_position + Vector2(-120.0, 40.0))
+	var e3: EnemyBase = wd.spawn_enemy_data(_DATA_WARRIOR, player.global_position + Vector2(0.0, 160.0))
+	var slime_key: StringName = WaveDirector.get_enemy_pool_key(&"slime")
+	var has_pool: bool = PoolManager.has_pool(slime_key)
+	var active_before: int = PoolManager.get_active_count(slime_key)
+	var nearby: Array[EnemyBase] = EnemyBase.query_nearby_enemies(get_tree(), player.global_position, 400.0)
+	var all_alive: Array[EnemyBase] = EnemyBase.get_all_alive_enemies(get_tree())
+
+	# 击杀 1 只史莱姆，触发延迟回收回调并验证回归对象池而不是被销毁
+	var kill_ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 9999.0, 0.0, 1.5, false)
+	DamagePipeline.process_damage(kill_ctx, e1, 1.0, 1.0)
+	if e1.is_dead:
+		e1._despawn_self()
+	var active_after_kill: int = PoolManager.get_active_count(slime_key)
+	var e1_still_valid: bool = is_instance_valid(e1) and not e1.visible
+
+	# 再次生成 1 只史莱姆，验证复用回收节点（实例被重新激活）
+	var e4: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, player.global_position + Vector2(90.0, -90.0))
+	var active_after_reuse: int = PoolManager.get_active_count(slime_key)
+	var reused_alive: bool = e4 != null and e4.is_alive() and e4.visible and e4.current_hp >= e4.max_hp * 0.99
+	var reused_same_instance: bool = (e4 == e1)
+	arena.free()
+
+	if e1 == null or e2 == null or e3 == null or not has_pool or active_before != 2:
+		return "普通小怪对象池初始化或活跃计数异常 (has_pool=%s, active_before=%d)" % [str(has_pool), active_before]
+	if nearby.size() < 3 or all_alive.size() < 3:
+		return "空间哈希网格查询遗漏目标 (nearby=%d, all_alive=%d)" % [nearby.size(), all_alive.size()]
+	if active_after_kill != 1 or not e1_still_valid:
+		return "击杀小怪未正确归还对象池 (active_after_kill=%d, valid_hidden=%s)" % [active_after_kill, str(e1_still_valid)]
+	if active_after_reuse != 2 or not reused_alive or not reused_same_instance:
+		return "回收池实例复用异常 (active=%d, alive=%s, same_inst=%s)" % [
+			active_after_reuse, str(reused_alive), str(reused_same_instance)
+		]
+	return ""
+
+func _test_draft_lock_banish_and_cap() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var screen: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
+	lvl.set_rng_seed(90909)
+
+	lvl.queue_bonus_drafts(1)
+	var choices_0: Array[LevelUpManager.DraftCard] = lvl.get_current_choices()
+	if choices_0.size() < 2 or not screen.is_open():
+		arena.free()
+		return "初始选卡未正常弹出 (choices=%d, open=%s)" % [choices_0.size(), str(screen.is_open())]
+
+	var lock_id: StringName = choices_0[0].id
+	var banish_id: StringName = choices_0[1].id
+	var lock_on: bool = lvl.toggle_lock_choice(0)
+	var banished_ok: bool = lvl.banish_choice(1)
+	var banishes_left: int = lvl.banishes_remaining
+	var reroll_ok: bool = lvl.reroll_current_draft()
+	var choices_after: Array[LevelUpManager.DraftCard] = lvl.get_current_choices()
+	var lock_preserved: bool = false
+	var banish_leaked: bool = false
+	for c: LevelUpManager.DraftCard in choices_after:
+		if c.id == lock_id:
+			lock_preserved = true
+		if c.id == banish_id:
+			banish_leaked = true
+	lvl.apply_choice(0)
+
+	# 塞满 5 个自动绝技槽位，验证不再向牌池投放第 6 个未持有自动绝技
+	var five_auto: Array[StringName] = [
+		&"S04_HUPOWANG",
+		&"S05_SUPER_PIE",
+		&"S06_MEETING_PULL",
+		&"S10_DRAGON_DANMAKU_CARP",
+		&"S11_COME_HERE",
+	]
+	for sid: StringName in five_auto:
+		lvl.grant_relic_by_id(sid)
+	var owned_auto: int = lvl.get_owned_auto_skill_count()
+	var unowned_auto_offered: bool = false
+	for _round: int in range(6):
+		var cands: Array[LevelUpManager.DraftCard] = lvl.generate_draft_choices(4)
+		for cand: LevelUpManager.DraftCard in cands:
+			if LevelUpManager.is_auto_skill_relic_id(cand.id) and not five_auto.has(cand.id):
+				unowned_auto_offered = true
+				break
+		if unowned_auto_offered:
+			break
+	arena.free()
+
+	if not lock_on or not banished_ok or banishes_left != LevelUpManager.DEFAULT_BANISHES_PER_RUN - 1 or not reroll_ok:
+		return "锁定/拉黑/刷新基础调用异常 (lock=%s, banish=%s, left=%d, reroll=%s)" % [
+			str(lock_on), str(banished_ok), banishes_left, str(reroll_ok)
+		]
+	if not lock_preserved or banish_leaked:
+		return "锁定保留或拉黑过滤失效 (lock_preserved=%s, banish_leaked=%s)" % [str(lock_preserved), str(banish_leaked)]
+	if owned_auto != LevelUpManager.MAX_AUTO_SKILL_SLOTS or unowned_auto_offered:
+		return "自动绝技 5 槽位上限未生效 (owned=%d, unowned_offered=%s)" % [owned_auto, str(unowned_auto_offered)]
+	return ""
+
+func _test_synergy_tier2_and_control_slacker() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var syn: SynergyManager = arena.get_node("SynergyManager") as SynergyManager
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd.enabled = false
+
+	# 1) 雷电弹幕流 2 阶（W02 + R01 + R02 + R21 = 4 标签）-> 冲刺触发连锁青雷弧光
+	lvl.grant_relic_by_id(&"R01")
+	lvl.grant_relic_by_id(&"R02")
+	lvl.grant_relic_by_id(&"R21")
+	var e_near: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, player.global_position + Vector2(110.0, 0.0))
+	var hp_before_dash: float = e_near.current_hp
+	player.try_start_dash(Vector2.RIGHT)
+	var thunder_procs: int = syn.thunder_dash_procs_triggered
+	var dash_hurt_enemy: bool = e_near.current_hp < hp_before_dash
+
+	# 2) 摸鱼续命流 2 阶（R21 + R08 + R14 + R24 + S03 >= 4 标签）-> 满血溢疗 60% 转化为临时护盾
+	lvl.grant_relic_by_id(&"R08")
+	lvl.grant_relic_by_id(&"R14")
+	lvl.grant_relic_by_id(&"R24")
+	lvl.grant_relic_by_id(&"S03_DEATH_DEFY")
+	var overheal_ratio: float = player.overheal_to_shield_ratio
+	player.current_hp = player.max_hp
+	player.heal(30.0)
+	var shield_after_overheal: float = player.get_temp_shield_hp()
+
+	# 3) 第 4 羁绊：控场摸鱼流 2 阶 -> 自动绝技 CD -15% + 对减速目标附加 18% 真实派生伤害
+	lvl.grant_relic_by_id(&"S06_MEETING_PULL")
+	lvl.grant_relic_by_id(&"S11_COME_HERE")
+	lvl.grant_relic_by_id(&"S13_TIME_ALMOST_UP")
+	lvl.grant_relic_by_id(&"S16_WINTER_IS_COMING")
+	var ctrl_tier: int = syn.get_synergy_tier(SynergyManager.SYNERGY_CONTROL_SLACKER)
+	var auto_cd_mult: float = wc.auto_skill_director.auto_skill_cooldown_multiplier
+	var e_cc: EnemyBase = wd.spawn_enemy_data(_DATA_WARRIOR, player.global_position + Vector2(-140.0, 0.0))
+	e_cc.max_hp = 500.0
+	e_cc.current_hp = 500.0
+	e_cc.apply_frost_slow(0.5, 3.0)
+	var hit_ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 50.0, 0.0, 1.5, false)
+	DamagePipeline.process_damage(hit_ctx, e_cc, 1.0, 1.0)
+	var cc_procs: int = syn.control_bonus_procs_triggered
+	var cc_extra_dmg_applied: bool = e_cc.current_hp < 448.0
+	arena.free()
+
+	if thunder_procs < 1 or not dash_hurt_enemy:
+		return "雷电弹幕流 2 阶冲刺连锁雷弧未触发 (procs=%d, hurt=%s)" % [thunder_procs, str(dash_hurt_enemy)]
+	if overheal_ratio < 0.59 or shield_after_overheal < 15.0:
+		return "摸鱼续命流 2 阶溢疗转护盾未生效 (ratio=%.2f, shield=%.1f)" % [overheal_ratio, shield_after_overheal]
+	if ctrl_tier < 2 or auto_cd_mult > 0.86 or cc_procs < 1 or not cc_extra_dmg_applied:
+		return "第4羁绊控场摸鱼流异常 (tier=%d, cd_mult=%.2f, cc_procs=%d, extra=%s)" % [
+			ctrl_tier, auto_cd_mult, cc_procs, str(cc_extra_dmg_applied)
+		]
+	return ""
+
+func _test_achievements_hud_and_loadout() -> String:
+	var ach_count: int = SaveManager.ACHIEVEMENT_CATALOG.size()
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	lvl.grant_relic_by_id(&"S03_DEATH_DEFY")
+	lvl.grant_relic_by_id(&"S04_HUPOWANG")
+	hud.refresh_status()
+	var cd_pills: int = hud.get_auto_skill_cd_count()
+	arena.free()
+
+	var menu: Control = _MAIN_MENU_SCENE.instantiate() as Control
+	add_child(menu)
+	menu.free()
+
+	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
+	add_child(loadout)
+	var has_br_btn: bool = loadout.get_boss_rush_mode_button() != null
+	loadout.select_mode(RunConfig.StageMode.BOSS_RUSH)
+	var is_br_selected: bool = RunConfig.is_boss_rush_mode()
+	var mode_label: String = RunConfig.get_mode_label()
+	loadout.free()
+
+	if ach_count != 20:
+		return "成就目录数量未扩展至 20 (实际 %d)" % ach_count
+	if cd_pills < 2:
+		return "CombatHUD 左上角自动绝技冷却胶囊条未显示 (count=%d)" % cd_pills
+	if not has_br_btn or not is_br_selected or not mode_label.contains("Boss Rush"):
+		return "LoadoutSelectScreen Boss Rush 模式入口异常 (btn=%s, selected=%s, label=%s)" % [
+			str(has_br_btn), str(is_br_selected), mode_label
+		]
+	return ""
+
+func _test_boss_rush_full_gauntlet() -> String:
+	RunConfig.set_mode(RunConfig.StageMode.BOSS_RUSH)
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var draft_ui: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
+	var result_ui: RunResultScreen = arena.get_node("RunResultScreen") as RunResultScreen
+	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
+	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	var run_state: RunState = arena.call(&"get_run_state") as RunState
+
+	var started_br: bool = wd.is_boss_rush_mode()
+	var start_gold_ok: bool = run_state.gold >= RunConfig.BOSS_RUSH_START_GOLD
+	var ev_disabled: bool = not ev_dir.enabled
+	var opening_draft_open: bool = draft_ui.is_open()
+	var drafts_completed: int = 0
+	var guard: int = 0
+	while lvl.is_draft_open() and guard < 16:
+		guard += 1
+		if lvl.apply_choice(0) != null:
+			drafts_completed += 1
+	var unpaused_after_drafts: bool = TimeManager.combat_scale > 0.99
+
+	# 第 1 轮：DDL 裁决机
+	run_state.elapsed_sec = 42.5
+	var b1: EnemyBase = wd.advance_boss_rush_intermission_now()
+	var r1_ok: bool = (b1 is EnemyBossDDL) and wd.get_boss_rush_round() == 1
+	player.current_hp = player.max_hp * 0.40
+	var hp_before_inter: float = player.current_hp
+	var gold_before_inter: int = run_state.gold
+	var kill_ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 999999.0, 0.0, 1.5, false)
+	DamagePipeline.process_damage(kill_ctx, b1, 1.0, 1.0)
+	var r1_intermission_ok: bool = (
+		not result_ui.is_open()
+		and wd.is_boss_rush_intermission()
+		and player.current_hp > hp_before_inter
+		and run_state.gold >= gold_before_inter + RunConfig.BOSS_RUSH_INTERMISSION_GOLD
+	)
+	hud.refresh_status()
+	var inter_hud_title: String = hud.get_stage_title_text()
+
+	# 第 2 轮：AI 降本增效核心
+	run_state.elapsed_sec = 98.0
+	var b2: EnemyBase = wd.advance_boss_rush_intermission_now()
+	var r2_ok: bool = (b2 is EnemyBossAICore) and wd.get_boss_rush_round() == 2
+	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
+	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
+
+	# 第 3 轮：暴走奶龙 -> 通关胜利结算 + 最快纪录持久化 + 成就解锁
+	run_state.elapsed_sec = 165.0
+	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
+	var r3_ok: bool = (b3 is EnemyBossNailong) and wd.get_boss_rush_round() == 3
+	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
+
+	var victory_open: bool = result_ui.is_open() and result_ui.was_victory()
+	var endless_hidden_in_br: bool = not result_ui.endless_button.visible
+	var clears_cnt: int = SaveManager.boss_rush_clears
+	var best_sec: float = SaveManager.best_boss_rush_sec
+	var br_ach: bool = SaveManager.is_achievement_unlocked("boss_rush_clear")
+	var nailong_ach: bool = SaveManager.is_achievement_unlocked("boss_nailong_slayer")
+	arena.free()
+
+	if not started_br or not start_gold_ok or not ev_disabled or not opening_draft_open:
+		return "Boss Rush 初始化异常 (br=%s, gold=%s, ev_off=%s, draft_open=%s)" % [
+			str(started_br), str(start_gold_ok), str(ev_disabled), str(opening_draft_open)
+		]
+	if drafts_completed != RunConfig.BOSS_RUSH_START_DRAFTS or not unpaused_after_drafts:
+		return "开局 8 连抽构筑未完整结算 (done=%d, unpaused=%s)" % [drafts_completed, str(unpaused_after_drafts)]
+	if not r1_ok or not r1_intermission_ok or not inter_hud_title.contains("年终述职"):
+		return "第 1 轮 DDL 或中场休整异常 (r1=%s, inter=%s, hud=%s)" % [str(r1_ok), str(r1_intermission_ok), inter_hud_title]
+	if not r2_ok or not r2_intermission_ok:
+		return "第 2 轮 AI 核心或中场休整异常 (r2=%s, inter2=%s)" % [str(r2_ok), str(r2_intermission_ok)]
+	if not r3_ok or not victory_open or not endless_hidden_in_br:
+		return "第 3 轮奶龙或最终胜利结算异常 (r3=%s, vic=%s, no_endless=%s)" % [str(r3_ok), str(victory_open), str(endless_hidden_in_br)]
+	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach:
+		return "Boss Rush 纪录或成就持久化异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s)" % [
+			clears_cnt, best_sec, str(br_ach), str(nailong_ach)
+		]
+	return ""

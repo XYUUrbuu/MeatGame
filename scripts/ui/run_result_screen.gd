@@ -90,7 +90,8 @@ func show_result(
 	boss_defeated: bool = false,
 	stage_progress_pct: float = 0.0,
 	already_in_endless: bool = false,
-	gold_to_credit: int = -1
+	gold_to_credit: int = -1,
+	boss_rush_new_record: bool = false
 ) -> void:
 	if _is_open:
 		return
@@ -101,30 +102,39 @@ func show_result(
 
 	var stage_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
 	var boss_title: String = String(stage_cfg.get("boss_name", EnemyBossDDL.BOSS_DISPLAY_NAME))
-	if is_victory and boss_defeated:
+	var is_boss_rush: bool = RunConfig.is_boss_rush_mode()
+	var elapsed_i: int = int(floorf(run_state.elapsed_sec)) if run_state != null else 0
+	var mins: int = elapsed_i / 60
+	var secs: int = elapsed_i % 60
+	if is_boss_rush and is_victory and boss_defeated:
+		title_label.text = "👑 年终述职 S 级通过 · 三王全破！"
+	elif is_victory and boss_defeated:
 		title_label.text = "终局 Boss 已击破 · 准点下班！"
 	elif is_victory:
 		title_label.text = "今日需求已交付 · 试玩通关！"
+	elif is_boss_rush:
+		title_label.text = "述职答辩未通过 · 强制休整"
 	elif already_in_endless:
 		title_label.text = "无尽加班力竭 · 载誉下线"
 	else:
 		title_label.text = "加班过劳 · 强制下线"
 	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
 
-	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless)
+	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless) and (not is_boss_rush)
 	endless_button.visible = can_enter_endless
-	if can_enter_endless:
+	if is_boss_rush and is_victory and boss_defeated:
+		subtitle_label.text = "三王车轮战完美通关（DDL 裁决机 → AI 核心 → 暴走奶龙）· 用时 %02d:%02d" % [mins, secs]
+	elif can_enter_endless:
 		subtitle_label.text = "成功斩杀【%s】— 可选择「自愿加班」挑战无尽模式，或直接再来一局" % boss_title
 	elif is_victory:
 		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
+	elif is_boss_rush:
+		subtitle_label.text = "止步【%s】— 按 Enter 重新挑战三王车轮战" % wave_title
 	elif already_in_endless:
 		subtitle_label.text = "止步【%s】— 按 Enter 立刻开启新一轮加班" % wave_title
 	else:
 		subtitle_label.text = "止步【%s】（关卡进度 %.0f%%）— 按 Enter 立刻重开" % [wave_title, clampf(stage_progress_pct, 0.0, 100.0)]
 
-	var elapsed_i: int = int(floorf(run_state.elapsed_sec)) if run_state != null else 0
-	var mins: int = elapsed_i / 60
-	var secs: int = elapsed_i % 60
 	var graze_cnt: int = int(run_state.telemetry.get("graze_count", 0)) if run_state != null else 0
 	var dash_cnt: int = int(run_state.telemetry.get("dash_count", 0)) if run_state != null else 0
 	var graze_pct: float = (float(graze_cnt) / float(maxi(dash_cnt, 1))) * 100.0 if dash_cnt > 0 else 0.0
@@ -143,6 +153,10 @@ func show_result(
 		unlock_note += "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]"
 	if bool(_last_recorded_summary.get("unlocked_stage3", false)):
 		unlock_note += "\n[color=#4dff88]🌴 已自动解锁新关卡：第三关 · 奶龙热带雨林秘境！[/color]"
+	if is_boss_rush and is_victory and boss_defeated:
+		unlock_note += "\n[color=#ffd859]👑 年终述职 Boss Rush 通关奖励：+%d 金币！[/color]" % RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD
+		if boss_rush_new_record:
+			unlock_note += "\n[color=#4dff88]✨ 刷新最快年终述职纪录：%02d:%02d！[/color]" % [mins, secs]
 	if heat_level > 0:
 		unlock_note += "\n[color=#ff6482]🔥 加班热度 Lv.%d（结算金币 ×%.2f，额外 +%d）[/color]" % [
 			heat_level,
