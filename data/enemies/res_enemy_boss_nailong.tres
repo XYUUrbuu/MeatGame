@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"boss_nailong"
 is_elite = true
-max_hp = 6200.0
-move_speed = 94.0
-contact_damage = 38.0
+max_hp = 20500.0
+move_speed = 98.0
+contact_damage = 48.0
 exp_value = 260
 spawn_cost = 99.0
 scene = ExtResource("2_scene")

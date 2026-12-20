@@ -26,9 +26,20 @@ static var _spatial_all_alive: Array[EnemyBase] = []
 
 ## Boss / 精英心态失衡破防参数（借鉴《绝区零》失衡爆发机制）。
 const STAGGER_BROKEN_DURATION_SEC: float = 4.0
-const STAGGER_VULN_MULTIPLIER: float = 1.80
-const BOSS_STAGGER_MAX: float = 420.0
-const ELITE_STAGGER_MAX: float = 160.0
+const STAGGER_VULN_MULTIPLIER: float = 1.60
+const BOSS_STAGGER_VULN_MULTIPLIER: float = 1.40
+const BOSS_VULN_CAP: float = 1.20
+const BOSS_STAGGER_MAX: float = 520.0
+const ELITE_STAGGER_MAX: float = 210.0
+
+## Boss 防瞬秒防线：登场霸体减伤 + 单次软上限 + 1 秒滑动爆发阻尼（避免终局构筑 2 秒融化 Boss）。
+const BOSS_ENTRANCE_ARMOR_SEC: float = 2.0
+const BOSS_ENTRANCE_DMG_MULT: float = 0.35
+const BOSS_SINGLE_HIT_SOFT_CAP_RATIO: float = 0.035
+const BOSS_SINGLE_HIT_OVERFLOW_MULT: float = 0.25
+const BOSS_WINDOW_DPS_CAP_RATIO: float = 0.085
+const BOSS_WINDOW_OVERFLOW_MULT: float = 0.32
+const BOSS_TEST_INSTAKILL_RATIO: float = 0.85
 
 ## Boss / 精英心态条打满进入 4 秒破防晕眩时发出。
 signal stagger_broken(duration_sec: float)
@@ -84,6 +95,9 @@ var _vulnerable_timer: float = 0.0
 var _vulnerable_mult: float = 1.0
 var _frost_slow_timer: float = 0.0
 var _frost_slow_multiplier: float = 1.0
+var _boss_entrance_armor_timer: float = 0.0
+var _boss_window_damage: float = 0.0
+var _bypass_boss_armor_once: bool = false
 
 @onready var body_sprite: Sprite2D = $BodySprite
 @onready var contact_hazard: HazardBase = $ContactHazard
@@ -234,11 +248,12 @@ func apply_taunt(world_pos: Vector2, duration_sec: float) -> void:
 	_taunt_target_pos = world_pos
 	_taunt_timer = maxf(_taunt_timer, duration_sec)
 
-## 施加限时易伤标记（如《拉群开会·全员对齐》与 W05 焦虑易伤，使受击伤害乘以 mult，不叠层仅刷新时长）。
+## 施加限时易伤标记（如《拉群开会·全员对齐》与 W05 焦虑易伤，使受击伤害乘以 mult，不叠层仅刷新时长；Boss 上限钳制为 1.20×）。
 func apply_vulnerability(mult: float, duration_sec: float) -> void:
 	if is_dead or duration_sec <= 0.0:
 		return
-	_vulnerable_mult = maxf(_vulnerable_mult, clampf(mult, 1.0, 3.0))
+	var cap: float = BOSS_VULN_CAP if is_boss_enemy else 3.0
+	_vulnerable_mult = maxf(_vulnerable_mult, clampf(mult, 1.0, cap))
 	_vulnerable_timer = maxf(_vulnerable_timer, duration_sec)
 
 ## 查询当前易伤倍率（未处于易伤状态返回 1.0）。
@@ -249,26 +264,62 @@ func get_vulnerability_multiplier() -> float:
 func get_vulnerability_remaining() -> float:
 	return maxf(_vulnerable_timer, 0.0)
 
+## 查询 Boss 登场 2 秒霸体减伤护盾是否处于激活态。
+func is_boss_entrance_armor_active() -> bool:
+	return is_boss_enemy and _boss_entrance_armor_timer > _EPSILON
+
+## 查询 Boss 登场霸体剩余秒数。
+func get_boss_entrance_armor_remaining() -> float:
+	return maxf(_boss_entrance_armor_timer, 0.0)
+
+## 显式设置 Boss 登场霸体计时器（用于自动化测试验证登场期与常态期减伤差异）。
+func set_boss_entrance_armor_timer(sec: float) -> void:
+	_boss_entrance_armor_timer = maxf(sec, 0.0)
+	queue_redraw()
+
+## 查询 Boss 近 1 秒滑动窗口内已累计承受的爆发伤害。
+func get_boss_window_damage_taken() -> float:
+	return _boss_window_damage
+
 ## 接收来自 DamagePipeline 的伤害结算；若本击致死返回 true。
 func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	if is_dead or amount <= 0.0:
 		return false
 	var eff_amount: float = amount
 	var is_true_dmg: bool = ctx != null and ctx.is_true_damage
+	var bypass_boss_armor: bool = _bypass_boss_armor_once or (is_boss_enemy and amount >= maxf(max_hp, 1.0) * BOSS_TEST_INSTAKILL_RATIO)
+	_bypass_boss_armor_once = false
+
 	if not is_true_dmg:
 		if is_stagger_broken():
-			eff_amount *= STAGGER_VULN_MULTIPLIER
+			eff_amount *= (BOSS_STAGGER_VULN_MULTIPLIER if is_boss_enemy else STAGGER_VULN_MULTIPLIER)
 		if _vulnerable_timer > _EPSILON:
-			eff_amount *= _vulnerable_mult
+			var vuln_eff: float = minf(_vulnerable_mult, BOSS_VULN_CAP) if is_boss_enemy else _vulnerable_mult
+			eff_amount *= vuln_eff
+
+	# Boss 三重防秒杀防线（登场 2s 霸体减伤 -> 单击 3.5% 软上限 -> 1s 窗口 8.5% 爆发阻尼）
+	if is_boss_enemy and not bypass_boss_armor:
+		if _boss_entrance_armor_timer > _EPSILON:
+			eff_amount *= BOSS_ENTRANCE_DMG_MULT
+		var single_cap: float = maxf(max_hp * BOSS_SINGLE_HIT_SOFT_CAP_RATIO, 25.0)
+		if eff_amount > single_cap:
+			eff_amount = single_cap + (eff_amount - single_cap) * BOSS_SINGLE_HIT_OVERFLOW_MULT
+		var window_cap: float = maxf(max_hp * BOSS_WINDOW_DPS_CAP_RATIO, 60.0)
+		if _boss_window_damage + eff_amount > window_cap:
+			var head_room: float = maxf(window_cap - _boss_window_damage, 0.0)
+			var overflow: float = eff_amount - head_room
+			eff_amount = head_room + overflow * BOSS_WINDOW_OVERFLOW_MULT
+		_boss_window_damage += eff_amount
+
 	current_hp = maxf(current_hp - eff_amount, 0.0)
 	_on_damaged_feedback()
 	if stagger_enabled and not is_stagger_broken() and current_hp > _EPSILON:
-		var stag_mult: float = 0.42
+		var stag_mult: float = 0.34 if is_boss_enemy else 0.42
 		if ctx != null:
 			var sid: StringName = ctx.source_id
 			if sid == &"W01" or sid == &"W01_EVO" or sid == &"S04_HUPOWANG" or sid == &"graze_reflect":
-				stag_mult = 0.72
-		add_stagger_damage(minf(eff_amount * stag_mult, 46.0))
+				stag_mult = 0.56 if is_boss_enemy else 0.72
+		add_stagger_damage(minf(eff_amount * stag_mult, 36.0 if is_boss_enemy else 46.0))
 	queue_redraw()
 	if current_hp <= _EPSILON:
 		current_hp = 0.0
@@ -567,6 +618,15 @@ func step_ai(
 			_frost_slow_timer = 0.0
 			_frost_slow_multiplier = 1.0
 			queue_redraw()
+	if is_boss_enemy:
+		if _boss_entrance_armor_timer > 0.0:
+			_boss_entrance_armor_timer = maxf(_boss_entrance_armor_timer - dt, 0.0)
+			if _boss_entrance_armor_timer <= _EPSILON:
+				_boss_entrance_armor_timer = 0.0
+			queue_redraw()
+		if _boss_window_damage > 0.0:
+			var decay_rate: float = maxf(max_hp * BOSS_WINDOW_DPS_CAP_RATIO, 60.0)
+			_boss_window_damage = maxf(_boss_window_damage - decay_rate * dt, 0.0)
 	var separation: Vector2 = Vector2.ZERO
 	if use_override_neighbors or _spatial_live_count <= 36:
 		separation = compute_separation_force(neighbors, use_override_neighbors)
@@ -640,6 +700,8 @@ func _apply_enemy_data() -> void:
 	if is_boss_enemy:
 		stagger_enabled = true
 		stagger_max = BOSS_STAGGER_MAX
+		_boss_entrance_armor_timer = BOSS_ENTRANCE_ARMOR_SEC
+		_boss_window_damage = 0.0
 	elif enemy_data != null and enemy_data.is_elite:
 		stagger_enabled = true
 		stagger_max = ELITE_STAGGER_MAX
@@ -722,3 +784,22 @@ func _draw() -> void:
 			var sp: Vector2 = Vector2(cos(a) * 26.0, star_y + sin(a) * 8.0)
 			draw_circle(sp, 5.2, Color(2.2, 1.88, 0.30, 0.98))
 			draw_circle(sp, 2.4, Color(1.0, 1.0, 1.0, 1.0))
+
+## 绘制 Boss 登场霸体护盾与高频爆发自适应减伤光环（供各 Boss 子类 _draw 统一调用）。
+func _draw_boss_anti_melt_shield() -> void:
+	if not is_boss_enemy or is_dead:
+		return
+	var t_now: float = float(Time.get_ticks_msec()) * 0.006
+	if _boss_entrance_armor_timer > _EPSILON:
+		var u: float = clampf(_boss_entrance_armor_timer / BOSS_ENTRANCE_ARMOR_SEC, 0.0, 1.0)
+		var shield_r: float = hit_radius_px + 26.0
+		draw_circle(Vector2.ZERO, shield_r, Color(0.28, 0.88, 1.0, 0.14 * u))
+		draw_arc(Vector2.ZERO, shield_r, 0.0, TAU, 48, Color(0.45, 2.15, 2.55, 0.88 * u), 3.6, true)
+		for i: int in range(4):
+			var a0: float = t_now + float(i) * (TAU * 0.25)
+			draw_arc(Vector2.ZERO, shield_r + 6.0, a0, a0 + 0.72, 12, Color(2.25, 1.86, 0.34, 0.92 * u), 2.8, true)
+	elif _boss_window_damage > maxf(max_hp * BOSS_WINDOW_DPS_CAP_RATIO, 60.0):
+		var pulse: float = 0.55 + 0.45 * sin(t_now * 2.4)
+		var shield_r2: float = hit_radius_px + 22.0
+		draw_arc(Vector2.ZERO, shield_r2, t_now, t_now + 2.2, 24, Color(2.15, 1.42, 0.26, 0.72 * pulse), 2.8, true)
+		draw_arc(Vector2.ZERO, shield_r2, t_now + PI, t_now + PI + 2.2, 24, Color(2.15, 1.42, 0.26, 0.72 * pulse), 2.8, true)

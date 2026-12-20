@@ -594,7 +594,7 @@ func _test_s15_nah_id_win_skill() -> String:
 	if absf(player.get_hurtbox_scale_factor() - PlayerController.NAH_ID_WIN_HURTBOX_SCALE) > 0.02:
 		await _dispose_node(arena)
 		return "S15_NAH_ID_WIN 未缩小受击盒（scale=%.2f）" % player.get_hurtbox_scale_factor()
-	if wc.bonus_damage_multiplier < dmg_before + 0.25 or player.get_base_crit_chance() < crit_before + 0.19:
+	if wc.bonus_damage_multiplier < dmg_before + 0.17 or player.get_base_crit_chance() < crit_before + 0.115:
 		await _dispose_node(arena)
 		return "S15_NAH_ID_WIN 伤害或暴击增益未生效"
 	if split_legs.is_empty():
@@ -876,7 +876,7 @@ func _test_r23_r26_combat_stats() -> String:
 	if not lum.grant_relic_by_id(&"R24"):
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R24) 失败"
-	if wc.bonus_damage_multiplier < dmg0 + 0.155 or player.get_effective_dash_cooldown() >= dash_cd0 - 0.01 or lum.gold_gain_multiplier < gold0 + 0.195:
+	if wc.bonus_damage_multiplier < dmg0 + 0.095 or player.get_effective_dash_cooldown() >= dash_cd0 - 0.01 or lum.gold_gain_multiplier < gold0 + 0.175:
 		var err_r24: String = "R24 属性未生效（dmg=%.2f->%.2f, dash_cd=%.2f->%.2f, gold=%.2f->%.2f）" % [dmg0, wc.bonus_damage_multiplier, dash_cd0, player.get_effective_dash_cooldown(), gold0, lum.gold_gain_multiplier]
 		await _dispose_node(arena)
 		return err_r24
@@ -887,7 +887,7 @@ func _test_r23_r26_combat_stats() -> String:
 	if not lum.grant_relic_by_id(&"R25"):
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R25) 失败"
-	if player.get_effective_move_speed() < spd0 + 27.0 or wc.bonus_cooldown_multiplier >= cd0 - 0.01 or player.get_pickup_radius_px() < pr1 + 44.0:
+	if player.get_effective_move_speed() < spd0 + 21.0 or wc.bonus_cooldown_multiplier >= cd0 - 0.01 or player.get_pickup_radius_px() < pr1 + 34.0:
 		var err_r25: String = "R25 属性未生效（spd=%.1f->%.1f, cd_mult=%.3f->%.3f, pickup=%.1f->%.1f）" % [spd0, player.get_effective_move_speed(), cd0, wc.bonus_cooldown_multiplier, pr1, player.get_pickup_radius_px()]
 		await _dispose_node(arena)
 		return err_r25
@@ -899,7 +899,7 @@ func _test_r23_r26_combat_stats() -> String:
 	if not lum.grant_relic_by_id(&"R26"):
 		await _dispose_node(arena)
 		return "grant_relic_by_id(R26) 失败"
-	if player.get_base_crit_chance() < crit0 + 0.095 or lum.xp_gain_multiplier < xp0 + 0.145 or lum.gold_gain_multiplier < gold1 + 0.145 or wc.bonus_projectile_size_multiplier < psize0 + 0.095:
+	if player.get_base_crit_chance() < crit0 + 0.065 or lum.xp_gain_multiplier < xp0 + 0.115 or lum.gold_gain_multiplier < gold1 + 0.145 or wc.bonus_projectile_size_multiplier < psize0 + 0.075:
 		var err_r26: String = "R26 属性未生效（crit=%.2f->%.2f, xp=%.2f->%.2f, gold=%.2f->%.2f, size=%.2f->%.2f）" % [crit0, player.get_base_crit_chance(), xp0, lum.xp_gain_multiplier, gold1, lum.gold_gain_multiplier, psize0, wc.bonus_projectile_size_multiplier]
 		await _dispose_node(arena)
 		return err_r26
@@ -1164,13 +1164,13 @@ func _test_s18_no_such_person_skill() -> String:
 	low_e1.position = player.global_position + Vector2(150.0, -40.0)
 	enemies_root.add_child(low_e1)
 	low_e1.max_hp = 500.0
-	low_e1.current_hp = 120.0  # 24% <= 30% -> 应直接秒杀注销
+	low_e1.current_hp = 100.0  # 20% <= 24% -> 应直接秒杀注销
 
 	var low_e2: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	low_e2.position = player.global_position + Vector2(160.0, 45.0)
 	enemies_root.add_child(low_e2)
 	low_e2.max_hp = 500.0
-	low_e2.current_hp = 140.0  # 28% <= 30% -> 应直接秒杀注销
+	low_e2.current_hp = 115.0  # 23% <= 24% -> 应直接秒杀注销
 
 	var high_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	high_e.position = player.global_position + Vector2(-160.0, 10.0)

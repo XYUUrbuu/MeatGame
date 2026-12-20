@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"danmaku_turret"
 is_elite = false
-max_hp = 92.0
-move_speed = 86.0
-contact_damage = 11.0
+max_hp = 145.0
+move_speed = 92.0
+contact_damage = 15.0
 exp_value = 9
 spawn_cost = 1.6
 scene = ExtResource("2_scene")

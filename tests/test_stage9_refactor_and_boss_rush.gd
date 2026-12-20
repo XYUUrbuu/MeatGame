@@ -38,6 +38,7 @@ func _ready() -> void:
 	_run_case("Synergy_Tier2_Procs_And_ControlSlacker", _test_synergy_tier2_and_control_slacker)
 	_run_case("Expanded_Achievements_HUD_CD_And_Loadout_Entry", _test_achievements_hud_and_loadout)
 	_run_case("BossRush_Full_3Boss_Gauntlet_And_Record", _test_boss_rush_full_gauntlet)
+	_run_case("Balance_RarityPyramid_And_BossAntiMelt", _test_balance_rarity_and_boss_anti_melt)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -273,9 +274,9 @@ func _test_synergy_tier2_and_control_slacker() -> String:
 
 	if thunder_procs < 1 or not dash_hurt_enemy:
 		return "雷电弹幕流 2 阶冲刺连锁雷弧未触发 (procs=%d, hurt=%s)" % [thunder_procs, str(dash_hurt_enemy)]
-	if overheal_ratio < 0.59 or shield_after_overheal < 15.0:
+	if overheal_ratio < 0.49 or shield_after_overheal < 14.0:
 		return "摸鱼续命流 2 阶溢疗转护盾未生效 (ratio=%.2f, shield=%.1f)" % [overheal_ratio, shield_after_overheal]
-	if ctrl_tier < 2 or auto_cd_mult > 0.86 or cc_procs < 1 or not cc_extra_dmg_applied:
+	if ctrl_tier < 2 or auto_cd_mult > 0.89 or cc_procs < 1 or not cc_extra_dmg_applied:
 		return "第4羁绊控场摸鱼流异常 (tier=%d, cd_mult=%.2f, cc_procs=%d, extra=%s)" % [
 			ctrl_tier, auto_cd_mult, cc_procs, str(cc_extra_dmg_applied)
 		]
@@ -344,10 +345,10 @@ func _test_boss_rush_full_gauntlet() -> String:
 			drafts_completed += 1
 	var unpaused_after_drafts: bool = TimeManager.combat_scale > 0.99
 
-	# 第 1 轮：强化版 DDL 裁决机（1.90x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
+	# 第 1 轮：强化版 DDL 裁决机（1.55x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
 	run_state.elapsed_sec = 42.5
 	var b1: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r1_hp_ok: bool = (b1 is EnemyBossDDL) and b1.max_hp >= 4600.0 * 1.85 and wd.get_boss_rush_round() == 1
+	var r1_hp_ok: bool = (b1 is EnemyBossDDL) and b1.max_hp >= 13500.0 * 1.50 and wd.get_boss_rush_round() == 1
 	var r1_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
 	b1.current_hp = b1.max_hp * 0.40
 	wd.step_director(0.25)
@@ -369,10 +370,10 @@ func _test_boss_rush_full_gauntlet() -> String:
 	hud.refresh_status()
 	var inter_hud_title: String = hud.get_stage_title_text()
 
-	# 第 2 轮：强化版 AI 降本增效核心（2.45x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
+	# 第 2 轮：强化版 AI 降本增效核心（1.95x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
 	run_state.elapsed_sec = 98.0
 	var b2: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 5500.0 * 2.40 and wd.get_boss_rush_round() == 2
+	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 16800.0 * 1.90 and wd.get_boss_rush_round() == 2
 	var r2_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
 	var b2_speed_before_enrage: float = b2.move_speed
 	wd.step_director(RunConfig.BOSS_RUSH_PAR_TIME_SEC + 1.0)
@@ -380,10 +381,10 @@ func _test_boss_rush_full_gauntlet() -> String:
 	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
 	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
 
-	# 第 3 轮：强化版暴走奶龙（3.20x HP + 自动切入三关热带雨林秘境 + 终局绩效评定与纪录持久化）
+	# 第 3 轮：强化版暴走奶龙（2.40x HP + 自动切入三关热带雨林秘境 + 终局绩效评定与纪录持久化）
 	run_state.elapsed_sec = 165.0
 	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r3_hp_ok: bool = (b3 is EnemyBossNailong) and b3.max_hp >= 6200.0 * 3.15 and wd.get_boss_rush_round() == 3
+	var r3_hp_ok: bool = (b3 is EnemyBossNailong) and b3.max_hp >= 20500.0 * 2.35 and wd.get_boss_rush_round() == 3
 	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
 	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
 
@@ -418,5 +419,60 @@ func _test_boss_rush_full_gauntlet() -> String:
 	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach or not stage_restored:
 		return "Boss Rush 纪录/成就/关卡恢复异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s, restored=%s)" % [
 			clears_cnt, best_sec, str(br_ach), str(nailong_ach), str(stage_restored)
+		]
+	return ""
+
+func _test_balance_rarity_and_boss_anti_melt() -> String:
+	# 1) 验证全部 34 件遗物/技能遵循合理肉鸽稀有度金字塔，且 R21 影分身升格为传说（上限 2 层）
+	var counts: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
+	var r21_ok: bool = false
+	for path: String in LevelUpManager.DEFAULT_RELIC_PATHS:
+		var res: Resource = ResourceLoader.load(path)
+		if res is RelicData:
+			var r: RelicData = res as RelicData
+			counts[r.rarity] = int(counts.get(r.rarity, 0)) + 1
+			if r.id == &"R21":
+				r21_ok = (r.rarity == 3 and r.max_stacks == 2)
+	var pyramid_ok: bool = (
+		int(counts[0]) >= 6
+		and int(counts[1]) >= 10
+		and int(counts[2]) >= 6
+		and int(counts[3]) >= 5
+		and int(counts[3]) <= 8
+	)
+	if not pyramid_ok or not r21_ok:
+		return "稀有度金字塔或 R21 评级异常 (counts=%s, r21_ok=%s)" % [str(counts), str(r21_ok)]
+
+	# 2) 验证 Boss 防瞬秒防线：登场 2s 霸体减伤 + 易伤上限 1.20× + 1s 窗口爆发阻尼
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd.enabled = false
+	var boss: EnemyBase = wd.force_spawn_boss()
+	var base_hp_ok: bool = boss != null and boss.max_hp >= 13500.0
+	var entrance_on: bool = boss != null and boss.is_boss_entrance_armor_active()
+	boss.apply_vulnerability(2.5, 4.0)
+	var vuln_capped: bool = boss.get_vulnerability_multiplier() <= EnemyBase.BOSS_VULN_CAP + 0.001
+
+	# 登场护盾期吃一发 3000 原始爆发伤害 -> 受 65% 登场减伤 + 3.5% 单击软上限压制，掉血应 < 8% MaxHP
+	var hp0: float = boss.current_hp
+	var burst_ctx: AttackContext = DamagePipeline.create_primary_context(&"S17_DAIPAI", 3000.0, 0.0, 1.5, false)
+	DamagePipeline.process_damage(burst_ctx, boss, 1.0, 1.0)
+	var entrance_loss_ratio: float = (hp0 - boss.current_hp) / maxf(boss.max_hp, 1.0)
+	var entrance_mitigated: bool = boss.is_alive() and entrance_loss_ratio < 0.08
+
+	# 解除登场霸体后同帧连续灌入 6 发 1200 爆发（合计 7200 原始伤害）-> 1 秒窗口自适应阻尼应阻止被瞬间融化
+	boss.set_boss_entrance_armor_timer(0.0)
+	var hp_mid: float = boss.current_hp
+	for _i: int in range(6):
+		var hit_c: AttackContext = DamagePipeline.create_primary_context(&"S10_DRAGON_DANMAKU_CARP", 1200.0, 0.0, 1.5, false)
+		DamagePipeline.process_damage(hit_c, boss, 1.0, 1.0)
+	var window_loss: float = hp_mid - boss.current_hp
+	var window_mitigated: bool = boss.is_alive() and window_loss < 3200.0 and boss.current_hp > boss.max_hp * 0.65
+	arena.free()
+
+	if not base_hp_ok or not entrance_on or not vuln_capped or not entrance_mitigated or not window_mitigated:
+		return "Boss 防瞬秒护甲异常 (hp_ok=%s, ent=%s, vuln_cap=%s, ent_loss=%.3f, win_loss=%.1f)" % [
+			str(base_hp_ok), str(entrance_on), str(vuln_capped), entrance_loss_ratio, window_loss
 		]
 	return ""

@@ -6,7 +6,7 @@ const ART_PATH_POPUP: String = "res://assets/art/spr_enemy_popup_bomber.png"
 const ARM_TRIGGER_RANGE_PX: float = 105.0
 const ARM_DURATION_SEC: float = 0.75
 const BLAST_RADIUS_PX: float = 112.0
-const BLAST_DAMAGE: float = 27.5
+const BLAST_DAMAGE: float = 32.0
 
 enum BehaviorState {
 	CHASE = 0,
@@ -21,9 +21,9 @@ var _arm_timer: float = 0.0
 var _wobble_phase: float = 0.0
 
 func _init() -> void:
-	max_hp = 62.0
-	move_speed = 182.0
-	contact_damage = 14.0
+	max_hp = 95.0
+	move_speed = 192.0
+	contact_damage = 18.0
 	hit_radius_px = 19.0
 	separation_radius_px = 42.0
 	separation_strength = 125.0

@@ -8,7 +8,7 @@ const VORTEX_DURATION_SEC: float = 1.60
 const VORTEX_PULL_RADIUS_PX: float = 245.0
 const VORTEX_PULL_STRENGTH_PX: float = 88.0
 const PULSE_RADIUS_PX: float = 155.0
-const PULSE_DAMAGE: float = 17.5
+const PULSE_DAMAGE: float = 22.0
 const VORTEX_COOLDOWN_SEC: float = 2.05
 
 enum BehaviorState {
@@ -25,9 +25,9 @@ var _vortex_started_count: int = 0
 var _pulse_detonated_count: int = 0
 
 func _init() -> void:
-	max_hp = 140.0
-	move_speed = 126.0
-	contact_damage = 15.0
+	max_hp = 225.0
+	move_speed = 134.0
+	contact_damage = 20.0
 	hit_radius_px = 22.0
 	separation_radius_px = 52.0
 	separation_strength = 135.0

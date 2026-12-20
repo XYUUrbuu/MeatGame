@@ -650,7 +650,7 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 		var boss_cd_mult: float = float(heat.get("boss_cooldown_mult", 1.0))
 		if _boss_rush_active:
 			var spec: Dictionary = RunConfig.get_boss_rush_round_spec(maxi(_boss_rush_round, 1))
-			boss_hp_mult *= float(spec.get("hp_mult", 1.90))
+			boss_hp_mult *= float(spec.get("hp_mult", 1.55))
 			boss_cd_mult *= float(spec.get("cd_mult", 0.84))
 			enemy.projectile_speed_multiplier *= float(spec.get("proj_speed_mult", 1.10))
 			enemy.move_speed *= float(spec.get("move_speed_mult", 1.08))

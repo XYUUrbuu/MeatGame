@@ -460,17 +460,17 @@ func _test_meme_assets_and_new_relics() -> void:
 					manager.apply_choice(target_idx)
 					_expect_eq(manager.get_relic_stacks(r.id), 1, "选中新遗物 %s 后层数应为 1" % String(r.id))
 
-	_expect(player.get_effective_move_speed() > init_speed + 40.0, "R15+R19+R20 应显著提升基础移速 (+48 px/s)")
-	_expect(player.get_base_crit_chance() > init_crit + 0.23, "R18+R19 应显著提升暴击率 (+24%)")
-	_expect(player.get_pickup_radius_px() > init_pickup + 80.0, "R16+R17 应显著提升磁吸半径 (+85px)")
-	_expect(manager.xp_gain_multiplier >= 1.25 - 0.001, "R16 应提升经验倍率至至少 1.25x")
+	_expect(player.get_effective_move_speed() > init_speed + 38.0, "R15+R19+R20 应显著提升基础移速 (+42 px/s)")
+	_expect(player.get_base_crit_chance() > init_crit + 0.16, "R18+R19 应显著提升暴击率 (+17%)")
+	_expect(player.get_pickup_radius_px() > init_pickup + 70.0, "R16+R17 应显著提升磁吸半径 (+75px)")
+	_expect(manager.xp_gain_multiplier >= 1.20 - 0.001, "R16 应提升经验倍率至至少 1.20x")
 	_expect(manager.kill_heal_per_enemy >= 1.0 - 0.001, "R17 应提供击杀回血 +1 HP")
-	_expect(weapons.get_effective_weapon_damage(&"W01") > init_dmg * 1.35, "R15+R18+R20 应提升全局武器伤害 (+40%)")
-	_expect(weapons.get_effective_weapon_cooldown(&"W01") < init_cd * 0.88, "R16+R20 应缩短全局武器冷却 (-16%)")
+	_expect(weapons.get_effective_weapon_damage(&"W01") > init_dmg * 1.25, "R15+R18+R20 应提升全局武器伤害 (+27%)")
+	_expect(weapons.get_effective_weapon_cooldown(&"W01") < init_cd * 0.90, "R16+R20 应缩短全局武器冷却 (-11%)")
 	_expect_eq(weapons.bonus_projectile_count, 1, "R21 影分身连射应使 bonus_projectile_count +1")
-	_expect_approx(weapons.bonus_projectile_size_multiplier, 1.35, 0.001, "R22 哆啦放大灯应使子弹体积倍率变为 1.35x")
+	_expect_approx(weapons.bonus_projectile_size_multiplier, 1.25, 0.001, "R22 哆啦放大灯应使子弹体积倍率变为 1.25x")
 
-	# 实射 W02 验证 R21（单次 2 发子弹）与 R22（判定半径由 10px 放大至 13.5px）
+	# 实射 W02 验证 R21（单次 2 发子弹）与 R22（判定半径由 9.0px 放大至 11.25px）
 	weapons.add_weapon(_W02_DATA, true)
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
 	_expect(weapons.fire_weapon_now(&"W02", 0.99, 0.99, [], true), "附加 R21/R22 后释放 W02 应成功")
@@ -481,10 +481,10 @@ func _test_meme_assets_and_new_relics() -> void:
 		for child: Node in pool_container.get_children():
 			if child is PlayerProjectile and (child as CanvasItem).visible:
 				var p: PlayerProjectile = child as PlayerProjectile
-				if absf(p.hit_radius_px - 12.15) <= 0.05:
+				if absf(p.hit_radius_px - 11.25) <= 0.05:
 					enlarged_ok = true
 					break
-	_expect(enlarged_ok, "R22 生效后发射的键帽弹幕半径必须放大至 12.15px (9.0 * 1.35)")
+	_expect(enlarged_ok, "R22 生效后发射的键帽弹幕半径必须放大至 11.25px (9.0 * 1.25)")
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
 	_expect(not TimeManager.is_paused(), "全部新遗物测试选卡结束后应恢复非暂停态")
 

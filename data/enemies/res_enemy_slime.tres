@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"slime"
 is_elite = false
-max_hp = 74.0
-move_speed = 104.0
-contact_damage = 11.0
+max_hp = 115.0
+move_speed = 112.0
+contact_damage = 14.0
 exp_value = 1
 spawn_cost = 1.0
 scene = ExtResource("2_scene")

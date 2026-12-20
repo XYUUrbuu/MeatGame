@@ -19,7 +19,7 @@ const SPIRAL_WAVE_INTERVAL_SEC: float = 0.34
 const SPIRAL_WAVE_COUNT: int = 3
 const SPIRAL_BULLET_SPEED_PX: float = 265.0
 const SPIRAL_BULLET_RADIUS_PX: float = 13.0
-const SPIRAL_BULLET_DAMAGE: float = 20.0
+const SPIRAL_BULLET_DAMAGE: float = 24.0
 
 const DASH_WINDUP_SEC: float = 0.75
 const DASH_DURATION_SEC: float = 0.48
@@ -27,7 +27,7 @@ const DASH_SPEED_PX: float = 520.0
 
 const MINE_WINDUP_SEC: float = 1.05
 const MINE_RADIUS_PX: float = 78.0
-const MINE_DAMAGE: float = 25.0
+const MINE_DAMAGE: float = 30.0
 
 enum BehaviorState {
 	CHASE = 0,
@@ -61,9 +61,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 4600.0
-	move_speed = 92.0
-	contact_damage = 32.0
+	max_hp = 13500.0
+	move_speed = 96.0
+	contact_damage = 40.0
 	hit_radius_px = 52.0
 	separation_radius_px = 110.0
 	separation_strength = 40.0
@@ -108,7 +108,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackCo
 		apply_knockback(knockback)
 	var hp_before: float = current_hp
 	var eff_ctx: AttackContext = ctx if ctx != null else AttackContext.new()
+	_bypass_boss_armor_once = true
 	var killed: bool = apply_damage(amount, eff_ctx)
+	_bypass_boss_armor_once = false
 	var dealt: float = maxf(hp_before - current_hp, 0.0)
 	if killed:
 		EventBus.enemy_killed.emit(self, eff_ctx, global_position)
@@ -358,6 +360,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, 32.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, hit_radius_px * 1.15, Color(0.02, 0.03, 0.06, 0.70))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_boss_anti_melt_shield()
 
 func _ensure_boss_badge() -> void:
 	if get_node_or_null(^"BossBadge") != null:

@@ -152,7 +152,7 @@ func _test_boss_stagger_and_fever() -> String:
 	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var fever: FeverSystem = arena.get_node("FeverSystem") as FeverSystem
 
-	# 1. Boss 失衡破防 + 1.8× 易伤验证
+	# 1. Boss 失衡破防 + 1.4× 易伤验证
 	var boss: EnemyBase = wd.force_spawn_boss()
 	if boss == null or not boss.stagger_enabled:
 		await _dispose_arena(arena)
@@ -165,13 +165,13 @@ func _test_boss_stagger_and_fever() -> String:
 		await _dispose_arena(arena)
 		return "Boss 失衡值打满后未进入破防晕眩状态"
 	hud.refresh_status()
-	if not hud.get_boss_stagger_text().contains("1.8"):
+	if not hud.get_boss_stagger_text().contains("1.4"):
 		await _dispose_arena(arena)
-		return "Boss 破防时 HUD 失衡条未展示 1.8× 易伤提示: %s" % hud.get_boss_stagger_text()
+		return "Boss 破防时 HUD 失衡条未展示 1.4× 易伤提示: %s" % hud.get_boss_stagger_text()
 	var hp_before_broken: float = boss.current_hp
 	boss.apply_damage(100.0, null)
 	var broken_dealt: float = hp_before_broken - boss.current_hp
-	if broken_dealt < normal_dealt * 1.75:
+	if broken_dealt < normal_dealt * 1.35:
 		await _dispose_arena(arena)
 		return "Boss 破防易伤倍率异常（normal=%.1f broken=%.1f）" % [normal_dealt, broken_dealt]
 

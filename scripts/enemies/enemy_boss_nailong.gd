@@ -21,7 +21,7 @@ const LAUGH_WAVE_COUNT_P1: int = 3
 const LAUGH_WAVE_COUNT_P2: int = 4
 const LAUGH_BULLET_SPEED_PX: float = 280.0
 const LAUGH_BULLET_RADIUS_PX: float = 13.0
-const LAUGH_BULLET_DAMAGE: float = 22.0
+const LAUGH_BULLET_DAMAGE: float = 28.0
 
 const BELLY_WINDUP_SEC: float = 0.72
 const BELLY_DURATION_SEC: float = 0.46
@@ -29,7 +29,7 @@ const BELLY_SPEED_PX: float = 540.0
 
 const STOMP_WINDUP_SEC: float = 1.00
 const STOMP_RADIUS_PX: float = 84.0
-const STOMP_DAMAGE: float = 28.0
+const STOMP_DAMAGE: float = 35.0
 
 enum BehaviorState {
 	CHASE = 0,
@@ -63,9 +63,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 6200.0
-	move_speed = 94.0
-	contact_damage = 38.0
+	max_hp = 20500.0
+	move_speed = 98.0
+	contact_damage = 48.0
 	hit_radius_px = 56.0
 	separation_radius_px = 115.0
 	separation_strength = 40.0
@@ -117,7 +117,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackCo
 		apply_knockback(knockback)
 	var hp_before: float = current_hp
 	var eff_ctx: AttackContext = ctx if ctx != null else AttackContext.new()
+	_bypass_boss_armor_once = true
 	var killed: bool = apply_damage(amount, eff_ctx)
+	_bypass_boss_armor_once = false
 	var dealt: float = maxf(hp_before - current_hp, 0.0)
 	if killed:
 		EventBus.enemy_killed.emit(self, eff_ctx, global_position)
@@ -379,6 +381,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, 38.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, hit_radius_px * 1.15, Color(0.02, 0.03, 0.06, 0.72))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_boss_anti_melt_shield()
 
 func _ensure_boss_badge() -> void:
 	if get_node_or_null(^"BossBadge") != null:

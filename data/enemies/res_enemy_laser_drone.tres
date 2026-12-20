@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"laser_drone"
 is_elite = false
-max_hp = 98.0
-move_speed = 110.0
-contact_damage = 12.0
+max_hp = 156.0
+move_speed = 118.0
+contact_damage = 16.0
 exp_value = 10
 spawn_cost = 2.2
 scene = ExtResource("2_scene")

@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"popup_bomber"
 is_elite = false
-max_hp = 62.0
-move_speed = 182.0
-contact_damage = 14.0
+max_hp = 95.0
+move_speed = 192.0
+contact_damage = 18.0
 exp_value = 7
 spawn_cost = 1.3
 scene = ExtResource("2_scene")

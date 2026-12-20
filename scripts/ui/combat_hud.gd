@@ -939,7 +939,7 @@ func _build_overlay_widgets() -> void:
 	_boss_hp_text_label.add_theme_constant_override(&"outline_size", 4)
 	_boss_hp_canvas.add_child(_boss_hp_text_label)
 
-	# ZZZ 风格 Boss 失衡破防条（黄色蓄满 -> 4.0s 1.8× 易伤爆发窗口）
+	# ZZZ 风格 Boss 失衡破防条（黄色蓄满 -> 4.0s 1.4× 易伤爆发窗口）
 	_boss_stagger_canvas = Control.new()
 	_boss_stagger_canvas.custom_minimum_size = Vector2(520.0, 14.0)
 	_boss_stagger_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1267,11 +1267,11 @@ func _refresh_stage_and_boss_bars() -> void:
 			_boss_hp_canvas.queue_redraw()
 		if _boss_stagger_label != null and _boss_stagger_canvas != null:
 			if _active_boss.is_stagger_broken():
-				_boss_stagger_label.text = "💥 失衡破防 %.1fs · 1.8× 易伤爆发！" % _active_boss.stagger_broken_timer
+				_boss_stagger_label.text = "💥 失衡破防 %.1fs · 1.4× 易伤爆发！" % _active_boss.stagger_broken_timer
 				_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.34, 1.0))
 			else:
 				var st_pct: int = int(roundf(_active_boss.get_stagger_ratio() * 100.0))
-				_boss_stagger_label.text = "失衡值 %d%%（满槽破防 1.8× 易伤）" % st_pct
+				_boss_stagger_label.text = "失衡值 %d%%（满槽破防 1.4× 易伤）" % st_pct
 				_boss_stagger_label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.66, 0.96))
 			_boss_stagger_canvas.queue_redraw()
 	elif _stage_panel != null and _stage_panel.visible and _wave_director != null:

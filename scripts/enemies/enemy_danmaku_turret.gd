@@ -9,7 +9,7 @@ const WINDUP_DURATION_SEC: float = 0.45
 const FIRE_COOLDOWN_SEC: float = 2.10
 const BULLET_SPEED_PX: float = 295.0
 const BULLET_RADIUS_PX: float = 9.0
-const BULLET_DAMAGE: float = 15.0
+const BULLET_DAMAGE: float = 18.0
 const BULLET_LIFETIME_SEC: float = 6.5
 const SPREAD_STEP_RAD: float = 0.24
 
@@ -28,9 +28,9 @@ var _state_timer: float = 0.65
 var _shots_fired_total: int = 0
 
 func _init() -> void:
-	max_hp = 92.0
-	move_speed = 86.0
-	contact_damage = 11.0
+	max_hp = 145.0
+	move_speed = 92.0
+	contact_damage = 15.0
 	hit_radius_px = 21.0
 	separation_radius_px = 54.0
 	separation_strength = 135.0

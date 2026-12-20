@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"elite_penguin"
 is_elite = true
-max_hp = 680.0
-move_speed = 148.0
-contact_damage = 25.0
+max_hp = 1480.0
+move_speed = 158.0
+contact_damage = 32.0
 exp_value = 48
 spawn_cost = 6.0
 scene = ExtResource("2_scene")

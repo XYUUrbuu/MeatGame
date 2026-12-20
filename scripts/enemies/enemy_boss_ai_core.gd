@@ -18,7 +18,7 @@ const LASER_WINDUP_SEC: float = 0.85
 const LASER_DURATION_SEC: float = 1.60
 const LASER_LENGTH_PX: float = 780.0
 const LASER_HALF_WIDTH_PX: float = 16.0
-const LASER_DAMAGE: float = 22.5
+const LASER_DAMAGE: float = 28.0
 const LASER_ROT_SPEED_P1: float = 0.52
 const LASER_ROT_SPEED_P2: float = 0.76
 
@@ -28,7 +28,7 @@ const FAN_WAVE_COUNT_P1: int = 3
 const FAN_WAVE_COUNT_P2: int = 4
 const FAN_BULLET_SPEED_PX: float = 290.0
 const FAN_BULLET_RADIUS_PX: float = 13.0
-const FAN_BULLET_DAMAGE: float = 20.0
+const FAN_BULLET_DAMAGE: float = 25.0
 
 const SWARM_WINDUP_SEC: float = 0.60
 
@@ -62,9 +62,9 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 5500.0
-	move_speed = 86.0
-	contact_damage = 35.0
+	max_hp = 16800.0
+	move_speed = 90.0
+	contact_damage = 44.0
 	hit_radius_px = 54.0
 	separation_radius_px = 115.0
 	separation_strength = 40.0
@@ -112,7 +112,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackCo
 		apply_knockback(knockback)
 	var hp_before: float = current_hp
 	var eff_ctx: AttackContext = ctx if ctx != null else AttackContext.new()
+	_bypass_boss_armor_once = true
 	var killed: bool = apply_damage(amount, eff_ctx)
+	_bypass_boss_armor_once = false
 	var dealt: float = maxf(hp_before - current_hp, 0.0)
 	if killed:
 		EventBus.enemy_killed.emit(self, eff_ctx, global_position)
@@ -345,6 +347,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, 34.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, hit_radius_px * 1.15, Color(0.02, 0.04, 0.08, 0.72))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_boss_anti_melt_shield()
 
 func _ensure_boss_badge() -> void:
 	if get_node_or_null(^"BossBadge") != null:

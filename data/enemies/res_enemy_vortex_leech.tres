@@ -7,9 +7,9 @@
 script = ExtResource("1_enemy")
 id = &"vortex_leech"
 is_elite = false
-max_hp = 140.0
-move_speed = 126.0
-contact_damage = 15.0
+max_hp = 225.0
+move_speed = 134.0
+contact_damage = 20.0
 exp_value = 10
 spawn_cost = 2.0
 scene = ExtResource("2_scene")

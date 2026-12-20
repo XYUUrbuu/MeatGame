@@ -389,9 +389,9 @@ func _test_s22_crazy_thursday() -> String:
 	rs.gold = 60
 	var crate3: SkillCrazyThursdayEntity = wc.trigger_crazy_thursday_airdrop(player.global_position + Vector2(260.0, 0.0))
 	crate3.trigger_pickup(SkillCrazyThursdayEntity.RewardKind.CRAZY_CRIT)
-	if player.get_temp_crit_bonus() < 0.59 or wc.get_temp_attack_speed_cooldown_multiplier() > 0.81:
+	if player.get_temp_crit_bonus() < 0.34 or wc.get_temp_attack_speed_cooldown_multiplier() > 0.81:
 		await _dispose_node(arena)
-		return "S22 疯狂暴击时刻未正确赋予 +60%% 暴击率与 +25%% 攻速"
+		return "S22 疯狂暴击时刻未正确赋予 +35%% 暴击率与 +25%% 攻速"
 	for _c3: int in range(10):
 		if not is_instance_valid(crate3):
 			break

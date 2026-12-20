@@ -15,7 +15,7 @@ const GUARD_DAMAGE_MULTIPLIER: float = 0.50
 const VOLLEY_COUNT: int = 6
 const VOLLEY_BULLET_SPEED_PX: float = 215.0
 const VOLLEY_BULLET_RADIUS_PX: float = 11.5
-const VOLLEY_BULLET_DAMAGE: float = 18.0
+const VOLLEY_BULLET_DAMAGE: float = 22.0
 const VOLLEY_SPREAD_STEP_RAD: float = 0.21
 
 enum BehaviorState {
@@ -43,9 +43,9 @@ var _pulse_phase: float = 0.0
 var _grace_label: Label = null
 
 func _init() -> void:
-	max_hp = 680.0
-	move_speed = 148.0
-	contact_damage = 25.0
+	max_hp = 1480.0
+	move_speed = 158.0
+	contact_damage = 32.0
 	hit_radius_px = 30.0
 	separation_radius_px = 68.0
 	separation_strength = 115.0
