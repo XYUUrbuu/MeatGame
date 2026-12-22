@@ -297,7 +297,7 @@ func get_hud_cooldown_snapshots() -> Array[Dictionary]:
 	if _come_here_level > 0:
 		out.append({"id": &"S11_COME_HERE", "label": "过来", "level": _come_here_level, "remaining": _come_here_cooldown, "total": get_come_here_cooldown(), "accent": Color(0.36, 0.94, 1.0, 1.0)})
 	if _cyber_dragon_level > 0:
-		out.append({"id": &"S10_DRAGON_DANMAKU_CARP", "label": "游龙", "level": _cyber_dragon_level, "remaining": _cyber_dragon_cooldown, "total": get_cyber_dragon_cooldown(), "accent": Color(1.0, 0.72, 0.24, 1.0)})
+		out.append({"id": &"S10_DRAGON_DANMAKU_CARP", "label": "狗奶", "level": _cyber_dragon_level, "remaining": _cyber_dragon_cooldown, "total": get_cyber_dragon_cooldown(), "accent": Color(1.0, 0.72, 0.24, 1.0)})
 	if _hupowang_level > 0:
 		out.append({"id": &"S04_HUPOWANG", "label": "虎破", "level": _hupowang_level, "remaining": _hupowang_cooldown, "total": get_hupowang_cooldown(), "accent": Color(1.0, 0.66, 0.18, 1.0)})
 	if _super_pie_level > 0:

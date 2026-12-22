@@ -91,7 +91,7 @@ func _ready() -> void:
 	if is_inside_tree():
 		AudioManager.play_sfx(&"sfx_wpn_katana", 0.14, -2.0, 0.05)
 		if palette_variant == 0:
-			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -52.0), "锦鲤龙魂·游龙斩!", Color(2.35, 1.85, 0.32, 1.0), 27)
+			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -52.0), "100% 野生狗奶!", Color(2.35, 1.85, 0.32, 1.0), 27)
 	queue_redraw()
 
 func _process(delta: float) -> void:

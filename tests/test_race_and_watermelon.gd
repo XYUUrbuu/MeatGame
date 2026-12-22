@@ -338,4 +338,26 @@ func _test_codex_and_draft_s23() -> String:
 	var rd: RelicData = res as RelicData
 	if rd.id != &"S23_CANT_OUTRUN_ME" or rd.display_name != "你跑不过你信吗":
 		return "S23 资源名称或 ID 不匹配 (id=%s, name=%s)" % [String(rd.id), rd.display_name]
+
+	# 验证 S10 / R02 / R03 / R04 / R07 最新改名与新高清西瓜精灵加载
+	var expected_names: Dictionary = {
+		"res://data/relics/res_relic_s10_cyber_dragon.tres": "野生狗奶",
+		"res://data/relics/res_relic_r02_arc_coil.tres": "想吃电了",
+		"res://data/relics/res_relic_r03_cyber_beads.tres": "功德+1",
+		"res://data/relics/res_relic_r04_isekai_form.tres": "来异世界入口",
+		"res://data/relics/res_relic_r07_red_scarf.tres": "我**妈",
+	}
+	for p_str: String in expected_names.keys():
+		var r_loaded: Resource = ResourceLoader.load(p_str)
+		if not (r_loaded is RelicData):
+			return "无法加载资源: %s" % p_str
+		var want_n: String = String(expected_names[p_str])
+		if (r_loaded as RelicData).display_name != want_n:
+			return "%s display_name 应为 %s (got %s)" % [p_str, want_n, (r_loaded as RelicData).display_name]
+
+	WatermelonTarget.clear_texture_cache()
+	var w_tex: Texture2D = WatermelonTarget.get_whole_texture()
+	var h_tex: Texture2D = WatermelonTarget.get_half_texture()
+	if w_tex == null or w_tex.get_width() != 256 or h_tex == null or h_tex.get_width() != 256:
+		return "高清赛璐璐西瓜整瓜/半瓜精灵未正确加载"
 	return ""

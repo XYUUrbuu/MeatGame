@@ -476,7 +476,7 @@ func _resolve_source_display_name(sid: StringName) -> String:
 		&"S06_MEETING_PULL":
 			return "拉群开会·全员对齐"
 		&"S10_DRAGON_DANMAKU_CARP":
-			return "赛博锦鲤龙魂"
+			return "野生狗奶"
 		&"S11_COME_HERE":
 			return "你过来啊！"
 		&"S12_LOVE_MYSELF":

@@ -2,9 +2,16 @@ class_name WatermelonTarget
 extends EnemyBase
 ## 买瓜突发事件可切西瓜目标（继承 EnemyBase，天然兼容全部武器/弹道/技能劈砍，也支持主角冲刺/贴脸一刀切开）。
 ##
-## 静止且无接触伤害；被任意武器命中或主角贴身/冲刺掠过即劈成两半飞溅，触发 watermelon_sliced 信号。
+## 使用高清赛璐璐透明底西瓜立绘（vfx_evt_melon_prop.png）与多汁半瓜切面（vfx_evt_melon_half.png）；
+## 静止且无接触伤害，被任意武器命中或主角贴身/冲刺掠过即劈成两半飞溅，触发 watermelon_sliced 信号。
 
 const DEFAULT_HITS_REQUIRED: int = 1
+const WHOLE_TEX_PATH: String = "res://assets/art/vfx_evt_melon_prop.png"
+const HALF_TEX_PATH: String = "res://assets/art/vfx_evt_melon_half.png"
+const DISPLAY_SIZE_PX: float = 82.0
+
+static var _cached_whole_tex: Texture2D = null
+static var _cached_half_tex: Texture2D = null
 
 signal watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2)
 
@@ -12,8 +19,36 @@ var melon_index: int = 1
 var hits_required: int = DEFAULT_HITS_REQUIRED
 var hits_remaining: int = DEFAULT_HITS_REQUIRED
 
+var _whole_tex: Texture2D = null
+var _half_tex: Texture2D = null
 var _pulse_phase: float = 0.0
 var _hit_flash_timer: float = 0.0
+
+static func _load_tex_safe(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = ResourceLoader.load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
+static func get_whole_texture() -> Texture2D:
+	if _cached_whole_tex == null:
+		_cached_whole_tex = _load_tex_safe(WHOLE_TEX_PATH)
+	return _cached_whole_tex
+
+static func get_half_texture() -> Texture2D:
+	if _cached_half_tex == null:
+		_cached_half_tex = _load_tex_safe(HALF_TEX_PATH)
+	return _cached_half_tex
+
+static func clear_texture_cache() -> void:
+	_cached_whole_tex = null
+	_cached_half_tex = null
 
 func _init() -> void:
 	max_hp = float(DEFAULT_HITS_REQUIRED)
@@ -43,6 +78,8 @@ func _ready() -> void:
 	current_hp = float(hits_remaining)
 	contact_damage = 0.0
 	knockback_resistance = 1.0
+	_whole_tex = get_whole_texture()
+	_half_tex = get_half_texture()
 	if body_sprite != null:
 		body_sprite.visible = false
 	if contact_hazard != null:
@@ -58,6 +95,10 @@ func configure_melon(p_index: int, p_hits_required: int = DEFAULT_HITS_REQUIRED)
 	hits_remaining = hits_required
 	max_hp = float(hits_required)
 	current_hp = float(hits_remaining)
+	if _whole_tex == null:
+		_whole_tex = get_whole_texture()
+	if _half_tex == null:
+		_half_tex = get_half_texture()
 	queue_redraw()
 
 func step_ai(dt: float, _neighbors: Array = [], _use_move_and_slide: bool = false, _raw_delta: float = -1.0) -> void:
@@ -108,86 +149,73 @@ func _spawn_split_halves_vfx(world_pos: Vector2) -> void:
 	var host: Node = get_parent()
 	if host == null:
 		return
+	var half_tex: Texture2D = _half_tex if _half_tex != null else get_half_texture()
 	for side_sgn: float in [-1.0, 1.0]:
 		var half: Node2D = Node2D.new()
-		half.position = world_pos + Vector2(side_sgn * 6.0, -12.0)
+		half.position = world_pos + Vector2(side_sgn * 8.0, -16.0)
 		half.z_index = ENEMY_Z_INDEX + 8
-		half.draw.connect(func() -> void:
-			# 鲜红瓜瓤半圆 + 翠绿瓜皮外弧 + 黑色西瓜籽
-			var rind_pts: PackedVector2Array = PackedVector2Array()
-			var flesh_pts: PackedVector2Array = PackedVector2Array()
-			var start_a: float = 0.0 if side_sgn < 0.0 else PI
-			var end_a: float = PI if side_sgn < 0.0 else TAU
-			for k: int in range(13):
-				var ang: float = lerpf(start_a, end_a, float(k) / 12.0)
-				rind_pts.append(Vector2.from_angle(ang) * 26.0)
-				flesh_pts.append(Vector2.from_angle(ang) * 21.0)
-			half.draw_colored_polygon(rind_pts, Color(0.14, 0.68, 0.24, 1.0))
-			half.draw_colored_polygon(flesh_pts, Color(1.0, 0.24, 0.30, 1.0))
-			for seed_off: Vector2 in [Vector2(-7.0, 8.0), Vector2(0.0, 11.0), Vector2(7.0, 8.0)]:
-				var sp: Vector2 = seed_off if side_sgn < 0.0 else Vector2(seed_off.x, -seed_off.y)
-				half.draw_circle(sp, 2.2, Color(0.06, 0.04, 0.06, 0.95))
-		)
+		if half_tex != null:
+			var spr: Sprite2D = Sprite2D.new()
+			spr.texture = half_tex
+			var scale_val: float = 64.0 / float(maxi(half_tex.get_width(), 1))
+			spr.scale = Vector2(scale_val, scale_val)
+			spr.rotation = -0.35 if side_sgn < 0.0 else (PI + 0.35)
+			half.add_child(spr)
+		else:
+			half.draw.connect(func() -> void:
+				half.draw_circle(Vector2.ZERO, 22.0, Color(1.0, 0.24, 0.30, 1.0))
+			)
+			half.queue_redraw()
 		host.add_child(half)
-		half.queue_redraw()
 		var tw: Tween = half.create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(half, "position", half.position + Vector2(side_sgn * 56.0, -28.0), 0.42).set_ease(Tween.EASE_OUT)
-		tw.tween_property(half, "rotation", side_sgn * 1.45, 0.42).set_ease(Tween.EASE_OUT)
-		tw.tween_property(half, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
+		tw.tween_property(half, "position", half.position + Vector2(side_sgn * 62.0, -34.0), 0.48).set_ease(Tween.EASE_OUT)
+		tw.tween_property(half, "rotation", side_sgn * 1.65, 0.48).set_ease(Tween.EASE_OUT)
+		tw.tween_property(half, "modulate:a", 0.0, 0.48).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(half.queue_free)
 
 func _draw() -> void:
 	if is_dead:
 		return
 	var pulse: float = 0.55 + 0.45 * sin(_pulse_phase + float(melon_index))
-	var bob: float = sin(_pulse_phase * 0.8 + float(melon_index) * 1.3) * 3.5
+	var bob: float = sin(_pulse_phase * 0.8 + float(melon_index) * 1.3) * 4.0
 
-	# 冲天翠绿红芯信标光柱，确保全图 5 个西瓜远距离一眼辨识
+	# 冲天翠绿信标光柱，确保全图 5 个西瓜远距离一眼辨识
 	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-22.0, 12.0),
-		Vector2(22.0, 12.0),
-		Vector2(42.0, -280.0),
-		Vector2(-42.0, -280.0),
+		Vector2(-24.0, 14.0),
+		Vector2(24.0, 14.0),
+		Vector2(44.0, -280.0),
+		Vector2(-44.0, -280.0),
 	])
-	draw_colored_polygon(beam, Color(0.22, 0.96, 0.46, 0.16 + 0.10 * pulse))
+	draw_colored_polygon(beam, Color(0.24, 0.98, 0.48, 0.14 + 0.09 * pulse))
 
-	# 地面双层目标环
-	draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.46))
-	draw_circle(Vector2.ZERO, hit_radius_px * 1.05, Color(0.18, 0.92, 0.42, 0.16 + 0.08 * pulse))
-	draw_arc(Vector2.ZERO, hit_radius_px * 1.08, 0.0, TAU, 36, Color(0.28, 1.0, 0.52, 0.96), 3.6, true)
-	draw_arc(Vector2.ZERO, hit_radius_px * (0.72 + 0.18 * pulse), 0.0, TAU, 28, Color(1.0, 0.28, 0.36, 0.90), 2.4, true)
+	# 地面双层目标脉冲环 + 柔和接地阴影
+	draw_set_transform(Vector2(0.0, 20.0), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, hit_radius_px * 1.12, Color(0.18, 0.92, 0.42, 0.15 + 0.08 * pulse))
+	draw_arc(Vector2.ZERO, hit_radius_px * 1.14, 0.0, TAU, 36, Color(0.28, 1.0, 0.52, 0.96), 3.6, true)
+	draw_arc(Vector2.ZERO, hit_radius_px * (0.76 + 0.16 * pulse), 0.0, TAU, 28, Color(1.0, 0.30, 0.38, 0.88), 2.4, true)
+	draw_circle(Vector2.ZERO, 28.0, Color(0.02, 0.04, 0.03, 0.45))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 卡通高饱和大西瓜本体（深绿底 + 亮绿条纹 + 瓜蒂 + 高光）
-	var center: Vector2 = Vector2(0.0, -14.0 + bob)
-	var flash_mul: Color = Color(1.65, 1.65, 1.65, 1.0) if _hit_flash_timer > 0.0 else Color.WHITE
-	draw_set_transform(center, 0.0, _squash_scale)
-	# 粗黑卡通描边
-	draw_circle(Vector2.ZERO, 31.0, Color(0.04, 0.06, 0.04, 0.98))
-	# 亮绿主瓜皮
-	draw_circle(Vector2.ZERO, 27.5, Color(0.26, 0.84, 0.34, 1.0) * flash_mul)
-	# 深墨绿经典西瓜花纹竖条
-	for sx: float in [-16.0, -6.0, 6.0, 16.0]:
-		var stripe: PackedVector2Array = PackedVector2Array([
-			Vector2(sx * 0.55, -24.0),
-			Vector2(sx + 3.5, -9.0),
-			Vector2(sx - 2.0, 0.0),
-			Vector2(sx + 3.0, 10.0),
-			Vector2(sx * 0.55, 24.0),
-		])
-		draw_polyline(stripe, Color(0.06, 0.36, 0.14, 0.96), 4.6, true)
-	# 顶部卷曲小瓜蒂
-	draw_polyline(
-		PackedVector2Array([Vector2(0.0, -27.0), Vector2(3.0, -35.0), Vector2(10.0, -37.0), Vector2(13.0, -32.0)]),
-		Color(0.32, 0.78, 0.22, 1.0),
-		4.0,
-		true
-	)
-	# 顶部高光反光点
-	draw_circle(Vector2(-9.5, -11.5), 6.2, Color(0.86, 1.0, 0.88, 0.62))
-	draw_circle(Vector2(-13.5, -4.0), 2.8, Color(0.86, 1.0, 0.88, 0.55))
+	# 高清透明底赛璐璐大西瓜精灵本体（带微幅晃动 + 受击闪白 + 柔光描影）
+	var center: Vector2 = Vector2(0.0, -18.0 + bob)
+	var sway_rot: float = sin(_pulse_phase * 0.65 + float(melon_index)) * 0.06
+	var flash_mul: Color = Color(1.65, 1.65, 1.65, 1.0) if _hit_flash_timer > 0.0 else Color(1.05, 1.06, 1.04, 1.0)
+	draw_set_transform(center, sway_rot, _squash_scale)
+	var tex: Texture2D = _whole_tex if _whole_tex != null else get_whole_texture()
+	if tex != null:
+		var half_sz: float = DISPLAY_SIZE_PX * 0.5
+		var glow_sz: float = DISPLAY_SIZE_PX * 1.08
+		draw_texture_rect(
+			tex,
+			Rect2(-glow_sz * 0.5, -glow_sz * 0.5, glow_sz, glow_sz),
+			false,
+			Color(0.32, 1.85, 0.62, 0.28 + 0.14 * pulse)
+		)
+		draw_texture_rect(tex, Rect2(-half_sz, -half_sz, DISPLAY_SIZE_PX, DISPLAY_SIZE_PX), false, flash_mul)
+	else:
+		draw_circle(Vector2.ZERO, 28.0, Color(0.26, 0.84, 0.34, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var font: Font = ThemeDB.fallback_font
-	draw_string(font, Vector2(-64.0, -56.0 + bob), "🍉 西瓜 #%d" % melon_index, HORIZONTAL_ALIGNMENT_CENTER, 128.0, 16, Color(0.45, 1.0, 0.62, 1.0))
+	draw_string(font, Vector2(-64.0, -64.0 + bob), "🍉 西瓜 #%d" % melon_index, HORIZONTAL_ALIGNMENT_CENTER, 128.0, 16, Color(0.48, 1.0, 0.64, 1.0))

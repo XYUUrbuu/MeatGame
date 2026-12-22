@@ -268,6 +268,6 @@ func _test_result_review_and_settings() -> String:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	if not review_text.contains("绩效评级") or not review_text.contains("赛博锦鲤龙魂") or not review_text.contains("构筑建议"):
+	if not review_text.contains("绩效评级") or not review_text.contains("野生狗奶") or not review_text.contains("构筑建议"):
 		return "RunResultScreen 未正确展示基于单局遥测的 Gemini AI 毒舌绩效评审: %s" % review_text
 	return ""

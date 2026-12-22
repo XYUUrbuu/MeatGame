@@ -9,6 +9,6 @@ rarity = 1
 max_stacks = 1
 internal_cooldown = 0.12
 tags = Array[StringName]([&"rapid", &"lightning"])
-display_name = "高压电弧线圈"
+display_name = "想吃电了"
 description_bbcode = "全局武器冷却缩短 [color=#4dff88]-12%[/color]，全局武器伤害提升 [color=#4dff88]+8%[/color]，并解锁【雷霆弹幕】羁绊充能。"
 evolution_preview = "与 W02 满级 Lv.5 触发隐藏共鸣【电弧超载】：每第 4 轮额外射出 2 发穿透电弧高爆键帽！"

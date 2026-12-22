@@ -66,7 +66,7 @@ func _ready() -> void:
 	if _spark_phases.is_empty():
 		_init_sparks()
 	if is_inside_tree():
-		var pop_label: String = "热血沸腾!" if _stacks <= 1 else "热血沸腾 ×%d!" % _stacks
+		var pop_label: String = "我**妈!" if _stacks <= 1 else "我**妈 ×%d!" % _stacks
 		VFXManager.spawn_comic_pop(
 			global_position + Vector2(0.0, -148.0),
 			pop_label,
