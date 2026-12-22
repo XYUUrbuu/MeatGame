@@ -113,6 +113,8 @@ signal draft_applied(card: DraftCard)
 signal draft_closed()
 ## 武器、遗物或基础强化列表变化时发出（通知 CombatHUD 刷新图标行）。
 signal build_changed()
+## 选中并获得 R07《热血红围巾》时生成 1.5 秒人物抠图登场特效后发出。
+signal r07_pickup_vfx_spawned(vfx: RelicRedScarfVFX)
 
 ## 是否自动监听 EventBus.enemy_killed 掉落经验球。
 @export var auto_spawn_orbs: bool = true
@@ -154,6 +156,7 @@ var _current_choices: Array[DraftCard] = []
 var _pause_handle: int = -1
 var _is_draft_open: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _active_r07_vfx: RelicRedScarfVFX = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -164,6 +167,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_disconnect_event_bus()
 	_release_pause_if_held()
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
+		_active_r07_vfx.queue_free()
+	_active_r07_vfx = null
 
 ## 计算从 level 升至 level + 1 所需的经验值（二次+三次加速递增曲线，越到后面越难升级，按 5 取整）：
 ## Lv.1->35 / Lv.2->70 / Lv.3->130 / Lv.5->315 / Lv.10->1325 / Lv.15->3305 / Lv.20->6520。
@@ -654,6 +660,9 @@ func reset() -> void:
 		_run_state.exp = 0
 		_run_state.gold = 0
 		_run_state.relics.clear()
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
+		_active_r07_vfx.queue_free()
+	_active_r07_vfx = null
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	_emit_xp_changed()
 	build_changed.emit()
@@ -747,6 +756,7 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_player.add_crit_chance_bonus(0.12)
 			if _weapon_controller != null:
 				_weapon_controller.add_damage_multiplier_bonus(0.08)
+			spawn_r07_pickup_vfx(maxi(get_relic_stacks(&"R07"), 1))
 		&"R01":
 			if _weapon_controller != null:
 				_weapon_controller.add_cooldown_reduction_ratio(0.08)
@@ -891,6 +901,27 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S22_CRAZY_THURSDAY":
 			if _weapon_controller != null:
 				_weapon_controller.set_crazy_thursday_level(get_relic_stacks(&"S22_CRAZY_THURSDAY"))
+
+## 返回当前活跃的 R07 选卡人物抠图特效节点（若已结束返回 null）。
+func get_active_r07_vfx() -> RelicRedScarfVFX:
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx) and not _active_r07_vfx.is_finished():
+		return _active_r07_vfx
+	return null
+
+## 选中获得 R07《热血红围巾》时，在主角身旁生成持续 1.5 秒的人物抠图特效。
+func spawn_r07_pickup_vfx(stacks: int = 1) -> RelicRedScarfVFX:
+	if _player == null or not is_instance_valid(_player):
+		return null
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
+		_active_r07_vfx.queue_free()
+		_active_r07_vfx = null
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	var vfx: RelicRedScarfVFX = RelicRedScarfVFX.new()
+	vfx.configure(_player, _player.global_position, maxi(stacks, 1))
+	host.add_child(vfx)
+	_active_r07_vfx = vfx
+	r07_pickup_vfx_spawned.emit(vfx)
+	return vfx
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
 func _sync_hidden_relic_fusions() -> void:

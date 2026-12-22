@@ -39,6 +39,7 @@ func _ready() -> void:
 	_run_case("Expanded_Achievements_HUD_CD_And_Loadout_Entry", _test_achievements_hud_and_loadout)
 	_run_case("BossRush_Full_3Boss_Gauntlet_And_Record", _test_boss_rush_full_gauntlet)
 	_run_case("Balance_RarityPyramid_And_BossAntiMelt", _test_balance_rarity_and_boss_anti_melt)
+	_run_case("Relic_R07_Card_Art_And_Cutout_VFX_1_5s", _test_r07_card_and_cutout_vfx)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -474,5 +475,68 @@ func _test_balance_rarity_and_boss_anti_melt() -> String:
 	if not base_hp_ok or not entrance_on or not vuln_capped or not entrance_mitigated or not window_mitigated:
 		return "Boss 防瞬秒护甲异常 (hp_ok=%s, ent=%s, vuln_cap=%s, ent_loss=%.3f, win_loss=%.1f)" % [
 			str(base_hp_ok), str(entrance_on), str(vuln_capped), entrance_loss_ratio, window_loss
+		]
+	return ""
+
+func _test_r07_card_and_cutout_vfx() -> String:
+	# 1) 验证 R07 选卡封面图已替换为新素材1（512x268 标准卡面）且透明人物抠图 vfx_r07_red_scarf.png（384x384）具备健康透明通道
+	var card_tex: Texture2D = PlaceholderArt.resolve_card_art(&"R07", 1, null, null)
+	if card_tex == null or card_tex.get_width() != 512 or card_tex.get_height() != 268:
+		return "R07 选卡封面图未正确替换为 512x268 新素材1 (w=%d, h=%d)" % [
+			card_tex.get_width() if card_tex != null else 0,
+			card_tex.get_height() if card_tex != null else 0,
+		]
+	RelicRedScarfVFX.clear_texture_cache()
+	var cutout_tex: Texture2D = RelicRedScarfVFX.get_cutout_texture()
+	if cutout_tex == null:
+		return "未能加载 R07 透明人物抠图 vfx_r07_red_scarf.png"
+	var img: Image = cutout_tex.get_image()
+	if img == null or img.get_width() != 384 or img.get_height() != 384:
+		return "R07 透明人物抠图尺寸应为 384x384 (actual=%s)" % [str(img.get_size()) if img != null else "null"]
+	var total_px: int = img.get_width() * img.get_height()
+	var trans_px: int = 0
+	var opaque_px: int = 0
+	for y: int in range(img.get_height()):
+		for x: int in range(img.get_width()):
+			var a: float = img.get_pixel(x, y).a
+			if a < 0.08:
+				trans_px += 1
+			elif a > 0.80:
+				opaque_px += 1
+	var trans_ratio: float = float(trans_px) / float(total_px)
+	var opaque_ratio: float = float(opaque_px) / float(total_px)
+	if trans_ratio < 0.20 or trans_ratio > 0.78 or opaque_ratio < 0.25:
+		return "R07 人物抠图透明像素占比异常 (trans=%.1f%%, opaque=%.1f%%)" % [trans_ratio * 100.0, opaque_ratio * 100.0]
+
+	# 2) 模拟选卡获得 R07，验证自动生成持续 1.50 秒的人物抠图特效、跟随主角并在 1.50 秒后精准结束
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var spawned_ref: Array[RelicRedScarfVFX] = []
+	lvl.r07_pickup_vfx_spawned.connect(func(v: RelicRedScarfVFX) -> void: spawned_ref.append(v))
+
+	var stacks: int = lvl.grant_relic_by_id(&"R07")
+	var vfx: RelicRedScarfVFX = lvl.get_active_r07_vfx()
+	if stacks != 1 or spawned_ref.size() != 1 or vfx == null or vfx.get_rendered_texture() == null:
+		arena.free()
+		return "选卡获得 R07 未正确触发人物抠图特效 (stacks=%d, sig=%d, vfx=%s)" % [stacks, spawned_ref.size(), str(vfx != null)]
+	if not is_equal_approx(vfx.get_duration(), 1.50):
+		arena.free()
+		return "R07 人物抠图特效持续时间应为 1.50s (actual=%.2f)" % vfx.get_duration()
+
+	var finished_flag: Array[bool] = [false]
+	vfx.finished.connect(func() -> void: finished_flag[0] = true)
+	player.global_position += Vector2(120.0, -45.0)
+	var done_mid1: bool = vfx.step_vfx(0.60)
+	var followed_ok: bool = vfx.global_position.distance_to(player.global_position) < 1.0
+	var done_mid2: bool = vfx.step_vfx(0.85) # 累计 1.45s < 1.50s，仍应持续
+	var done_end: bool = vfx.step_vfx(0.10)  # 累计 1.55s >= 1.50s，应结束释放
+	var still_active_after: bool = lvl.get_active_r07_vfx() != null
+	arena.free()
+
+	if done_mid1 or done_mid2 or not followed_ok or not done_end or not finished_flag[0] or still_active_after:
+		return "R07 人物抠图特效 1.5s 生命周期或跟随异常 (mid1=%s, mid2=%s, follow=%s, end=%s, sig=%s, active=%s)" % [
+			str(done_mid1), str(done_mid2), str(followed_ok), str(done_end), str(finished_flag[0]), str(still_active_after)
 		]
 	return ""
