@@ -19,7 +19,6 @@ const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tre
 const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _KEYBOARD_SCENE: PackedScene = preload("res://scenes/enemies/enemy_keyboard_warrior.tscn")
-const _RAINFOREST_FLOOR_SHADER: Shader = preload("res://assets/shaders/stage_rainforest_floor.gdshader")
 
 ## 封闭竞技场总宽高（px，中心位于原点）。
 const ARENA_SIZE_PX: float = 2800.0
@@ -122,15 +121,13 @@ var _boss_rush_market_phase: float = 0.0
 var floor_fx_overlay: Node2D = null
 var stage_env_layer: StageEnvironmentLayer = null
 var viewport_frame_layer: StageViewportFrameLayer = null
-var rainforest_floor_rect: ColorRect = null
-var _rainforest_floor_mat: ShaderMaterial = null
-var _rainforest_shader_time: float = 0.0
 var fever_system: FeverSystem = null
 var proc_chain_engine: ProcChainEngine = null
 var gamble_altar_screen: GambleAltarScreen = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	RunConfig.sanitize_selected_stage()
 	_rng.randomize()
 	_configure_hdr_environment()
 	_ensure_enemy_hazard_pool()
@@ -143,7 +140,6 @@ func _ready() -> void:
 	floor_fx_overlay.z_index = -79
 	floor_fx_overlay.draw.connect(_on_floor_fx_overlay_draw)
 	add_child(floor_fx_overlay)
-	_build_rainforest_floor_node()
 	stage_env_layer = StageEnvironmentLayer.new()
 	stage_env_layer.name = "StageEnvironmentLayer"
 	stage_env_layer.arena_half_px = ARENA_HALF_PX
@@ -381,9 +377,6 @@ func _process(delta: float) -> void:
 	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
 	if combat_delta > 0.0:
 		_run_state.elapsed_sec += combat_delta
-		if rainforest_floor_rect != null and rainforest_floor_rect.visible and _rainforest_floor_mat != null:
-			_rainforest_shader_time += combat_delta
-			_rainforest_floor_mat.set_shader_parameter(&"time_sec", _rainforest_shader_time)
 		_update_turret(combat_delta)
 		_cull_out_of_bounds_hazards()
 		var cell: Vector2i = _world_to_diamond_cell(player.position)
@@ -945,13 +938,6 @@ func _refresh_debug_overlay() -> void:
 func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
-	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
-
-	# 第三关《奶龙热带雨林秘境》：由 stage_rainforest_floor.gdshader 渲染无缝雨林林地/碧蓝溪流/苔藓石坛，
-	# floor_grid 仅绘制外框，动态足迹与喷口全部交由轻量 floor_fx_overlay 渲染，避免每帧重绘上千块静地砖。
-	if is_stage3:
-		floor_grid.draw_rect(bg_rect, Color(0.14, 0.46, 0.24, 0.62), false, 8.0)
-		return
 
 	var base_tile: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
 	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
@@ -964,12 +950,6 @@ func _on_floor_grid_draw() -> void:
 		seam_dark = Color(0.06, 0.22, 0.34, 0.94)
 		seam_accent = Color(0.18, 0.78, 0.96, 0.56)
 		landmark_col = Color(0.14, 0.72, 0.92, 0.24)
-	elif is_stage3:
-		base_tile = Color(0.15, 0.12, 0.09, 1.0)
-		alt_tile = Color(0.20, 0.16, 0.11, 0.88)
-		seam_dark = Color(0.24, 0.16, 0.06, 0.92)
-		seam_accent = Color(0.98, 0.76, 0.20, 0.52)
-		landmark_col = Color(1.0, 0.74, 0.18, 0.22)
 
 	floor_grid.draw_rect(bg_rect, base_tile, true)
 
@@ -1016,46 +996,14 @@ func _on_floor_grid_draw() -> void:
 	if is_stage2:
 		center_ring_col = Color(0.28, 0.92, 1.0, 0.34)
 		border_col = Color(0.24, 0.88, 1.32, 0.90)
-	elif is_stage3:
-		center_ring_col = Color(1.0, 0.82, 0.26, 0.36)
-		border_col = Color(1.30, 0.96, 0.22, 0.92)
 	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, center_ring_col, 1.8, true)
 	floor_grid.draw_rect(bg_rect, border_col, false, 6.0)
 
-## 动态地板叠加层：绘制三张地图的主角踩踏发光菱形地砖特效与二关过热喷口，彻底消除每帧重建 1300+ 静地砖多边形的卡顿。
+## 动态地板叠加层：绘制两张高帧率赛博地图的主角踩踏发光菱形地砖特效与二关过热喷口。
 func _on_floor_fx_overlay_draw() -> void:
 	if floor_fx_overlay == null:
 		return
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
-	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
-	if is_stage3:
-		for k: Variant in _step_trail.keys():
-			var c: Vector2i = k as Vector2i
-			var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-			var poly: PackedVector2Array = _diamond_cell_polygon(c)
-			var border_loop: PackedVector2Array = PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]])
-			var center_p: Vector2 = (poly[0] + poly[2]) * 0.5
-			var river_y: float = StageEnvironmentLayer.sample_rainforest_river_y(center_p.x)
-			var in_river: bool = absf(center_p.y - river_y) <= 108.0
-			var ripple_r: float = lerpf(54.0, 20.0, intensity)
-			if in_river:
-				# 踩过碧蓝溪流：柔和淡雅的水光菱形亮格 + 轻透扩散水花双环波纹
-				floor_fx_overlay.draw_colored_polygon(poly, Color(0.24, 0.78, 0.94, 0.22 * intensity))
-				floor_fx_overlay.draw_polyline(border_loop, Color(0.56, 0.92, 1.0, 0.34 * intensity), 1.4, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.70, 0.95, 1.0, 0.30 * intensity), 1.4, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r * 0.62, 0.0, TAU, 22, Color(0.82, 0.97, 1.0, 0.20 * intensity), 1.1, true)
-			else:
-				# 踩过热带雨林林地/石坛：柔和淡雅的金翠菱形足迹 + 轻柔波纹与微光萤火孢子
-				floor_fx_overlay.draw_colored_polygon(poly, Color(0.62, 0.84, 0.36, 0.20 * intensity))
-				floor_fx_overlay.draw_polyline(border_loop, Color(0.54, 0.92, 0.62, 0.34 * intensity), 1.4, true)
-				floor_fx_overlay.draw_arc(center_p, ripple_r, 0.0, TAU, 28, Color(0.86, 0.94, 0.46, 0.26 * intensity), 1.4, true)
-				var seed_ang: float = float((c.x * 37 + c.y * 73) & 255) * (TAU / 256.0)
-				var drift: float = (1.0 - intensity) * 34.0
-				for s_i: int in range(3):
-					var ang: float = seed_ang + float(s_i) * (TAU / 3.0)
-					var dot_p: Vector2 = center_p + Vector2.from_angle(ang) * (14.0 + drift)
-					floor_fx_overlay.draw_circle(dot_p, lerpf(1.4, 2.6, intensity), Color(0.96, 1.0, 0.62, 0.42 * intensity))
-		return
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
 		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
@@ -1158,37 +1106,13 @@ func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
 			return _WEAPON_W04
 	return _WEAPON_W01
 
-func _build_rainforest_floor_node() -> void:
-	if rainforest_floor_rect != null and is_instance_valid(rainforest_floor_rect):
-		return
-	var rect: ColorRect = ColorRect.new()
-	rect.name = "RainforestFloorRect"
-	rect.position = Vector2(-ARENA_HALF_PX, -ARENA_HALF_PX)
-	rect.size = Vector2(ARENA_SIZE_PX, ARENA_SIZE_PX)
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.z_index = -82
-	rect.color = Color(0.06, 0.14, 0.09, 1.0)
-	_rainforest_floor_mat = ShaderMaterial.new()
-	_rainforest_floor_mat.shader = _RAINFOREST_FLOOR_SHADER
-	_rainforest_floor_mat.set_shader_parameter(&"arena_size_px", ARENA_SIZE_PX)
-	_rainforest_floor_mat.set_shader_parameter(&"time_sec", 0.0)
-	rect.material = _rainforest_floor_mat
-	rect.visible = (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA)
-	add_child(rect)
-	rainforest_floor_rect = rect
-
 func _init_stage_hazards() -> void:
+	RunConfig.sanitize_selected_stage()
 	_thermal_vents.clear()
-	_rainforest_shader_time = 0.0
-	if rainforest_floor_rect != null and is_instance_valid(rainforest_floor_rect):
-		rainforest_floor_rect.visible = (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA)
-		if _rainforest_floor_mat != null:
-			_rainforest_floor_mat.set_shader_parameter(&"time_sec", 0.0)
 	if stage_env_layer != null and is_instance_valid(stage_env_layer):
 		stage_env_layer.reset_visuals()
 	if floor_fx_overlay != null and is_instance_valid(floor_fx_overlay):
-		# 三关雨林地表装饰层位于 z=-70（含中央苔藓石坛与溪流），将足迹特效层提至 -65 确保踩踏光效始终清晰可见
-		floor_fx_overlay.z_index = -65 if (RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA) else -79
+		floor_fx_overlay.z_index = -79
 		floor_fx_overlay.queue_redraw()
 	if viewport_frame_layer != null and is_instance_valid(viewport_frame_layer):
 		viewport_frame_layer.refresh_stage()
@@ -1198,15 +1122,6 @@ func _init_stage_hazards() -> void:
 				child.queue_free()
 
 	match RunConfig.selected_stage:
-		RunConfig.StageId.STAGE1_CYBER_OFFICE:
-			# 一关专属互动机关：4 台过载咖啡机（靠近引爆滚烫火圈重创敌群）
-			for pos: Vector2 in [
-				Vector2(-460.0, -340.0),
-				Vector2(460.0, -340.0),
-				Vector2(-460.0, 340.0),
-				Vector2(460.0, 340.0),
-			]:
-				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.COFFEE_BOMB, pos, Color(1.0, 0.62, 0.20, 1.0))
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			# 二关专属：服务器过热喷口 + 2 组成对光纤传送门
 			var positions: Array[Vector2] = [
@@ -1233,15 +1148,20 @@ func _init_stage_hazards() -> void:
 			if p2a != null and p2b != null:
 				p2a.paired_portal = p2b
 				p2b.paired_portal = p2a
-		RunConfig.StageId.STAGE3_NAILONG_ARENA:
-			# 三关专属互动机关：4 座电音弹跳蹦床（踩上凌空无敌 + 落地重砸 Boss 失衡条）
+		_:
+			# 一关专属互动机关：4 台过载咖啡机（靠近引爆滚烫火圈重创敌群）+ 2 座弹跳踏板（踩上凌空无敌重砸奶龙失衡条）
 			for pos: Vector2 in [
-				Vector2(-440.0, 0.0),
-				Vector2(440.0, 0.0),
-				Vector2(0.0, -400.0),
-				Vector2(0.0, 400.0),
+				Vector2(-460.0, -340.0),
+				Vector2(460.0, -340.0),
+				Vector2(-460.0, 340.0),
+				Vector2(460.0, 340.0),
 			]:
-				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.BOUNCE_PAD, pos, Color(1.0, 0.84, 0.24, 1.0))
+				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.COFFEE_BOMB, pos, Color(1.0, 0.62, 0.20, 1.0))
+			for pad_pos: Vector2 in [
+				Vector2(-520.0, 0.0),
+				Vector2(520.0, 0.0),
+			]:
+				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.BOUNCE_PAD, pad_pos, Color(1.0, 0.84, 0.24, 1.0))
 
 func _spawn_stage_interactive_prop(kind: StageInteractiveProp.PropKind, world_pos: Vector2, accent: Color) -> StageInteractiveProp:
 	if props_container == null:
@@ -1499,7 +1419,7 @@ func _on_boss_spawned(boss: EnemyBase) -> void:
 func _play_boss_warning_banner(boss_name: String) -> void:
 	if boss_warning_overlay == null:
 		return
-	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
+	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 	if boss_name.contains("奶龙"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 	elif boss_name.contains("AI") or boss_name.contains("降本"):
@@ -1508,8 +1428,6 @@ func _play_boss_warning_banner(boss_name: String) -> void:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
-	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
-		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 	boss_warning_overlay.play_warning(boss_name, boss_tex, BossWarningOverlay.DEFAULT_WARNING_DURATION_SEC)
 
 func _on_boss_phase_changed(new_phase: int) -> void:

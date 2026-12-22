@@ -66,10 +66,10 @@ func _test_boss_phase2() -> String:
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
-	var boss: EnemyBossDDL = wd.force_spawn_boss()
+	var boss: EnemyBossNailong = wd.force_spawn_boss() as EnemyBossNailong
 	if boss == null:
 		arena.queue_free()
-		return "force_spawn_boss 返回 null"
+		return "force_spawn_boss 未在第一关返回 EnemyBossNailong"
 	var p1: int = boss.get_phase()
 	var phase_sig: Array[int] = []
 	boss.phase_changed.connect(func(np: int) -> void: phase_sig.append(np))
@@ -88,8 +88,8 @@ func _test_boss_danmaku_graze() -> String:
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var rs: RunState = arena.call("get_run_state") as RunState
 	var hazards: Node2D = arena.get_node("HazardsContainer") as Node2D
-	var boss: EnemyBossDDL = wd.force_spawn_boss()
-	var count: int = boss.fire_spiral_wave()
+	var boss: EnemyBossNailong = wd.force_spawn_boss() as EnemyBossNailong
+	var count: int = boss.fire_laugh_ring() if boss != null else 0
 	var boss_bullet: HazardBase = null
 	for child: Node in hazards.get_children():
 		if child is HazardBase and (child as CanvasItem).visible and (child as HazardBase).is_boss:
@@ -114,7 +114,10 @@ func _test_boss_defeat_victory() -> String:
 	add_child(arena)
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	var result_screen: RunResultScreen = arena.get_node("RunResultScreen") as RunResultScreen
-	var boss: EnemyBossDDL = wd.force_spawn_boss()
+	var boss: EnemyBossNailong = wd.force_spawn_boss() as EnemyBossNailong
+	if boss == null:
+		arena.queue_free()
+		return "第一关 force_spawn_boss 未返回 EnemyBossNailong"
 	boss.take_damage(boss.max_hp + 500.0)
 	var defeated: bool = wd.is_boss_defeated()
 	var opened: bool = result_screen.is_open()

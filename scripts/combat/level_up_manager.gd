@@ -14,6 +14,13 @@ const DEFAULT_REROLLS_PER_RUN: int = 2
 const DEFAULT_BANISHES_PER_RUN: int = 3
 ## 常规升级池允许同时新学的自动绝技种类上限（已学绝技仍可继续升至满级，避免后期十技齐发糊屏）。
 const MAX_AUTO_SKILL_SLOTS: int = 5
+## 《纯粹武器流》模式下自动绝技槽位上限（以武器与被动强化为主，仅保留 1 席绝技位）。
+const WEAPON_PURE_AUTO_SKILL_SLOTS: int = 1
+## 《纯粹武器流》模式下 R21（子弹数量 +1）允许叠加的最高层数。
+const WEAPON_PURE_R21_MAX_STACKS: int = 4
+## R21（子弹数量 +1）在常规与纯粹武器流模式下的抽取权重倍率。
+const R21_WEIGHT_BOOST_NORMAL: float = 2.0
+const R21_WEIGHT_BOOST_WEAPON_PURE: float = 4.2
 const GOLD_REROLL_BASE_COST: int = 150
 const GOLD_REROLL_STEP_COST: int = 100
 ## 暂停状态栈 reason 标识。
@@ -293,6 +300,8 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			seen_ids[evo_card.id] = true
 
 	var owned_auto_skills: int = _count_owned_auto_skills()
+	var is_weapon_pure: bool = RunConfig.is_weapon_pure_mode()
+	var auto_skill_cap: int = get_effective_auto_skill_slot_cap()
 	var locked_candidate: DraftCard = null
 
 	for wpn: WeaponData in _weapon_pool:
@@ -311,18 +320,21 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			locked_candidate = card
 			seen_ids[wpn.id] = true
 			continue
+		var wpn_mult: float = 1.85 if cur_lv > 0 else 1.30
+		if is_weapon_pure:
+			wpn_mult *= 2.25
 		candidates.append(card)
-		weights.append(base_w * (1.85 if cur_lv > 0 else 1.30))
+		weights.append(base_w * wpn_mult)
 		seen_ids[wpn.id] = true
 
 	for relic: RelicData in _relic_pool:
 		if relic == null or relic.id == &"" or seen_ids.has(relic.id) or _banished_ids.has(relic.id):
 			continue
 		var cur_stacks: int = get_relic_stacks(relic.id)
-		var max_s: int = maxi(relic.max_stacks, 1)
+		var max_s: int = get_effective_relic_max_stacks(relic)
 		if cur_stacks >= max_s:
 			continue
-		if cur_stacks == 0 and is_auto_skill_relic_id(relic.id) and owned_auto_skills >= MAX_AUTO_SKILL_SLOTS:
+		if cur_stacks == 0 and is_auto_skill_relic_id(relic.id) and owned_auto_skills >= auto_skill_cap:
 			continue
 		var card: DraftCard = _build_relic_card(relic, cur_stacks)
 		var rel_w: float = _weight_for_rarity(card.rarity) * _get_synergy_affinity_mult(relic.tags)
@@ -331,6 +343,15 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			rel_w *= evo_boost
 		elif cur_stacks > 0 and is_auto_skill_relic_id(relic.id):
 			rel_w *= 1.35
+		if is_weapon_pure:
+			if is_meme_skill_relic_id(relic.id):
+				rel_w *= 0.14
+			else:
+				rel_w *= 1.85
+				if relic.id == &"R22":
+					rel_w *= 1.35
+		if relic.id == &"R21":
+			rel_w *= (R21_WEIGHT_BOOST_WEAPON_PURE if is_weapon_pure else R21_WEIGHT_BOOST_NORMAL)
 		if _locked_card_id != &"" and card.id == _locked_card_id:
 			locked_candidate = card
 			seen_ids[relic.id] = true
@@ -351,7 +372,7 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			seen_ids[spec.id] = true
 			continue
 		candidates.append(card)
-		weights.append(_weight_for_rarity(card.rarity))
+		weights.append(_weight_for_rarity(card.rarity) * (1.45 if is_weapon_pure else 1.0))
 		seen_ids[spec.id] = true
 
 	var picked: Array[DraftCard] = []
@@ -461,6 +482,25 @@ static func is_auto_skill_relic_id(relic_id: StringName) -> bool:
 	if not s.begins_with("S"):
 		return false
 	return relic_id != &"S03_DEATH_DEFY" and relic_id != &"S15_NAH_ID_WIN" and relic_id != &"S23_CANT_OUTRUN_ME"
+
+## 判断是否属于主动/梗技类卡片（在纯粹武器流中大幅降权，保留武器与纯被动强化主导）。
+static func is_meme_skill_relic_id(relic_id: StringName) -> bool:
+	var s: String = String(relic_id)
+	if not s.begins_with("S"):
+		return false
+	return relic_id != &"S03_DEATH_DEFY"
+
+## 返回当前模式下允许新学的自动绝技槽位上限。
+static func get_effective_auto_skill_slot_cap() -> int:
+	return WEAPON_PURE_AUTO_SKILL_SLOTS if RunConfig.is_weapon_pure_mode() else MAX_AUTO_SKILL_SLOTS
+
+## 返回当前模式下指定遗物的有效叠加上限（纯粹武器流下 R21 最高可叠至 4 层）。
+static func get_effective_relic_max_stacks(relic: RelicData) -> int:
+	if relic == null:
+		return 1
+	if relic.id == &"R21" and RunConfig.is_weapon_pure_mode():
+		return WEAPON_PURE_R21_MAX_STACKS
+	return maxi(relic.max_stacks, 1)
 
 func _count_owned_auto_skills() -> int:
 	if _run_state == null:
@@ -606,7 +646,7 @@ func grant_relic_by_id(relic_id: StringName) -> int:
 	for relic: RelicData in _relic_pool:
 		if relic != null and relic.id == relic_id:
 			var cur_stacks: int = get_relic_stacks(relic.id)
-			var max_s: int = maxi(relic.max_stacks, 1)
+			var max_s: int = get_effective_relic_max_stacks(relic)
 			if cur_stacks >= max_s:
 				return cur_stacks
 			var stacks: int = _add_relic_to_run_state(relic)
@@ -755,7 +795,7 @@ func _add_relic_to_run_state(relic: RelicData) -> int:
 		SaveManager.record_discovered_relic(relic.id, true)
 	if _run_state == null:
 		return 1
-	var max_s: int = maxi(relic.max_stacks, 1)
+	var max_s: int = get_effective_relic_max_stacks(relic)
 	for entry: Dictionary in _run_state.relics:
 		var data_var: Variant = entry.get("data", null)
 		if data_var is RelicData and (data_var as RelicData).id == relic.id:
@@ -1137,7 +1177,11 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 		card.badge_text = "×%d" % current_stacks
 		card.category_label = "遗物"
 	card.description_bbcode = relic.description_bbcode if not relic.description_bbcode.is_empty() else "获得一件可叠加遗物效果。"
-	card.evolution_preview = relic.evolution_preview if not relic.evolution_preview.is_empty() else "最多可叠加至 ×%d 层。" % relic.max_stacks
+	var eff_max_s: int = get_effective_relic_max_stacks(relic)
+	if relic.id == &"R21" and RunConfig.is_weapon_pure_mode():
+		card.evolution_preview = "⚔ 纯粹武器流特权：最多可叠至 ×%d 层弹幕齐射！" % eff_max_s
+	else:
+		card.evolution_preview = relic.evolution_preview if not relic.evolution_preview.is_empty() else "最多可叠加至 ×%d 层。" % eff_max_s
 	card.icon = PlaceholderArt.resolve_item_icon(relic.id, card.rarity, relic.icon)
 	card.card_art = PlaceholderArt.resolve_card_art(relic.id, card.rarity, relic.card_art, relic.icon)
 	card.relic_data = relic

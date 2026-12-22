@@ -1,11 +1,11 @@
 class_name EnemyBossAICore
 extends EnemyBase
-## 第二关终局 Boss：《AI 降本增效核心》
+## 第二关终局 Boss & Boss Rush 二审王：《AI 降本增效核心》
 ##
-## 两阶段（<=50% HP 进入 P2 过载）三招式循环：
-## - 招式 A（十字降本激光）：0.85s 红色细线预警后发射 4 向（P2 为 6 向）缓慢旋转激光束，持续 1.6s；
-## - 招式 B（算法追踪弹幕）：向主角扇形发射多波青紫色 HDR Boss 弹（is_boss = true，冲刺擦弹 +12 奥义能量）；
-## - 招式 C（优化无人机群）：在周围召唤 3 只（P2 为 5 只）404 自爆弹窗无人机向主角俯冲。
+## 两阶段（<=50% HP 进入 P2 过载）三大独特超算机制：
+## - 招式 A（全图防火墙网格封锁）：以主角为中心展开横纵交错的霓虹激光走廊网格（留出清晰安全方格），0.90s 扫瞄预警后瞬爆；
+## - 招式 B（浮游棱镜卫星阵 · 交叉合围）：在主角周身部署 3/4 枚浮游棱镜节点，拉出瞄准激光线并从多方向同步齐射 Boss 交叉弹幕；
+## - 招式 C（算法黑洞奇点 + 404 无人机群）：释放缓慢追踪的暗紫黑洞奇点（温和牵引并周期脉冲 6 向 Boss 弹）同时召唤 404 无人机群。
 
 const BOSS_DISPLAY_NAME: String = "AI 降本增效核心"
 const ART_PATH_BOSS_AI_CORE: String = "res://assets/art/spr_enemy_boss_ai_core.png"
@@ -14,38 +14,55 @@ const PHASE2_HP_RATIO: float = 0.50
 const ABILITY_COOLDOWN_P1: float = 2.00
 const ABILITY_COOLDOWN_P2: float = 1.40
 
-const LASER_WINDUP_SEC: float = 0.85
-const LASER_DURATION_SEC: float = 1.60
-const LASER_LENGTH_PX: float = 780.0
-const LASER_HALF_WIDTH_PX: float = 16.0
-const LASER_DAMAGE: float = 28.0
-const LASER_ROT_SPEED_P1: float = 0.52
-const LASER_ROT_SPEED_P2: float = 0.76
+const GRID_WINDUP_SEC: float = 0.90
+const GRID_FIRING_SEC: float = 0.65
+const GRID_HALF_SPAN_PX: float = 680.0
+const GRID_LANE_SPACING_PX: float = 215.0
+const GRID_LANE_HALF_WIDTH_PX: float = 17.0
+const GRID_DAMAGE: float = 28.0
 
-const FAN_WINDUP_SEC: float = 0.45
-const FAN_WAVE_INTERVAL_SEC: float = 0.36
-const FAN_WAVE_COUNT_P1: int = 3
-const FAN_WAVE_COUNT_P2: int = 4
+const PRISM_WINDUP_SEC: float = 0.68
+const PRISM_WAVE_INTERVAL_SEC: float = 0.44
+const PRISM_WAVE_COUNT_P1: int = 2
+const PRISM_WAVE_COUNT_P2: int = 3
+const PRISM_ORBIT_RADIUS_PX: float = 285.0
 const FAN_BULLET_SPEED_PX: float = 290.0
 const FAN_BULLET_RADIUS_PX: float = 13.0
 const FAN_BULLET_DAMAGE: float = 25.0
 
-const SWARM_WINDUP_SEC: float = 0.60
+const SWARM_WINDUP_SEC: float = 0.62
+const SINGULARITY_LIFETIME_SEC: float = 4.20
+const SINGULARITY_PULSE_INTERVAL_SEC: float = 0.78
+const SINGULARITY_PULL_RADIUS_PX: float = 260.0
+const SINGULARITY_PULL_SPEED_PX: float = 95.0
 
 enum BehaviorState {
 	CHASE = 0,
-	LASER_WINDUP = 1,
-	LASER_FIRING = 2,
-	FAN_WINDUP = 3,
-	FAN_FIRING = 4,
-	SWARM_WINDUP = 5,
+	LASER_WINDUP = 1,   # 全图防火墙网格预警
+	LASER_FIRING = 2,   # 防火墙网格瞬间引爆
+	FAN_WINDUP = 3,     # 浮游棱镜卫星展开瞄准
+	FAN_FIRING = 4,     # 棱镜卫星多方向交叉齐射
+	SWARM_WINDUP = 5,   # 算法奇点黑洞 + 404 无人机群
 }
 
-## Boss 切换阶段时发出（1 -> 2）。
+class _GridLane extends RefCounted:
+	var is_horizontal: bool = true
+	var world_coord: float = 0.0
+	var center_anchor: Vector2 = Vector2.ZERO
+
+class _OrbitalPrism extends RefCounted:
+	var pos: Vector2 = Vector2.ZERO
+	var aim_angle: float = 0.0
+
+class _SingularityOrb extends RefCounted:
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
+	var remaining: float = 4.20
+	var pulse_timer: float = 0.65
+	var spin: float = 0.0
+
 signal phase_changed(new_phase: int)
-## Boss 释放大招预警时发出（供 HUD 播报）。
 signal boss_telegraph(label: String)
-## Boss 请求召唤 404 自爆无人机群助阵时发出。
 signal summon_requested(world_pos: Vector2, count: int)
 
 var hazards_container: Node2D = null
@@ -56,8 +73,12 @@ var laser_base_angle: float = 0.0
 var _ability_timer: float = 1.30
 var _state_timer: float = 0.0
 var _pattern_cursor: int = 0
+var _grid_lanes: Array[_GridLane] = []
+var _grid_waves_left: int = 0
+var _grid_hit_cooldown: float = 0.0
+var _orbital_prisms: Array[_OrbitalPrism] = []
 var _fan_waves_left: int = 0
-var _laser_hit_cooldown: float = 0.0
+var _singularities: Array[_SingularityOrb] = []
 var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -95,8 +116,17 @@ func get_phase() -> int:
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
+## 返回当前防火墙激光网格线总数（P1: 4 条 = 2横2纵；P2: 6 条 = 3横3纵）。
 func get_laser_beam_count() -> int:
 	return 6 if phase >= 2 else 4
+
+## 返回当前部署中的浮游棱镜卫星数量（供测试观测）。
+func get_active_prism_count() -> int:
+	return _orbital_prisms.size()
+
+## 返回当前活跃的算法黑洞奇点数量（供测试观测）。
+func get_active_singularity_count() -> int:
+	return _singularities.size()
 
 func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	var killed: bool = super.apply_damage(amount, ctx)
@@ -104,7 +134,6 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 		_enter_phase_2()
 	return killed
 
-## 供自动化测试或脚本直接扣血的便捷入口（自动处理击退、P2 过载切换与致死击杀事件）。
 func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackContext = null) -> float:
 	if is_dead or amount <= 0.0:
 		return 0.0
@@ -129,15 +158,45 @@ func _enter_phase_2() -> void:
 	trigger_squash(Vector2(1.34, 0.74))
 	if is_inside_tree():
 		VFXManager.spawn_hit_spark(global_position, Color(0.42, 1.85, 2.45, 1.0), 1.6)
-		VFXManager.add_camera_trauma(0.45)
+		VFXManager.add_camera_trauma(0.32)
 	phase_changed.emit(2)
 	queue_redraw()
 
-## 供实战与自动化测试直接发射一波青紫色算法追踪扇形 Boss 弹幕（is_boss = true，擦弹 +12 奥义能量）。
+## 浮游棱镜卫星交叉合围火力齐射（未部署棱镜时直接由本体发射算法追踪扇形弹，保证所有测试入口兼容）。
 func fire_algorithm_fan() -> int:
 	var container: Node = _resolve_hazards_container()
-	if container == null:
+	if container == null or not is_instance_valid(container):
 		return 0
+	_ensure_hazard_pool()
+	var speed: float = FAN_BULLET_SPEED_PX * (1.14 if phase >= 2 else 1.0) * projectile_speed_multiplier
+	var spawned: int = 0
+	if not _orbital_prisms.is_empty():
+		var shots_per_prism: int = 3
+		var fan_spread: float = 0.42
+		for prism: _OrbitalPrism in _orbital_prisms:
+			if _target != null and is_instance_valid(_target):
+				prism.aim_angle = (_target.global_position - prism.pos).angle()
+			for j: int in range(shots_per_prism):
+				var off: float = (float(j) / float(shots_per_prism - 1) - 0.5) * fan_spread
+				if _spawn_boss_bullet(container, prism.pos, prism.aim_angle + off, speed, FAN_BULLET_DAMAGE, FAN_BULLET_RADIUS_PX, &"boss_ai_prism_crossfire", 6.5):
+					spawned += 1
+			if is_inside_tree():
+				VFXManager.spawn_hit_spark(prism.pos, Color(0.32, 1.95, 2.45, 1.0), 0.9)
+		return spawned
+
+	var aim_angle: float = 0.0
+	if _target != null and is_instance_valid(_target):
+		aim_angle = (_target.global_position - global_position).angle()
+	var count: int = 9 if phase >= 2 else 7
+	var spread_total: float = 1.40 if phase >= 2 else 1.14
+	for i: int in range(count):
+		var ratio: float = (float(i) / float(maxi(count - 1, 1))) - 0.5
+		var shot_ang: float = aim_angle + ratio * spread_total
+		if _spawn_boss_bullet(container, global_position + Vector2.from_angle(shot_ang) * (hit_radius_px + 12.0), shot_ang, speed, FAN_BULLET_DAMAGE, FAN_BULLET_RADIUS_PX, &"boss_ai_core_fan", 7.2):
+			spawned += 1
+	return spawned
+
+func _ensure_hazard_pool() -> void:
 	PoolManager.register_factory_pool(
 		PoolManager.KEY_ENEMY_HAZARD,
 		func() -> Node: return HazardBase.new(),
@@ -145,32 +204,34 @@ func fire_algorithm_fan() -> int:
 		24,
 		true
 	)
-	var aim_angle: float = 0.0
-	if _target != null and is_instance_valid(_target):
-		aim_angle = (_target.global_position - global_position).angle()
-	var count: int = 9 if phase >= 2 else 7
-	var spread_total: float = 1.45 if phase >= 2 else 1.18
-	var speed: float = FAN_BULLET_SPEED_PX * (1.15 if phase >= 2 else 1.0) * projectile_speed_multiplier
-	var spawned: int = 0
-	for i: int in range(count):
-		var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
-		if not (node is HazardBase):
-			continue
-		var hazard: HazardBase = node as HazardBase
-		var ratio: float = (float(i) / float(maxi(count - 1, 1))) - 0.5
-		var shot_ang: float = aim_angle + ratio * spread_total
-		var shot_dir: Vector2 = Vector2.from_angle(shot_ang)
-		hazard.visible = true
-		hazard.is_contact_hazard = false
-		hazard.global_position = global_position + shot_dir * (hit_radius_px + 14.0)
-		hazard.configure(true, FAN_BULLET_DAMAGE, &"boss_ai_core_fan", shot_dir * speed, FAN_BULLET_RADIUS_PX, 7.5)
-		spawned += 1
-	return spawned
+
+func _spawn_boss_bullet(
+	container: Node,
+	origin: Vector2,
+	ang: float,
+	speed: float,
+	dmg: float,
+	radius_px: float,
+	source_id: StringName,
+	lifetime: float
+) -> bool:
+	var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
+	if not (node is HazardBase):
+		return false
+	var hazard: HazardBase = node as HazardBase
+	var shot_dir: Vector2 = Vector2.from_angle(ang)
+	hazard.visible = true
+	hazard.is_contact_hazard = false
+	hazard.global_position = origin
+	hazard.configure(true, dmg, source_id, shot_dir * speed, radius_px, lifetime)
+	return true
 
 func _update_behavior(dt: float, separation: Vector2) -> void:
 	_pulse_phase += dt * (12.0 if phase >= 2 else 8.0)
-	if _laser_hit_cooldown > 0.0:
-		_laser_hit_cooldown = maxf(_laser_hit_cooldown - dt, 0.0)
+	if _grid_hit_cooldown > 0.0:
+		_grid_hit_cooldown = maxf(_grid_hit_cooldown - dt, 0.0)
+	_tick_singularities(dt)
+
 	if _target == null or not is_instance_valid(_target):
 		ai_velocity = separation
 		return
@@ -191,51 +252,62 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 			queue_redraw()
 			if _state_timer <= 0.00001:
 				state = BehaviorState.LASER_FIRING
-				_state_timer = LASER_DURATION_SEC
+				_state_timer = GRID_FIRING_SEC
 				if is_inside_tree():
-					VFXManager.add_camera_trauma(0.24)
+					VFXManager.add_camera_trauma(0.20)
 				queue_redraw()
 
 		BehaviorState.LASER_FIRING:
 			ai_velocity = Vector2.ZERO
-			var rot_spd: float = LASER_ROT_SPEED_P2 if phase >= 2 else LASER_ROT_SPEED_P1
-			laser_base_angle = wrapf(laser_base_angle + rot_spd * dt, 0.0, TAU)
-			_check_laser_hits()
+			_check_grid_hits()
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			queue_redraw()
 			if _state_timer <= 0.00001:
-				_finish_attack()
+				_grid_waves_left -= 1
+				if _grid_waves_left > 0:
+					_plan_firewall_grid(true)
+					state = BehaviorState.LASER_WINDUP
+					_state_timer = GRID_WINDUP_SEC * 0.78
+					queue_redraw()
+				else:
+					_grid_lanes.clear()
+					_finish_attack()
 
 		BehaviorState.FAN_WINDUP:
 			ai_velocity = Vector2.ZERO
+			_update_prism_aims()
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			queue_redraw()
 			if _state_timer <= 0.00001:
 				state = BehaviorState.FAN_FIRING
-				_fan_waves_left = FAN_WAVE_COUNT_P2 if phase >= 2 else FAN_WAVE_COUNT_P1
+				_fan_waves_left = PRISM_WAVE_COUNT_P2 if phase >= 2 else PRISM_WAVE_COUNT_P1
 				_state_timer = 0.0
 
 		BehaviorState.FAN_FIRING:
-			ai_velocity = dir_to_target * (move_speed * 0.28)
+			ai_velocity = dir_to_target * (move_speed * 0.24)
+			_update_prism_aims()
 			_state_timer = maxf(_state_timer - dt, 0.0)
+			queue_redraw()
 			if _state_timer <= 0.00001:
 				fire_algorithm_fan()
 				trigger_squash(Vector2(1.18, 0.86))
 				_fan_waves_left -= 1
 				if _fan_waves_left <= 0:
+					_orbital_prisms.clear()
 					_finish_attack()
 				else:
-					_state_timer = FAN_WAVE_INTERVAL_SEC * (0.86 if phase >= 2 else 1.0)
+					_state_timer = PRISM_WAVE_INTERVAL_SEC * (0.85 if phase >= 2 else 1.0)
 
 		BehaviorState.SWARM_WINDUP:
 			ai_velocity = Vector2.ZERO
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			queue_redraw()
 			if _state_timer <= 0.00001:
+				_spawn_singularity_orb(dir_to_target)
 				var drone_count: int = 5 if phase >= 2 else 3
 				summon_requested.emit(global_position, drone_count)
 				if is_inside_tree():
-					VFXManager.spawn_hit_spark(global_position, Color(0.32, 1.95, 2.45, 1.0), 1.3)
+					VFXManager.spawn_hit_spark(global_position, Color(0.68, 0.36, 2.45, 1.0), 1.4)
 				_finish_attack()
 
 func _start_next_attack(dir_to_target: Vector2) -> void:
@@ -247,38 +319,123 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 	match idx:
 		0:
 			state = BehaviorState.LASER_WINDUP
-			_state_timer = LASER_WINDUP_SEC
-			laser_base_angle = dir_to_target.angle() + (PI / float(get_laser_beam_count()))
-			boss_telegraph.emit("Boss 施放：十字降本激光！" if phase == 1 else "Boss 施放：六向过载降本激光！")
+			_state_timer = GRID_WINDUP_SEC
+			_grid_waves_left = 2 if phase >= 2 else 1
+			_plan_firewall_grid(false)
+			boss_telegraph.emit("AI 核心：全图防火墙激光网格封锁！")
 		1:
 			state = BehaviorState.FAN_WINDUP
-			_state_timer = FAN_WINDUP_SEC
-			boss_telegraph.emit("Boss 施放：算法追踪弹幕！")
+			_state_timer = PRISM_WINDUP_SEC
+			_deploy_orbital_prisms()
+			boss_telegraph.emit("AI 核心：浮游棱镜卫星阵 · 交叉合围！")
 		_:
 			state = BehaviorState.SWARM_WINDUP
 			_state_timer = SWARM_WINDUP_SEC
-			boss_telegraph.emit("Boss 施放：优化无人机群！")
+			boss_telegraph.emit("AI 核心：算法黑洞奇点 + 404 无人机群！")
 	queue_redraw()
 
 func _finish_attack() -> void:
 	state = BehaviorState.CHASE
 	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
 	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
+	_grid_lanes.clear()
+	_orbital_prisms.clear()
 	queue_redraw()
 
-func _check_laser_hits() -> void:
-	if _laser_hit_cooldown > 0.0 or not (_target is PlayerController) or not is_instance_valid(_target):
+func _plan_firewall_grid(shifted: bool) -> void:
+	_grid_lanes.clear()
+	var anchor: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
+	var per_axis: int = 3 if phase >= 2 else 2
+	var shift_px: float = GRID_LANE_SPACING_PX * 0.5 if shifted else 0.0
+	for i: int in range(per_axis):
+		var offset: float = (float(i) - float(per_axis - 1) * 0.5) * GRID_LANE_SPACING_PX + shift_px
+		var h_lane: _GridLane = _GridLane.new()
+		h_lane.is_horizontal = true
+		h_lane.world_coord = anchor.y + offset
+		h_lane.center_anchor = anchor
+		_grid_lanes.append(h_lane)
+
+		var v_lane: _GridLane = _GridLane.new()
+		v_lane.is_horizontal = false
+		v_lane.world_coord = anchor.x + offset
+		v_lane.center_anchor = anchor
+		_grid_lanes.append(v_lane)
+
+func _check_grid_hits() -> void:
+	if _grid_hit_cooldown > 0.0 or not (_target is PlayerController) or not is_instance_valid(_target):
 		return
 	var p: PlayerController = _target as PlayerController
-	var beam_count: int = get_laser_beam_count()
-	for i: int in range(beam_count):
-		var ang: float = laser_base_angle + (TAU * float(i) / float(beam_count))
-		var end_pt: Vector2 = global_position + Vector2.from_angle(ang) * LASER_LENGTH_PX
-		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p.global_position, global_position, end_pt)
-		if closest.distance_to(p.global_position) <= LASER_HALF_WIDTH_PX + 12.0:
-			if p.take_damage(LASER_DAMAGE, &"boss_ai_core_laser"):
-				_laser_hit_cooldown = 0.45
+	for lane: _GridLane in _grid_lanes:
+		var hit: bool = false
+		if lane.is_horizontal:
+			hit = absf(p.global_position.y - lane.world_coord) <= GRID_LANE_HALF_WIDTH_PX + 10.0 and absf(p.global_position.x - lane.center_anchor.x) <= GRID_HALF_SPAN_PX
+		else:
+			hit = absf(p.global_position.x - lane.world_coord) <= GRID_LANE_HALF_WIDTH_PX + 10.0 and absf(p.global_position.y - lane.center_anchor.y) <= GRID_HALF_SPAN_PX
+		if hit:
+			if p.take_damage(GRID_DAMAGE, &"boss_ai_firewall_grid"):
+				_grid_hit_cooldown = 0.45
 			break
+
+func _deploy_orbital_prisms() -> void:
+	_orbital_prisms.clear()
+	var center: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
+	var count: int = 4 if phase >= 2 else 3
+	var start_ang: float = _rng.randf_range(0.0, TAU)
+	for i: int in range(count):
+		var ang: float = start_ang + (TAU * float(i) / float(count))
+		var prism: _OrbitalPrism = _OrbitalPrism.new()
+		prism.pos = center + Vector2.from_angle(ang) * PRISM_ORBIT_RADIUS_PX
+		prism.pos.x = clampf(prism.pos.x, -1240.0, 1240.0)
+		prism.pos.y = clampf(prism.pos.y, -1240.0, 1240.0)
+		prism.aim_angle = (center - prism.pos).angle()
+		_orbital_prisms.append(prism)
+
+func _update_prism_aims() -> void:
+	if _target == null or not is_instance_valid(_target):
+		return
+	for prism: _OrbitalPrism in _orbital_prisms:
+		prism.aim_angle = (_target.global_position - prism.pos).angle()
+
+func _spawn_singularity_orb(dir_to_target: Vector2) -> void:
+	var orb: _SingularityOrb = _SingularityOrb.new()
+	orb.pos = global_position + dir_to_target * (hit_radius_px + 20.0)
+	orb.vel = dir_to_target * 96.0
+	orb.remaining = SINGULARITY_LIFETIME_SEC
+	orb.pulse_timer = 0.55
+	_singularities.append(orb)
+
+func _tick_singularities(dt: float) -> void:
+	if _singularities.is_empty():
+		return
+	var container: Node = _resolve_hazards_container()
+	var i: int = _singularities.size() - 1
+	while i >= 0:
+		var s: _SingularityOrb = _singularities[i]
+		s.remaining -= dt
+		s.spin += dt * 4.6
+		if _target != null and is_instance_valid(_target):
+			var to_p: Vector2 = _target.global_position - s.pos
+			var dist: float = to_p.length()
+			if dist > 20.0:
+				s.vel = s.vel.move_toward((to_p / dist) * 86.0, 120.0 * dt)
+			if _target is PlayerController and dist > 26.0 and dist <= SINGULARITY_PULL_RADIUS_PX:
+				var pc: PlayerController = _target as PlayerController
+				if not pc.is_dashing:
+					pc.global_position -= (to_p / dist) * SINGULARITY_PULL_SPEED_PX * dt
+		s.pos += s.vel * dt
+		s.pulse_timer -= dt
+		if s.pulse_timer <= 0.0:
+			s.pulse_timer = SINGULARITY_PULSE_INTERVAL_SEC * (0.85 if phase >= 2 else 1.0)
+			if container != null and is_instance_valid(container):
+				_ensure_hazard_pool()
+				var rays: int = 8 if phase >= 2 else 6
+				for r_i: int in range(rays):
+					var ang: float = s.spin + (TAU * float(r_i) / float(rays))
+					_spawn_boss_bullet(container, s.pos, ang, 225.0 * projectile_speed_multiplier, FAN_BULLET_DAMAGE * 0.85, 11.0, &"boss_ai_singularity", 5.2)
+		if s.remaining <= 0.0:
+			_singularities.remove_at(i)
+		i -= 1
+	queue_redraw()
 
 func _resolve_hazards_container() -> Node:
 	if hazards_container != null and is_instance_valid(hazards_container):
@@ -318,30 +475,61 @@ func _get_hazard_source_id() -> StringName:
 	return &"boss_ai_core"
 
 func _draw() -> void:
-	# 脚下赛博青紫威压光环
+	# 1. 脚下赛博青紫威压光环
 	var aura_col: Color = Color(1.95, 0.28, 2.35, 0.90) if phase >= 2 else Color(0.28, 1.85, 2.35, 0.82)
 	draw_arc(Vector2.ZERO, hit_radius_px + 12.0, 0.0, TAU, 48, aura_col, 3.2, true)
 	var rot_arc: float = wrapf(_pulse_phase * 0.35, 0.0, TAU)
 	draw_arc(Vector2.ZERO, hit_radius_px + 20.0, rot_arc, rot_arc + 1.8, 24, Color(0.65, 0.38, 2.10, 0.72), 2.4, true)
 	draw_arc(Vector2.ZERO, hit_radius_px + 20.0, rot_arc + PI, rot_arc + PI + 1.8, 24, Color(0.65, 0.38, 2.10, 0.72), 2.4, true)
 
-	var beam_count: int = get_laser_beam_count()
-	if state == BehaviorState.LASER_WINDUP and not is_dead:
-		var prog: float = clampf(1.0 - (_state_timer / LASER_WINDUP_SEC), 0.0, 1.0)
-		var warn_col: Color = Color(2.25, 0.22, 0.38, 0.45 + 0.50 * prog)
-		for i: int in range(beam_count):
-			var ang: float = laser_base_angle + (TAU * float(i) / float(beam_count))
-			var dir: Vector2 = Vector2.from_angle(ang)
-			draw_dashed_line(dir * 32.0, dir * LASER_LENGTH_PX, warn_col, 3.2, 16.0, true, true)
-	elif state == BehaviorState.LASER_FIRING and not is_dead:
-		var outer_col: Color = Color(1.95, 0.22, 1.65, 0.55) if phase >= 2 else Color(0.28, 1.75, 2.35, 0.52)
-		var core_col: Color = Color(2.45, 0.36, 0.58, 0.96)
-		for i: int in range(beam_count):
-			var ang: float = laser_base_angle + (TAU * float(i) / float(beam_count))
-			var dir: Vector2 = Vector2.from_angle(ang)
-			draw_line(dir * 26.0, dir * LASER_LENGTH_PX, outer_col, LASER_HALF_WIDTH_PX * 2.1, true)
-			draw_line(dir * 26.0, dir * LASER_LENGTH_PX, core_col, LASER_HALF_WIDTH_PX * 0.9, true)
-			draw_line(dir * 26.0, dir * LASER_LENGTH_PX, Color(1.0, 0.96, 1.0, 0.95), 4.0, true)
+	# 2. 活跃算法黑洞奇点
+	for s: _SingularityOrb in _singularities:
+		var slp: Vector2 = to_local(s.pos)
+		draw_circle(slp, SINGULARITY_PULL_RADIUS_PX, Color(0.46, 0.14, 0.88, 0.07))
+		draw_arc(slp, SINGULARITY_PULL_RADIUS_PX * 0.72, s.spin, s.spin + 2.4, 24, Color(0.76, 0.34, 2.30, 0.56), 2.2, true)
+		draw_circle(slp, 32.0, Color(0.04, 0.02, 0.10, 0.94))
+		draw_arc(slp, 34.0, 0.0, TAU, 28, Color(0.32, 1.95, 2.45, 0.96), 3.4, true)
+		draw_arc(slp, 22.0, -s.spin * 1.4, -s.spin * 1.4 + 2.6, 20, Color(2.20, 0.30, 1.85, 0.90), 2.6, true)
+
+	# 3. 全图防火墙网格预警 / 引爆
+	if (state == BehaviorState.LASER_WINDUP or state == BehaviorState.LASER_FIRING) and not is_dead:
+		var is_firing: bool = state == BehaviorState.LASER_FIRING
+		var prog: float = clampf(1.0 - (_state_timer / GRID_WINDUP_SEC), 0.0, 1.0) if not is_firing else 1.0
+		for lane: _GridLane in _grid_lanes:
+			var a_w: Vector2 = Vector2.ZERO
+			var b_w: Vector2 = Vector2.ZERO
+			if lane.is_horizontal:
+				a_w = Vector2(lane.center_anchor.x - GRID_HALF_SPAN_PX, lane.world_coord)
+				b_w = Vector2(lane.center_anchor.x + GRID_HALF_SPAN_PX, lane.world_coord)
+			else:
+				a_w = Vector2(lane.world_coord, lane.center_anchor.y - GRID_HALF_SPAN_PX)
+				b_w = Vector2(lane.world_coord, lane.center_anchor.y + GRID_HALF_SPAN_PX)
+			var a_l: Vector2 = to_local(a_w)
+			var b_l: Vector2 = to_local(b_w)
+			if is_firing:
+				var outer_c: Color = Color(1.95, 0.22, 1.65, 0.52) if phase >= 2 else Color(0.24, 1.85, 2.40, 0.52)
+				draw_line(a_l, b_l, outer_c, GRID_LANE_HALF_WIDTH_PX * 2.1, true)
+				draw_line(a_l, b_l, Color(2.45, 0.34, 0.56, 0.96), GRID_LANE_HALF_WIDTH_PX * 0.92, true)
+				draw_line(a_l, b_l, Color(1.0, 0.98, 1.0, 0.96), 4.2, true)
+			else:
+				draw_line(a_l, b_l, Color(2.25, 0.22, 0.42, 0.14 + 0.14 * prog), GRID_LANE_HALF_WIDTH_PX * 1.9, true)
+				draw_dashed_line(a_l, b_l, Color(2.35, 0.32, 0.48, 0.58 + 0.40 * prog), 3.0, 18.0, true, true)
+
+	# 4. 浮游棱镜卫星与交叉瞄准线
+	if (state == BehaviorState.FAN_WINDUP or state == BehaviorState.FAN_FIRING) and not is_dead:
+		for prism: _OrbitalPrism in _orbital_prisms:
+			var plp: Vector2 = to_local(prism.pos)
+			var aim_dir: Vector2 = Vector2.from_angle(prism.aim_angle)
+			draw_dashed_line(plp, plp + aim_dir * 420.0, Color(0.32, 1.95, 2.45, 0.65), 2.4, 14.0, true, true)
+			var pts: PackedVector2Array = PackedVector2Array([
+				plp + Vector2(0.0, -22.0),
+				plp + Vector2(18.0, 0.0),
+				plp + Vector2(0.0, 22.0),
+				plp + Vector2(-18.0, 0.0),
+			])
+			draw_colored_polygon(pts, Color(0.12, 0.26, 0.48, 0.94))
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.36, 2.10, 2.45, 0.98), 3.0, true)
+			draw_circle(plp, 7.0, Color(2.35, 0.38, 1.85, 0.96))
 
 	# 接地阴影
 	draw_set_transform(Vector2(0.0, 34.0), 0.0, Vector2(1.0, 0.44))

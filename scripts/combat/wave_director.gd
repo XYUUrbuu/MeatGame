@@ -719,13 +719,6 @@ func _spawn_opening_burst(cap: int) -> int:
 				data = _DATA_TURRET
 			else:
 				data = _DATA_LASER
-		elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
-			if i % 3 == 0:
-				data = _DATA_PPT
-			elif i % 3 == 1:
-				data = _DATA_WARRIOR
-			else:
-				data = _DATA_SLIME
 		if spawn_enemy_data(data, pos) != null:
 			spawned += 1
 	return spawned
@@ -961,13 +954,11 @@ func clear_non_boss_enemies() -> int:
 	return cleared
 
 func _spawn_boss_now() -> EnemyBase:
-	var target_boss_data: EnemyData = _DATA_BOSS_DDL
+	var target_boss_data: EnemyData = _DATA_BOSS_NAILONG
 	if _boss_rush_active:
 		target_boss_data = _get_boss_rush_data_for_round(maxi(_boss_rush_round, 1))
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		target_boss_data = _DATA_BOSS_AI_CORE
-	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
-		target_boss_data = _DATA_BOSS_NAILONG
 	var spawned: EnemyBase = spawn_enemy_data(target_boss_data)
 	if spawned == null:
 		return null
@@ -1096,54 +1087,8 @@ func _build_scaled_waves(total_sec: float) -> void:
 		}
 		_waves.append(s2_w3)
 		_wave_titles.append("Wave 4 · AI 核心觉醒前夜")
-	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA:
-		# 第三关《黄金奶龙游乐场》专属高能梗怪生态：PPT 画饼师、键盘侠冲锋与内卷漩涡全员上阵
-		var s3_w0: WaveData = WaveData.new()
-		s3_w0.start_sec = 0.0
-		s3_w0.end_sec = t1
-		s3_w0.budget_per_sec = 4.8 * pace_boost
-		s3_w0.enemy_weights = {_DATA_PPT: 40.0, _DATA_WARRIOR: 36.0, _DATA_SLIME: 24.0}
-		_waves.append(s3_w0)
-		_wave_titles.append("Wave 1 · 雨林探秘 · 画饼迎宾")
-
-		var s3_w1: WaveData = WaveData.new()
-		s3_w1.start_sec = t1
-		s3_w1.end_sec = t2
-		s3_w1.budget_per_sec = 7.4 * pace_boost
-		s3_w1.enemy_weights = {_DATA_PPT: 30.0, _DATA_WARRIOR: 28.0, _DATA_VORTEX: 24.0, _DATA_POPUP: 18.0}
-		_waves.append(s3_w1)
-		_wave_titles.append("Wave 2 · 丛林键盘侠突袭")
-
-		var s3_w2: WaveData = WaveData.new()
-		s3_w2.start_sec = t2
-		s3_w2.end_sec = t3
-		s3_w2.budget_per_sec = 10.2 * pace_boost
-		s3_w2.enemy_weights = {
-			_DATA_VORTEX: 24.0,
-			_DATA_PPT: 22.0,
-			_DATA_WARRIOR: 20.0,
-			_DATA_LASER: 18.0,
-			_DATA_POPUP: 16.0,
-		}
-		_waves.append(s3_w2)
-		_wave_titles.append("Wave 3 · 秘境引力风暴")
-
-		var s3_w3: WaveData = WaveData.new()
-		s3_w3.start_sec = t3
-		s3_w3.end_sec = total_sec
-		s3_w3.budget_per_sec = 13.5 * pace_boost
-		s3_w3.enemy_weights = {
-			_DATA_PPT: 18.0,
-			_DATA_VORTEX: 18.0,
-			_DATA_WARRIOR: 18.0,
-			_DATA_LASER: 16.0,
-			_DATA_POPUP: 16.0,
-			_DATA_TURRET: 14.0,
-		}
-		_waves.append(s3_w3)
-		_wave_titles.append("Wave 4 · 奶龙雨林大暴走")
 	else:
-		# 第一关《赛博写字楼》保持经典循序渐进生态
+		# 第一关《赛博写字楼》：循序渐进的写字楼怪潮，终局迎战《暴走奶龙 · 摸鱼大帝》
 		var w0: WaveData = WaveData.new()
 		w0.start_sec = 0.0
 		w0.end_sec = t1
@@ -1189,7 +1134,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 			_DATA_VORTEX: 14.0,
 		}
 		_waves.append(w3)
-		_wave_titles.append("Wave 4 · 需求暴走冲刺")
+		_wave_titles.append("Wave 4 · 奶龙暴走终局冲刺")
 
 	if total_sec <= 240.0:
 		_elite_schedule_sec = [total_sec * 0.30, total_sec * 0.68]

@@ -274,13 +274,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 
 [node name="StageCarouselStage" type="Control" parent="Root/MainMargin/MainVBox/StepHost/StageScreen"]
 clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
-size_flags_stretch_ratio = 1.65
+size_flags_stretch_ratio = 1.38
 
 [node name="StageCarouselCanvas" type="Control" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage"]
 layout_mode = 1
@@ -331,17 +331,17 @@ text = "›"
 
 [node name="StageBottomDock" type="HBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen"]
 layout_mode = 2
-theme_override_constants/separation = 34
+theme_override_constants/separation = 26
 
 [node name="StageOptionsLeft" type="VBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 5.8
-theme_override_constants/separation = 10
+size_flags_stretch_ratio = 7.4
+theme_override_constants/separation = 12
 
 [node name="ModeAndHeatTopRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="ModeTrack" type="PanelContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow"]
 layout_mode = 2
@@ -349,37 +349,37 @@ size_flags_horizontal = 3
 
 [node name="ModeHBox" type="HBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="ModeQuickButton" type="Button" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack/ModeHBox"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
-text = "极速试玩  03:00"
+theme_override_font_sizes/font_size = 15
+text = "⚡ 极速试玩"
 
 [node name="ModeStandardButton" type="Button" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow/ModeTrack/ModeHBox"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
-text = "标准完整  10:00"
+theme_override_font_sizes/font_size = 15
+text = "🔥 标准完整"
 
 [node name="HeatBadgeLabel" type="Label" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft/ModeAndHeatTopRow"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.95, 0.84, 0.50, 0.86)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(1, 0.86, 0.44, 1)
+theme_override_font_sizes/font_size = 15
 text = "HEAT Lv.0 · 金币 +0%"
 
 [node name="HeatChipsRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageOptionsLeft"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="StageLaunchRight" type="VBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 4.2
+size_flags_stretch_ratio = 2.6
 alignment = 2
 theme_override_constants/separation = 10
 
@@ -390,8 +390,8 @@ theme_override_constants/separation = 12
 
 [node name="StageDragHint" type="Label" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/StageMetaRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 0.62)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.84, 0.90, 0.98, 0.82)
+theme_override_font_sizes/font_size = 13
 text = "←  左右拖动切换战场  →"
 
 [node name="StageDotsRow" type="HBoxContainer" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/StageMetaRow"]
@@ -401,16 +401,16 @@ theme_override_constants/separation = 8
 
 [node name="BriefHintLabel" type="Label" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.80, 0.86, 0.94, 0.82)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.90, 0.95, 1, 0.94)
+theme_override_font_sizes/font_size = 14
 text = "林加班  ·  赛博写字楼  ·  03:00"
 horizontal_alignment = 2
 
 [node name="LaunchButton" type="Button" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight"]
-custom_minimum_size = Vector2(310, 60)
+custom_minimum_size = Vector2(300, 74)
 layout_mode = 2
 size_flags_horizontal = 8
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 21
 text = "开 始 出 击"
 
 [node name="LaunchSheenCanvas" type="Control" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageBottomDock/StageLaunchRight/LaunchButton"]

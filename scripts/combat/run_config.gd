@@ -1,11 +1,12 @@
 class_name RunConfig
 extends RefCounted
-## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、3 张主题地图、5 条 Heat 词缀、3 分钟极速 / 10 分钟标准局与 Boss Rush 三王车轮战）。
+## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、2 张高帧率主题地图、5 条 Heat 词缀、极速/标准/纯粹武器流/Boss Rush 四大模式）。
 
 enum StageMode {
 	QUICK_3M = 0,
 	STANDARD_10M = 1,
 	BOSS_RUSH = 2,
+	WEAPON_PURE = 3,
 }
 
 const BOSS_RUSH_TOTAL_ROUNDS: int = 3
@@ -94,11 +95,23 @@ static var active_gemini_contract: Dictionary = {}
 static func get_boss_spawn_sec() -> float:
 	if selected_mode == StageMode.BOSS_RUSH:
 		return 180.0
+	if selected_mode == StageMode.WEAPON_PURE:
+		return 240.0
 	return 180.0 if selected_mode == StageMode.QUICK_3M else 600.0
 
 ## 查询当前是否处于《年终述职 · Boss Rush（三王车轮战）》模式。
 static func is_boss_rush_mode() -> bool:
 	return selected_mode == StageMode.BOSS_RUSH
+
+## 查询当前是否处于《纯粹武器流》模式（技能极少、武器与被动为主，R21 多重弹道高概率出现）。
+static func is_weapon_pure_mode() -> bool:
+	return selected_mode == StageMode.WEAPON_PURE
+
+## 将已下线的雨林图旧枚举值自动归一化到第一关，确保零卡顿与存档兼容。
+static func sanitize_selected_stage() -> StageId:
+	if selected_stage == StageId.STAGE3_NAILONG_ARENA:
+		selected_stage = StageId.STAGE1_CYBER_OFFICE
+	return selected_stage
 
 ## 显式设置当前对局节奏模式。
 static func set_mode(mode: StageMode) -> void:
@@ -123,9 +136,9 @@ static func get_boss_rush_round_spec(round_idx: int) -> Dictionary:
 		3:
 			return {
 				"round": 3,
-				"stage_id": StageId.STAGE3_NAILONG_ARENA,
-				"audit_name": "终审 · 全员总考",
-				"audit_desc": "切入热带雨林秘境 · Boss 血量 2.40× / 技能冷却 -32% · P2 召唤双精英监考官",
+				"stage_id": StageId.STAGE1_CYBER_OFFICE,
+				"audit_name": "终审 · 奶龙总考",
+				"audit_desc": "回归赛博写字楼总控大厅 · Boss 血量 2.40× / 技能冷却 -32% · P2 召唤双精英监考官",
 				"hp_mult": 2.40,
 				"cd_mult": 0.68,
 				"proj_speed_mult": 1.26,
@@ -181,6 +194,8 @@ static func evaluate_boss_rush_grade(total_sec: float, hits_taken: int, speed_ki
 static func get_mode_label() -> String:
 	if selected_mode == StageMode.BOSS_RUSH:
 		return "年终述职 · Boss Rush（三王车轮战）"
+	if selected_mode == StageMode.WEAPON_PURE:
+		return "纯粹武器流 (04:00 武器+被动)"
 	if selected_mode == StageMode.QUICK_3M:
 		return "极速试玩 (03:00 降临Boss)"
 	return "标准完整 (10:00 降临Boss)"
@@ -319,33 +334,21 @@ static func get_stage_config(stage_id: StageId) -> Dictionary:
 				"id": StageId.STAGE2_SERVER_ROOM,
 				"key": STAGE_KEY_SERVER,
 				"name": "第二关 · 霓虹服务器机房",
-				"theme": "深靛蓝电路板矩阵 · 周期过热喷口（灼烧敌人 / 主角冲刺穿过移速 +25%）",
+				"theme": "深靛蓝电路板矩阵 · 过热喷口加速与光纤传送门 · AI 降本核心决战",
 				"boss_name": "AI 降本增效核心",
 				"boss_id": &"boss_ai_core",
 				"unlock_cost": 150,
 				"unlock_hint": "通关第一关自动解锁，或花费 150 金币提前解锁",
 				"accent": Color(0.24, 0.92, 1.0, 1.0),
 			}
-		StageId.STAGE3_NAILONG_ARENA:
-			return {
-				"id": StageId.STAGE3_NAILONG_ARENA,
-				"key": STAGE_KEY_NAILONG,
-				"name": "第三关 · 奶龙热带雨林秘境",
-				"theme": "郁郁葱葱热带雨林 · 碧蓝溪流古坛与电音蹦床 · 暴走奶龙终局决战",
-				"boss_name": "暴走奶龙 · 摸鱼大帝",
-				"boss_id": &"boss_nailong",
-				"unlock_cost": 200,
-				"unlock_hint": "通关第二关自动解锁，或花费 200 金币提前解锁",
-				"accent": Color(0.32, 0.94, 0.54, 1.0),
-			}
 		_:
 			return {
 				"id": StageId.STAGE1_CYBER_OFFICE,
 				"key": STAGE_KEY_OFFICE,
 				"name": "第一关 · 赛博加班写字楼",
-				"theme": "暗紫菱形赛博地砖 · 贩卖机能量补给 · 赶工怪潮与终极甲方",
-				"boss_name": "终极甲方 · DDL 裁决机",
-				"boss_id": &"boss_ddl",
+				"theme": "暗紫菱形赛博地砖 · 过载咖啡机爆破 · 暴走奶龙终局决战",
+				"boss_name": "暴走奶龙 · 摸鱼大帝",
+				"boss_id": &"boss_nailong",
 				"unlock_cost": 0,
 				"unlock_hint": "默认开放",
 				"accent": Color(0.76, 0.44, 1.0, 1.0),
@@ -355,7 +358,6 @@ static func get_all_stage_configs() -> Array[Dictionary]:
 	return [
 		get_stage_config(StageId.STAGE1_CYBER_OFFICE),
 		get_stage_config(StageId.STAGE2_SERVER_ROOM),
-		get_stage_config(StageId.STAGE3_NAILONG_ARENA),
 	]
 
 ## 切换指定加班热度词缀开关，返回切换后的激活状态。

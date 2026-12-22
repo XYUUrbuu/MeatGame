@@ -250,7 +250,7 @@ func _test_boss_warning_and_bgm() -> String:
 
 	if not boss_spawned_ok:
 		return "未能召唤终局 Boss"
-	if not warn_playing or not warn_name.contains("DDL"):
+	if not warn_playing or not warn_name.contains("奶龙"):
 		return "Boss 登场未触发 WARNING 漫画警戒条 (playing=%s, name=%s)" % [str(warn_playing), warn_name]
 	if not bgm_boss_on or not is_equal_approx(bgm_pitch, AudioManager.BOSS_BGM_PITCH_SCALE):
 		return "Boss 登场未切换动态加速 BGM (active=%s, pitch=%.2f)" % [str(bgm_boss_on), bgm_pitch]

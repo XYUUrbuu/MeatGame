@@ -78,7 +78,7 @@ func _dispose_arena(arena: Node) -> void:
 	await get_tree().process_frame
 
 func _test_stage_visuals_and_props() -> String:
-	# 1. 一关：StageEnvironmentLayer + 4 台过载咖啡机爆破
+	# 1. 一关：StageEnvironmentLayer + 4 台过载咖啡机爆破 + 2 座电音弹跳踏板（震荡奶龙失衡条）
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	var a1: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(a1)
@@ -87,23 +87,38 @@ func _test_stage_visuals_and_props() -> String:
 		await _dispose_arena(a1)
 		return "一关缺少 StageEnvironmentLayer"
 	var props1: Array[StageInteractiveProp] = a1.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	if props1.size() != 4 or props1[0].kind != StageInteractiveProp.PropKind.COFFEE_BOMB:
+	var coffee_prop: StageInteractiveProp = null
+	var bounce_prop: StageInteractiveProp = null
+	for pr: StageInteractiveProp in props1:
+		if pr.kind == StageInteractiveProp.PropKind.COFFEE_BOMB and coffee_prop == null:
+			coffee_prop = pr
+		elif pr.kind == StageInteractiveProp.PropKind.BOUNCE_PAD and bounce_prop == null:
+			bounce_prop = pr
+	if props1.size() != 6 or coffee_prop == null or bounce_prop == null:
 		await _dispose_arena(a1)
-		return "一关咖啡机数量或类型错误: %d" % props1.size()
+		return "一关互动机关数量或类型错误（应为 4 咖啡机 + 2 弹跳踏板）: %d" % props1.size()
 	var p1: PlayerController = a1.get_node("Player") as PlayerController
 	var enemies1: Node2D = a1.get_node("EnemiesContainer") as Node2D
 	var slime: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	slime.max_hp = 300.0
 	slime.current_hp = 300.0
-	slime.position = props1[0].global_position + Vector2(60.0, 0.0)
+	slime.position = coffee_prop.global_position + Vector2(60.0, 0.0)
 	enemies1.add_child(slime)
-	p1.global_position = props1[0].global_position
-	props1[0].step_prop(0.05) # 触发预警
-	var blasted: bool = props1[0].step_prop(0.75) # 引爆
+	p1.global_position = coffee_prop.global_position
+	coffee_prop.step_prop(0.05) # 触发预警
+	var blasted: bool = coffee_prop.step_prop(0.75) # 引爆
 	var hp_after_coffee: float = slime.current_hp
+	var wd1: WaveDirector = a1.get_node("WaveDirector") as WaveDirector
+	var boss1: EnemyBase = wd1.force_spawn_boss()
+	boss1.global_position = bounce_prop.global_position + Vector2(80.0, 0.0)
+	p1.global_position = bounce_prop.global_position
+	var bounced: bool = bounce_prop.step_prop(0.05)
+	var boss_stagger: float = boss1.stagger_current
 	await _dispose_arena(a1)
 	if not blasted or hp_after_coffee >= 300.0:
 		return "过载咖啡机未正确引爆造成伤害（blasted=%s hp=%.1f）" % [str(blasted), hp_after_coffee]
+	if not bounced or boss_stagger <= 0.0:
+		return "一关弹跳踏板未削减奶龙 Boss 心态失衡条（bounced=%s stagger=%.1f）" % [str(bounced), boss_stagger]
 
 	# 2. 二关：4 个成对光纤传送门瞬移
 	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
@@ -121,25 +136,6 @@ func _test_stage_visuals_and_props() -> String:
 	await _dispose_arena(a2)
 	if not warped or moved_dist > 28.0:
 		return "光纤传送门未正确将主角传送到配对出口（dist=%.1f）" % moved_dist
-
-	# 3. 三关：4 座电音蹦床震荡并削减 Boss 失衡条
-	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
-	var a3: Node2D = _ARENA_SCENE.instantiate() as Node2D
-	add_child(a3)
-	var props3: Array[StageInteractiveProp] = a3.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	if props3.size() != 4 or props3[0].kind != StageInteractiveProp.PropKind.BOUNCE_PAD:
-		await _dispose_arena(a3)
-		return "三关电音蹦床数量或类型错误"
-	var wd3: WaveDirector = a3.get_node("WaveDirector") as WaveDirector
-	var boss3: EnemyBase = wd3.force_spawn_boss()
-	boss3.global_position = props3[0].global_position + Vector2(80.0, 0.0)
-	var p3: PlayerController = a3.get_node("Player") as PlayerController
-	p3.global_position = props3[0].global_position
-	var bounced: bool = props3[0].step_prop(0.05)
-	var boss_stagger: float = boss3.stagger_current
-	await _dispose_arena(a3)
-	if not bounced or boss_stagger <= 0.0:
-		return "三关蹦床未削减 Boss 心态失衡条（bounced=%s stagger=%.1f）" % [str(bounced), boss_stagger]
 	return ""
 
 func _test_boss_stagger_and_fever() -> String:
@@ -393,7 +389,7 @@ func _test_altar_opacity_recap_and_ecology() -> String:
 		await _dispose_arena(arena)
 		return "阵亡结算界面未展示致死元凶复盘文本: %s" % stats_txt
 
-	# 4. 三关差异化波次生态验证（Stage 1 保持经典，Stage 2 科技机房，Stage 3 奶龙梗怪）
+	# 4. 两关差异化波次生态验证（Stage 1 赛博写字楼 + 奶龙终局，Stage 2 科技机房）
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	wd.configure_stage_duration(180.0)
@@ -401,92 +397,44 @@ func _test_altar_opacity_recap_and_ecology() -> String:
 	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
 	wd.configure_stage_duration(180.0)
 	var s2_w0: Array[StringName] = wd.get_wave_enemy_ids(0)
-	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
-	wd.configure_stage_duration(180.0)
-	var s3_w0: Array[StringName] = wd.get_wave_enemy_ids(0)
 	await _dispose_arena(arena)
 
-	if not s1_w0.has(&"slime") or not s2_w0.has(&"laser_drone") or not s3_w0.has(&"ppt_spinner"):
-		return "三关差异化首波生态校验失败（S1=%s S2=%s S3=%s）" % [str(s1_w0), str(s2_w0), str(s3_w0)]
+	if not s1_w0.has(&"slime") or not s2_w0.has(&"laser_drone"):
+		return "两关差异化首波生态校验失败（S1=%s S2=%s）" % [str(s1_w0), str(s2_w0)]
 	return ""
 
 func _test_stage3_rainforest_and_viewport_trees() -> String:
-	# 1. 验证第一关默认隐藏雨林地板着色器
-	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	# 1. 验证高耗能雨林地图与着色器已彻底下线（即使误传入旧 STAGE3 枚举也会平滑回退到一关且无 RainforestFloorRect）
+	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
 	var a1: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(a1)
-	var rf1: ColorRect = a1.get_node_or_null("RainforestFloorRect") as ColorRect
+	var rf1: Node = a1.get_node_or_null("RainforestFloorRect")
 	var vf1: StageViewportFrameLayer = a1.get_node_or_null("StageViewportFrameLayer") as StageViewportFrameLayer
-	var s1_rf_hidden: bool = (rf1 != null and not rf1.visible)
-	var s1_vf_ok: bool = (vf1 != null and vf1.layer == StageViewportFrameLayer.FRAME_LAYER_INDEX and vf1.get_active_stage_id() == RunConfig.StageId.STAGE1_CYBER_OFFICE)
-	await _dispose_arena(a1)
-	if not s1_rf_hidden or not s1_vf_ok:
-		return "一关雨林地板隐藏或视口前景层状态异常（rf_hidden=%s vf_ok=%s）" % [str(s1_rf_hidden), str(s1_vf_ok)]
+	var p1: PlayerController = a1.get_node("Player") as PlayerController
+	var wd1: WaveDirector = a1.get_node("WaveDirector") as WaveDirector
+	var b1: EnemyBase = wd1.force_spawn_boss()
+	var is_nailong_s1: bool = b1 is EnemyBossNailong
 
-	# 2. 验证第三关《奶龙热带雨林秘境》开启无缝雨林着色器 + 生态植被 + 玩家视角边框探出热带树冠与视差
-	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
-	var a3: Node2D = _ARENA_SCENE.instantiate() as Node2D
-	add_child(a3)
-	var rf3: ColorRect = a3.get_node_or_null("RainforestFloorRect") as ColorRect
-	var env3: StageEnvironmentLayer = a3.get_node_or_null("StageEnvironmentLayer") as StageEnvironmentLayer
-	var vf3: StageViewportFrameLayer = a3.get_node_or_null("StageViewportFrameLayer") as StageViewportFrameLayer
-	var p3: PlayerController = a3.get_node("Player") as PlayerController
-
-	var shader_ok: bool = (rf3 != null and rf3.visible and rf3.material is ShaderMaterial)
-	var eco_ok: bool = (env3 != null and env3.get_rainforest_prop_count() >= 50 and env3.get_border_canopy_count() >= 80)
-	var canopy_ok: bool = (vf3 != null and vf3.layer == 18 and vf3.get_active_stage_id() == RunConfig.StageId.STAGE3_NAILONG_ARENA and vf3.get_canopy_element_count() >= 20)
-
-	# 移动玩家跨越多个菱形格，验证热带雨林地板踩踏发光特效层 z_index 在生态层之上且产生多格足迹残影
-	var fx3: Node2D = a3.get_node_or_null("FloorFxOverlay") as Node2D
-	var fx3_z_ok: bool = (fx3 != null and fx3.z_index > StageEnvironmentLayer.LAYER_Z_INDEX)
 	for step_p: Vector2 in [
 		Vector2(120.0, 120.0),
-		Vector2(210.0, 140.0),
-		Vector2(300.0, 180.0),
-		Vector2(380.0, 220.0),
+		Vector2(240.0, 180.0),
+		Vector2(360.0, 260.0),
 	]:
-		p3.global_position = step_p
+		p1.global_position = step_p
 		await get_tree().process_frame
-	var trail_cells: int = int(a3.call(&"get_step_trail_count"))
-
-	var wd3: WaveDirector = a3.get_node("WaveDirector") as WaveDirector
-	var cap_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR")
-	if not cap_dir.is_empty():
-		RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
-		a3.call(&"_apply_character_loadout")
-		a3.call(&"_sync_hud_character_identity")
-		p3.global_position = Vector2(380.0, 220.0)
-		var b3: EnemyBase = wd3.force_spawn_boss()
-		if b3 != null:
-			b3.global_position = Vector2(80.0, 120.0)
-		var warn3: BossWarningOverlay = a3.get_node_or_null("BossWarningOverlay") as BossWarningOverlay
-		if warn3 != null:
-			warn3.cancel()
-		var cam3: CameraController = a3.get_node("CameraController") as CameraController
-		cam3.set_follow_target(p3, true)
-	for _i: int in range(2):
-		vf3.step_frame(0.04)
-		await get_tree().process_frame
-	if not cap_dir.is_empty() and DisplayServer.get_name() != "headless":
-		var img3: Image = get_viewport().get_texture().get_image()
-		if img3 != null:
-			img3.save_png(cap_dir.path_join("preview_stage3_rainforest.png"))
-	p3.global_position = Vector2(520.0, -340.0)
+	var trail_cells: int = int(a1.call(&"get_step_trail_count"))
+	p1.global_position = Vector2(520.0, -340.0)
 	for _j: int in range(6):
-		vf3.step_frame(0.08)
+		vf1.step_frame(0.08)
 		await get_tree().process_frame
-	var para: Vector2 = vf3.get_parallax_offset()
-	var parallax_ok: bool = (para.x < -2.0 and para.y > 1.0)
-	await _dispose_arena(a3)
+	var para: Vector2 = vf1.get_parallax_offset()
+	var s1_vf_ok: bool = (vf1 != null and vf1.layer == StageViewportFrameLayer.FRAME_LAYER_INDEX and vf1.get_active_stage_id() == RunConfig.StageId.STAGE1_CYBER_OFFICE and vf1.get_canopy_element_count() >= 6)
+	await _dispose_arena(a1)
 
-	if not shader_ok:
-		return "三关热带雨林地板着色器未激活或未绑定 ShaderMaterial"
-	if not fx3_z_ok or trail_cells < 2:
-		return "三关热带雨林地板踩踏特效层层级或足迹格数异常（z_ok=%s cells=%d）" % [str(fx3_z_ok), trail_cells]
-	if not eco_ok:
-		return "三关雨林地表生态植被或边界树冠数量不足"
-	if not canopy_ok:
-		return "三关玩家视角边框热带树前景层未挂载或树冠元素数量不足"
-	if not parallax_ok:
-		return "三关前景热带树视差位移未跟随玩家位置反向平滑更新: %s" % str(para)
+	if rf1 != null:
+		return "雨林地板着色器节点应已彻底移除，不应再实例化 RainforestFloorRect"
+	if not is_nailong_s1:
+		return "第一关应召唤搬迁后的暴走奶龙 Boss"
+	if not s1_vf_ok or trail_cells < 2 or para.x >= -2.0 or para.y <= 1.0:
+		return "一关轻量化前景视口边框、踩踏特效或视差异常（vf=%s cells=%d para=%s）" % [str(s1_vf_ok), trail_cells, str(para)]
 	return ""

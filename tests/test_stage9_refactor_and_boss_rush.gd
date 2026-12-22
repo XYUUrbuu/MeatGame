@@ -383,11 +383,11 @@ func _test_boss_rush_full_gauntlet() -> String:
 	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
 	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
 
-	# 第 3 轮：强化版暴走奶龙（2.40x HP + 自动切入三关热带雨林秘境 + 终局绩效评定与纪录持久化）
+	# 第 3 轮：强化版暴走奶龙（2.40x HP + 回归写字楼总控大厅 + 终局绩效评定与纪录持久化）
 	run_state.elapsed_sec = 165.0
 	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
 	var r3_hp_ok: bool = (b3 is EnemyBossNailong) and b3.max_hp >= 20500.0 * 2.35 and wd.get_boss_rush_round() == 3
-	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
+	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
 	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
 
 	var victory_open: bool = result_ui.is_open() and result_ui.was_victory()

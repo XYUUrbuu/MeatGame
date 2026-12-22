@@ -984,7 +984,7 @@ func _test_ui_render_and_capture() -> String:
 	SaveManager.add_gold(500)
 	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUAN, 80)
 	SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUFUFU, 100)
-	SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_NAILONG, 220)
+	SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_SERVER, 150)
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	loadout.show_loadout()
@@ -1035,29 +1035,31 @@ func _test_ui_render_and_capture() -> String:
 			if img_cf != null:
 				img_cf.save_png(capture_dir.path_join("step1_char_carousel_fufu.png"))
 
-	# 切换至独立的「选择地图」界面，验证 3 卡轮播拖动与奶龙雨林亮度聚焦
+	# 切换至独立的「选择地图」界面，验证 2 张高帧率地图拖动切换与聚焦亮度对比
 	loadout.show_step(LoadoutSelectScreen.SelectStep.STAGE)
 	await get_tree().process_frame
 	if loadout.get_active_step() != LoadoutSelectScreen.SelectStep.STAGE:
 		await _dispose_node(loadout)
 		return "未能切换至独立的「选择地图」界面"
-	loadout.drag_carousel_by(LoadoutSelectScreen.STAGE_CARD_SPACING)
+	loadout.drag_carousel_by(-LoadoutSelectScreen.STAGE_CARD_SPACING)
 	loadout.finish_carousel_drag(0.0, true)
 	for _ks: int in range(16):
 		await get_tree().process_frame
-	if loadout.get_visible_stage_card_count() != 3 or loadout.get_preview_stage() != RunConfig.StageId.STAGE3_NAILONG_ARENA:
+	if loadout.get_visible_stage_card_count() != 2 or loadout.get_preview_stage() != RunConfig.StageId.STAGE2_SERVER_ROOM:
 		await _dispose_node(loadout)
-		return "选择地图向右拖动未切换至奶龙雨林广场（stage=%d vis=%d）" % [int(loadout.get_preview_stage()), loadout.get_visible_stage_card_count()]
-	if loadout.get_stage_card_brightness(2) < 0.98 or loadout.get_stage_card_brightness(0) > 0.55:
+		return "选择地图向左拖动未切换至霓虹服务器机房（stage=%d vis=%d）" % [int(loadout.get_preview_stage()), loadout.get_visible_stage_card_count()]
+	var s1_b: float = loadout.get_stage_card_brightness(1)
+	var s0_b: float = loadout.get_stage_card_brightness(0)
+	if s1_b < 0.98 or s0_b > 0.55:
 		await _dispose_node(loadout)
-		return "地图卡选中高亮与未选中压暗对比异常（sel=%.2f side=%.2f）" % [loadout.get_stage_card_brightness(2), loadout.get_stage_card_brightness(0)]
+		return "地图卡选中高亮与未选中压暗对比异常（sel=%.2f side=%.2f）" % [s1_b, s0_b]
 
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
-		var tex_s3: Texture2D = get_viewport().get_texture()
-		if tex_s3 != null:
-			var img_s3: Image = tex_s3.get_image()
-			if img_s3 != null:
-				img_s3.save_png(capture_dir.path_join("step2_stage_carousel_rainforest.png"))
+		var tex_s2: Texture2D = get_viewport().get_texture()
+		if tex_s2 != null:
+			var img_s2: Image = tex_s2.get_image()
+			if img_s2 != null:
+				img_s2.save_png(capture_dir.path_join("step2_stage_carousel_server.png"))
 	await _dispose_node(loadout)
 	return ""
 

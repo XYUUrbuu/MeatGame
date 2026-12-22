@@ -1329,17 +1329,12 @@ func _select_densest_enemy_position(origin: Vector2, max_range: float, enemies: 
 
 func _pick_walkable_airdrop_pos(origin: Vector2, min_r: float, max_r: float) -> Vector2:
 	var limit: float = 1260.0
-	var is_rainforest: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NAILONG_ARENA
 	for _attempt: int in range(16):
 		var ang: float = _rng.randf_range(0.0, TAU)
 		var dist: float = _rng.randf_range(min_r, max_r)
 		var cand: Vector2 = origin + Vector2.from_angle(ang) * dist
 		cand.x = clampf(cand.x, -limit, limit)
 		cand.y = clampf(cand.y, -limit, limit)
-		if is_rainforest:
-			var river_y: float = StageEnvironmentLayer.sample_rainforest_river_y(cand.x)
-			if absf(cand.y - river_y) < 110.0:
-				continue
 		if cand.distance_to(origin) >= min_r * 0.8:
 			return cand
 	var fallback: Vector2 = origin + Vector2(min_r + 40.0, 0.0)

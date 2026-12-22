@@ -1,0 +1,264 @@
+extends Node
+## 阶段十专项验收测试：
+## 1. 雨林图彻底移除 + 暴走奶龙搬迁至第一关（零 RainforestFloorRect、2 张流畅地图）；
+## 2. 三大 Boss 招牌独特技能循环（奶龙双旋火球/引力吸盘+分裂巨弹/陨石连跳+熔岩池；AI 核心防火墙网格/浮游棱镜卫星/黑洞奇点；DDL 正弦弹幕帘/收缩逃生牢笼/「改！」批注多米诺轰炸）；
+## 3. 《纯粹武器流》模式（4 分钟局、自动绝技限 1 槽、武器与被动占主导、R21 子弹+1 爆率大幅提升且上限 4 层）；
+## 4. 全新大气战术指挥栏 UI（4 张模式卡片 + 5 张加班热度卡片 + 悬停/激活解读栏与霓虹 HEAT 徽章）。
+
+const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _LOADOUT_SCENE: PackedScene = preload("res://scenes/ui/loadout_select_screen.tscn")
+const _BOSS_DDL_SCENE: PackedScene = preload("res://scenes/enemies/enemy_boss_ddl.tscn")
+
+var _passed: int = 0
+var _failed: int = 0
+
+func _ready() -> void:
+	Log.info("TestStage10", "=== 开始运行 Stage 10（去雨林 / 三王重做 / 纯粹武器流 / 战术UI）验收测试 ===")
+	await _run_case("No_Rainforest_And_Stage1_Nailong", _test_no_rainforest_and_stage1_nailong)
+	await _run_case("Three_Bosses_Signature_Attack_Kits", _test_three_bosses_signature_kits)
+	await _run_case("Weapon_Pure_Mode_And_R21_Boost", _test_weapon_pure_mode_and_r21_boost)
+	await _run_case("Tactical_Mode_And_Heat_UI_Redesign", _test_tactical_mode_and_heat_ui)
+	Log.info("TestStage10", "=== Stage 10 测试完成：PASS=%d, FAIL=%d ===" % [_passed, _failed])
+	get_tree().quit(0 if _failed == 0 else 1)
+
+func _run_case(case_name: String, fn: Callable) -> void:
+	_reset_globals()
+	var err: String = await fn.call()
+	_reset_globals()
+	if err.is_empty():
+		_passed += 1
+		Log.info("TestStage10", "[PASS] %s" % case_name)
+	else:
+		_failed += 1
+		Log.error("TestStage10", "[FAIL] %s -> %s" % [case_name, err])
+
+func _reset_globals() -> void:
+	RunConfig.selected_mode = RunConfig.StageMode.QUICK_3M
+	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	RunConfig.clear_heat_affixes()
+	RunConfig.clear_gemini_contract()
+	TimeManager.reset()
+	DamagePipeline.reset()
+	VFXManager.reset()
+	AudioManager.set_boss_bgm_mode(false)
+	PoolManager.release_all(PoolManager.KEY_ENEMY_HAZARD)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	PoolManager.release_all(XPOrb.POOL_KEY)
+
+func _dispose_node(node: Node) -> void:
+	if node != null and is_instance_valid(node):
+		node.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _test_no_rainforest_and_stage1_nailong() -> String:
+	var all_stages: Array[Dictionary] = RunConfig.get_all_stage_configs()
+	if all_stages.size() != 2:
+		return "可选地图数量应为 2（已移除卡顿雨林图），实际=%d" % all_stages.size()
+	var s1_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.StageId.STAGE1_CYBER_OFFICE)
+	if String(s1_cfg.get("boss_id", "")) != "boss_nailong":
+		return "第一关配置 Boss 应为暴走奶龙，实际=%s" % String(s1_cfg.get("boss_id", ""))
+	if ResourceLoader.exists("res://assets/shaders/stage_rainforest_floor.gdshader"):
+		return "卡顿雨林地板着色器文件应已从工程删除"
+
+	RunConfig.selected_stage = RunConfig.StageId.STAGE3_NAILONG_ARENA
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	await get_tree().process_frame
+	var sanitized_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var rf_node: Node = arena.get_node_or_null("RainforestFloorRect")
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var boss: EnemyBase = wd.force_spawn_boss()
+	var boss_ok: bool = boss is EnemyBossNailong
+	await _dispose_node(arena)
+
+	if not sanitized_ok or rf_node != null or not boss_ok:
+		return "雨林下线或奶龙搬迁第一关校验失败 (sanitized=%s, rf=%s, boss_nailong=%s)" % [str(sanitized_ok), str(rf_node != null), str(boss_ok)]
+	return ""
+
+func _test_three_bosses_signature_kits() -> String:
+	# 1. 第一关：暴走奶龙三大新技能（双旋火球、引力吸盘+分裂巨弹、天降陨石+熔岩池）
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var a1: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a1)
+	var wd1: WaveDirector = a1.get_node("WaveDirector") as WaveDirector
+	var wc1: WeaponController = a1.get_node("WeaponController") as WeaponController
+	var p1: PlayerController = a1.get_node("Player") as PlayerController
+	wc1.clear_weapons()
+	wd1.enabled = false
+	p1.max_hp = 9999.0
+	p1.current_hp = 9999.0
+	var nl: EnemyBossNailong = wd1.force_spawn_boss() as EnemyBossNailong
+	var saw_nl_vortex: bool = false
+	var saw_nl_split_orb: bool = false
+	var saw_nl_magma: bool = false
+	for _i: int in range(320):
+		nl.step_ai(0.05)
+		if nl.state == EnemyBossNailong.BehaviorState.LAUGH_FIRING:
+			saw_nl_vortex = true
+		if nl.get_active_split_orb_count() > 0:
+			saw_nl_split_orb = true
+		if nl.get_active_magma_pool_count() > 0:
+			saw_nl_magma = true
+	await _dispose_node(a1)
+	if not saw_nl_vortex or not saw_nl_split_orb or not saw_nl_magma:
+		return "暴走奶龙新招牌三连未全部触发 (vortex=%s, split_orb=%s, magma=%s)" % [str(saw_nl_vortex), str(saw_nl_split_orb), str(saw_nl_magma)]
+
+	# 2. 第二关：AI 降本核心三大新技能（防火墙网格、浮游棱镜卫星、黑洞奇点）
+	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
+	var a2: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a2)
+	var wd2: WaveDirector = a2.get_node("WaveDirector") as WaveDirector
+	var wc2: WeaponController = a2.get_node("WeaponController") as WeaponController
+	var p2: PlayerController = a2.get_node("Player") as PlayerController
+	wc2.clear_weapons()
+	wd2.enabled = false
+	p2.max_hp = 9999.0
+	p2.current_hp = 9999.0
+	var ai: EnemyBossAICore = wd2.force_spawn_boss() as EnemyBossAICore
+	var saw_ai_grid: bool = false
+	var saw_ai_prism: bool = false
+	var saw_ai_singularity: bool = false
+	for _j: int in range(320):
+		ai.step_ai(0.05)
+		if ai.state == EnemyBossAICore.BehaviorState.LASER_FIRING:
+			saw_ai_grid = true
+		if ai.get_active_prism_count() >= 3:
+			saw_ai_prism = true
+		if ai.get_active_singularity_count() >= 1:
+			saw_ai_singularity = true
+	await _dispose_node(a2)
+	if not saw_ai_grid or not saw_ai_prism or not saw_ai_singularity:
+		return "AI 核心新招牌三连未全部触发 (grid=%s, prism=%s, singularity=%s)" % [str(saw_ai_grid), str(saw_ai_prism), str(saw_ai_singularity)]
+
+	# 3. DDL 裁决机三大新技能（正弦弹幕帘、截稿收缩牢笼、「改！」多米诺批注轰炸）
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var a3: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a3)
+	var enemies3: Node2D = a3.get_node("EnemiesContainer") as Node2D
+	var hazards3: Node2D = a3.get_node("HazardsContainer") as Node2D
+	var p3: PlayerController = a3.get_node("Player") as PlayerController
+	var wc3: WeaponController = a3.get_node("WeaponController") as WeaponController
+	var wd3: WaveDirector = a3.get_node("WaveDirector") as WaveDirector
+	wc3.clear_weapons()
+	wd3.enabled = false
+	p3.max_hp = 9999.0
+	p3.current_hp = 9999.0
+	var ddl: EnemyBossDDL = _BOSS_DDL_SCENE.instantiate() as EnemyBossDDL
+	ddl.global_position = Vector2(240.0, 0.0)
+	enemies3.add_child(ddl)
+	ddl.set_target(p3)
+	ddl.set_hazards_container(hazards3)
+	var saw_ddl_sine: bool = false
+	var saw_ddl_cage: bool = false
+	var saw_ddl_stamp: bool = false
+	for _k: int in range(320):
+		ddl.step_ai(0.05)
+		if ddl.state == EnemyBossDDL.BehaviorState.SPIRAL_FIRING:
+			saw_ddl_sine = true
+		if ddl.is_deadline_cage_active():
+			saw_ddl_cage = true
+		if ddl.state == EnemyBossDDL.BehaviorState.MINE_WINDUP:
+			saw_ddl_stamp = true
+	await _dispose_node(a3)
+	if not saw_ddl_sine or not saw_ddl_cage or not saw_ddl_stamp:
+		return "DDL 裁决机新招牌三连未全部触发 (sine=%s, cage=%s, stamp=%s)" % [str(saw_ddl_sine), str(saw_ddl_cage), str(saw_ddl_stamp)]
+	return ""
+
+func _test_weapon_pure_mode_and_r21_boost() -> String:
+	RunConfig.selected_mode = RunConfig.StageMode.WEAPON_PURE
+	if not RunConfig.is_weapon_pure_mode() or not is_equal_approx(RunConfig.get_boss_spawn_sec(), 240.0):
+		return "WEAPON_PURE 模式配置或 240s 时长异常"
+	if LevelUpManager.get_effective_auto_skill_slot_cap() != 1:
+		return "WEAPON_PURE 自动绝技槽位上限应为 1"
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	lum.set_rng_seed(20260401)
+
+	# 统计 120 轮 4 选 1 抽卡构成（武器 + 被动应占绝对主导，且 R21 频繁现身）
+	var total_cards: int = 0
+	var weapon_or_passive_cards: int = 0
+	var meme_skill_cards: int = 0
+	var r21_hits_pure: int = 0
+	for _r: int in range(120):
+		var picks: Array[LevelUpManager.DraftCard] = lum.generate_draft_choices(4)
+		for card: LevelUpManager.DraftCard in picks:
+			total_cards += 1
+			if card.id == &"R21":
+				r21_hits_pure += 1
+			if card.kind == LevelUpManager.CardKind.RELIC and LevelUpManager.is_meme_skill_relic_id(card.id):
+				meme_skill_cards += 1
+			else:
+				weapon_or_passive_cards += 1
+
+	# 验证 R21 在 WEAPON_PURE 模式下可叠至 4 层且每次实际增加 +1 弹道
+	var proj_before: int = wc.bonus_projectile_count
+	var s1: int = lum.grant_relic_by_id(&"R21")
+	var s2: int = lum.grant_relic_by_id(&"R21")
+	var s3: int = lum.grant_relic_by_id(&"R21")
+	var s4: int = lum.grant_relic_by_id(&"R21")
+	var s5: int = lum.grant_relic_by_id(&"R21")
+	var proj_after: int = wc.bonus_projectile_count
+	await _dispose_node(arena)
+
+	var wp_ratio: float = float(weapon_or_passive_cards) / float(maxi(total_cards, 1))
+	var skill_ratio: float = float(meme_skill_cards) / float(maxi(total_cards, 1))
+	if wp_ratio < 0.80 or skill_ratio > 0.20:
+		return "纯粹武器流卡池权重失衡 (weapon+passive=%.2f, meme_skill=%.2f)" % [wp_ratio, skill_ratio]
+	if r21_hits_pure < 8:
+		return "纯粹武器流模式下 R21 抽中次数偏低 (hits=%d / 120 rolls)" % r21_hits_pure
+	if s1 != 1 or s2 != 2 or s3 != 3 or s4 != 4 or s5 != 4 or (proj_after - proj_before) != 4:
+		return "纯粹武器流 R21 4 层叠加上限或弹道生效异常 (stacks=%d,%d,%d,%d,%d delta_proj=%d)" % [s1, s2, s3, s4, s5, proj_after - proj_before]
+	return ""
+
+func _test_tactical_mode_and_heat_ui() -> String:
+	var orig_path: String = SaveManager.get_save_path()
+	SaveManager.set_save_path("user://test_stage10_ui_tmp.json", false)
+	SaveManager.reset_save()
+	SaveManager.unlock_stage(RunConfig.STAGE_KEY_SERVER, false)
+
+	var ls: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
+	add_child(ls)
+	ls.show_loadout(LoadoutSelectScreen.SelectStep.STAGE)
+	await get_tree().process_frame
+
+	var stage_cnt: int = ls.get_stage_card_count()
+	var vis_cnt: int = ls.get_visible_stage_card_count()
+	var wp_btn: Button = ls.get_weapon_pure_mode_button()
+	var br_btn: Button = ls.get_boss_rush_mode_button()
+	var has_wp_btn: bool = wp_btn != null
+	var has_br_btn: bool = br_btn != null
+	var heat_cnt: int = ls.get_heat_chip_count()
+
+	var clicked_wp_ok: bool = false
+	var mode_after_click: int = -1
+	var launch_txt_after_click: String = ""
+	if has_wp_btn:
+		wp_btn.pressed.emit()
+		mode_after_click = int(RunConfig.selected_mode)
+		launch_txt_after_click = ls.launch_button.text
+		clicked_wp_ok = (RunConfig.selected_mode == RunConfig.StageMode.WEAPON_PURE and launch_txt_after_click.contains("武器流"))
+
+	RunConfig.toggle_heat_affix("swarm_overload")
+	RunConfig.toggle_heat_affix("high_kpi")
+	ls.refresh_view()
+	var heat_badge: String = ls.get_heat_badge_text()
+	var heat_desc: String = ls.get_heat_desc_text()
+
+	await _dispose_node(ls)
+	var abs_tmp: String = ProjectSettings.globalize_path("user://test_stage10_ui_tmp.json")
+	if FileAccess.file_exists(abs_tmp):
+		DirAccess.remove_absolute(abs_tmp)
+	SaveManager.set_save_path(orig_path, true)
+
+	if stage_cnt != 2 or vis_cnt != 2:
+		return "地图选择页应严格展示 2 张流畅地图卡 (total=%d, vis=%d)" % [stage_cnt, vis_cnt]
+	if not has_wp_btn or not has_br_btn or not clicked_wp_ok:
+		return "战术模式栏缺少纯粹武器流/Boss Rush 按钮或点击切换异常 (wp=%s br=%s mode=%d launch=%s)" % [str(has_wp_btn), str(has_br_btn), mode_after_click, launch_txt_after_click]
+	if heat_cnt != 5 or not heat_badge.contains("Lv.2") or not heat_badge.contains("+50%") or heat_desc.is_empty():
+		return "加班热度面板刷新异常 (cnt=%d badge=%s desc=%s)" % [heat_cnt, heat_badge, heat_desc]
+	return ""

@@ -1,48 +1,49 @@
 class_name EnemyBossDDL
 extends EnemyBase
-## 阶段一终局 Boss：《终极甲方 · DDL 裁决机》
+## Boss Rush 一审终局 Boss：《终极甲方 · DDL 裁决机》
 ##
-## 两阶段三招式循环：
-## - 招式 A（需求螺旋弹幕）：连续发射旋转品红 HDR 弹幕（is_boss = true，冲刺擦弹 +12 奥义能量）；
-## - 招式 B（紧急加塞冲锋）：地面 0.75s 红色预警走廊后高速冲撞，P2 狂暴升级为连续 2 段折返冲锋；
-## - 招式 C（全员加班雷区）：在主角周围生成延迟红圈雷区（1.05s 收缩预警后引爆），P2 附带召唤小怪。
+## 两阶段三大独特压制机制（告别千篇一律的直线冲撞与普通圆环）：
+## - 招式 A（正弦波浪 KPI 弹幕帘）：左右摆扫的高密度正弦品红/金边 Boss 弹幕墙（is_boss = true，冲刺擦弹 +12 奥义能量）；
+## - 招式 B（截稿倒计时收缩牢笼）：以主角为中心降下留有 2 处青蓝逃生缺口的收缩红圈牢笼（320px -> 70px），迫使走位穿缺口或极限冲刺破笼；
+## - 招式 C（紧急需求「改！」批注轰炸）：沿主角走位轨迹依次盖下 4/6 张红色「改！」批注方框，按多米诺顺序连环引爆并溅射四向弹幕。
 
 const BOSS_DISPLAY_NAME: String = "终极甲方 · DDL 裁决机"
 const ART_PATH_BOSS_DDL: String = "res://assets/art/spr_enemy_boss_ddl.png"
 
 const PHASE2_HP_RATIO: float = 0.50
-const ABILITY_COOLDOWN_P1: float = 2.10
-const ABILITY_COOLDOWN_P2: float = 1.45
+const ABILITY_COOLDOWN_P1: float = 2.05
+const ABILITY_COOLDOWN_P2: float = 1.40
 
-const SPIRAL_WINDUP_SEC: float = 0.55
-const SPIRAL_WAVE_INTERVAL_SEC: float = 0.34
-const SPIRAL_WAVE_COUNT: int = 3
-const SPIRAL_BULLET_SPEED_PX: float = 265.0
+const SPIRAL_WINDUP_SEC: float = 0.52
+const SPIRAL_WAVE_INTERVAL_SEC: float = 0.28
+const SPIRAL_WAVE_COUNT: int = 4
+const SPIRAL_BULLET_SPEED_PX: float = 270.0
 const SPIRAL_BULLET_RADIUS_PX: float = 13.0
 const SPIRAL_BULLET_DAMAGE: float = 24.0
 
-const DASH_WINDUP_SEC: float = 0.75
-const DASH_DURATION_SEC: float = 0.48
-const DASH_SPEED_PX: float = 520.0
+const CAGE_WINDUP_SEC: float = 0.72
+const CAGE_DURATION_SEC: float = 1.45
+const CAGE_START_RADIUS_PX: float = 325.0
+const CAGE_END_RADIUS_PX: float = 68.0
+const CAGE_GAP_HALF_RAD: float = 0.44
+const CAGE_DAMAGE: float = 28.0
 
-const MINE_WINDUP_SEC: float = 1.05
-const MINE_RADIUS_PX: float = 78.0
-const MINE_DAMAGE: float = 30.0
+const STAMP_WINDUP_SEC: float = 0.85
+const STAMP_STAGGER_SEC: float = 0.22
+const STAMP_HALF_SIZE: Vector2 = Vector2(72.0, 44.0)
+const STAMP_DAMAGE: float = 30.0
 
 enum BehaviorState {
 	CHASE = 0,
 	SPIRAL_WINDUP = 1,
 	SPIRAL_FIRING = 2,
-	DASH_WINDUP = 3,
-	DASHING = 4,
-	MINE_WINDUP = 5,
+	DASH_WINDUP = 3,    # 截稿收缩牢笼部署预警
+	DASHING = 4,        # 牢笼倒计时收缩 + 终结破笼冲击波
+	MINE_WINDUP = 5,    # 「改！」需求批注多米诺连环轰炸
 }
 
-## Boss 切换阶段时发出（1 -> 2）。
 signal phase_changed(new_phase: int)
-## Boss 释放大招预警时发出（供 HUD 播报）。
 signal boss_telegraph(label: String)
-## Boss P2 阶段请求召唤小怪助阵时发出。
 signal summon_requested(world_pos: Vector2, count: int)
 
 var hazards_container: Node2D = null
@@ -54,9 +55,15 @@ var _ability_timer: float = 1.35
 var _state_timer: float = 0.0
 var _pattern_cursor: int = 0
 var _spiral_waves_left: int = 0
-var _spiral_angle_offset: float = 0.0
-var _dashes_left: int = 0
+var _spiral_wave_step: int = 0
+var _spiral_base_angle: float = 0.0
+var _cage_center: Vector2 = Vector2.ZERO
+var _cage_radius: float = CAGE_START_RADIUS_PX
+var _cage_gap_angle: float = 0.0
+var _cage_hit_cooldown: float = 0.0
 var _mine_targets: Array[Vector2] = []
+var _stamp_next_idx: int = 0
+var _stamp_stagger_timer: float = 0.0
 var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -94,13 +101,16 @@ func get_phase() -> int:
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
+## 返回当前是否处于截稿收缩牢笼激活阶段（供测试观测）。
+func is_deadline_cage_active() -> bool:
+	return state == BehaviorState.DASH_WINDUP or state == BehaviorState.DASHING
+
 func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	var killed: bool = super.apply_damage(amount, ctx)
 	if not killed and not is_dead and phase == 1 and get_hp_ratio() <= PHASE2_HP_RATIO:
 		_enter_phase_2()
 	return killed
 
-## 供自动化测试或脚本直接扣血的便捷入口（自动处理击退、P2 切换与致死击杀事件）。
 func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackContext = null) -> float:
 	if is_dead or amount <= 0.0:
 		return 0.0
@@ -125,15 +135,32 @@ func _enter_phase_2() -> void:
 	trigger_squash(Vector2(1.36, 0.72))
 	if is_inside_tree():
 		VFXManager.spawn_hit_spark(global_position, Color(2.2, 0.28, 1.45, 1.0), 1.6)
-		VFXManager.add_camera_trauma(0.45)
+		VFXManager.add_camera_trauma(0.32)
 	phase_changed.emit(2)
 	queue_redraw()
 
-## 供自动化测试或脚本直接触发一次螺旋弹幕发射。
+## 发射一波正弦波浪 KPI 弹幕帘（is_boss = true，支持擦弹 +12 奥义能量，保留旧方法名兼容所有测试）。
 func fire_spiral_wave() -> int:
 	var container: Node = _resolve_hazards_container()
-	if container == null:
+	if container == null or not is_instance_valid(container):
 		return 0
+	_ensure_hazard_pool()
+	var bullet_count: int = 12 if phase >= 2 else 9
+	var speed: float = SPIRAL_BULLET_SPEED_PX * (1.14 if phase >= 2 else 1.0) * projectile_speed_multiplier
+	var sway: float = sin(float(_spiral_wave_step) * 1.15) * 0.42
+	var spread: float = 1.85 if phase >= 2 else 1.55
+	var spawned: int = 0
+	for i: int in range(bullet_count):
+		var ratio: float = (float(i) / float(maxi(bullet_count - 1, 1))) - 0.5
+		var ang: float = _spiral_base_angle + sway + ratio * spread
+		# 交替速度营造起伏正弦波浪形态
+		var wave_spd: float = speed * (1.0 + 0.16 * sin(float(i) * 1.3 + float(_spiral_wave_step)))
+		if _spawn_boss_bullet(container, global_position + Vector2.from_angle(ang) * (hit_radius_px + 12.0), ang, wave_spd, SPIRAL_BULLET_DAMAGE, SPIRAL_BULLET_RADIUS_PX, &"boss_ddl_sine_curtain", 7.5):
+			spawned += 1
+	_spiral_wave_step += 1
+	return spawned
+
+func _ensure_hazard_pool() -> void:
 	PoolManager.register_factory_pool(
 		PoolManager.KEY_ENEMY_HAZARD,
 		func() -> Node: return HazardBase.new(),
@@ -141,26 +168,32 @@ func fire_spiral_wave() -> int:
 		24,
 		true
 	)
-	var bullet_count: int = 14 if phase >= 2 else 10
-	var speed: float = SPIRAL_BULLET_SPEED_PX * (1.14 if phase >= 2 else 1.0) * projectile_speed_multiplier
-	var spawned: int = 0
-	for i: int in range(bullet_count):
-		var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
-		if not (node is HazardBase):
-			continue
-		var hazard: HazardBase = node as HazardBase
-		var ang: float = _spiral_angle_offset + (TAU * float(i) / float(bullet_count))
-		var shot_dir: Vector2 = Vector2.from_angle(ang)
-		hazard.visible = true
-		hazard.is_contact_hazard = false
-		hazard.global_position = global_position + shot_dir * (hit_radius_px + 12.0)
-		hazard.configure(true, SPIRAL_BULLET_DAMAGE, &"boss_ddl_spiral", shot_dir * speed, SPIRAL_BULLET_RADIUS_PX, 8.0)
-		spawned += 1
-	_spiral_angle_offset = wrapf(_spiral_angle_offset + (0.28 if phase >= 2 else 0.22), 0.0, TAU)
-	return spawned
+
+func _spawn_boss_bullet(
+	container: Node,
+	origin: Vector2,
+	ang: float,
+	speed: float,
+	dmg: float,
+	radius_px: float,
+	source_id: StringName,
+	lifetime: float
+) -> bool:
+	var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
+	if not (node is HazardBase):
+		return false
+	var hazard: HazardBase = node as HazardBase
+	var shot_dir: Vector2 = Vector2.from_angle(ang)
+	hazard.visible = true
+	hazard.is_contact_hazard = false
+	hazard.global_position = origin
+	hazard.configure(true, dmg, source_id, shot_dir * speed, radius_px, lifetime)
+	return true
 
 func _update_behavior(dt: float, separation: Vector2) -> void:
 	_pulse_phase += dt * (11.0 if phase >= 2 else 7.5)
+	if _cage_hit_cooldown > 0.0:
+		_cage_hit_cooldown = maxf(_cage_hit_cooldown - dt, 0.0)
 	if _target == null or not is_instance_valid(_target):
 		ai_velocity = separation
 		return
@@ -184,10 +217,11 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 			if _state_timer <= 0.00001:
 				state = BehaviorState.SPIRAL_FIRING
 				_spiral_waves_left = SPIRAL_WAVE_COUNT + (1 if phase >= 2 else 0)
+				_spiral_wave_step = 0
 				_state_timer = 0.0
 
 		BehaviorState.SPIRAL_FIRING:
-			ai_velocity = Vector2.ZERO
+			ai_velocity = dir_to_target * (move_speed * 0.20)
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			if _state_timer <= 0.00001:
 				fire_spiral_wave()
@@ -199,39 +233,52 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 					_state_timer = SPIRAL_WAVE_INTERVAL_SEC * (0.85 if phase >= 2 else 1.0)
 
 		BehaviorState.DASH_WINDUP:
+			# 截稿收缩牢笼部署预警
 			ai_velocity = Vector2.ZERO
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			queue_redraw()
 			if _state_timer <= 0.00001:
 				state = BehaviorState.DASHING
-				_state_timer = DASH_DURATION_SEC
-				if contact_hazard != null:
-					contact_hazard.reassign_hazard_id()
-				trigger_squash(Vector2(1.38, 0.70))
+				_state_timer = CAGE_DURATION_SEC
+				_cage_radius = CAGE_START_RADIUS_PX
+				trigger_squash(Vector2(1.30, 0.76))
 				queue_redraw()
 
 		BehaviorState.DASHING:
-			var dash_spd: float = DASH_SPEED_PX * (1.15 if phase >= 2 else 1.0)
-			ai_velocity = locked_dir * dash_spd
+			# 牢笼平滑收缩，玩家穿过两个青色安全缺口或冲刺脱出
+			ai_velocity = dir_to_target * (move_speed * 0.30)
 			_state_timer = maxf(_state_timer - dt, 0.0)
-			if _state_timer <= 0.00001:
-				_dashes_left -= 1
-				if _dashes_left > 0:
-					locked_dir = dir_to_target
-					state = BehaviorState.DASH_WINDUP
-					_state_timer = DASH_WINDUP_SEC * 0.72
-					ai_velocity = Vector2.ZERO
-					queue_redraw()
-				else:
-					_finish_attack()
-
-		BehaviorState.MINE_WINDUP:
-			ai_velocity = dir_to_target * (move_speed * 0.35)
-			_state_timer = maxf(_state_timer - dt, 0.0)
+			var shrink_prog: float = clampf(1.0 - (_state_timer / CAGE_DURATION_SEC), 0.0, 1.0)
+			_cage_radius = lerpf(CAGE_START_RADIUS_PX, CAGE_END_RADIUS_PX, shrink_prog)
+			_cage_gap_angle = wrapf(_cage_gap_angle + (0.65 if phase >= 2 else 0.38) * dt, 0.0, TAU)
+			_check_deadline_cage_hit()
 			queue_redraw()
 			if _state_timer <= 0.00001:
-				_detonate_mines()
+				_burst_cage_collapse()
 				_finish_attack()
+
+		BehaviorState.MINE_WINDUP:
+			# 「改！」需求批注方框按多米诺顺序连环引爆
+			ai_velocity = dir_to_target * (move_speed * 0.25)
+			if _stamp_next_idx == 0 and _state_timer > 0.0:
+				_state_timer = maxf(_state_timer - dt, 0.0)
+				queue_redraw()
+				if _state_timer <= 0.00001:
+					_detonate_single_stamp(0)
+					_stamp_next_idx = 1
+					_stamp_stagger_timer = STAMP_STAGGER_SEC
+			else:
+				_stamp_stagger_timer = maxf(_stamp_stagger_timer - dt, 0.0)
+				queue_redraw()
+				if _stamp_stagger_timer <= 0.00001:
+					if _stamp_next_idx < _mine_targets.size():
+						_detonate_single_stamp(_stamp_next_idx)
+						_stamp_next_idx += 1
+						_stamp_stagger_timer = STAMP_STAGGER_SEC
+					else:
+						if phase >= 2:
+							summon_requested.emit(global_position, 3)
+						_finish_attack()
 
 func _start_next_attack(dir_to_target: Vector2) -> void:
 	var idx: int = _pattern_cursor % 3
@@ -244,18 +291,22 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 		0:
 			state = BehaviorState.SPIRAL_WINDUP
 			_state_timer = SPIRAL_WINDUP_SEC
-			_spiral_angle_offset = dir_to_target.angle()
-			boss_telegraph.emit("Boss 施放：需求螺旋弹幕！")
+			_spiral_base_angle = dir_to_target.angle()
+			boss_telegraph.emit("DDL 裁决机：正弦波浪 KPI 弹幕帘！")
 		1:
 			state = BehaviorState.DASH_WINDUP
-			_state_timer = DASH_WINDUP_SEC
-			_dashes_left = 2 if phase >= 2 else 1
-			boss_telegraph.emit("Boss 施放：紧急加塞冲锋！" if phase == 1 else "Boss 二段折返冲锋！")
+			_state_timer = CAGE_WINDUP_SEC
+			_cage_center = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
+			_cage_radius = CAGE_START_RADIUS_PX
+			_cage_gap_angle = _rng.randf_range(0.0, TAU)
+			boss_telegraph.emit("DDL 裁决机：截稿倒计时收缩牢笼！（找青色缺口突围）")
 		_:
 			state = BehaviorState.MINE_WINDUP
-			_state_timer = MINE_WINDUP_SEC
-			_plan_mine_targets()
-			boss_telegraph.emit("Boss 施放：全员加班雷区！")
+			_state_timer = STAMP_WINDUP_SEC
+			_stamp_next_idx = 0
+			_stamp_stagger_timer = 0.0
+			_plan_revision_stamps()
+			boss_telegraph.emit("DDL 裁决机：紧急需求「改！」批注连环轰炸！")
 	queue_redraw()
 
 func _finish_attack() -> void:
@@ -263,31 +314,76 @@ func _finish_attack() -> void:
 	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
 	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
 	_mine_targets.clear()
+	_stamp_next_idx = 0
 	queue_redraw()
 
-func _plan_mine_targets() -> void:
-	_mine_targets.clear()
-	var center: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
-	_mine_targets.append(center)
-	var extra_count: int = 5 if phase >= 2 else 3
-	for i: int in range(extra_count):
-		var ang: float = (TAU * float(i) / float(extra_count)) + _rng.randf_range(-0.35, 0.35)
-		var r: float = _rng.randf_range(120.0, 260.0)
-		_mine_targets.append(center + Vector2.from_angle(ang) * r)
+func _check_deadline_cage_hit() -> void:
+	if _cage_hit_cooldown > 0.0 or not (_target is PlayerController) or not is_instance_valid(_target):
+		return
+	var p: PlayerController = _target as PlayerController
+	if p.is_dashing:
+		return
+	var offset: Vector2 = p.global_position - _cage_center
+	var dist: float = offset.length()
+	if absf(dist - _cage_radius) > 18.0:
+		return
+	var ang: float = offset.angle()
+	var diff_a: float = absf(angle_difference(ang, _cage_gap_angle))
+	var diff_b: float = absf(angle_difference(ang, _cage_gap_angle + PI))
+	if diff_a <= CAGE_GAP_HALF_RAD or diff_b <= CAGE_GAP_HALF_RAD:
+		return
+	if p.take_damage(CAGE_DAMAGE, &"boss_ddl_cage"):
+		_cage_hit_cooldown = 0.45
 
-func _detonate_mines() -> void:
-	var hit_player: bool = false
-	for pos: Vector2 in _mine_targets:
-		if is_inside_tree():
-			VFXManager.spawn_hit_spark(pos, Color(2.15, 0.24, 0.44, 1.0), 1.35)
-		if not hit_player and _target is PlayerController and is_instance_valid(_target):
-			var p: PlayerController = _target as PlayerController
-			if p.global_position.distance_to(pos) <= MINE_RADIUS_PX + 10.0:
-				hit_player = p.take_damage(MINE_DAMAGE, &"boss_ddl_mine")
+func _burst_cage_collapse() -> void:
 	if is_inside_tree():
-		VFXManager.add_camera_trauma(0.28)
-	if phase >= 2:
-		summon_requested.emit(global_position, 3)
+		VFXManager.spawn_aura_pulse(_cage_center, 145.0, Color(2.30, 0.24, 0.62, 0.94), Color(1.0, 0.84, 0.24, 0.88), 0.36)
+		VFXManager.add_camera_trauma(0.20)
+	var container: Node = _resolve_hazards_container()
+	if container == null or not is_instance_valid(container):
+		return
+	_ensure_hazard_pool()
+	var burst_cnt: int = 10 if phase >= 2 else 8
+	for i: int in range(burst_cnt):
+		var ang: float = _cage_gap_angle + (TAU * float(i) / float(burst_cnt))
+		_spawn_boss_bullet(container, _cage_center, ang, 245.0 * projectile_speed_multiplier, SPIRAL_BULLET_DAMAGE, 12.0, &"boss_ddl_cage_burst", 6.0)
+
+func _plan_revision_stamps() -> void:
+	_mine_targets.clear()
+	var origin: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
+	var lead_dir: Vector2 = locked_dir
+	if _target is PlayerController and is_instance_valid(_target):
+		var pv: Vector2 = (_target as PlayerController).velocity
+		if pv.length_squared() > 25.0:
+			lead_dir = pv.normalized()
+	var count: int = 6 if phase >= 2 else 4
+	for i: int in range(count):
+		var perp: Vector2 = Vector2(-lead_dir.y, lead_dir.x)
+		var lateral: float = (1.0 if (i % 2 == 0) else -1.0) * (36.0 if i > 0 else 0.0)
+		var pos: Vector2 = origin + lead_dir * (float(i) * 92.0) + perp * lateral
+		pos.x = clampf(pos.x, -1240.0, 1240.0)
+		pos.y = clampf(pos.y, -1240.0, 1240.0)
+		_mine_targets.append(pos)
+
+func _detonate_single_stamp(idx: int) -> void:
+	if idx < 0 or idx >= _mine_targets.size():
+		return
+	var pos: Vector2 = _mine_targets[idx]
+	if is_inside_tree():
+		VFXManager.spawn_hit_spark(pos, Color(2.35, 0.22, 0.44, 1.0), 1.40)
+		VFXManager.add_camera_trauma(0.14)
+	if _target is PlayerController and is_instance_valid(_target):
+		var p: PlayerController = _target as PlayerController
+		var dx: float = absf(p.global_position.x - pos.x)
+		var dy: float = absf(p.global_position.y - pos.y)
+		if dx <= STAMP_HALF_SIZE.x + 10.0 and dy <= STAMP_HALF_SIZE.y + 10.0:
+			p.take_damage(STAMP_DAMAGE, &"boss_ddl_revision_stamp")
+	var container: Node = _resolve_hazards_container()
+	if container != null and is_instance_valid(container):
+		_ensure_hazard_pool()
+		for k: int in range(4):
+			var ang: float = PI * 0.25 + float(k) * (PI * 0.5)
+			_spawn_boss_bullet(container, pos, ang, 230.0 * projectile_speed_multiplier, SPIRAL_BULLET_DAMAGE * 0.85, 11.0, &"boss_ddl_stamp_shard", 5.2)
 
 func _resolve_hazards_container() -> Node:
 	if hazards_container != null and is_instance_valid(hazards_container):
@@ -327,34 +423,40 @@ func _get_hazard_source_id() -> StringName:
 	return &"boss_ddl"
 
 func _draw() -> void:
-	# 脚下威压光环
+	var font: Font = ThemeDB.fallback_font
 	var aura_col: Color = Color(2.15, 0.18, 0.85, 0.90) if phase >= 2 else Color(1.85, 0.18, 0.36, 0.78)
 	draw_arc(Vector2.ZERO, hit_radius_px + 10.0, 0.0, TAU, 48, aura_col, 3.2, true)
 	if phase >= 2:
 		var r2: float = hit_radius_px + 18.0 + sin(_pulse_phase) * 4.0
 		draw_arc(Vector2.ZERO, r2, 0.0, TAU, 48, Color(2.25, 0.36, 1.15, 0.55), 2.0, true)
 
-	# 冲锋预警走廊
-	if state == BehaviorState.DASH_WINDUP and not is_dead:
-		var lane_len: float = DASH_SPEED_PX * DASH_DURATION_SEC * (1.15 if phase >= 2 else 1.0)
-		var perp: Vector2 = Vector2(-locked_dir.y, locked_dir.x) * (hit_radius_px * 0.72)
-		var poly: PackedVector2Array = PackedVector2Array([
-			-perp,
-			perp,
-			locked_dir * lane_len + perp,
-			locked_dir * lane_len - perp,
-		])
-		draw_colored_polygon(poly, Color(1.0, 0.14, 0.32, 0.22))
-		draw_dashed_line(Vector2.ZERO, locked_dir * lane_len, Color(2.25, 0.22, 0.45, 0.96), 5.0, 16.0, true, true)
+	# 1. 截稿收缩牢笼（双青色逃生缺口 + 红品红闭合壁）
+	if (state == BehaviorState.DASH_WINDUP or state == BehaviorState.DASHING) and not is_dead:
+		var clp: Vector2 = to_local(_cage_center)
+		var is_active: bool = state == BehaviorState.DASHING
+		var wall_col: Color = Color(2.40, 0.20, 0.46, 0.95) if is_active else Color(2.15, 0.22, 0.48, 0.52)
+		var wall_w: float = 8.0 if is_active else 4.0
+		var a1_start: float = _cage_gap_angle + CAGE_GAP_HALF_RAD
+		var a1_end: float = _cage_gap_angle + PI - CAGE_GAP_HALF_RAD
+		var a2_start: float = _cage_gap_angle + PI + CAGE_GAP_HALF_RAD
+		var a2_end: float = _cage_gap_angle + TAU - CAGE_GAP_HALF_RAD
+		draw_arc(clp, _cage_radius, a1_start, a1_end, 28, wall_col, wall_w, true)
+		draw_arc(clp, _cage_radius, a2_start, a2_end, 28, wall_col, wall_w, true)
+		# 青色高亮逃生门框提示
+		draw_arc(clp, _cage_radius, _cage_gap_angle - CAGE_GAP_HALF_RAD, _cage_gap_angle + CAGE_GAP_HALF_RAD, 12, Color(0.28, 2.05, 2.35, 0.85), 3.0, true)
+		draw_arc(clp, _cage_radius, _cage_gap_angle + PI - CAGE_GAP_HALF_RAD, _cage_gap_angle + PI + CAGE_GAP_HALF_RAD, 12, Color(0.28, 2.05, 2.35, 0.85), 3.0, true)
 
-	# 延迟雷区预警红圈（世界坐标转局部坐标绘制）
+	# 2. 「改！」需求批注矩形连环轰炸区
 	if state == BehaviorState.MINE_WINDUP and not is_dead:
-		var progress: float = clampf(1.0 - (_state_timer / MINE_WINDUP_SEC), 0.0, 1.0)
-		for world_pos: Vector2 in _mine_targets:
-			var lp: Vector2 = to_local(world_pos)
-			draw_circle(lp, MINE_RADIUS_PX, Color(1.0, 0.14, 0.30, 0.16 + 0.16 * progress))
-			draw_arc(lp, MINE_RADIUS_PX, 0.0, TAU, 36, Color(2.15, 0.22, 0.38, 0.94), 3.0, true)
-			draw_arc(lp, MINE_RADIUS_PX * maxf(1.0 - progress, 0.06), 0.0, TAU, 32, Color(1.0, 0.86, 0.32, 0.92), 2.4, true)
+		for s_idx: int in range(_stamp_next_idx, _mine_targets.size()):
+			var lp: Vector2 = to_local(_mine_targets[s_idx])
+			var is_next: bool = (s_idx == _stamp_next_idx)
+			var box: Rect2 = Rect2(lp - STAMP_HALF_SIZE, STAMP_HALF_SIZE * 2.0)
+			draw_rect(box, Color(1.0, 0.14, 0.30, 0.30 if is_next else 0.14), true)
+			draw_rect(box, Color(2.35, 0.26, 0.46, 0.96 if is_next else 0.62), false, 3.6 if is_next else 2.2)
+			draw_rect(box.grow(-6.0), Color(1.0, 0.84, 0.28, 0.85 if is_next else 0.40), false, 1.8)
+			if font != null:
+				draw_string(font, lp + Vector2(-28.0, 8.0), "改！ #%d" % (s_idx + 1), HORIZONTAL_ALIGNMENT_CENTER, 56.0, 18, Color(1.0, 0.94, 0.62, 0.96 if is_next else 0.68))
 
 	# 接地阴影
 	draw_set_transform(Vector2(0.0, 32.0), 0.0, Vector2(1.0, 0.44))
