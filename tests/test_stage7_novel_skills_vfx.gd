@@ -79,6 +79,38 @@ func _spawn_tank_slime(arena: Node2D, pos: Vector2, hp: float = 1200.0) -> Enemy
 	return s
 
 func _test_s10_cyber_dragon() -> String:
+	# 0. 验证 S10 选卡图（512×268）与新素材1透明底抠图（384×384）均可正常加载且透明通道健康
+	SkillCyberDragonEntity.clear_texture_cache()
+	var card_tex: Texture2D = PlaceholderArt.resolve_card_art(&"S10_DRAGON_DANMAKU_CARP", 3)
+	if card_tex == null or card_tex.get_width() != 512 or card_tex.get_height() != 268:
+		return "S10 新卡面尺寸异常（expected 512x268, got %dx%d）" % [
+			card_tex.get_width() if card_tex != null else -1,
+			card_tex.get_height() if card_tex != null else -1,
+		]
+	var cutout_tex: Texture2D = SkillCyberDragonEntity.get_vfx_cutout_texture()
+	if cutout_tex == null:
+		return "S10 新素材1透明底抠图加载失败"
+	var cutout_img: Image = cutout_tex.get_image()
+	if cutout_img == null or cutout_img.get_width() != 384 or cutout_img.get_height() != 384:
+		return "S10 新素材1透明底抠图尺寸异常（expected 384x384, got %s）" % [
+			str(cutout_img.get_size()) if cutout_img != null else "null"
+		]
+	var sample_trans: int = 0
+	var sample_opaque: int = 0
+	var sample_total: int = 0
+	for sy: int in range(0, 384, 8):
+		for sx: int in range(0, 384, 8):
+			sample_total += 1
+			var a: float = cutout_img.get_pixel(sx, sy).a
+			if a < 0.08:
+				sample_trans += 1
+			elif a > 0.80:
+				sample_opaque += 1
+	var trans_ratio: float = float(sample_trans) / float(maxi(sample_total, 1))
+	var opaque_ratio: float = float(sample_opaque) / float(maxi(sample_total, 1))
+	if trans_ratio < 0.25 or opaque_ratio < 0.35:
+		return "S10 新素材1透明底抠图透明占比异常（trans=%.1f%%, opaque=%.1f%%）" % [trans_ratio * 100.0, opaque_ratio * 100.0]
+
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var player: PlayerController = arena.get_node("Player") as PlayerController
@@ -103,6 +135,9 @@ func _test_s10_cyber_dragon() -> String:
 	if dragons[0].get_segment_count() != SkillCyberDragonEntity.SEGMENT_COUNT:
 		await _dispose_arena(arena)
 		return "S10 游龙骨骼链节数异常: %d" % dragons[0].get_segment_count()
+	if dragons[0].get_rendered_texture() == null or dragons[1].get_rendered_texture() == null:
+		await _dispose_arena(arena)
+		return "S10 双生游龙实体未绑定新素材1透明抠图贴图"
 
 	for _s: int in range(36):
 		for d: SkillCyberDragonEntity in dragons:

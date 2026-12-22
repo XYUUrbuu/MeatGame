@@ -1,11 +1,13 @@
 class_name SkillCyberDragonEntity
 extends Node2D
 ## 《赛博锦鲤龙魂 · 游龙斩》（S10_DRAGON_DANMAKU_CARP）多节运动学游龙实体：
-## - 召唤 1 条（Lv.4+ 召唤金红 + 青紫双生龙魂！）由 14 节运动学骨骼链组成的赛博霓虹锦鲤龙魂，持续 4.5 秒；
-## - 龙头自带智能穿敌追踪 + 正弦游动摆尾算法，在怪群间优雅盘旋穿刺撕咬（附带 +25% 暴击加成、单目标 0.35s 撕咬间隔与 Boss 破防失衡）；
-## - 具备 22 点星尘拖尾光带、逐节发光鳞片、背鳍、双叉飘逸锦鲤尾、龙角与随风飘舞的赛博龙须！
+## - 召唤 1 条（Lv.4+ 召唤炽金 + 青紫双生龙魂）由 14 节运动学骨骼链驱动的透明抠图飞驰实体，持续 4.5 秒；
+## - 核心领衔主体采用新素材1透明底抠图（vfx_s10_cyber_dragon.png），沿 14 节运动学轨迹拖曳星河奶浪光带与渐隐幻影残身；
+## - 智能穿敌追踪 + 正弦游动摆尾穿刺撞击（附带 +15% 暴击加成、单目标 0.55s 间隔与 Boss 破防失衡）。
 
 const SOURCE_ID: StringName = &"S10_DRAGON_DANMAKU_CARP"
+const VFX_CUTOUT_PATH: String = "res://assets/art/vfx_s10_cyber_dragon.png"
+const HEAD_DISPLAY_SIZE_PX: float = 80.0
 const DURATION_SEC: float = 4.50
 const SEGMENT_COUNT: int = 14
 const SEGMENT_SPACING_PX: float = 15.5
@@ -15,21 +17,48 @@ const HIT_RADIUS_PX: float = 34.0
 const PER_TARGET_ICD_SEC: float = 0.55
 const BONUS_CRIT_CHANCE: float = 0.15
 const TRAIL_POINT_COUNT: int = 22
+const ECHO_SEGMENT_INDICES: Array[int] = [11, 8, 5, 2]
+
+static var _cached_vfx_tex: Texture2D = null
 
 signal dragon_finished(total_hits: int, total_damage: float)
 
 var bite_damage: float = 38.0
 var crit_chance: float = 0.10
-var palette_variant: int = 0 # 0=炽金红锦鲤龙魂, 1=青紫电光双生龙魂
+var palette_variant: int = 0 # 0=星海金奶流光, 1=青紫电光双生流光
 
+var _vfx_tex: Texture2D = null
 var _heading: Vector2 = Vector2.RIGHT
 var _segments: Array[Vector2] = []
 var _trail_points: Array[Vector2] = []
 var _target_icds: Dictionary = {} # instance_id (int) -> remaining_sec (float)
 var _elapsed: float = 0.0
+var _hit_pulse_timer: float = 0.0
 var _total_hits: int = 0
 var _total_damage: float = 0.0
 var _finished: bool = false
+
+## 加载并缓存 S10 新素材1透明底抠图贴图（兼容编辑器 .import 资源与 headless 文件直读）。
+static func get_vfx_cutout_texture() -> Texture2D:
+	if _cached_vfx_tex != null:
+		return _cached_vfx_tex
+	if ResourceLoader.exists(VFX_CUTOUT_PATH):
+		var loaded: Resource = ResourceLoader.load(VFX_CUTOUT_PATH)
+		if loaded is Texture2D:
+			_cached_vfx_tex = loaded as Texture2D
+			return _cached_vfx_tex
+	var abs_p: String = ProjectSettings.globalize_path(VFX_CUTOUT_PATH)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.new()
+		if img.load(abs_p) == OK and not img.is_empty():
+			_cached_vfx_tex = ImageTexture.create_from_image(img)
+			return _cached_vfx_tex
+	_cached_vfx_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 3, null, null)
+	return _cached_vfx_tex
+
+## 清空静态贴图缓存（供资源热更新或测试隔离使用）。
+static func clear_texture_cache() -> void:
+	_cached_vfx_tex = null
 
 func configure(
 	p_spawn_pos: Vector2,
@@ -43,6 +72,8 @@ func configure(
 	bite_damage = maxf(p_bite_damage, 6.0)
 	crit_chance = maxf(p_crit_chance, 0.0)
 	palette_variant = p_palette_variant % 2
+	_vfx_tex = get_vfx_cutout_texture()
+	_hit_pulse_timer = 0.0
 
 	_segments.clear()
 	_trail_points.clear()
@@ -55,6 +86,8 @@ func configure(
 func _ready() -> void:
 	if _segments.is_empty():
 		configure(global_position, Vector2.RIGHT, bite_damage, crit_chance, palette_variant)
+	elif _vfx_tex == null:
+		_vfx_tex = get_vfx_cutout_texture()
 	if is_inside_tree():
 		AudioManager.play_sfx(&"sfx_wpn_katana", 0.14, -2.0, 0.05)
 		if palette_variant == 0:
@@ -76,6 +109,7 @@ func step_dragon(combat_delta: float) -> bool:
 		return false
 
 	_elapsed += dt
+	_hit_pulse_timer = maxf(_hit_pulse_timer - dt, 0.0)
 	_tick_target_icds(dt)
 
 	# 1. 智能选敌转向 + 正弦游动摆动
@@ -128,6 +162,9 @@ func get_total_hits() -> int:
 
 func get_segment_count() -> int:
 	return _segments.size()
+
+func get_rendered_texture() -> Texture2D:
+	return _vfx_tex
 
 func _tick_target_icds(dt: float) -> void:
 	if _target_icds.is_empty():
@@ -216,6 +253,7 @@ func _check_dragon_bites() -> void:
 				enemy.apply_knockback(_heading * 140.0)
 			_total_hits += 1
 			_total_damage += res.final_damage
+			_hit_pulse_timer = 0.16
 			VFXManager.spawn_hit_spark(enemy.global_position, spark_col, 1.05 if res.is_crit else 0.78)
 
 func _draw() -> void:
@@ -230,96 +268,124 @@ func _draw() -> void:
 	if a_vis <= 0.01:
 		return
 
-	# 配色方案：0=炽金红锦鲤龙魂，1=青紫电光双生龙魂（精确调校 HDR 使鳞片与墨线锐利不糊白）
-	var primary_col: Color = Color(1.62, 1.18, 0.22, 1.0) if palette_variant == 0 else Color(0.24, 1.56, 1.92, 1.0)
-	var accent_col: Color = Color(1.74, 0.34, 0.20, 1.0) if palette_variant == 0 else Color(1.48, 0.30, 1.78, 1.0)
-	var whisker_col: Color = Color(0.38, 1.80, 2.15, 0.96) if palette_variant == 0 else Color(1.88, 1.50, 0.34, 0.96)
-	var belly_col: Color = Color(1.78, 1.72, 1.32, 0.94) if palette_variant == 0 else Color(1.42, 1.82, 2.02, 0.94)
+	# 配色方案：0=星海金蓝奶浪流光，1=电光青紫双生流光（双龙时高辨识度区分）
+	var primary_col: Color = Color(0.36, 1.48, 2.15, 1.0) if palette_variant == 0 else Color(0.32, 1.72, 2.20, 1.0)
+	var accent_col: Color = Color(2.10, 1.56, 0.36, 1.0) if palette_variant == 0 else Color(1.68, 0.42, 2.05, 1.0)
+	var core_col: Color = Color(1.92, 1.96, 2.05, 0.96) if palette_variant == 0 else Color(1.62, 1.98, 2.18, 0.96)
 
-	# 1. 星尘拖尾流光带
+	# 1. 星河奶浪流光拖尾带 + 闪烁星尘粒
 	if _trail_points.size() >= 2:
 		for t: int in range(_trail_points.size() - 1):
 			var frac: float = 1.0 - float(t) / float(_trail_points.size())
 			var lp0: Vector2 = _trail_points[t] - global_position
 			var lp1: Vector2 = _trail_points[t + 1] - global_position
-			draw_line(lp0, lp1, Color(primary_col.r, primary_col.g, primary_col.b, 0.30 * frac * a_vis), 15.0 * frac, true)
+			draw_line(lp0, lp1, Color(primary_col.r, primary_col.g, primary_col.b, 0.32 * frac * a_vis), 22.0 * frac, true)
+			draw_line(lp0, lp1, Color(core_col.r, core_col.g, core_col.b, 0.48 * frac * a_vis), 8.5 * frac, true)
 			if t % 2 == 0:
-				var spark_off: Vector2 = Vector2(sin(_elapsed * 7.0 + float(t) * 2.1), cos(_elapsed * 6.0 + float(t) * 1.7)) * (10.0 * frac)
-				draw_circle(lp0 + spark_off, 2.6 * frac, Color(belly_col.r, belly_col.g, belly_col.b, 0.85 * frac * a_vis))
+				var star_off: Vector2 = Vector2(
+					sin(_elapsed * 7.4 + float(t) * 2.1),
+					cos(_elapsed * 6.2 + float(t) * 1.7)
+				) * (13.0 * frac)
+				var sp: Vector2 = lp0 + star_off
+				var sr: float = 3.2 * frac
+				var star_col: Color = Color(accent_col.r, accent_col.g, accent_col.b, 0.88 * frac * a_vis)
+				draw_circle(sp, sr, star_col)
+				draw_line(sp + Vector2(-sr * 2.1, 0.0), sp + Vector2(sr * 2.1, 0.0), star_col, 1.3, true)
+				draw_line(sp + Vector2(0.0, -sr * 2.1), sp + Vector2(0.0, sr * 2.1), star_col, 1.3, true)
 
-	# 2. 双叉飘逸锦鲤尾鳍（两个独立 3 顶点凸三角形，绝对不会 Vulkan 三角化报错）
+	# 2. 沿 14 节运动学脊线绘制流动能量连弧与微光珠点（体现游龙般灵动 S 形游走轨迹）
 	var tail_idx: int = _segments.size() - 1
-	var tail_pos: Vector2 = _segments[tail_idx] - global_position
-	var tail_prev: Vector2 = _segments[tail_idx - 1] - global_position
-	var tail_back: Vector2 = (tail_pos - tail_prev).normalized() if tail_pos.distance_squared_to(tail_prev) > 0.01 else -_heading
-	var wag: float = sin(_elapsed * 16.0 + float(palette_variant) * 1.6) * 0.28
-	var lobe_up: Vector2 = tail_pos + (tail_back.rotated(0.45 + wag)) * (30.0 * vis)
-	var lobe_dn: Vector2 = tail_pos + (tail_back.rotated(-0.45 + wag)) * (30.0 * vis)
-	var tail_mid: Vector2 = tail_pos + tail_back * (11.0 * vis)
-	draw_colored_polygon(PackedVector2Array([tail_pos, lobe_up, tail_mid]), Color(accent_col.r, accent_col.g, accent_col.b, 0.90 * a_vis))
-	draw_colored_polygon(PackedVector2Array([tail_pos, tail_mid, lobe_dn]), Color(primary_col.r, primary_col.g, primary_col.b, 0.90 * a_vis))
-
-	# 3. 14 节发光龙身与侧鳍（从尾到头绘制，呈现立体重叠鳞片感）
 	for i: int in range(tail_idx, 0, -1):
-		var u: float = float(i) / float(tail_idx) # 0=近头, 1=尾部
+		var u: float = float(i) / float(tail_idx)
 		var seg_local: Vector2 = _segments[i] - global_position
 		var prev_local: Vector2 = _segments[i - 1] - global_position
-		var seg_dir: Vector2 = (prev_local - seg_local).normalized() if prev_local.distance_squared_to(seg_local) > 0.01 else _heading
-		var seg_perp: Vector2 = Vector2(-seg_dir.y, seg_dir.x)
-		var seg_r: float = lerpf(15.5, 5.2, pow(u, 0.82)) * vis
+		var inv_u: float = 1.0 - u
+		draw_line(
+			seg_local,
+			prev_local,
+			Color(accent_col.r, accent_col.g, accent_col.b, 0.36 * inv_u * a_vis),
+			lerpf(11.0, 2.8, u) * vis,
+			true
+		)
+		if i % 2 == 1:
+			draw_circle(
+				seg_local,
+				lerpf(6.0, 2.2, u) * vis,
+				Color(core_col.r, core_col.g, core_col.b, 0.58 * inv_u * a_vis)
+			)
 
-		# 背侧火焰流光鳍（每隔 3 节一对独立 3 顶点凸三角）
-		if i == 3 or i == 6 or i == 9:
-			var fin_len: float = seg_r * 1.95
-			var f_l: Vector2 = seg_local + seg_perp * (seg_r * 0.7)
-			var f_r: Vector2 = seg_local - seg_perp * (seg_r * 0.7)
-			var f_back: Vector2 = seg_local - seg_dir * fin_len
-			draw_colored_polygon(PackedVector2Array([f_l, f_l + seg_perp * (fin_len * 0.55) - seg_dir * (fin_len * 0.85), f_back]), Color(accent_col.r, accent_col.g, accent_col.b, 0.82 * a_vis))
-			draw_colored_polygon(PackedVector2Array([f_r, f_back, f_r - seg_perp * (fin_len * 0.55) - seg_dir * (fin_len * 0.85)]), Color(accent_col.r, accent_col.g, accent_col.b, 0.82 * a_vis))
+	# 3. 沿运动学链节绘制 4 层渐隐幻影抠图残身（从尾到头由小到大，形成高速游弋的透明抠图飞龙列队）
+	var tex: Texture2D = _vfx_tex
+	if tex != null:
+		for idx_pos: int in range(ECHO_SEGMENT_INDICES.size()):
+			var seg_i: int = ECHO_SEGMENT_INDICES[idx_pos]
+			if seg_i >= _segments.size():
+				continue
+			var frac_e: float = float(idx_pos + 1) / float(ECHO_SEGMENT_INDICES.size() + 1) # 0.2 -> 0.8
+			var echo_pos: Vector2 = _segments[seg_i] - global_position
+			var echo_size: float = HEAD_DISPLAY_SIZE_PX * lerpf(0.38, 0.74, frac_e) * vis
+			var echo_rot: float = clampf(_heading.x * 0.18, -0.22, 0.22) + sin(_elapsed * 12.0 - float(seg_i) * 0.55) * 0.14
+			var echo_alpha: float = lerpf(0.16, 0.44, frac_e) * a_vis
+			var echo_tint: Color = Color(
+				lerpf(primary_col.r, 1.15, 0.48),
+				lerpf(primary_col.g, 1.12, 0.48),
+				lerpf(primary_col.b, 1.20, 0.48),
+				echo_alpha
+			)
+			draw_set_transform(echo_pos, echo_rot, Vector2.ONE)
+			var e_rect: Rect2 = Rect2(-echo_size * 0.5, -echo_size * 0.5, echo_size, echo_size)
+			draw_texture_rect(tex, e_rect, false, echo_tint)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# 外层 HDR 光晕 + 粗墨边 + 鳞片主体 + 亮心高光
-		draw_circle(seg_local, seg_r * 1.48, Color(primary_col.r, primary_col.g, primary_col.b, 0.24 * a_vis))
-		draw_circle(seg_local, seg_r + 2.2, Color(0.08, 0.06, 0.14, 0.88 * a_vis))
-		var body_col: Color = primary_col.lerp(accent_col, 0.55 if (i % 2 == 1) else 0.12)
-		draw_circle(seg_local, seg_r, Color(body_col.r, body_col.g, body_col.b, 0.96 * a_vis))
-		draw_circle(seg_local + seg_dir * (seg_r * 0.22), seg_r * 0.45, Color(belly_col.r, belly_col.g, belly_col.b, 0.78 * a_vis))
+	# 4. 领衔核心：新素材1高清透明底抠图本体（保持正向可读 + 动感冲刺倾角 + 撞击弹性缩放）
+	var pop_scale: float = 1.0
+	if spawn_in < 1.0:
+		pop_scale = lerpf(0.32, 1.16, spawn_in)
+	var hit_ratio: float = clampf(_hit_pulse_timer / 0.16, 0.0, 1.0)
+	var hit_scale: float = 1.0 + hit_ratio * 0.24
+	var head_size: float = HEAD_DISPLAY_SIZE_PX * vis * pop_scale * hit_scale
+	var head_tilt: float = clampf(_heading.x * 0.22, -0.25, 0.25) + sin(_elapsed * 13.0 + float(palette_variant) * PI) * 0.08
 
-	# 4. 霸气赛博龙头（局部坐标原点 = 龙头中心）
-	var h_dir: Vector2 = _heading
-	var h_perp: Vector2 = Vector2(-h_dir.y, h_dir.x)
-	var head_r: float = 18.0 * vis
+	# 核心背后星辉光晕 + 6 道旋转光芒射线 + 命中冲击波环
+	var halo_r: float = head_size * 0.56
+	draw_circle(Vector2.ZERO, halo_r, Color(primary_col.r, primary_col.g, primary_col.b, 0.26 * a_vis))
+	draw_arc(Vector2.ZERO, halo_r * 0.88, 0.0, TAU, 36, Color(accent_col.r, accent_col.g, accent_col.b, 0.72 * a_vis), 2.4 * vis, true)
+	for ray_i: int in range(6):
+		var ray_ang: float = float(ray_i) * (TAU / 6.0) + _elapsed * (2.6 if palette_variant == 0 else -2.6)
+		var dv: Vector2 = Vector2.from_angle(ray_ang)
+		var ray_c: Color = accent_col if (ray_i & 1) == 0 else primary_col
+		draw_line(
+			dv * (halo_r * 0.58),
+			dv * (halo_r * 1.15),
+			Color(ray_c.r, ray_c.g, ray_c.b, 0.62 * a_vis),
+			2.4 * vis,
+			true
+		)
+	if hit_ratio > 0.01:
+		var shock_r: float = head_size * (0.55 + (1.0 - hit_ratio) * 0.65)
+		draw_arc(
+			Vector2.ZERO,
+			shock_r,
+			0.0,
+			TAU,
+			32,
+			Color(core_col.r, core_col.g, core_col.b, 0.90 * hit_ratio * a_vis),
+			3.2 * hit_ratio,
+			true
+		)
 
-	# 龙头背后耀眼灵气环
-	draw_circle(Vector2.ZERO, head_r * 1.85, Color(primary_col.r, primary_col.g, primary_col.b, 0.34 * a_vis))
-
-	# 两侧弯曲发光龙角
-	for horn_sgn: float in [-1.0, 1.0]:
-		var h_p0: Vector2 = h_perp * (head_r * 0.55 * horn_sgn) - h_dir * (head_r * 0.25)
-		var h_p1: Vector2 = h_perp * (head_r * 1.25 * horn_sgn) - h_dir * (head_r * 0.95)
-		var h_p2: Vector2 = h_perp * (head_r * 1.55 * horn_sgn) - h_dir * (head_r * 1.85)
-		draw_polyline(PackedVector2Array([h_p0, h_p1, h_p2]), Color(belly_col.r, belly_col.g, belly_col.b, 0.96 * a_vis), 3.6 * vis, true)
-
-	# 龙头主体 + 锋利龙吻（凸圆 + 3 顶点凸三角）
-	draw_circle(Vector2.ZERO, head_r + 2.6, Color(0.08, 0.06, 0.14, 0.94 * a_vis))
-	draw_circle(Vector2.ZERO, head_r, Color(primary_col.r, primary_col.g, primary_col.b, 0.98 * a_vis))
-	var snout_tip: Vector2 = h_dir * (head_r * 1.65)
-	var snout_l: Vector2 = h_dir * (head_r * 0.35) + h_perp * (head_r * 0.78)
-	var snout_r: Vector2 = h_dir * (head_r * 0.35) - h_perp * (head_r * 0.78)
-	draw_colored_polygon(PackedVector2Array([snout_tip, snout_l, snout_r]), Color(accent_col.r, accent_col.g, accent_col.b, 0.98 * a_vis))
-	draw_polyline(PackedVector2Array([snout_l, snout_tip, snout_r]), Color(0.08, 0.06, 0.14, 0.90 * a_vis), 2.4, true)
-
-	# 两条随风舞动的赛博电光龙须
-	for w_sgn: float in [-1.0, 1.0]:
-		var w_pts: PackedVector2Array = PackedVector2Array()
-		for k: int in range(5):
-			var kf: float = float(k) / 4.0
-			var wave: float = sin(_elapsed * 14.0 - kf * 4.0 + w_sgn) * (9.0 * kf * vis)
-			var pt: Vector2 = h_dir * (head_r * (1.15 - kf * 2.15)) + h_perp * ((head_r * (0.55 + kf * 1.25)) * w_sgn + wave)
-			w_pts.append(pt)
-		draw_polyline(w_pts, Color(whisker_col.r, whisker_col.g, whisker_col.b, whisker_col.a * a_vis), 2.5 * vis, true)
-
-	# 双目炽亮龙睛
-	for e_sgn: float in [-1.0, 1.0]:
-		var eye_pos: Vector2 = h_dir * (head_r * 0.42) + h_perp * (head_r * 0.46 * e_sgn)
-		draw_circle(eye_pos, 4.6 * vis, Color(0.08, 0.06, 0.14, 0.95 * a_vis))
-		draw_circle(eye_pos, 3.0 * vis, Color(2.50, 2.55, 2.55, 1.0 * a_vis))
+	draw_set_transform(Vector2.ZERO, head_tilt, Vector2.ONE)
+	if tex != null:
+		var rect: Rect2 = Rect2(-head_size * 0.5, -head_size * 0.5, head_size, head_size)
+		# 深空投影 + HDR 外发光轮廓 + 锐利高清透明抠图本体
+		var shadow_rect: Rect2 = Rect2(rect.position + Vector2(3.5, 5.5), rect.size)
+		draw_texture_rect(tex, shadow_rect, false, Color(0.04, 0.02, 0.10, 0.50 * a_vis))
+		var glow_size: float = head_size * 1.08
+		var glow_rect: Rect2 = Rect2(-glow_size * 0.5, -glow_size * 0.5, glow_size, glow_size)
+		var rim_col: Color = Color(accent_col.r, accent_col.g, accent_col.b, 0.36 * a_vis) if palette_variant == 0 else Color(primary_col.r, primary_col.g, primary_col.b, 0.44 * a_vis)
+		draw_texture_rect(tex, glow_rect, false, rim_col)
+		var body_tint: Color = Color(1.06, 1.06, 1.06, a_vis) if palette_variant == 0 else Color(0.96, 1.08, 1.16, a_vis)
+		draw_texture_rect(tex, rect, false, body_tint)
+	else:
+		draw_circle(Vector2.ZERO, head_size * 0.32, Color(primary_col.r, primary_col.g, primary_col.b, 0.95 * a_vis))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
