@@ -486,12 +486,18 @@ func trigger_meeting_pull(center_override: Vector2 = Vector2.INF, candidate_enem
 
 	_meeting_pull_cooldown = get_meeting_pull_cooldown()
 	if _in_tree_any():
+		var spawn_host: Node = _resolve_spawn_host()
 		var vfx: _MeetingPullVFX = _MeetingPullVFX.new()
 		vfx.global_position = focal
 		vfx.focal_pos = focal
 		vfx.radius = radius
 		vfx.start_points = pulled_points
-		_resolve_spawn_host().add_child(vfx)
+		spawn_host.add_child(vfx)
+		var meme_vfx: MemeShowcaseVFX = MemeShowcaseVFX.new()
+		if meme_vfx.configure(&"S06_MEETING_PULL", null, focal, _meeting_pull_level, false, false):
+			spawn_host.add_child(meme_vfx)
+		else:
+			meme_vfx.free()
 		VFXManager.spawn_comic_pop(focal + Vector2(0.0, -46.0), "全员对齐!", Color(1.0, 0.34, 0.56, 1.0), 26)
 		AudioManager.play_sfx(&"sfx_muyu_hit", 0.08, 0.0, 0.04)
 	meeting_pull_cast.emit(focal, pulled_count)

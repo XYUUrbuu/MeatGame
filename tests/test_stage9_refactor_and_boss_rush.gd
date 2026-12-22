@@ -40,6 +40,7 @@ func _ready() -> void:
 	_run_case("BossRush_Full_3Boss_Gauntlet_And_Record", _test_boss_rush_full_gauntlet)
 	_run_case("Balance_RarityPyramid_And_BossAntiMelt", _test_balance_rarity_and_boss_anti_melt)
 	_run_case("Relic_R07_Card_Art_And_Cutout_VFX_1_5s", _test_r07_card_and_cutout_vfx)
+	_run_case("All_NonGenerated_Skills_And_Relics_Have_VFX", _test_all_meme_vfx_coverage)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -539,4 +540,112 @@ func _test_r07_card_and_cutout_vfx() -> String:
 		return "R07 人物抠图特效 1.5s 生命周期或跟随异常 (mid1=%s, mid2=%s, follow=%s, end=%s, sig=%s, active=%s)" % [
 			str(done_mid1), str(done_mid2), str(followed_ok), str(done_end), str(finished_flag[0]), str(still_active_after)
 		]
+	return ""
+
+func _test_all_meme_vfx_coverage() -> String:
+	MemeShowcaseVFX.clear_texture_cache()
+	# 1) 验证全部 10 张新增透明底抠图可正常加载且具备有效透明通道
+	var cutout_ids: Array[StringName] = [
+		&"R01", &"R03", &"R14", &"R15", &"R16", &"R20", &"R22", &"R23",
+		&"S06_MEETING_PULL", &"S22_CRAZY_THURSDAY",
+	]
+	for cid: StringName in cutout_ids:
+		var tex: Texture2D = MemeShowcaseVFX.resolve_showcase_texture(cid)
+		if tex == null:
+			return "未能加载梗图透明抠图 %s" % String(cid)
+		var img: Image = tex.get_image()
+		if img == null or img.get_width() != 320 or img.get_height() != 320:
+			return "梗图透明抠图 %s 尺寸异常 (%s)" % [String(cid), str(img.get_size()) if img != null else "null"]
+		var sample_trans: int = 0
+		var sample_opaque: int = 0
+		for sy: int in range(0, 320, 8):
+			for sx: int in range(0, 320, 8):
+				var a: float = img.get_pixel(sx, sy).a
+				if a < 0.08:
+					sample_trans += 1
+				elif a > 0.80:
+					sample_opaque += 1
+		if sample_trans < 250 or sample_opaque < 250:
+			return "梗图透明抠图 %s 透明分布异常 (trans=%d, opaque=%d)" % [String(cid), sample_trans, sample_opaque]
+
+	# 2) 验证我方程序生成图严格排除，不触发梗图浮现特效
+	for excl_id: StringName in MemeShowcaseVFX.EXCLUDED_GENERATED_IDS:
+		if MemeShowcaseVFX.has_showcase_for(excl_id):
+			return "程序生成图 %s 不应注册到 MemeShowcaseVFX" % String(excl_id)
+
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var sc: SkillController = arena.get_node("SkillController") as SkillController
+
+	# 选中 R08（程序生成图）不得生成梗图特效
+	lvl.grant_relic_by_id(&"R08")
+	if lvl.get_active_meme_vfx() != null:
+		arena.free()
+		return "程序生成图 R08 选中时不应生成 MemeShowcaseVFX"
+
+	# 3) 验证全部非生成图被动遗物与保命秘技在选中时均弹出 1.5s 主题特效
+	var pickup_relics: Array[StringName] = [
+		&"R01", &"R02", &"R03", &"R04", &"R07",
+		&"R14", &"R15", &"R16", &"R17", &"R18", &"R19",
+		&"R20", &"R21", &"R22", &"R23", &"R24", &"R25", &"R26",
+		&"S03_DEATH_DEFY",
+	]
+	for rid: StringName in pickup_relics:
+		var got: int = lvl.grant_relic_by_id(rid)
+		var vfx: Node2D = lvl.get_active_meme_vfx()
+		if got < 1 or vfx == null:
+			arena.free()
+			return "选中实拍/梗图遗物 %s 未生成特效 (got=%d)" % [String(rid), got]
+		if vfx is MemeShowcaseVFX:
+			var mv: MemeShowcaseVFX = vfx as MemeShowcaseVFX
+			if mv.card_id != rid or mv.get_rendered_texture() == null or not is_equal_approx(mv.get_duration(), 1.50):
+				arena.free()
+				return "遗物 %s 梗图特效属性异常 (id=%s, dur=%.2f)" % [String(rid), String(mv.card_id), mv.get_duration()]
+
+	# 验证实拍强化卡 boost_overclock 选中触发特效，且 1.5s 后精准结束回收
+	var ov_vfx: MemeShowcaseVFX = lvl.spawn_meme_pickup_vfx(&"boost_overclock", 1)
+	if ov_vfx == null or ov_vfx.get_rendered_texture() == null:
+		arena.free()
+		return "boost_overclock 选卡梗图特效未触发"
+	if ov_vfx.step_vfx(0.80) or not ov_vfx.step_vfx(0.75):
+		arena.free()
+		return "boost_overclock 1.5s 生命周期异常"
+
+	# 4) 验证主动技能 S01/S02 与自动技能 S06/S22 在发动时均生成梗图特效
+	if not sc.activate_skill_by_id(&"S01") or sc.get_active_skill_meme_vfx() == null or sc.get_active_skill_meme_vfx().card_id != &"S01":
+		arena.free()
+		return "主动技能 S01 发动时未生成梗图特效"
+	if not sc.activate_skill_by_id(&"S02") or sc.get_active_skill_meme_vfx() == null or sc.get_active_skill_meme_vfx().card_id != &"S02":
+		arena.free()
+		return "主动技能 S02 发动时未生成梗图特效"
+
+	lvl.grant_relic_by_id(&"S06_MEETING_PULL")
+	var children_before_s06: int = arena.get_child_count()
+	wc.trigger_meeting_pull(player.global_position + Vector2(120.0, 0.0))
+	var found_s06_meme: bool = false
+	for i: int in range(children_before_s06, arena.get_child_count()):
+		var ch: Node = arena.get_child(i)
+		if ch is MemeShowcaseVFX and (ch as MemeShowcaseVFX).card_id == &"S06_MEETING_PULL":
+			found_s06_meme = true
+			break
+	if not found_s06_meme:
+		arena.free()
+		return "S06_MEETING_PULL 发动时未在拉扯中心生成透明贴纸特效"
+
+	lvl.grant_relic_by_id(&"S22_CRAZY_THURSDAY")
+	var crate: SkillCrazyThursdayEntity = wc.trigger_crazy_thursday_airdrop(player.global_position + Vector2(120.0, 0.0))
+	var children_before_s22: int = arena.get_child_count()
+	crate.trigger_pickup(SkillCrazyThursdayEntity.RewardKind.BUCKET_HEAL)
+	var found_s22_meme: bool = false
+	for i: int in range(children_before_s22, arena.get_child_count()):
+		var ch: Node = arena.get_child(i)
+		if ch is MemeShowcaseVFX and (ch as MemeShowcaseVFX).card_id == &"S22_CRAZY_THURSDAY":
+			found_s22_meme = true
+			break
+	arena.free()
+	if not found_s22_meme:
+		return "S22_CRAZY_THURSDAY 发动时未生成 V我50 透明贴纸特效"
 	return ""

@@ -180,6 +180,14 @@ func trigger_pickup(forced_reward_index: int = -1) -> int:
 		_post_fx_timer = 0.35
 	else:
 		_post_fx_timer = 0.45
+	if is_inside_tree():
+		var kfc_vfx: MemeShowcaseVFX = MemeShowcaseVFX.new()
+		var anchor_pos: Vector2 = _player.global_position if (_player != null and is_instance_valid(_player)) else global_position
+		if kfc_vfx.configure(&"S22_CRAZY_THURSDAY", _player, anchor_pos, skill_level, _player != null and is_instance_valid(_player), false):
+			var host: Node = get_parent() if get_parent() != null else self
+			host.add_child(kfc_vfx)
+		else:
+			kfc_vfx.free()
 	queue_redraw()
 	return _triggered_reward
 
@@ -385,6 +393,12 @@ func _draw() -> void:
 		draw_polyline(PackedVector2Array([
 			Vector2(-22.0, y0), Vector2(22.0, y0), Vector2(16.0, y1), Vector2(-16.0, y1), Vector2(-22.0, y0)
 		]), Color(2.45, 2.05, 0.48, 0.96 * a), 2.6, true)
+		# 全家桶上方悬浮 KFC「V我50」透明贴纸标志
+		var kfc_tex: Texture2D = MemeShowcaseVFX.resolve_showcase_texture(&"S22_CRAZY_THURSDAY")
+		if kfc_tex != null:
+			var k_sz: float = 82.0
+			var k_rect: Rect2 = Rect2(-k_sz * 0.5, y0 - k_sz * 0.88, k_sz, k_sz)
+			draw_texture_rect(kfc_tex, k_rect, false, Color(1.06, 1.04, 1.02, 0.96 * a))
 
 	# 2. 炸鸡流星雨落点爆破光环
 	for b: Dictionary in _meteor_bursts:

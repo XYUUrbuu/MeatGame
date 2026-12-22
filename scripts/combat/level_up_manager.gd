@@ -115,6 +115,8 @@ signal draft_closed()
 signal build_changed()
 ## 选中并获得 R07《热血红围巾》时生成 1.5 秒人物抠图登场特效后发出。
 signal r07_pickup_vfx_spawned(vfx: RelicRedScarfVFX)
+## 选中任意实拍/梗图遗物或强化卡时生成 1.5 秒主题特效后发出（程序生成图不触发）。
+signal meme_pickup_vfx_spawned(card_id: StringName, vfx: Node2D)
 
 ## 是否自动监听 EventBus.enemy_killed 掉落经验球。
 @export var auto_spawn_orbs: bool = true
@@ -157,6 +159,7 @@ var _pause_handle: int = -1
 var _is_draft_open: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _active_r07_vfx: RelicRedScarfVFX = null
+var _active_meme_vfx: MemeShowcaseVFX = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -170,6 +173,9 @@ func _exit_tree() -> void:
 	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
 		_active_r07_vfx.queue_free()
 	_active_r07_vfx = null
+	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
+		_active_meme_vfx.queue_free()
+	_active_meme_vfx = null
 
 ## 计算从 level 升至 level + 1 所需的经验值（二次+三次加速递增曲线，越到后面越难升级，按 5 取整）：
 ## Lv.1->35 / Lv.2->70 / Lv.3->130 / Lv.5->315 / Lv.10->1325 / Lv.15->3305 / Lv.20->6520。
@@ -663,6 +669,9 @@ func reset() -> void:
 	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
 		_active_r07_vfx.queue_free()
 	_active_r07_vfx = null
+	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
+		_active_meme_vfx.queue_free()
+	_active_meme_vfx = null
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	_emit_xp_changed()
 	build_changed.emit()
@@ -901,11 +910,23 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S22_CRAZY_THURSDAY":
 			if _weapon_controller != null:
 				_weapon_controller.set_crazy_thursday_level(get_relic_stacks(&"S22_CRAZY_THURSDAY"))
+	# 全部实拍/梗图被动遗物与保命秘技（排除 R07 独立节点、程序生成图 R08 及发动期自带特效的 S06/S22）在选中时立即弹出 1.5s 主题特效
+	if relic_id != &"R07" and relic_id != &"S06_MEETING_PULL" and relic_id != &"S22_CRAZY_THURSDAY":
+		if MemeShowcaseVFX.has_showcase_for(relic_id):
+			spawn_meme_pickup_vfx(relic_id, maxi(get_relic_stacks(relic_id), 1))
 
 ## 返回当前活跃的 R07 选卡人物抠图特效节点（若已结束返回 null）。
 func get_active_r07_vfx() -> RelicRedScarfVFX:
 	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx) and not _active_r07_vfx.is_finished():
 		return _active_r07_vfx
+	return null
+
+## 返回当前活跃的选卡梗图特效节点（包含 R07 独立抠图特效或通用 MemeShowcaseVFX）。
+func get_active_meme_vfx() -> Node2D:
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx) and not _active_r07_vfx.is_finished():
+		return _active_r07_vfx
+	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx) and not _active_meme_vfx.is_finished():
+		return _active_meme_vfx
 	return null
 
 ## 选中获得 R07《热血红围巾》时，在主角身旁生成持续 1.5 秒的人物抠图特效。
@@ -915,12 +936,38 @@ func spawn_r07_pickup_vfx(stacks: int = 1) -> RelicRedScarfVFX:
 	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
 		_active_r07_vfx.queue_free()
 		_active_r07_vfx = null
+	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
+		_active_meme_vfx.queue_free()
+		_active_meme_vfx = null
 	var host: Node = _player.get_parent() if _player.get_parent() != null else self
 	var vfx: RelicRedScarfVFX = RelicRedScarfVFX.new()
 	vfx.configure(_player, _player.global_position, maxi(stacks, 1))
 	host.add_child(vfx)
 	_active_r07_vfx = vfx
 	r07_pickup_vfx_spawned.emit(vfx)
+	meme_pickup_vfx_spawned.emit(&"R07", vfx)
+	return vfx
+
+## 选中任意非生成图的梗图遗物/强化卡时，在主角身旁生成持续 1.5 秒的主题化梗图/抠图特效。
+func spawn_meme_pickup_vfx(card_id: StringName, stacks: int = 1) -> MemeShowcaseVFX:
+	if _player == null or not is_instance_valid(_player):
+		return null
+	if not MemeShowcaseVFX.has_showcase_for(card_id):
+		return null
+	if _active_r07_vfx != null and is_instance_valid(_active_r07_vfx):
+		_active_r07_vfx.queue_free()
+		_active_r07_vfx = null
+	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
+		_active_meme_vfx.queue_free()
+		_active_meme_vfx = null
+	var vfx: MemeShowcaseVFX = MemeShowcaseVFX.new()
+	if not vfx.configure(card_id, _player, _player.global_position, maxi(stacks, 1), true, true):
+		vfx.free()
+		return null
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(vfx)
+	_active_meme_vfx = vfx
+	meme_pickup_vfx_spawned.emit(card_id, vfx)
 	return vfx
 
 ## 检查并同步隐藏双遗物融合效果（如 S03 名刀司命 + R14 熬夜护心丸 -> 《复活甲 · 彻底疯狂》）。
@@ -957,6 +1004,8 @@ func _apply_boost_stat_effect(boost_id: StringName) -> void:
 		&"fb_vitality":
 			if _player != null:
 				_player.add_max_hp(15.0, 15.0)
+	if MemeShowcaseVFX.has_showcase_for(boost_id):
+		spawn_meme_pickup_vfx(boost_id, maxi(get_boost_stacks(boost_id), 1))
 
 func _build_evolution_card(base_wpn: WeaponData) -> DraftCard:
 	var evo: WeaponData = base_wpn.evolved_weapon_data

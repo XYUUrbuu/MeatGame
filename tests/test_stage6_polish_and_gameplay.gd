@@ -384,12 +384,14 @@ func _test_altar_opacity_recap_and_ecology() -> String:
 		await _dispose_arena(arena)
 		return "我方特效透明度未持久化或未同步至 VFXManager（save=%.2f vfx=%.2f）" % [SaveManager.vfx_opacity, VFXManager.player_vfx_opacity]
 
-	# 3. 阵亡致死元凶复盘
+	# 3. 阵亡致死元凶复盘（清零血祭随机抽到名刀司命的概率干扰，确保必死触发复盘）
+	player.set_death_defy_level(0)
 	player.current_hp = 15.0
 	player.take_damage(50.0, &"boss_nailong_stomp")
-	if not result_ui.is_open() or not result_ui.get_stats_text().contains("致死元凶") or not result_ui.get_stats_text().contains("奶龙"):
+	var stats_txt: String = result_ui.get_stats_text()
+	if not result_ui.is_open() or not stats_txt.contains("致死元凶") or not stats_txt.contains("奶龙"):
 		await _dispose_arena(arena)
-		return "阵亡结算界面未展示致死元凶复盘文本: %s" % result_ui.get_stats_text()
+		return "阵亡结算界面未展示致死元凶复盘文本: %s" % stats_txt
 
 	# 4. 三关差异化波次生态验证（Stage 1 保持经典，Stage 2 科技机房，Stage 3 奶龙梗怪）
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector

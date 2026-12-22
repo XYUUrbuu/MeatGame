@@ -88,12 +88,16 @@ var _hazards_container: Node = null
 var _slots: Array[_SkillSlot] = []
 var _slowed_enemies: Dictionary = {}
 var _domain_visual: _MuteDomainVisual = null
+var _active_skill_meme_vfx: MemeShowcaseVFX = null
 
 func _ready() -> void:
 	_ensure_domain_visual()
 
 func _exit_tree() -> void:
 	_restore_all_slowed_enemies()
+	if _active_skill_meme_vfx != null and is_instance_valid(_active_skill_meme_vfx):
+		_active_skill_meme_vfx.queue_free()
+	_active_skill_meme_vfx = null
 
 func _physics_process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player) or _player.is_dead:
@@ -274,6 +278,9 @@ func reset() -> void:
 	_restore_all_slowed_enemies()
 	if _domain_visual != null:
 		_domain_visual.visible = false
+	if _active_skill_meme_vfx != null and is_instance_valid(_active_skill_meme_vfx):
+		_active_skill_meme_vfx.queue_free()
+	_active_skill_meme_vfx = null
 	if _player != null and is_instance_valid(_player):
 		_player.skill_speed_multiplier = 1.0
 		_player.set_coffee_aura_active(false)
@@ -305,6 +312,7 @@ func _begin_skill_effect(slot: _SkillSlot) -> void:
 					Color(2.0, 1.62, 0.36, 1.0),
 					22
 				)
+			_spawn_skill_meme_vfx(SKILL_ID_COFFEE)
 		SKILL_ID_MUTE_DOMAIN:
 			_ensure_domain_visual()
 			if _player != null and _domain_visual != null:
@@ -323,6 +331,29 @@ func _begin_skill_effect(slot: _SkillSlot) -> void:
 					Color(0.68, 2.08, 2.55, 1.0),
 					24
 				)
+			_spawn_skill_meme_vfx(SKILL_ID_MUTE_DOMAIN)
+
+## 返回当前活跃的主动技能发动梗图特效（S01 奶茶输液 / S02 佐助静音）。
+func get_active_skill_meme_vfx() -> MemeShowcaseVFX:
+	if _active_skill_meme_vfx != null and is_instance_valid(_active_skill_meme_vfx) and not _active_skill_meme_vfx.is_finished():
+		return _active_skill_meme_vfx
+	return null
+
+func _spawn_skill_meme_vfx(skill_id: StringName) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if not MemeShowcaseVFX.has_showcase_for(skill_id):
+		return
+	if _active_skill_meme_vfx != null and is_instance_valid(_active_skill_meme_vfx):
+		_active_skill_meme_vfx.queue_free()
+		_active_skill_meme_vfx = null
+	var vfx: MemeShowcaseVFX = MemeShowcaseVFX.new()
+	if not vfx.configure(skill_id, _player, _player.global_position, 1, true, false):
+		vfx.free()
+		return
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(vfx)
+	_active_skill_meme_vfx = vfx
 
 func _end_skill_effect(slot: _SkillSlot) -> void:
 	if slot.data == null:
