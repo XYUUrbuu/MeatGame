@@ -274,6 +274,7 @@ func _test_auto_schedule_and_slide_banner() -> String:
 		triggered_kind == ArenaEventDirector.EventKind.BOSS_INSPECTION
 		or triggered_kind == ArenaEventDirector.EventKind.BARGAIN_CHEST
 		or triggered_kind == ArenaEventDirector.EventKind.PANTRY_SAFE_ZONE
+		or triggered_kind == ArenaEventDirector.EventKind.WATERMELON_CHALLENGE
 	)
 	if not is_new_meme:
 		return "开局 28s 内未自动触发三大新玩法之一 (kind=%d)" % int(triggered_kind)

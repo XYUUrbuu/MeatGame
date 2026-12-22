@@ -168,6 +168,8 @@ var vent_speed_multiplier: float = 1.0
 var slow_speed_multiplier: float = 1.0
 ## 狂热时间（Fever Time）提供的临时移速倍率（常规 1.0，Fever 期间 1.15）。
 var fever_speed_multiplier: float = 1.0
+## 局内永久移速倍率修正（如 S23《你跑不过你信吗》竞速赢 +10% / 输 -10%，持续整局不衰减）。
+var permanent_speed_multiplier: float = 1.0
 ## 隐藏双遗物融合《复活甲 · 彻底疯狂》（同时持有 S03 名刀司命 + R14 熬夜护心丸激活）。
 var has_revive_armor_fusion: bool = false
 ## 是否显示 S01 紧急加班咖啡暖金提神光晕 VFX。
@@ -303,9 +305,9 @@ func get_base_crit_chance() -> float:
 func get_pickup_radius_px() -> float:
 	return pickup_radius_px
 
-## 返回叠加主动技能、喷口加速、狂热时间与敌方短暂减速后的当前有效移动速度上限（px/s）。
+## 返回叠加主动技能、喷口加速、狂热时间、永久竞速修正与敌方短暂减速后的当前有效移动速度上限（px/s）。
 func get_effective_move_speed() -> float:
-	return move_speed * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1) * maxf(fever_speed_multiplier, 0.1) * clampf(slow_speed_multiplier, 0.45, 1.0)
+	return move_speed * clampf(permanent_speed_multiplier, 0.40, 3.0) * maxf(skill_speed_multiplier, 0.1) * maxf(vent_speed_multiplier, 0.1) * maxf(fever_speed_multiplier, 0.1) * clampf(slow_speed_multiplier, 0.45, 1.0)
 
 ## 施加短暂轻度减速（例如 PPT 画饼师回旋镖命中，默认 0.78x 持续 1.2s）。
 func apply_brief_slow(mult: float = 0.78, duration_sec: float = 1.2) -> void:
@@ -435,6 +437,15 @@ func add_dash_cooldown_reduction_ratio(ratio: float) -> void:
 func add_move_speed_delta(delta_speed: float) -> void:
 	move_speed = maxf(move_speed + delta_speed, MIN_MOVE_SPEED_FLOOR)
 
+## 永久按百分比调整移动速度倍率（delta_ratio = +0.10 表示永久 +10%，-0.10 表示永久 -10%，保底 0.40×）。
+func add_permanent_speed_ratio(delta_ratio: float) -> float:
+	permanent_speed_multiplier = clampf(permanent_speed_multiplier + delta_ratio, 0.40, 3.0)
+	return permanent_speed_multiplier
+
+## 返回当前永久移速倍率修正（默认 1.0）。
+func get_permanent_speed_multiplier() -> float:
+	return permanent_speed_multiplier
+
 ## 恢复角色全部局内遗物/强化属性修正至初始默认值。
 func reset_stat_modifiers() -> void:
 	dash_cooldown_multiplier = 1.0
@@ -445,6 +456,7 @@ func reset_stat_modifiers() -> void:
 	slow_speed_multiplier = 1.0
 	_slow_timer = 0.0
 	fever_speed_multiplier = 1.0
+	permanent_speed_multiplier = 1.0
 	has_revive_armor_fusion = false
 	overheal_to_shield_ratio = 0.0
 	_external_pull_velocity = Vector2.ZERO
@@ -916,6 +928,50 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 	if is_inside_tree():
 		EventBus.player_damaged.emit(amount, current_hp, source_id)
 	return true
+
+## 施加不可靠闪避/普通受击无敌帧逃课的突发事件百分比扣血惩罚（如 40% 最大生命；仍尊重 S03 名刀司命致死保护）。
+func apply_event_hp_penalty(hp_ratio: float, source_id: StringName = &"event_penalty") -> float:
+	if is_dead or hp_ratio <= 0.0:
+		return 0.0
+	var prev_hp: float = current_hp
+	var dmg: float = maxf(max_hp * clampf(hp_ratio, 0.0, 1.0), 1.0)
+	if (current_hp - dmg) <= _EPSILON and death_defy_level > 0 and _death_defy_cooldown_timer <= _EPSILON:
+		current_hp = maxf(1.0, max_hp * 0.30) if has_revive_armor_fusion else 1.0
+		is_dead = false
+		_death_defy_invuln_timer = DEATH_DEFY_INVULN_DURATION_SEC
+		_death_defy_cooldown_timer = get_death_defy_cooldown_duration()
+		_hurt_iframes_timer = maxf(_hurt_iframes_timer, DEATH_DEFY_INVULN_DURATION_SEC)
+		_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
+		_squash_scale = Vector2(1.30, 0.76)
+		_spawn_death_defy_overlay()
+		if is_inside_tree():
+			VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
+			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -64.0), "名刀司命!", Color(1.0, 0.90, 0.24, 1.0), 34)
+			EventBus.player_damaged.emit(maxf(prev_hp - current_hp, 0.0), current_hp, source_id)
+		death_defy_triggered.emit(_death_defy_cooldown_timer)
+		_sync_action_state(_last_input_dir)
+		_sync_state_visuals()
+		queue_redraw()
+		return maxf(prev_hp - current_hp, 0.0)
+	current_hp = maxf(current_hp - dmg, 0.0)
+	_hurt_iframes_timer = maxf(_hurt_iframes_timer, HURT_IFRAMES_SEC)
+	_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
+	_squash_scale = Vector2(1.30, 0.74)
+	if is_inside_tree():
+		VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
+	if current_hp <= _EPSILON:
+		current_hp = 0.0
+		is_dead = true
+		move_velocity = Vector2.ZERO
+		_dash_timer = 0.0
+		_dash_buffer_timer = 0.0
+	_sync_action_state(_last_input_dir)
+	_sync_state_visuals()
+	queue_redraw()
+	var actual_loss: float = maxf(prev_hp - current_hp, 0.0)
+	if is_inside_tree():
+		EventBus.player_damaged.emit(actual_loss, current_hp, source_id)
+	return actual_loss
 
 ## 隐藏融合《复活甲 · 彻底疯狂》触发时的 260px 震退反击冲击波。
 func _trigger_revive_armor_blast() -> void:

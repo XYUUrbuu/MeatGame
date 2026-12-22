@@ -61,6 +61,7 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s18_no_such_person.tres",
 	"res://data/relics/res_relic_s21_handcuff_link.tres",
 	"res://data/relics/res_relic_s22_crazy_thursday.tres",
+	"res://data/relics/res_relic_s23_cant_outrun_me.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -117,6 +118,8 @@ signal build_changed()
 signal r07_pickup_vfx_spawned(vfx: RelicRedScarfVFX)
 ## 选中任意实拍/梗图遗物或强化卡时生成 1.5 秒主题特效后发出（程序生成图不触发）。
 signal meme_pickup_vfx_spawned(card_id: StringName, vfx: Node2D)
+## 选中 S23《你跑不过你信吗》后在场内生成极速竞速挑战实体时发出。
+signal race_challenge_spawned(race: SkillRaceChallengeEntity)
 
 ## 是否自动监听 EventBus.enemy_killed 掉落经验球。
 @export var auto_spawn_orbs: bool = true
@@ -160,6 +163,7 @@ var _is_draft_open: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _active_r07_vfx: RelicRedScarfVFX = null
 var _active_meme_vfx: MemeShowcaseVFX = null
+var _active_race_challenge: SkillRaceChallengeEntity = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -176,6 +180,9 @@ func _exit_tree() -> void:
 	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
 		_active_meme_vfx.queue_free()
 	_active_meme_vfx = null
+	if _active_race_challenge != null and is_instance_valid(_active_race_challenge):
+		_active_race_challenge.queue_free()
+	_active_race_challenge = null
 
 ## 计算从 level 升至 level + 1 所需的经验值（二次+三次加速递增曲线，越到后面越难升级，按 5 取整）：
 ## Lv.1->35 / Lv.2->70 / Lv.3->130 / Lv.5->315 / Lv.10->1325 / Lv.15->3305 / Lv.20->6520。
@@ -448,12 +455,12 @@ func _has_evolution_key_relic(wpn: WeaponData) -> bool:
 			return true
 	return false
 
-## 判断遗物 ID 是否属于占槽位的自动释放绝技（S04–S22，排除保命被动 S03 与限定腰斩 S15）。
+## 判断遗物 ID 是否属于占槽位的自动释放绝技（S04–S22，排除保命被动 S03、限定腰斩 S15 与竞速挑战 S23）。
 static func is_auto_skill_relic_id(relic_id: StringName) -> bool:
 	var s: String = String(relic_id)
 	if not s.begins_with("S"):
 		return false
-	return relic_id != &"S03_DEATH_DEFY" and relic_id != &"S15_NAH_ID_WIN"
+	return relic_id != &"S03_DEATH_DEFY" and relic_id != &"S15_NAH_ID_WIN" and relic_id != &"S23_CANT_OUTRUN_ME"
 
 func _count_owned_auto_skills() -> int:
 	if _run_state == null:
@@ -672,6 +679,9 @@ func reset() -> void:
 	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx):
 		_active_meme_vfx.queue_free()
 	_active_meme_vfx = null
+	if _active_race_challenge != null and is_instance_valid(_active_race_challenge):
+		_active_race_challenge.queue_free()
+	_active_race_challenge = null
 	PoolManager.release_all(XPOrb.POOL_KEY)
 	_emit_xp_changed()
 	build_changed.emit()
@@ -910,6 +920,8 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S22_CRAZY_THURSDAY":
 			if _weapon_controller != null:
 				_weapon_controller.set_crazy_thursday_level(get_relic_stacks(&"S22_CRAZY_THURSDAY"))
+		&"S23_CANT_OUTRUN_ME":
+			spawn_race_challenge()
 	# 全部实拍/梗图被动遗物与保命秘技（排除 R07 独立节点、程序生成图 R08 及发动期自带特效的 S06/S22）在选中时立即弹出 1.5s 主题特效
 	if relic_id != &"R07" and relic_id != &"S06_MEETING_PULL" and relic_id != &"S22_CRAZY_THURSDAY":
 		if MemeShowcaseVFX.has_showcase_for(relic_id):
@@ -928,6 +940,37 @@ func get_active_meme_vfx() -> Node2D:
 	if _active_meme_vfx != null and is_instance_valid(_active_meme_vfx) and not _active_meme_vfx.is_finished():
 		return _active_meme_vfx
 	return null
+
+## 返回当前正在进行的 S23《你跑不过你信吗》竞速挑战实体（未激活或已释放时为 null）。
+func get_active_race_challenge() -> SkillRaceChallengeEntity:
+	if _active_race_challenge != null and is_instance_valid(_active_race_challenge):
+		return _active_race_challenge
+	return null
+
+## 在场内生成一场 S23《你跑不过你信吗》极速竞速挑战（支持单元测试传入指定终点坐标）。
+func spawn_race_challenge(
+	finish_override: Vector2 = Vector2.ZERO,
+	use_finish_override: bool = false
+) -> SkillRaceChallengeEntity:
+	if _player == null or not is_instance_valid(_player):
+		return null
+	if _active_race_challenge != null and is_instance_valid(_active_race_challenge):
+		_active_race_challenge.queue_free()
+		_active_race_challenge = null
+	var race: SkillRaceChallengeEntity = SkillRaceChallengeEntity.new()
+	race.name = "SkillRaceChallengeEntity"
+	race.configure(_player, 1400.0, finish_override, use_finish_override)
+	var host: Node = _player.get_parent() if _player.get_parent() != null else self
+	host.add_child(race)
+	_active_race_challenge = race
+	race_challenge_spawned.emit(race)
+	return race
+
+## 永久增加本局全局攻击力百分比倍率（供买瓜突发事件切完 5 西瓜等奖励调用，delta_ratio = 0.10 表示 +10%）。
+func grant_permanent_damage_bonus(delta_ratio: float) -> void:
+	if _weapon_controller != null and delta_ratio != 0.0:
+		_weapon_controller.add_damage_multiplier_bonus(delta_ratio)
+		build_changed.emit()
 
 ## 选中获得 R07《热血红围巾》时，在主角身旁生成持续 1.5 秒的人物抠图特效。
 func spawn_r07_pickup_vfx(stacks: int = 1) -> RelicRedScarfVFX:
@@ -1081,6 +1124,9 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	elif relic.id == &"S15_NAH_ID_WIN":
 		card.badge_text = "×1 (限选1次)"
 		card.category_label = "限定梗技"
+	elif relic.id == &"S23_CANT_OUTRUN_ME":
+		card.badge_text = "×%d (竞速)" % current_stacks
+		card.category_label = "竞速梗技"
 	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON" or relic.id == &"S21_HANDCUFF_LINK" or relic.id == &"S22_CRAZY_THURSDAY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"

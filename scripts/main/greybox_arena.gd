@@ -668,6 +668,7 @@ func _reset_arena() -> void:
 			or child is SkillNoSuchPersonEntity
 			or child is SkillHandcuffLinkEntity
 			or child is SkillCrazyThursdayEntity
+			or child is SkillRaceChallengeEntity
 			or child is WeaponDingChainEntity
 			or child is RelicGrinCatVFX
 		):

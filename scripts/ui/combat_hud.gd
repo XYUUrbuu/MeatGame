@@ -1225,9 +1225,17 @@ func _refresh_stage_and_boss_bars() -> void:
 		_stage_panel.visible = (not boss_alive) and (_wave_director != null and is_instance_valid(_wave_director))
 	if _event_panel != null and _event_label != null:
 		var ev_txt: String = _event_director.get_active_event_hud_text() if (_event_director != null and is_instance_valid(_event_director)) else ""
-		_event_panel.visible = not ev_txt.is_empty()
+		var race_txt: String = ""
+		if _level_up_manager != null and is_instance_valid(_level_up_manager):
+			var active_race: SkillRaceChallengeEntity = _level_up_manager.get_active_race_challenge()
+			if active_race != null and is_instance_valid(active_race):
+				race_txt = active_race.get_hud_status_text()
+		var combined_txt: String = ev_txt
+		if not race_txt.is_empty():
+			combined_txt = race_txt if combined_txt.is_empty() else ("%s   |   %s" % [combined_txt, race_txt])
+		_event_panel.visible = not combined_txt.is_empty()
 		if _event_panel.visible:
-			_event_label.text = ev_txt
+			_event_label.text = combined_txt
 
 	if boss_alive:
 		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)

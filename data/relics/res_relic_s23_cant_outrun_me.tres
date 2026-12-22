@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S23_CANT_OUTRUN_ME"
+rarity = 2
+max_stacks = 3
+internal_cooldown = 0.0
+tags = Array[StringName]([&"meme", &"speed"])
+display_name = "你跑不过你信吗"
+description_bbcode = "选完立即召唤[color=#38e8ff]极速竞速对手[/color]并在地图随机刷出终点，与他比拼谁先冲线：\n• 率先冲线：[color=#4dff88]永久移速 +10%[/color]\n• 被他抢先：[color=#ff5c5c]永久移速 -10%[/color]"
+evolution_preview = "高能对赌竞速挑战！善用 Space 冲刺抢先撞线，单局最多可挑战 3 次。"

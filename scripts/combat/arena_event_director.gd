@@ -7,7 +7,8 @@ extends Node
 ## - 事件 D：资本家赌命祭坛（Gamble Altar，持续 26s，靠近签署高风险高回报契约）；
 ## - 事件 E：老板查岗（123 木头人：2.5s 监控预警 + 1.5s 红灯冻结，原地装忙不动得 12s 双倍经验 + 45 护盾，乱动吃激光点名）；
 ## - 事件 F：砍一刀宝箱（0.01% 血条：15s 内高频连击 18 刀砍爆 99.99% 巨型金箱，必掉超武前置遗物或黑市免单券）；
-## - 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6.0s 清空全场敌方弹幕并掉落 +95 大量金币）。
+## - 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6.0s 清空全场敌方弹幕并掉落 +95 大量金币）；
+## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，40s 内切完出现新素材4 永久 +10% 攻击力，超时出现新素材5 攻击主角扣 40% 血量）。
 
 enum EventKind {
 	NONE = 0,
@@ -18,6 +19,7 @@ enum EventKind {
 	BOSS_INSPECTION = 5,
 	BARGAIN_CHEST = 6,
 	PANTRY_SAFE_ZONE = 7,
+	WATERMELON_CHALLENGE = 8,
 }
 
 const FIRST_EVENT_MIN_SEC: float = 20.0
@@ -67,6 +69,13 @@ const PANTRY_REQUIRED_SEC: float = 6.0
 const PANTRY_LIFETIME_SEC: float = 22.0
 const PANTRY_REWARD_GOLD: int = 95
 
+# 买瓜突发挑战（40 秒切 5 西瓜）参数
+const WATERMELON_COUNT: int = 5
+const WATERMELON_DURATION_SEC: float = 40.0
+const WATERMELON_WIN_ATK_BONUS: float = 0.10
+const WATERMELON_FAIL_HP_LOSS_RATIO: float = 0.40
+const WATERMELON_TOUCH_SLICE_RADIUS_PX: float = 54.0
+
 # 右侧滑入式事件提示条动画参数（从右侧冒出 -> 停顿 3.0s -> 慢慢推回右侧消失）
 const SLIDE_BANNER_IN_SEC: float = 0.38
 const SLIDE_BANNER_HOLD_SEC: float = 3.0
@@ -81,6 +90,9 @@ const _TEX_BOSS_WATCH_PATH: String = "res://assets/art/vfx_evt_boss_inspect_watc
 const _TEX_BOSS_ANGRY_PATH: String = "res://assets/art/vfx_evt_boss_inspect_angry.png"
 const _TEX_BARGAIN_CHEST_PATH: String = "res://assets/art/vfx_evt_bargain_chest.svg"
 const _TEX_PANTRY_COFFEE_PATH: String = "res://assets/art/vfx_evt_pantry_coffee.svg"
+const _TEX_MELON_START_PATH: String = "res://assets/art/vfx_evt_melon_start.png"
+const _TEX_MELON_WIN_PATH: String = "res://assets/art/vfx_evt_melon_win.png"
+const _TEX_MELON_ATTACK_PATH: String = "res://assets/art/vfx_evt_melon_attack.png"
 
 signal event_started(kind: EventKind, title: String, duration_sec: float)
 signal event_completed(kind: EventKind, summary: String)
@@ -128,6 +140,13 @@ var _last_bargain_reward_type: StringName = &""
 var _pantry_progress: float = 0.0
 var _last_pantry_cleared_bullets: int = 0
 
+var _watermelons: Array[WatermelonTarget] = []
+var _watermelons_sliced: int = 0
+var _last_watermelon_succeeded: bool = false
+var _last_watermelon_start_vfx_spawned: bool = false
+var _last_watermelon_win_vfx_spawned: bool = false
+var _last_watermelon_attack_vfx_spawned: bool = false
+
 # 右侧滑入式高显眼事件横幅
 var _slide_banner_layer: CanvasLayer = null
 var _slide_banner_panel: PanelContainer = null
@@ -139,6 +158,9 @@ var _tex_boss_watch: Texture2D = null
 var _tex_boss_angry: Texture2D = null
 var _tex_bargain_chest: Texture2D = null
 var _tex_pantry_coffee: Texture2D = null
+var _tex_melon_start: Texture2D = null
+var _tex_melon_win: Texture2D = null
+var _tex_melon_attack: Texture2D = null
 
 func _ready() -> void:
 	_rng.randomize()
@@ -148,6 +170,9 @@ func _ready() -> void:
 	_tex_boss_angry = _load_event_texture(_TEX_BOSS_ANGRY_PATH)
 	_tex_bargain_chest = _load_event_texture(_TEX_BARGAIN_CHEST_PATH)
 	_tex_pantry_coffee = _load_event_texture(_TEX_PANTRY_COFFEE_PATH)
+	_tex_melon_start = _load_event_texture(_TEX_MELON_START_PATH)
+	_tex_melon_win = _load_event_texture(_TEX_MELON_WIN_PATH)
+	_tex_melon_attack = _load_event_texture(_TEX_MELON_ATTACK_PATH)
 
 static func _load_event_texture(res_path: String) -> Texture2D:
 	if ResourceLoader.exists(res_path):
@@ -191,6 +216,11 @@ func reset() -> void:
 	_last_boss_angry_vfx_spawned = false
 	_last_bargain_reward_type = &""
 	_last_pantry_cleared_bullets = 0
+	_watermelons_sliced = 0
+	_last_watermelon_succeeded = false
+	_last_watermelon_start_vfx_spawned = false
+	_last_watermelon_win_vfx_spawned = false
+	_last_watermelon_attack_vfx_spawned = false
 	_last_slide_banner_title = ""
 	_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
 
@@ -251,6 +281,8 @@ func step_events(combat_delta: float) -> void:
 			_step_bargain_chest(dt)
 		EventKind.PANTRY_SAFE_ZONE:
 			_step_pantry_safe_zone(dt)
+		EventKind.WATERMELON_CHALLENGE:
+			_step_watermelon_challenge(dt)
 
 ## 立即手动触发指定突发事件（供随机调度与自动化测试调用）。
 func trigger_event(kind: EventKind) -> bool:
@@ -312,6 +344,13 @@ func trigger_event(kind: EventKind) -> bool:
 			_spawn_guide_arrow()
 			_show_right_slide_banner("☕ 茶水间摸鱼安全区刷新！", "圈内待满 6 秒直接清空全场敌方弹幕并爆 +95 大量金币！", Color(0.24, 1.0, 0.68, 1.0), _tex_pantry_coffee)
 			event_started.emit(kind, "☕ 加班倒计时：茶水间摸鱼圈刷新！圈内待满 6 秒清空敌方弹幕并爆大量金币！", PANTRY_LIFETIME_SEC)
+			return true
+		EventKind.WATERMELON_CHALLENGE:
+			_event_time_left = WATERMELON_DURATION_SEC
+			_spawn_watermelon_challenge()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完地图 5 个西瓜！切完永久攻击力 +10%，超时遭强哥劈砍扣 40% 血！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
+			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻击，超时扣 40% 血！", WATERMELON_DURATION_SEC)
 			return true
 	return false
 
@@ -387,6 +426,40 @@ func get_pantry_progress() -> float:
 func get_last_pantry_cleared_bullets() -> int:
 	return _last_pantry_cleared_bullets
 
+## 返回当前活跃的待切西瓜目标列表。
+func get_watermelon_targets() -> Array[WatermelonTarget]:
+	var alive: Array[WatermelonTarget] = []
+	for m: WatermelonTarget in _watermelons:
+		if m != null and is_instance_valid(m) and not m.is_dead:
+			alive.append(m)
+	return alive
+
+## 返回本次买瓜突发事件已切掉的西瓜数量（0..5）。
+func get_watermelons_sliced_count() -> int:
+	return _watermelons_sliced
+
+## 返回买瓜突发开场（新素材3）/ 切完胜利（新素材4）/ 超时劈砍（新素材5）人物抠图纹理。
+func get_watermelon_start_texture() -> Texture2D:
+	return _tex_melon_start
+
+func get_watermelon_win_texture() -> Texture2D:
+	return _tex_melon_win
+
+func get_watermelon_attack_texture() -> Texture2D:
+	return _tex_melon_attack
+
+func did_last_watermelon_succeed() -> bool:
+	return _last_watermelon_succeeded
+
+func was_watermelon_start_vfx_spawned() -> bool:
+	return _last_watermelon_start_vfx_spawned
+
+func was_watermelon_win_vfx_spawned() -> bool:
+	return _last_watermelon_win_vfx_spawned
+
+func was_watermelon_attack_vfx_spawned() -> bool:
+	return _last_watermelon_attack_vfx_spawned
+
 ## 返回右侧滑入式事件提示条当前是否可见（供测试验证）。
 func is_slide_banner_visible() -> bool:
 	return _slide_banner_panel != null and is_instance_valid(_slide_banner_panel) and _slide_banner_panel.visible
@@ -427,6 +500,8 @@ func get_active_event_hud_text() -> String:
 			return "🪓 砍一刀宝箱 · 剩余 %.1fs" % _event_time_left
 		EventKind.PANTRY_SAFE_ZONE:
 			return "☕ 茶水间摸鱼圈 · 摸鱼 %.1f/%.0fs（清弹幕+爆金币） |  剩余 %.0fs" % [_pantry_progress, PANTRY_REQUIRED_SEC, ceilf(_event_time_left)]
+		EventKind.WATERMELON_CHALLENGE:
+			return "🍉 买瓜突发 · 已切 %d/%d 个西瓜（切完+10%%攻 / 超时-40%%血） |  剩余 %.1fs" % [_watermelons_sliced, WATERMELON_COUNT, _event_time_left]
 	if _boss_xp_buff_timer > 0.05:
 		return "🛡️ 装忙嘉奖 · 双倍经验 ×2.0 生效中  |  剩余 %.1fs" % _boss_xp_buff_timer
 	return ""
@@ -464,9 +539,10 @@ func _trigger_random_non_repeating() -> void:
 			EventKind.BOSS_INSPECTION,
 			EventKind.BARGAIN_CHEST,
 			EventKind.PANTRY_SAFE_ZONE,
+			EventKind.WATERMELON_CHALLENGE,
 		]
 	else:
-		# 后续全池轮换，三大特色梗玩法拥有双倍权重
+		# 后续全池轮换，特色梗玩法拥有双倍权重
 		pool = [
 			EventKind.CAPTURE_ZONE,
 			EventKind.OVERTIME_RUSH,
@@ -478,12 +554,14 @@ func _trigger_random_non_repeating() -> void:
 			EventKind.BARGAIN_CHEST,
 			EventKind.PANTRY_SAFE_ZONE,
 			EventKind.PANTRY_SAFE_ZONE,
+			EventKind.WATERMELON_CHALLENGE,
+			EventKind.WATERMELON_CHALLENGE,
 		]
 	if _last_kind != EventKind.NONE:
 		while pool.has(_last_kind):
 			pool.erase(_last_kind)
 	if pool.is_empty():
-		pool = [EventKind.BOSS_INSPECTION, EventKind.BARGAIN_CHEST, EventKind.PANTRY_SAFE_ZONE]
+		pool = [EventKind.BOSS_INSPECTION, EventKind.BARGAIN_CHEST, EventKind.PANTRY_SAFE_ZONE, EventKind.WATERMELON_CHALLENGE]
 	var picked: EventKind = pool[_rng.randi_range(0, pool.size() - 1)]
 	trigger_event(picked)
 
@@ -938,6 +1016,291 @@ func _step_pantry_safe_zone(dt: float) -> void:
 		_schedule_next_event()
 		event_expired.emit(EventKind.PANTRY_SAFE_ZONE)
 
+# ==============================================================================
+# 事件 H：买瓜突发挑战（新素材3 开场 -> 40s 切 5 西瓜 -> 切完新素材4 +10%攻 / 超时新素材5 劈扣 40%血）
+# ==============================================================================
+func _spawn_watermelon_challenge() -> void:
+	_watermelons.clear()
+	_watermelons_sliced = 0
+	_last_watermelon_succeeded = false
+	_last_watermelon_start_vfx_spawned = false
+	_last_watermelon_win_vfx_spawned = false
+	_last_watermelon_attack_vfx_spawned = false
+
+	var limit: float = maxf(arena_half_px - 200.0, 240.0)
+	var chosen_positions: Array[Vector2] = []
+	for idx: int in range(WATERMELON_COUNT):
+		var pos: Vector2 = Vector2.ZERO
+		var placed: bool = false
+		for _attempt: int in range(28):
+			var base_ang: float = (TAU * float(idx) / float(WATERMELON_COUNT)) + _rng.randf_range(-0.55, 0.55)
+			var dist: float = _rng.randf_range(320.0, 820.0)
+			var cand: Vector2 = _player.global_position + Vector2.from_angle(base_ang) * dist
+			cand.x = clampf(cand.x, -limit, limit)
+			cand.y = clampf(cand.y, -limit, limit)
+			var spaced_ok: bool = cand.distance_to(_player.global_position) >= 210.0
+			if spaced_ok:
+				for prev_p: Vector2 in chosen_positions:
+					if cand.distance_to(prev_p) < 210.0:
+						spaced_ok = false
+						break
+			if spaced_ok:
+				pos = cand
+				placed = true
+				break
+		if not placed:
+			var fallback_ang: float = TAU * float(idx) / float(WATERMELON_COUNT)
+			pos = _player.global_position + Vector2.from_angle(fallback_ang) * 420.0
+			pos.x = clampf(pos.x, -limit, limit)
+			pos.y = clampf(pos.y, -limit, limit)
+		chosen_positions.append(pos)
+
+		var melon: WatermelonTarget = WatermelonTarget.new()
+		melon.name = "WatermelonTarget_%d" % (idx + 1)
+		melon.position = pos
+		melon.configure_melon(idx + 1, WatermelonTarget.DEFAULT_HITS_REQUIRED)
+		melon.watermelon_sliced.connect(_on_watermelon_sliced)
+		if _props_container != null:
+			_props_container.add_child(melon)
+		else:
+			add_child(melon)
+		_watermelons.append(melon)
+
+	_prop_node = _find_nearest_watermelon()
+	_spawn_melon_cameo_vfx(
+		_tex_melon_start,
+		_player.global_position,
+		"🍉 这瓜保熟吗？40秒切5个!",
+		Color(0.28, 0.98, 0.50, 1.0),
+		Color(1.0, 0.88, 0.24, 1.0),
+		1.95
+	)
+	_last_watermelon_start_vfx_spawned = true
+	if is_inside_tree():
+		VFXManager.spawn_aura_pulse(_player.global_position, 220.0, Color(0.26, 0.96, 0.46, 0.95), Color(1.0, 0.30, 0.36, 0.88), 0.48)
+		VFXManager.trigger_screen_flash(0.14, 0.08, Color(0.26, 0.98, 0.48, 1.0))
+		AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.2, 0.04)
+
+func _find_nearest_watermelon() -> WatermelonTarget:
+	if _player == null or not is_instance_valid(_player):
+		return null
+	var nearest: WatermelonTarget = null
+	var best_d_sq: float = INF
+	for m: WatermelonTarget in _watermelons:
+		if m == null or not is_instance_valid(m) or m.is_dead:
+			continue
+		var d_sq: float = _player.global_position.distance_squared_to(m.global_position)
+		if d_sq < best_d_sq:
+			best_d_sq = d_sq
+			nearest = m
+	return nearest
+
+func _step_watermelon_challenge(_dt: float) -> void:
+	if _active_kind != EventKind.WATERMELON_CHALLENGE:
+		return
+	# 贴脸跑过或冲刺掠过西瓜也可直接一刀劈开（与武器攻击双通道兼容，手感极佳）
+	var touch_r_sq: float = WATERMELON_TOUCH_SLICE_RADIUS_PX * WATERMELON_TOUCH_SLICE_RADIUS_PX
+	var snapshot: Array[WatermelonTarget] = get_watermelon_targets()
+	for m: WatermelonTarget in snapshot:
+		if m != null and is_instance_valid(m) and not m.is_dead:
+			if _player.global_position.distance_squared_to(m.global_position) <= touch_r_sq:
+				m.slice_now()
+				if _active_kind != EventKind.WATERMELON_CHALLENGE:
+					return
+
+	_prop_node = _find_nearest_watermelon()
+
+	# 40 秒倒计时结束仍有未切完的西瓜 -> 新素材5 杀出攻击角色，扣除 40% 血量！
+	if _event_time_left <= 0.0:
+		var hit_pos: Vector2 = _player.global_position
+		var hp_lost: float = _player.apply_event_hp_penalty(WATERMELON_FAIL_HP_LOSS_RATIO, &"event_watermelon_fail")
+		_last_watermelon_succeeded = false
+		_spawn_melon_attack_vfx(hit_pos)
+		if is_inside_tree():
+			VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -98.0), "🔪 萨日朗! 没切完 -40%% HP!", Color(1.0, 0.20, 0.28, 1.0), 36)
+			VFXManager.spawn_hit_spark(hit_pos, Color(2.4, 0.24, 0.30, 1.0), 2.1)
+			VFXManager.trigger_screen_flash(0.30, 0.16, Color(1.0, 0.12, 0.22, 1.0))
+			VFXManager.add_camera_trauma(0.50)
+			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)
+		_cleanup_active_event()
+		_schedule_next_event()
+		_show_right_slide_banner(
+			"🔪 切瓜超时！遭强哥怒劈！",
+			"40 秒内未切完 5 个西瓜，受到强哥劈瓜突袭扣除 40%% 血量（-%.0f HP）！" % hp_lost,
+			Color(1.0, 0.18, 0.28, 1.0),
+			_tex_melon_attack
+		)
+		event_expired.emit(EventKind.WATERMELON_CHALLENGE)
+
+func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
+	if _active_kind != EventKind.WATERMELON_CHALLENGE:
+		return
+	_watermelons.erase(melon)
+	_watermelons_sliced = mini(_watermelons_sliced + 1, WATERMELON_COUNT)
+	if is_inside_tree() and _watermelons_sliced < WATERMELON_COUNT:
+		VFXManager.spawn_comic_pop(
+			world_pos + Vector2(0.0, -64.0),
+			"🍉 保熟! (%d/%d)" % [_watermelons_sliced, WATERMELON_COUNT],
+			Color(0.34, 1.0, 0.56, 1.0),
+			26
+		)
+	_prop_node = _find_nearest_watermelon()
+
+	if _watermelons_sliced >= WATERMELON_COUNT:
+		# 40 秒内切完全部 5 个西瓜 -> 新素材4 登场，永久增加 10% 攻击力！
+		_last_watermelon_succeeded = true
+		if _level_up_manager != null:
+			_level_up_manager.grant_permanent_damage_bonus(WATERMELON_WIN_ATK_BONUS)
+		var win_pos: Vector2 = _player.global_position if (_player != null and is_instance_valid(_player)) else world_pos
+		_spawn_melon_cameo_vfx(
+			_tex_melon_win,
+			win_pos,
+			"🍉 哈哈保熟! 永久攻击力 +10%!",
+			Color(1.0, 0.88, 0.24, 1.0),
+			Color(0.28, 1.0, 0.58, 1.0),
+			2.10
+		)
+		_last_watermelon_win_vfx_spawned = true
+		if is_inside_tree():
+			VFXManager.spawn_aura_pulse(win_pos, 260.0, Color(1.0, 0.88, 0.24, 0.98), Color(0.28, 1.0, 0.58, 0.95), 0.56)
+			VFXManager.spawn_hit_spark(win_pos, Color(2.2, 1.9, 0.36, 1.0), 1.9)
+			AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
+		_cleanup_active_event()
+		_schedule_next_event()
+		_show_right_slide_banner(
+			"🍉 5 个西瓜全切完！瓜真保熟！",
+			"强哥大悦：本局永久增加 +10%% 全局攻击力！",
+			Color(1.0, 0.86, 0.22, 1.0),
+			_tex_melon_win
+		)
+		event_completed.emit(
+			EventKind.WATERMELON_CHALLENGE,
+			"🍉 买瓜挑战大成功！40 秒内切完 5 个西瓜，永久攻击力 +10%%！"
+		)
+
+func _spawn_melon_cameo_vfx(
+	tex: Texture2D,
+	origin_pos: Vector2,
+	pop_text: String,
+	primary_col: Color,
+	secondary_col: Color,
+	hold_sec: float = 1.90
+) -> void:
+	if not is_inside_tree():
+		return
+	if not pop_text.is_empty():
+		VFXManager.spawn_comic_pop(origin_pos + Vector2(0.0, -196.0), pop_text, primary_col, 34)
+	if tex == null:
+		return
+	var pop_root: Node2D = Node2D.new()
+	pop_root.name = "WatermelonCameoVFX"
+	pop_root.position = origin_pos + Vector2(0.0, -138.0)
+	pop_root.z_index = 90
+
+	var bg_ring: Node2D = Node2D.new()
+	bg_ring.draw.connect(func() -> void:
+		bg_ring.draw_circle(Vector2.ZERO, 92.0, Color(primary_col.r, primary_col.g, primary_col.b, 0.28))
+		bg_ring.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 36, primary_col, 4.0, true)
+		for i: int in range(10):
+			var ang: float = TAU * float(i) / 10.0
+			var c: Color = primary_col if (i & 1) == 0 else secondary_col
+			bg_ring.draw_line(Vector2.from_angle(ang) * 72.0, Vector2.from_angle(ang) * 114.0, c, 3.0)
+	)
+	pop_root.add_child(bg_ring)
+	bg_ring.queue_redraw()
+
+	var spr: Sprite2D = Sprite2D.new()
+	spr.texture = tex
+	var tex_w: float = float(maxi(tex.get_width(), 1))
+	var sc: float = 180.0 / tex_w
+	spr.scale = Vector2(sc, sc)
+	pop_root.add_child(spr)
+
+	var host: Node = _props_container if _props_container != null else self
+	host.add_child(pop_root)
+
+	pop_root.scale = Vector2(0.28, 0.28)
+	var tw: Tween = pop_root.create_tween()
+	tw.tween_property(pop_root, "scale", Vector2(1.16, 1.16), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pop_root, "scale", Vector2(1.0, 1.0), 0.12)
+	tw.tween_interval(maxf(hold_sec - 0.66, 0.35))
+	tw.tween_property(pop_root, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
+	tw.tween_callback(pop_root.queue_free)
+
+## 40 秒未切完西瓜时，新素材5（强哥怒目挥臂劈砍抠图）从侧方突袭冲向主角并挥出巨型猩红劈砍刀光！
+func _spawn_melon_attack_vfx(target_pos: Vector2) -> void:
+	_last_watermelon_attack_vfx_spawned = true
+	if not is_inside_tree():
+		return
+	var host: Node = _props_container if _props_container != null else self
+
+	# 1. 巨型猩红劈砍刀光弧
+	var slash_node: Node2D = Node2D.new()
+	slash_node.name = "WatermelonFailCleaveSlashVFX"
+	slash_node.position = target_pos
+	slash_node.z_index = 91
+	slash_node.draw.connect(func() -> void:
+		var outer_arc: PackedVector2Array = PackedVector2Array([
+			Vector2(-128.0, -96.0),
+			Vector2(-92.0, -118.0),
+			Vector2(138.0, 86.0),
+			Vector2(98.0, 114.0),
+		])
+		var inner_arc: PackedVector2Array = PackedVector2Array([
+			Vector2(-116.0, -92.0),
+			Vector2(-98.0, -104.0),
+			Vector2(124.0, 82.0),
+			Vector2(106.0, 98.0),
+		])
+		slash_node.draw_colored_polygon(outer_arc, Color(1.0, 0.14, 0.24, 0.86))
+		slash_node.draw_colored_polygon(inner_arc, Color(1.0, 0.94, 0.86, 0.98))
+		slash_node.draw_arc(Vector2.ZERO, 94.0, -PI * 0.78, PI * 0.26, 28, Color(1.0, 0.24, 0.32, 0.96), 8.0, true)
+	)
+	host.add_child(slash_node)
+	slash_node.queue_redraw()
+	var tw_s: Tween = slash_node.create_tween()
+	tw_s.tween_property(slash_node, "scale", Vector2(1.28, 1.28), 0.14).set_ease(Tween.EASE_OUT)
+	tw_s.tween_property(slash_node, "modulate:a", 0.0, 0.40).set_ease(Tween.EASE_IN)
+	tw_s.tween_callback(slash_node.queue_free)
+
+	# 2. 新素材5 人物抠图从右侧高速突进劈向主角并震颤退场
+	if _tex_melon_attack == null:
+		return
+	var atk_root: Node2D = Node2D.new()
+	atk_root.name = "WatermelonFailAttackerVFX"
+	atk_root.position = target_pos + Vector2(190.0, -68.0)
+	atk_root.z_index = 93
+
+	var danger_bg: Node2D = Node2D.new()
+	danger_bg.draw.connect(func() -> void:
+		danger_bg.draw_circle(Vector2.ZERO, 96.0, Color(1.0, 0.10, 0.20, 0.44))
+		danger_bg.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 36, Color(1.0, 0.22, 0.32, 0.98), 4.6, true)
+	)
+	atk_root.add_child(danger_bg)
+	danger_bg.queue_redraw()
+
+	var spr: Sprite2D = Sprite2D.new()
+	spr.texture = _tex_melon_attack
+	var tex_w: float = float(maxi(_tex_melon_attack.get_width(), 1))
+	var sc: float = 192.0 / tex_w
+	spr.scale = Vector2(sc, sc)
+	atk_root.add_child(spr)
+	host.add_child(atk_root)
+
+	atk_root.scale = Vector2(0.45, 0.45)
+	var strike_pos: Vector2 = target_pos + Vector2(22.0, -56.0)
+	var tw: Tween = atk_root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(atk_root, "position", strike_pos, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(atk_root, "scale", Vector2(1.26, 1.26), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(atk_root, "position", strike_pos + Vector2(-14.0, -6.0), 0.05)
+	tw.tween_property(atk_root, "position", strike_pos + Vector2(14.0, 6.0), 0.05)
+	tw.tween_property(atk_root, "position", strike_pos + Vector2(-10.0, 4.0), 0.05)
+	tw.tween_property(atk_root, "position", strike_pos, 0.06)
+	tw.tween_interval(0.55)
+	tw.tween_property(atk_root, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
+	tw.tween_callback(atk_root.queue_free)
+
 func _clear_all_enemy_bullets() -> int:
 	if not is_inside_tree():
 		return 0
@@ -964,8 +1327,16 @@ func _cleanup_active_event() -> void:
 		if not _bargain_chest.is_dead:
 			_bargain_chest.queue_free()
 	_bargain_chest = null
+	for m: WatermelonTarget in _watermelons:
+		if m != null and is_instance_valid(m):
+			if m.watermelon_sliced.is_connected(_on_watermelon_sliced):
+				m.watermelon_sliced.disconnect(_on_watermelon_sliced)
+			if not m.is_dead:
+				m.queue_free()
+	_watermelons.clear()
 	if _prop_node != null and is_instance_valid(_prop_node):
-		_prop_node.queue_free()
+		if not (_prop_node is WatermelonTarget):
+			_prop_node.queue_free()
 	_prop_node = null
 	if _guide_arrow_node != null and is_instance_valid(_guide_arrow_node):
 		_guide_arrow_node.queue_free()
@@ -1155,6 +1526,9 @@ func _on_guide_arrow_draw(node: Node2D) -> void:
 		EventKind.GAMBLE_ALTAR:
 			col = Color(1.0, 0.26, 0.44, 0.96)
 			tag = "⚖ 赌命祭坛"
+		EventKind.WATERMELON_CHALLENGE:
+			col = Color(0.28, 1.0, 0.52, 0.98)
+			tag = "🍉 西瓜(剩%d)" % maxi(WATERMELON_COUNT - _watermelons_sliced, 0)
 
 	var orbit_r: float = 92.0 + 10.0 * pulse
 	var tip: Vector2 = dir * (orbit_r + 18.0)
