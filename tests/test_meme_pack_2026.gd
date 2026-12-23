@@ -1045,7 +1045,7 @@ func _test_ui_render_and_capture() -> String:
 	loadout.finish_carousel_drag(0.0, true)
 	for _ks: int in range(16):
 		await get_tree().process_frame
-	if loadout.get_visible_stage_card_count() != 2 or loadout.get_preview_stage() != RunConfig.StageId.STAGE2_SERVER_ROOM:
+	if loadout.get_visible_stage_card_count() != 3 or loadout.get_preview_stage() != RunConfig.StageId.STAGE2_SERVER_ROOM:
 		await _dispose_node(loadout)
 		return "选择地图向左拖动未切换至霓虹服务器机房（stage=%d vis=%d）" % [int(loadout.get_preview_stage()), loadout.get_visible_stage_card_count()]
 	var s1_b: float = loadout.get_stage_card_brightness(1)

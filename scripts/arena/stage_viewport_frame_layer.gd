@@ -3,6 +3,7 @@ extends CanvasLayer
 ## 玩家视角前景边框氛围层（CanvasLayer layer = 18，位于游戏世界与弹幕之上、CombatHUD(layer=30) 之下，全穿透不挡操作）：
 ## - 第一关《赛博加班写字楼》：四角探出深夜写字楼工业钢梁桁架剪影与青粉霓虹反光条。
 ## - 第二关《霓虹服务器机房》：顶角与侧边探出弯曲液冷光纤电缆束与沿线流动青蓝脉冲光点。
+## - 第三关《赛博春节不夜城》：顶角轻摆大红鎏金宫灯与底角朱漆金纹边框（轻量矢量零卡顿）。
 
 const FRAME_LAYER_INDEX: int = 18
 const PARALLAX_MAX_X: float = 26.0
@@ -48,6 +49,8 @@ func get_parallax_offset() -> Vector2:
 func get_canopy_element_count() -> int:
 	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		return 8
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		return 8
 	return 6
 
 func _process(delta: float) -> void:
@@ -83,6 +86,8 @@ func _on_canvas_draw() -> void:
 		return
 	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		_draw_server_room_viewport_frame(sz)
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		_draw_new_year_viewport_frame(sz)
 	else:
 		_draw_cyber_office_viewport_frame(sz)
 
@@ -149,6 +154,64 @@ func _draw_fiber_cable(a: Vector2, b: Vector2, bend: Vector2, phase_off: float, 
 	var ppos: Vector2 = a * (inv_p * inv_p) + ctrl * (2.0 * inv_p * pu) + b * (pu * pu)
 	_canvas.draw_circle(ppos, 9.0 * sc, Color(0.24, 0.96, 1.0, 0.34))
 	_canvas.draw_circle(ppos, 4.2 * sc, Color(0.84, 1.0, 1.0, 0.88))
+
+## ==================== 第三关：赛博春节不夜城红灯笼与鎏金角框 ====================
+func _draw_new_year_viewport_frame(sz: Vector2) -> void:
+	var w: float = sz.x
+	var h: float = sz.y
+	var sc: float = minf(w / 1920.0, h / 1080.0)
+	var para: Vector2 = _parallax_offset * sc * 0.50
+	var pulse: float = 0.5 + 0.5 * sin(_phase * 2.2)
+
+	_draw_soft_edge_vignette(sz, Color(0.11, 0.015, 0.02, 0.32), 62.0 * sc)
+
+	# 顶部左右轻摆大红金穗宫灯（置于顶部中央两侧留白区，完全避开左上角技能槽与右上角时钟/事件条）
+	var sway_l: float = sin(_phase * 1.8) * 6.0 * sc
+	var sway_r: float = sin(_phase * 1.8 + 1.1) * 6.0 * sc
+	_draw_corner_lantern(Vector2(w * 0.325, 16.0 * sc) + para * 0.35, sway_l, 0.74 * sc, pulse)
+	_draw_corner_lantern(Vector2(w * 0.675, 16.0 * sc) + para * 0.35, sway_r, 0.74 * sc, pulse)
+
+	# 底部左右朱漆鎏金国潮窗棂角饰
+	var lacquer: Color = Color(0.16, 0.025, 0.035, 0.80)
+	var gold: Color = Color(1.0, 0.80, 0.26, 0.62 + 0.16 * pulse)
+	var crimson: Color = Color(0.96, 0.20, 0.18, 0.55)
+
+	var bl: PackedVector2Array = PackedVector2Array([
+		Vector2(-18.0, h + 18.0) + para,
+		Vector2(-18.0, h - 108.0 * sc) + para,
+		Vector2(138.0 * sc, h + 18.0) + para,
+	])
+	_canvas.draw_colored_polygon(bl, lacquer)
+	_canvas.draw_line(bl[1], bl[2], gold, 3.0 * sc, true)
+	_canvas.draw_line(bl[1] + Vector2(0.0, 14.0 * sc), bl[2] + Vector2(-18.0 * sc, 0.0), crimson, 2.0 * sc, true)
+
+	var br: PackedVector2Array = PackedVector2Array([
+		Vector2(w + 18.0, h + 18.0) + para,
+		Vector2(w + 18.0, h - 108.0 * sc) + para,
+		Vector2(w - 138.0 * sc, h + 18.0) + para,
+	])
+	_canvas.draw_colored_polygon(br, lacquer)
+	_canvas.draw_line(br[1], br[2], gold, 3.0 * sc, true)
+	_canvas.draw_line(br[1] + Vector2(0.0, 14.0 * sc), br[2] + Vector2(18.0 * sc, 0.0), crimson, 2.0 * sc, true)
+
+func _draw_corner_lantern(anchor: Vector2, sway_x: float, sc: float, pulse: float) -> void:
+	var body_c: Vector2 = anchor + Vector2(sway_x, 38.0 * sc)
+	var gold: Color = Color(1.0, 0.82, 0.26, 0.90)
+	# 挂绳
+	_canvas.draw_line(Vector2(anchor.x, 0.0), body_c + Vector2(0.0, -22.0 * sc), gold, 2.2 * sc, true)
+	# 外暖光晕
+	_canvas.draw_circle(body_c, 36.0 * sc, Color(1.0, 0.44, 0.16, 0.14 + 0.06 * pulse))
+	# 红灯笼椭球灯身
+	_canvas.draw_set_transform(body_c, 0.0, Vector2(1.18, 0.92))
+	_canvas.draw_circle(Vector2.ZERO, 22.0 * sc, Color(0.86, 0.12, 0.14, 0.88))
+	_canvas.draw_circle(Vector2(0.0, -2.0 * sc), 12.0 * sc, Color(1.0, 0.54, 0.20, 0.42))
+	_canvas.draw_arc(Vector2.ZERO, 22.0 * sc, 0.0, TAU, 20, gold, 1.8 * sc, true)
+	_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 上下金盖与底部流苏穗
+	_canvas.draw_rect(Rect2(body_c.x - 13.0 * sc, body_c.y - 24.0 * sc, 26.0 * sc, 5.5 * sc), gold, true)
+	_canvas.draw_rect(Rect2(body_c.x - 11.0 * sc, body_c.y + 18.0 * sc, 22.0 * sc, 5.0 * sc), gold, true)
+	_canvas.draw_line(body_c + Vector2(0.0, 23.0 * sc), body_c + Vector2(sway_x * 0.45, 44.0 * sc), Color(1.0, 0.28, 0.22, 0.88), 3.0 * sc, true)
+	_canvas.draw_circle(body_c + Vector2(0.0, 24.0 * sc), 3.2 * sc, gold)
 
 func _draw_soft_edge_vignette(sz: Vector2, tint: Color, thickness: float) -> void:
 	var w: float = sz.x

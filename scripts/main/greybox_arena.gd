@@ -703,7 +703,7 @@ func _on_graze_success(hazard_id: int, is_boss: bool, energy_gained: float, _wor
 func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, world_pos: Vector2) -> void:
 	_kill_count += 1
 	var eid: StringName = _resolve_enemy_codex_id(enemy)
-	var is_boss_kill: bool = (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
+	var is_boss_kill: bool = (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong) or (enemy is EnemyBossNian)
 	SaveManager.record_enemy_kill(eid, 1, is_boss_kill)
 	_check_kill_achievements(eid, ctx)
 	if is_boss_kill:
@@ -938,6 +938,7 @@ func _refresh_debug_overlay() -> void:
 func _on_floor_grid_draw() -> void:
 	var bg_rect: Rect2 = Rect2(-ARENA_HALF_PX, -ARENA_HALF_PX, ARENA_SIZE_PX, ARENA_SIZE_PX)
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
 
 	var base_tile: Color = Color.from_hsv(0.71, 0.22, 0.17, 1.0)
 	var alt_tile: Color = Color.from_hsv(0.71, 0.20, 0.205, 0.85)
@@ -950,6 +951,13 @@ func _on_floor_grid_draw() -> void:
 		seam_dark = Color(0.06, 0.22, 0.34, 0.94)
 		seam_accent = Color(0.18, 0.78, 0.96, 0.56)
 		landmark_col = Color(0.14, 0.72, 0.92, 0.24)
+	elif is_stage3:
+		# 三关《赛博春节不夜城》：暖调夜朱漆琉璃砖 + 鎏金微光接缝（喜庆年味浓郁且不抢敌弹视线）
+		base_tile = Color.from_hsv(0.985, 0.48, 0.205, 1.0)
+		alt_tile = Color.from_hsv(0.990, 0.44, 0.255, 0.90)
+		seam_dark = Color(0.24, 0.06, 0.07, 0.95)
+		seam_accent = Color(0.96, 0.76, 0.26, 0.56)
+		landmark_col = Color(0.94, 0.54, 0.16, 0.28)
 
 	floor_grid.draw_rect(bg_rect, base_tile, true)
 
@@ -996,18 +1004,26 @@ func _on_floor_grid_draw() -> void:
 	if is_stage2:
 		center_ring_col = Color(0.28, 0.92, 1.0, 0.34)
 		border_col = Color(0.24, 0.88, 1.32, 0.90)
+	elif is_stage3:
+		center_ring_col = Color(1.0, 0.80, 0.26, 0.36)
+		border_col = Color(1.0, 0.68, 0.22, 0.92)
 	floor_grid.draw_arc(Vector2.ZERO, 116.0, 0.0, TAU, 64, center_ring_col, 1.8, true)
 	floor_grid.draw_rect(bg_rect, border_col, false, 6.0)
 
-## 动态地板叠加层：绘制两张高帧率赛博地图的主角踩踏发光菱形地砖特效与二关过热喷口。
+## 动态地板叠加层：绘制三张高帧率主题地图的主角踩踏发光菱形地砖特效与二关过热喷口。
 func _on_floor_fx_overlay_draw() -> void:
 	if floor_fx_overlay == null:
 		return
 	var is_stage2: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
+	var is_stage3: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
 	for k: Variant in _step_trail.keys():
 		var c: Vector2i = k as Vector2i
 		var intensity: float = clampf(float(_step_trail[c]), 0.0, 1.0)
-		var glow_col: Color = Color(0.20, 0.92, 1.0, 0.46 * intensity) if is_stage2 else Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		var glow_col: Color = Color(0.78, 0.34, 0.96, 0.44 * intensity)
+		if is_stage2:
+			glow_col = Color(0.20, 0.92, 1.0, 0.46 * intensity)
+		elif is_stage3:
+			glow_col = Color(1.0, 0.74, 0.22, 0.44 * intensity)
 		floor_fx_overlay.draw_colored_polygon(_diamond_cell_polygon(c), glow_col)
 	if is_stage2:
 		for vent: _ThermalVent in _thermal_vents:
@@ -1148,6 +1164,15 @@ func _init_stage_hazards() -> void:
 			if p2a != null and p2b != null:
 				p2a.paired_portal = p2b
 				p2b.paired_portal = p2a
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			# 三关《赛博春节不夜城》专属四大功能建筑（环绕中央迎春广场四角，避开顶栏/底栏一眼可见）
+			var b_shrine: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE, Vector2(-460.0, -210.0), Color(1.0, 0.28, 0.20, 1.0))
+			var b_pagoda: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FORTUNE_PAGODA, Vector2(460.0, -210.0), Color(1.0, 0.84, 0.24, 1.0))
+			var b_dumpling: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DUMPLING_STALL, Vector2(-460.0, 250.0), Color(0.36, 0.98, 0.62, 1.0))
+			var b_drum: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.LION_DRUM_STAGE, Vector2(460.0, 250.0), Color(1.0, 0.56, 0.20, 1.0))
+			for ny_b: StageInteractiveProp in [b_shrine, b_pagoda, b_dumpling, b_drum]:
+				if ny_b != null:
+					ny_b.bind_arena_services(_run_state, level_up_manager, weapon_controller, hazards_container)
 		_:
 			# 一关专属互动机关：4 台过载咖啡机（靠近引爆滚烫火圈重创敌群）+ 2 座弹跳踏板（踩上凌空无敌重砸奶龙失衡条）
 			for pos: Vector2 in [
@@ -1273,6 +1298,8 @@ func _draw_thermal_vent(vent: _ThermalVent) -> void:
 		floor_fx_overlay.draw_arc(p, r, 0.0, TAU, 32, Color(0.45, 2.05, 2.40, 0.95), 4.2, true)
 
 func _resolve_enemy_codex_id(enemy: Node2D) -> StringName:
+	if enemy is EnemyBossNian:
+		return &"boss_nian"
 	if enemy is EnemyBossNailong:
 		return &"boss_nailong"
 	if enemy is EnemyBossAICore:
@@ -1420,7 +1447,9 @@ func _play_boss_warning_banner(boss_name: String) -> void:
 	if boss_warning_overlay == null:
 		return
 	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
-	if boss_name.contains("奶龙"):
+	if boss_name.contains("年兽"):
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_nian_texture()
+	elif boss_name.contains("奶龙"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 	elif boss_name.contains("AI") or boss_name.contains("降本"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
@@ -1428,6 +1457,8 @@ func _play_boss_warning_banner(boss_name: String) -> void:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ddl_texture()
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		boss_tex = PlaceholderArtEnemiesExt.get_boss_nian_texture()
 	boss_warning_overlay.play_warning(boss_name, boss_tex, BossWarningOverlay.DEFAULT_WARNING_DURATION_SEC)
 
 func _on_boss_phase_changed(new_phase: int) -> void:
@@ -1450,6 +1481,8 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 		SaveManager.unlock_achievement("boss_ai_slayer")
 	elif boss is EnemyBossNailong:
 		SaveManager.unlock_achievement("boss_nailong_slayer")
+	elif boss is EnemyBossNian:
+		SaveManager.unlock_achievement("boss_nian_slayer")
 	if RunConfig.get_heat_level() >= 2:
 		SaveManager.unlock_achievement("heat_challenger")
 	AudioManager.set_boss_bgm_mode(false)

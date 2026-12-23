@@ -8,7 +8,9 @@ extends Node
 ## - 事件 E：老板查岗（123 木头人：2.5s 监控预警 + 1.5s 红灯冻结，原地装忙不动得 12s 双倍经验 + 45 护盾，乱动吃激光点名）；
 ## - 事件 F：砍一刀宝箱（0.01% 血条：15s 内高频连击 18 刀砍爆 99.99% 巨型金箱，必掉超武前置遗物或黑市免单券）；
 ## - 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6.0s 清空全场敌方弹幕并掉落 +95 大量金币）；
-## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，40s 内切完出现新素材4 永久 +10% 攻击力，超时出现新素材5 攻击主角扣 40% 血量）。
+## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，40s 内切完出现新素材4 永久 +10% 攻击力，超时出现新素材5 攻击主角扣 40% 血量）；
+## - 事件 I：万响鞭炮闹新春（场内刷出 5 串挂红鞭炮，靠近引爆触发 230px 连环爆破清弹幕，全引爆奖励 +45 金与永久 +10% 攻击力）；
+## - 事件 J：天降新春红包雨（14s 持续撒落发光大红包，捡取回血+金币+奥义，集齐 6 个额外爆出 +50 压岁大奖）。
 
 enum EventKind {
 	NONE = 0,
@@ -20,6 +22,8 @@ enum EventKind {
 	BARGAIN_CHEST = 6,
 	PANTRY_SAFE_ZONE = 7,
 	WATERMELON_CHALLENGE = 8,
+	NEW_YEAR_FIRECRACKERS = 9,
+	NEW_YEAR_RED_ENVELOPE_RAIN = 10,
 }
 
 const FIRST_EVENT_MIN_SEC: float = 20.0
@@ -75,6 +79,25 @@ const WATERMELON_DURATION_SEC: float = 40.0
 const WATERMELON_WIN_ATK_BONUS: float = 0.10
 const WATERMELON_FAIL_HP_LOSS_RATIO: float = 0.40
 const WATERMELON_TOUCH_SLICE_RADIUS_PX: float = 54.0
+
+# 新春万响鞭炮突发事件参数
+const FIRECRACKER_STRING_COUNT: int = 5
+const FIRECRACKER_EVENT_DURATION_SEC: float = 22.0
+const FIRECRACKER_IGNITE_RADIUS_PX: float = 68.0
+const FIRECRACKER_BLAST_RADIUS_PX: float = 230.0
+const FIRECRACKER_BLAST_DAMAGE: float = 135.0
+const FIRECRACKER_FINALE_GOLD: int = 45
+const FIRECRACKER_FINALE_ATK_BONUS: float = 0.10
+
+# 新春天降红包雨突发事件参数
+const RED_ENVELOPE_DURATION_SEC: float = 14.0
+const RED_ENVELOPE_TARGET_COUNT: int = 6
+const RED_ENVELOPE_SPAWN_INTERVAL_SEC: float = 1.25
+const RED_ENVELOPE_PICKUP_RADIUS_PX: float = 60.0
+const RED_ENVELOPE_GOLD_EACH: int = 12
+const RED_ENVELOPE_HEAL_EACH: float = 8.0
+const RED_ENVELOPE_ULT_EACH: float = 8.0
+const RED_ENVELOPE_JACKPOT_GOLD: int = 50
 
 # 右侧滑入式事件提示条动画参数（从右侧冒出 -> 停顿 3.0s -> 慢慢推回右侧消失）
 const SLIDE_BANNER_IN_SEC: float = 0.38
@@ -146,6 +169,13 @@ var _last_watermelon_succeeded: bool = false
 var _last_watermelon_start_vfx_spawned: bool = false
 var _last_watermelon_win_vfx_spawned: bool = false
 var _last_watermelon_attack_vfx_spawned: bool = false
+
+# 新春鞭炮 & 红包雨运行态
+var _firecracker_nodes: Array[Node2D] = []
+var _firecrackers_ignited: int = 0
+var _red_envelope_nodes: Array[Node2D] = []
+var _red_envelopes_collected: int = 0
+var _red_envelope_spawn_timer: float = 0.0
 
 # 右侧滑入式高显眼事件横幅
 var _slide_banner_layer: CanvasLayer = null
@@ -221,8 +251,14 @@ func reset() -> void:
 	_last_watermelon_start_vfx_spawned = false
 	_last_watermelon_win_vfx_spawned = false
 	_last_watermelon_attack_vfx_spawned = false
+	_firecrackers_ignited = 0
+	_red_envelopes_collected = 0
+	_red_envelope_spawn_timer = 0.0
 	_last_slide_banner_title = ""
-	_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		_next_event_timer = _rng.randf_range(14.0, 18.0)
+	else:
+		_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
 
 func _process(delta: float) -> void:
 	if not enabled or _player == null or not is_instance_valid(_player) or _player.is_dead:
@@ -283,6 +319,10 @@ func step_events(combat_delta: float) -> void:
 			_step_pantry_safe_zone(dt)
 		EventKind.WATERMELON_CHALLENGE:
 			_step_watermelon_challenge(dt)
+		EventKind.NEW_YEAR_FIRECRACKERS:
+			_step_new_year_firecrackers(dt)
+		EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
+			_step_new_year_red_envelopes(dt)
 
 ## 立即手动触发指定突发事件（供随机调度与自动化测试调用）。
 func trigger_event(kind: EventKind) -> bool:
@@ -351,6 +391,20 @@ func trigger_event(kind: EventKind) -> bool:
 			_spawn_guide_arrow()
 			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完地图 5 个西瓜！切完永久攻击力 +10%，超时遭强哥劈砍扣 40% 血！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
 			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻击，超时扣 40% 血！", WATERMELON_DURATION_SEC)
+			return true
+		EventKind.NEW_YEAR_FIRECRACKERS:
+			_event_time_left = FIRECRACKER_EVENT_DURATION_SEC
+			_spawn_new_year_firecrackers()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("🧨 突发事件：万响鞭炮闹新春！", "22 秒内靠近引爆 5 串红鞭炮清弹幕轰敌！全引爆赢 +45 金与永久 +10% 攻击！", Color(1.0, 0.30, 0.22, 1.0), null)
+			event_started.emit(kind, "🧨 万响鞭炮闹新春！靠近引爆 5 串挂红鞭炮清弹幕重创敌群！", FIRECRACKER_EVENT_DURATION_SEC)
+			return true
+		EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
+			_event_time_left = RED_ENVELOPE_DURATION_SEC
+			_start_new_year_red_envelope_rain()
+			_spawn_guide_arrow()
+			_show_right_slide_banner("🧧 突发事件：天降新春红包雨！", "14 秒内抢拾发光红包回血+金币+奥义！抢满 6 个再送 +50 压岁大奖！", Color(1.0, 0.82, 0.22, 1.0), null)
+			event_started.emit(kind, "🧧 天降新春红包雨！拾取发光红包回血+金币+奥义，集齐 6 个爆 +50 大奖！", RED_ENVELOPE_DURATION_SEC)
 			return true
 	return false
 
@@ -460,6 +514,28 @@ func was_watermelon_win_vfx_spawned() -> bool:
 func was_watermelon_attack_vfx_spawned() -> bool:
 	return _last_watermelon_attack_vfx_spawned
 
+## 返回当前活跃的待引爆鞭炮串节点列表（供测试与指引使用）。
+func get_firecracker_nodes() -> Array[Node2D]:
+	var alive: Array[Node2D] = []
+	for fc: Node2D in _firecracker_nodes:
+		if fc != null and is_instance_valid(fc) and not fc.is_queued_for_deletion():
+			alive.append(fc)
+	return alive
+
+func get_firecrackers_ignited_count() -> int:
+	return _firecrackers_ignited
+
+## 返回当前活跃的发光红包节点列表（供测试与指引使用）。
+func get_red_envelope_nodes() -> Array[Node2D]:
+	var alive: Array[Node2D] = []
+	for env: Node2D in _red_envelope_nodes:
+		if env != null and is_instance_valid(env) and not env.is_queued_for_deletion():
+			alive.append(env)
+	return alive
+
+func get_red_envelopes_collected_count() -> int:
+	return _red_envelopes_collected
+
 ## 返回右侧滑入式事件提示条当前是否可见（供测试验证）。
 func is_slide_banner_visible() -> bool:
 	return _slide_banner_panel != null and is_instance_valid(_slide_banner_panel) and _slide_banner_panel.visible
@@ -502,6 +578,10 @@ func get_active_event_hud_text() -> String:
 			return "☕ 茶水间摸鱼圈 · 摸鱼 %.1f/%.0fs（清弹幕+爆金币） |  剩余 %.0fs" % [_pantry_progress, PANTRY_REQUIRED_SEC, ceilf(_event_time_left)]
 		EventKind.WATERMELON_CHALLENGE:
 			return "🍉 买瓜突发 · 已切 %d/%d 个西瓜（切完+10%%攻 / 超时-40%%血） |  剩余 %.1fs" % [_watermelons_sliced, WATERMELON_COUNT, _event_time_left]
+		EventKind.NEW_YEAR_FIRECRACKERS:
+			return "🧨 万响鞭炮闹新春 · 已引爆 %d/%d 串（清弹幕+爆破） |  剩余 %.1fs" % [_firecrackers_ignited, FIRECRACKER_STRING_COUNT, _event_time_left]
+		EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
+			return "🧧 天降新春红包雨 · 已抢 %d/%d 个（回血+金币+奥义） |  剩余 %.1fs" % [_red_envelopes_collected, RED_ENVELOPE_TARGET_COUNT, _event_time_left]
 	if _boss_xp_buff_timer > 0.05:
 		return "🛡️ 装忙嘉奖 · 双倍经验 ×2.0 生效中  |  剩余 %.1fs" % _boss_xp_buff_timer
 	return ""
@@ -532,9 +612,29 @@ func _should_trigger_scheduled_market() -> bool:
 	return _run_state.elapsed_sec >= STANDARD_10M_MARKET_MILESTONES[_next_market_milestone_idx]
 
 func _trigger_random_non_repeating() -> void:
-	# 前 2 次随机事件优先从三大特色梗玩法中不重复抽取，确保每局都能高频体验到新玩法
 	var pool: Array[EventKind] = []
-	if _events_triggered_count < 2:
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		# 新春不夜城优先高频率触发「万响鞭炮闹新春」与「天降新春红包雨」
+		if _events_triggered_count < 2:
+			pool = [
+				EventKind.NEW_YEAR_FIRECRACKERS,
+				EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
+			]
+		else:
+			pool = [
+				EventKind.NEW_YEAR_FIRECRACKERS,
+				EventKind.NEW_YEAR_FIRECRACKERS,
+				EventKind.NEW_YEAR_FIRECRACKERS,
+				EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
+				EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
+				EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
+				EventKind.BARGAIN_CHEST,
+				EventKind.PANTRY_SAFE_ZONE,
+				EventKind.BLACK_MARKET,
+				EventKind.OVERTIME_RUSH,
+			]
+	elif _events_triggered_count < 2:
+		# 前 2 次随机事件优先从三大特色梗玩法中不重复抽取，确保每局都能高频体验到新玩法
 		pool = [
 			EventKind.BOSS_INSPECTION,
 			EventKind.BARGAIN_CHEST,
@@ -561,7 +661,7 @@ func _trigger_random_non_repeating() -> void:
 		while pool.has(_last_kind):
 			pool.erase(_last_kind)
 	if pool.is_empty():
-		pool = [EventKind.BOSS_INSPECTION, EventKind.BARGAIN_CHEST, EventKind.PANTRY_SAFE_ZONE, EventKind.WATERMELON_CHALLENGE]
+		pool = [EventKind.NEW_YEAR_FIRECRACKERS, EventKind.NEW_YEAR_RED_ENVELOPE_RAIN] if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY else [EventKind.BOSS_INSPECTION, EventKind.BARGAIN_CHEST, EventKind.PANTRY_SAFE_ZONE, EventKind.WATERMELON_CHALLENGE]
 	var picked: EventKind = pool[_rng.randi_range(0, pool.size() - 1)]
 	trigger_event(picked)
 
@@ -1334,6 +1434,14 @@ func _cleanup_active_event() -> void:
 			if not m.is_dead:
 				m.queue_free()
 	_watermelons.clear()
+	for fc: Node2D in _firecracker_nodes:
+		if fc != null and is_instance_valid(fc):
+			fc.queue_free()
+	_firecracker_nodes.clear()
+	for env: Node2D in _red_envelope_nodes:
+		if env != null and is_instance_valid(env):
+			env.queue_free()
+	_red_envelope_nodes.clear()
 	if _prop_node != null and is_instance_valid(_prop_node):
 		if not (_prop_node is WatermelonTarget):
 			_prop_node.queue_free()
@@ -1529,6 +1637,12 @@ func _on_guide_arrow_draw(node: Node2D) -> void:
 		EventKind.WATERMELON_CHALLENGE:
 			col = Color(0.28, 1.0, 0.52, 0.98)
 			tag = "🍉 西瓜(剩%d)" % maxi(WATERMELON_COUNT - _watermelons_sliced, 0)
+		EventKind.NEW_YEAR_FIRECRACKERS:
+			col = Color(1.0, 0.34, 0.22, 0.98)
+			tag = "鞭炮(剩%d)" % maxi(FIRECRACKER_STRING_COUNT - _firecrackers_ignited, 0)
+		EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
+			col = Color(1.0, 0.84, 0.24, 0.98)
+			tag = "红包(%d/%d)" % [_red_envelopes_collected, RED_ENVELOPE_TARGET_COUNT]
 
 	var orbit_r: float = 92.0 + 10.0 * pulse
 	var tip: Vector2 = dir * (orbit_r + 18.0)
@@ -1815,3 +1929,251 @@ func _on_pantry_safe_zone_draw(node: Node2D) -> void:
 		node.draw_circle(Vector2(0.0, -18.0 + bob), 22.0, Color(0.24, 1.0, 0.68, 0.95))
 	var font: Font = ThemeDB.fallback_font
 	node.draw_string(font, Vector2(-108.0, 42.0), "☕ 茶水间摸鱼 %.1f/%.0fs（清弹幕+95金）" % [_pantry_progress, PANTRY_REQUIRED_SEC], HORIZONTAL_ALIGNMENT_CENTER, 216.0, 16, Color(0.90, 1.0, 0.72, 1.0))
+
+# ==============================================================================
+# 事件 I：万响鞭炮闹新春（5 串挂红鞭炮 -> 靠近引爆清弹幕轰敌 -> 全引爆 +45金/+10%永久攻）
+# ==============================================================================
+func _spawn_new_year_firecrackers() -> void:
+	_firecracker_nodes.clear()
+	_firecrackers_ignited = 0
+	var limit: float = maxf(arena_half_px - 180.0, 220.0)
+	for i: int in range(FIRECRACKER_STRING_COUNT):
+		var ang: float = (TAU * float(i) / float(FIRECRACKER_STRING_COUNT)) + _rng.randf_range(-0.30, 0.30)
+		var dist: float = _rng.randf_range(260.0, 520.0)
+		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
+		pos.x = clampf(pos.x, -limit, limit)
+		pos.y = clampf(pos.y, -limit, limit)
+		var fc: Node2D = Node2D.new()
+		fc.name = "NewYearFirecracker_%d" % (i + 1)
+		fc.position = pos
+		fc.z_index = 46
+		fc.draw.connect(_on_new_year_firecracker_draw.bind(fc))
+		if _props_container != null:
+			_props_container.add_child(fc)
+		else:
+			add_child(fc)
+		fc.queue_redraw()
+		_firecracker_nodes.append(fc)
+	_prop_node = _find_nearest_node(_firecracker_nodes)
+
+func _step_new_year_firecrackers(_dt: float) -> void:
+	if _active_kind != EventKind.NEW_YEAR_FIRECRACKERS:
+		return
+	var ignite_r_sq: float = FIRECRACKER_IGNITE_RADIUS_PX * FIRECRACKER_IGNITE_RADIUS_PX
+	var snapshot: Array[Node2D] = get_firecracker_nodes()
+	for fc: Node2D in snapshot:
+		fc.queue_redraw()
+		if _player.global_position.distance_squared_to(fc.global_position) <= ignite_r_sq:
+			_ignite_firecracker_node(fc)
+			if _active_kind != EventKind.NEW_YEAR_FIRECRACKERS:
+				return
+	_prop_node = _find_nearest_node(_firecracker_nodes)
+	if _event_time_left <= 0.0:
+		_cleanup_active_event()
+		_schedule_next_event()
+		event_expired.emit(EventKind.NEW_YEAR_FIRECRACKERS)
+
+func _ignite_firecracker_node(fc: Node2D) -> void:
+	var blast_pos: Vector2 = fc.global_position
+	_firecracker_nodes.erase(fc)
+	fc.queue_free()
+	_firecrackers_ignited += 1
+	var hits: int = _deal_event_aoe_damage(blast_pos, &"evt_new_year_firecrackers", FIRECRACKER_BLAST_RADIUS_PX, FIRECRACKER_BLAST_DAMAGE, 420.0, 45.0)
+	var cleared: int = _clear_enemy_bullets_near(blast_pos, FIRECRACKER_BLAST_RADIUS_PX)
+	if is_inside_tree():
+		VFXManager.spawn_hit_spark(blast_pos, Color(2.45, 0.44, 0.20, 1.0), 1.85)
+		VFXManager.spawn_aura_pulse(blast_pos, FIRECRACKER_BLAST_RADIUS_PX, Color(2.40, 0.30, 0.20, 0.96), Color(2.45, 1.88, 0.28, 0.92), 0.44)
+		VFXManager.spawn_comic_pop(blast_pos + Vector2(0.0, -48.0), "🧨 噼里啪啦! (%d/%d)" % [_firecrackers_ignited, FIRECRACKER_STRING_COUNT], Color(1.0, 0.84, 0.26, 1.0), 28)
+		VFXManager.add_camera_trauma(0.24)
+		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.08, 0.4, 0.04)
+
+	if _firecrackers_ignited >= FIRECRACKER_STRING_COUNT:
+		if _run_state != null:
+			_run_state.gold += FIRECRACKER_FINALE_GOLD
+		if _level_up_manager != null:
+			_level_up_manager.grant_permanent_damage_bonus(FIRECRACKER_FINALE_ATK_BONUS)
+		_deal_event_aoe_damage(_player.global_position, &"evt_new_year_firecrackers", 420.0, 165.0, 480.0, 75.0)
+		if is_inside_tree():
+			VFXManager.spawn_aura_pulse(_player.global_position, 420.0, Color(2.45, 1.86, 0.28, 0.98), Color(2.40, 0.28, 0.22, 0.94), 0.56)
+			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -76.0), "🎆 万响齐鸣! +45G / +10%攻!", Color(1.0, 0.90, 0.30, 1.0), 34)
+			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
+		_cleanup_active_event()
+		_schedule_next_event()
+		event_completed.emit(
+			EventKind.NEW_YEAR_FIRECRACKERS,
+			"🎆 万响鞭炮全引爆！重创敌群并震碎 %d 枚弹幕，赢取 +%d 金币与永久 +10%% 攻击力！" % [cleared, FIRECRACKER_FINALE_GOLD]
+		)
+	elif hits > 0:
+		_prop_node = _find_nearest_node(_firecracker_nodes)
+
+func _on_new_year_firecracker_draw(node: Node2D) -> void:
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 2.2)
+	var bob: float = sin(_prop_phase * 1.4 + node.position.x * 0.02) * 3.5
+	# 地面交互光圈
+	node.draw_circle(Vector2.ZERO, 38.0, Color(1.0, 0.22, 0.16, 0.22 + 0.10 * pulse))
+	node.draw_arc(Vector2.ZERO, 40.0 + pulse * 4.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.26, 0.94), 3.0, true)
+	# 挂绳与 5 节红金爆竹串
+	node.draw_line(Vector2(0.0, -42.0 + bob), Vector2(0.0, 14.0 + bob), Color(1.0, 0.84, 0.28, 0.96), 2.8)
+	for bi: int in range(4):
+		var by: float = -30.0 + float(bi) * 11.0 + bob
+		var side: float = -1.0 if (bi % 2 == 0) else 1.0
+		var rect: Rect2 = Rect2(side * 2.0 - 11.0 if side < 0.0 else 2.0, by, 14.0, 8.0)
+		node.draw_rect(rect.grow(1.4), Color(0.10, 0.02, 0.03, 0.96), true)
+		node.draw_rect(rect, Color(0.98, 0.14, 0.16, 1.0), true)
+		node.draw_rect(Rect2(rect.position.x, rect.position.y, 3.0, rect.size.y), Color(1.0, 0.84, 0.26, 1.0), true)
+	# 底部滋滋冒火星的引信火花
+	node.draw_circle(Vector2(0.0, 18.0 + bob), 5.5 + pulse * 3.0, Color(2.45, 2.02, 0.34, 1.0))
+	var font: Font = ThemeDB.fallback_font
+	node.draw_string(font, Vector2(-50.0, -48.0 + bob), "【靠近引爆】", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 13, Color(1.0, 0.90, 0.42, 1.0))
+
+# ==============================================================================
+# 事件 J：天降新春红包雨（14s 撒落发光大红包 -> 捡满 6 个再送 +50 压岁大奖）
+# ==============================================================================
+func _start_new_year_red_envelope_rain() -> void:
+	_red_envelope_nodes.clear()
+	_red_envelopes_collected = 0
+	_red_envelope_spawn_timer = RED_ENVELOPE_SPAWN_INTERVAL_SEC
+	for _i: int in range(4):
+		_spawn_one_red_envelope()
+	_prop_node = _find_nearest_node(_red_envelope_nodes)
+
+func _spawn_one_red_envelope() -> void:
+	if _red_envelope_nodes.size() >= 12 or _player == null or not is_instance_valid(_player):
+		return
+	var limit: float = maxf(arena_half_px - 150.0, 200.0)
+	var ang: float = _rng.randf_range(0.0, TAU)
+	var dist: float = _rng.randf_range(180.0, 440.0)
+	var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
+	pos.x = clampf(pos.x, -limit, limit)
+	pos.y = clampf(pos.y, -limit, limit)
+	var env: Node2D = Node2D.new()
+	env.name = "NewYearRedEnvelope_%d" % _rng.randi_range(1000, 9999)
+	env.position = pos
+	env.z_index = 45
+	env.draw.connect(_on_new_year_red_envelope_draw.bind(env))
+	if _props_container != null:
+		_props_container.add_child(env)
+	else:
+		add_child(env)
+	env.queue_redraw()
+	_red_envelope_nodes.append(env)
+
+func _step_new_year_red_envelopes(dt: float) -> void:
+	if _active_kind != EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
+		return
+	_red_envelope_spawn_timer -= dt
+	if _red_envelope_spawn_timer <= 0.0:
+		_red_envelope_spawn_timer = RED_ENVELOPE_SPAWN_INTERVAL_SEC
+		_spawn_one_red_envelope()
+
+	var pick_r_sq: float = RED_ENVELOPE_PICKUP_RADIUS_PX * RED_ENVELOPE_PICKUP_RADIUS_PX
+	var snapshot: Array[Node2D] = get_red_envelope_nodes()
+	for env: Node2D in snapshot:
+		env.queue_redraw()
+		if _player.global_position.distance_squared_to(env.global_position) <= pick_r_sq:
+			var pos: Vector2 = env.global_position
+			_red_envelope_nodes.erase(env)
+			env.queue_free()
+			_red_envelopes_collected += 1
+			if _run_state != null:
+				_run_state.gold += RED_ENVELOPE_GOLD_EACH
+				_run_state.ult_energy = minf(_run_state.ult_energy + RED_ENVELOPE_ULT_EACH, 100.0)
+			_player.heal(RED_ENVELOPE_HEAL_EACH)
+			if is_inside_tree():
+				VFXManager.spawn_hit_spark(pos, Color(2.40, 1.88, 0.30, 1.0), 1.15)
+				VFXManager.spawn_comic_pop(pos + Vector2(0.0, -34.0), "🧧 +%dG / +8奥义" % RED_ENVELOPE_GOLD_EACH, Color(1.0, 0.88, 0.28, 1.0), 22)
+				AudioManager.play_sfx(&"sfx_xp_pickup", 0.08, 0.0, 0.04)
+			if _red_envelopes_collected >= RED_ENVELOPE_TARGET_COUNT:
+				if _run_state != null:
+					_run_state.gold += RED_ENVELOPE_JACKPOT_GOLD
+				if is_inside_tree():
+					VFXManager.spawn_aura_pulse(_player.global_position, 260.0, Color(2.45, 1.92, 0.30, 0.98), Color(2.35, 0.28, 0.22, 0.92), 0.50)
+					VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -68.0), "🧧 压岁钱爆棚! +%dG!" % RED_ENVELOPE_JACKPOT_GOLD, Color(1.0, 0.92, 0.32, 1.0), 32)
+					AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
+				_cleanup_active_event()
+				_schedule_next_event()
+				event_completed.emit(
+					EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
+					"🧧 抢满 %d 个新春红包！额外爆出 +%d 压岁金币大奖！" % [RED_ENVELOPE_TARGET_COUNT, RED_ENVELOPE_JACKPOT_GOLD]
+				)
+				return
+
+	_prop_node = _find_nearest_node(_red_envelope_nodes)
+	if _event_time_left <= 0.0:
+		var got: int = _red_envelopes_collected
+		_cleanup_active_event()
+		_schedule_next_event()
+		if got > 0:
+			event_completed.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN, "🧧 新春红包雨结束！共抢到 %d 个压岁红包！" % got)
+		else:
+			event_expired.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN)
+
+func _on_new_year_red_envelope_draw(node: Node2D) -> void:
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 2.0 + node.position.y * 0.03)
+	var bob: float = sin(_prop_phase * 1.6 + node.position.x * 0.02) * 5.0
+	node.draw_circle(Vector2(0.0, bob), 28.0, Color(1.0, 0.78, 0.20, 0.24 + 0.10 * pulse))
+	node.draw_arc(Vector2(0.0, bob), 29.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.28, 0.90), 2.4, true)
+	var env_r: Rect2 = Rect2(-15.0, -21.0 + bob, 30.0, 42.0)
+	node.draw_rect(env_r.grow(1.8), Color(0.10, 0.02, 0.03, 0.96), true)
+	node.draw_rect(env_r, Color(0.94, 0.14, 0.16, 1.0), true)
+	# 金边封口与中心烫金福币
+	node.draw_polyline(PackedVector2Array([
+		Vector2(-15.0, -10.0 + bob),
+		Vector2(0.0, -2.0 + bob),
+		Vector2(15.0, -10.0 + bob),
+	]), Color(1.0, 0.84, 0.26, 0.98), 2.4, true)
+	node.draw_circle(Vector2(0.0, -2.0 + bob), 7.0, Color(1.0, 0.84, 0.24, 1.0))
+	var font: Font = ThemeDB.fallback_font
+	node.draw_string(font, Vector2(-12.0, 3.0 + bob), "福", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 11, Color(0.68, 0.08, 0.10, 1.0))
+
+func _find_nearest_node(nodes: Array[Node2D]) -> Node2D:
+	if _player == null or not is_instance_valid(_player):
+		return null
+	var nearest: Node2D = null
+	var best_d_sq: float = INF
+	for n: Node2D in nodes:
+		if n == null or not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		var d_sq: float = _player.global_position.distance_squared_to(n.global_position)
+		if d_sq < best_d_sq:
+			best_d_sq = d_sq
+			nearest = n
+	return nearest
+
+func _deal_event_aoe_damage(center: Vector2, source_id: StringName, radius_px: float, dmg: float, knockback: float, stagger_bonus: float) -> int:
+	if not is_inside_tree():
+		return 0
+	var hits: int = 0
+	for node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
+		if node is EnemyBase and is_instance_valid(node) and (node as EnemyBase).is_alive():
+			var e: EnemyBase = node as EnemyBase
+			var diff: Vector2 = e.global_position - center
+			var dist: float = diff.length()
+			if dist <= radius_px + e.get_hit_radius_px():
+				var ctx: AttackContext = DamagePipeline.create_environmental_context(source_id, dmg)
+				DamagePipeline.process_damage(ctx, e, 1.0, 1.0)
+				if e.is_alive():
+					var dir: Vector2 = (diff / dist) if dist > 0.01 else Vector2.RIGHT
+					e.apply_knockback(dir * knockback)
+					if stagger_bonus > 0.0:
+						e.add_stagger_damage(stagger_bonus)
+				hits += 1
+	return hits
+
+func _clear_enemy_bullets_near(center: Vector2, radius_px: float) -> int:
+	if not is_inside_tree():
+		return 0
+	var cleared: int = 0
+	var r_sq: float = radius_px * radius_px
+	for h_node: Node in get_tree().get_nodes_in_group(HazardBase.HAZARD_GROUP):
+		if h_node is HazardBase and is_instance_valid(h_node):
+			var hz: HazardBase = h_node as HazardBase
+			if hz.is_contact_hazard or not hz.visible:
+				continue
+			if hz.global_position.distance_squared_to(center) <= r_sq:
+				cleared += 1
+				if PoolManager.is_managed_node(hz):
+					PoolManager.release_node(hz)
+				else:
+					hz.queue_free()
+	return cleared

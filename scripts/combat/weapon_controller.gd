@@ -160,6 +160,8 @@ var _truck_cast_count: int = 0
 var _keycap_color_index: int = 0
 var _temp_atk_speed_cd_mult: float = 1.0
 var _temp_atk_speed_timer: float = 0.0
+var _temp_damage_mult: float = 1.0
+var _temp_damage_timer: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 static func get_muyu_vfx_texture() -> Texture2D:
@@ -428,6 +430,16 @@ func apply_temp_attack_speed_boost(speed_bonus_ratio: float, duration_sec: float
 func get_temp_attack_speed_cooldown_multiplier() -> float:
 	return _temp_atk_speed_cd_mult if _temp_atk_speed_timer > 0.00001 else 1.0
 
+## 施加限时全局武器伤害增幅（如新春地图《财神聚宝阁》祝福，到期自动归回 1.0）。
+func apply_temp_damage_boost(damage_bonus_ratio: float, duration_sec: float) -> void:
+	if damage_bonus_ratio <= 0.0 or duration_sec <= 0.0:
+		return
+	_temp_damage_mult = maxf(_temp_damage_mult, 1.0 + damage_bonus_ratio)
+	_temp_damage_timer = maxf(_temp_damage_timer, duration_sec)
+
+func get_temp_damage_multiplier() -> float:
+	return _temp_damage_mult if _temp_damage_timer > 0.00001 else 1.0
+
 func reset_progression() -> void:
 	bonus_damage_multiplier = 1.0
 	bonus_cooldown_multiplier = 1.0
@@ -442,6 +454,8 @@ func reset_progression() -> void:
 	_truck_cast_count = 0
 	_temp_atk_speed_cd_mult = 1.0
 	_temp_atk_speed_timer = 0.0
+	_temp_damage_mult = 1.0
+	_temp_damage_timer = 0.0
 	_ensure_auto_skill_director()
 	auto_skill_director.reset_all()
 	for slot: _WeaponSlot in _slots:
@@ -760,6 +774,11 @@ func step_weapons(
 		if _temp_atk_speed_timer <= 0.00001:
 			_temp_atk_speed_timer = 0.0
 			_temp_atk_speed_cd_mult = 1.0
+	if _temp_damage_timer > 0.0:
+		_temp_damage_timer = maxf(_temp_damage_timer - dt, 0.0)
+		if _temp_damage_timer <= 0.00001:
+			_temp_damage_timer = 0.0
+			_temp_damage_mult = 1.0
 	var fired_count: int = 0
 	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
 
@@ -807,7 +826,7 @@ func _execute_slot(
 	var raw_aps: float = 1.0 / raw_cd
 	var aps_cap: DamagePipeline.CapResolution = DamagePipeline.resolve_attack_speed_cap(raw_aps)
 	var effective_cooldown: float = 1.0 / maxf(aps_cap.effective_value, 0.01)
-	var scaled_damage: float = data.base_damage * get_weapon_damage_multiplier(slot.level) * maxf(bonus_damage_multiplier, 0.1) * aps_cap.overflow_damage_multiplier
+	var scaled_damage: float = data.base_damage * get_weapon_damage_multiplier(slot.level) * maxf(bonus_damage_multiplier, 0.1) * get_temp_damage_multiplier() * aps_cap.overflow_damage_multiplier
 	slot.cooldown_remaining = effective_cooldown
 
 	var focus_bonus: float = _player.graze_system.consume_focus_crit_bonus()

@@ -314,6 +314,14 @@ func _populate_enemies() -> void:
 			"accent": Color(0.24, 0.94, 1.0, 1.0),
 		},
 		{
+			"id": &"boss_nian",
+			"name": "年兽机甲 · 岁末裁决者",
+			"role": "三关新春 Boss",
+			"tex": PlaceholderArtEnemiesExt.get_boss_nian_texture(),
+			"bio": "第三关《赛博春节不夜城》终局 Boss：发射冲天烟花爆出缤纷菊花弹环、召唤天降元宝雨（躲开砸击可捡招财元宝回能赚金）、发动醒狮爆竹莲步震岁三连！",
+			"accent": Color(1.0, 0.30, 0.24, 1.0),
+		},
+		{
 			"id": &"boss_ddl",
 			"name": "终极甲方 · DDL 裁决机",
 			"role": "Boss Rush 首领",

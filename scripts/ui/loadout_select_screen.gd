@@ -672,6 +672,9 @@ func _update_target_atmosphere() -> void:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			_target_bg_deep = Color(0.024, 0.054, 0.094, 1.0)
 			_target_stage_tint = Color(0.10, 0.44, 0.58, 1.0)
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			_target_bg_deep = Color(0.088, 0.024, 0.032, 1.0)
+			_target_stage_tint = Color(0.56, 0.14, 0.12, 1.0)
 		RunConfig.StageId.STAGE3_NAILONG_ARENA:
 			_target_bg_deep = Color(0.030, 0.066, 0.048, 1.0)
 			_target_stage_tint = Color(0.18, 0.48, 0.28, 1.0)
@@ -2364,6 +2367,28 @@ func _on_stage_card_art_draw(canvas: Control, sid: RunConfig.StageId, accent: Co
 			canvas.draw_line(Vector2(20.0, ly), Vector2(sz.x - 20.0, ly), Color(accent.r, accent.g, accent.b, 0.16 * boost), 1.0, true)
 			var dx: float = 24.0 + fmod(_phase * (52.0 + float(r_i) * 16.0) + float(r_i) * 65.0, maxf(sz.x - 48.0, 40.0))
 			canvas.draw_circle(Vector2(dx, ly), 2.6, Color(accent.r, accent.g, accent.b, 0.72 * boost))
+	elif sid == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		# 赛博春节牌楼剪影 + 双侧红灯笼 + 漂浮暖金烟火光斑
+		var roof_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(24.0, sz.y * 0.62),
+			Vector2(48.0, sz.y * 0.48),
+			Vector2(sz.x - 48.0, sz.y * 0.48),
+			Vector2(sz.x - 24.0, sz.y * 0.62),
+		])
+		canvas.draw_colored_polygon(roof_pts, Color(0.24, 0.05, 0.06, 0.62 * boost))
+		canvas.draw_line(Vector2(34.0, sz.y * 0.54), Vector2(sz.x - 34.0, sz.y * 0.54), Color(1.0, 0.82, 0.26, 0.55 * boost), 2.2, true)
+		for lx_f: float in [0.18, 0.82]:
+			var sway: float = sin(_phase * 1.9 + lx_f * 5.0) * 3.5
+			var lc: Vector2 = Vector2(sz.x * lx_f + sway, sz.y * 0.26)
+			canvas.draw_line(Vector2(sz.x * lx_f, 10.0), lc + Vector2(0.0, -14.0), Color(1.0, 0.82, 0.26, 0.58 * boost), 1.6, true)
+			canvas.draw_circle(lc, 24.0, Color(1.0, 0.44, 0.16, 0.16 * boost))
+			canvas.draw_circle(lc, 12.0, Color(0.92, 0.14, 0.16, 0.82 * boost))
+			canvas.draw_arc(lc, 12.0, 0.0, TAU, 16, Color(1.0, 0.82, 0.26, 0.72 * boost), 1.6, true)
+		for f_i: int in range(6):
+			var fx: float = sz.x * (0.14 + float(f_i) * 0.145) + sin(_phase * 1.4 + float(f_i) * 1.9) * 8.0
+			var fy: float = sz.y * (0.20 + float(f_i % 3) * 0.15) + cos(_phase * 1.2 + float(f_i)) * 6.0
+			var fa: float = (0.38 + 0.54 * (0.5 + 0.5 * sin(_phase * 2.5 + float(f_i) * 1.7))) * boost
+			canvas.draw_circle(Vector2(fx, fy), 2.6, Color(1.0, 0.86, 0.34, fa))
 	else:
 		for l_i: int in range(5):
 			var lx: float = sz.x * (0.14 + float(l_i) * 0.18)
@@ -2459,6 +2484,8 @@ func _stage_palette_accent(sid: RunConfig.StageId) -> Color:
 	match sid:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			return Color(0.42, 0.86, 0.96, 1.0)
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			return Color(1.0, 0.40, 0.30, 1.0)
 		RunConfig.StageId.STAGE3_NAILONG_ARENA:
 			return Color(0.58, 0.88, 0.48, 1.0)
 		_:
@@ -2470,6 +2497,8 @@ func _short_stage_name(sid: RunConfig.StageId, fallback: String) -> String:
 			return "赛博写字楼"
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			return "霓虹服务器机房"
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			return "赛博春节不夜城"
 		RunConfig.StageId.STAGE3_NAILONG_ARENA:
 			return "奶龙雨林广场"
 		_:
@@ -2479,6 +2508,8 @@ func _short_stage_gimmick(sid: RunConfig.StageId) -> String:
 	match sid:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			return "热力喷口冲刺加速 · 光纤传送门"
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			return "炮仗坊 · 财神阁 · 饺子铺 · 醒狮鼓"
 		_:
 			return "过载咖啡机爆破 · 弹跳踏板"
 
@@ -2486,6 +2517,8 @@ func _stage_boss_texture(sid: RunConfig.StageId) -> Texture2D:
 	match sid:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
 			return PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			return PlaceholderArtEnemiesExt.get_boss_nian_texture()
 		_:
 			return PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
 

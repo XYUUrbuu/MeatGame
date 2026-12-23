@@ -513,6 +513,14 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "过载咖啡机爆破"
 		&"prop_bounce_pad":
 			return "奶龙弹跳震荡波"
+		&"prop_firecracker_shrine":
+			return "迎春炮仗坊连环炮"
+		&"prop_dumpling_stall":
+			return "团圆饺子铺热浪"
+		&"prop_lion_drum":
+			return "醒狮战鼓台震波"
+		&"evt_new_year_firecrackers":
+			return "万响鞭炮闹新春"
 		&"stage2_thermal_vent":
 			return "服务器过热喷口"
 		&"overflow_merged":
@@ -539,6 +547,8 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "AI 降本增效核心"
 		&"boss_nailong", &"boss_nailong_laugh", &"boss_nailong_belly", &"boss_nailong_stomp":
 			return "暴走奶龙·摸鱼大帝"
+		&"boss_nian", &"boss_nian_firework", &"boss_nian_ingot", &"boss_nian_leap", &"boss_nian_firecracker":
+			return "年兽机甲·岁末裁决者"
 		_:
 			return String(sid)
 

@@ -49,6 +49,7 @@ const _DATA_ELITE_PENGUIN: EnemyData = preload("res://data/enemies/res_enemy_eli
 const _DATA_BOSS_DDL: EnemyData = preload("res://data/enemies/res_enemy_boss_ddl.tres")
 const _DATA_BOSS_AI_CORE: EnemyData = preload("res://data/enemies/res_enemy_boss_ai_core.tres")
 const _DATA_BOSS_NAILONG: EnemyData = preload("res://data/enemies/res_enemy_boss_nailong.tres")
+const _DATA_BOSS_NIAN: EnemyData = preload("res://data/enemies/res_enemy_boss_nian.tres")
 
 signal wave_changed(wave_index: int, wave_title: String)
 signal swarm_wave_triggered(title: String, count: int)
@@ -638,13 +639,15 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 		(enemy as EnemyBossAICore).set_hazards_container(_hazards_container)
 	elif enemy is EnemyBossNailong and _hazards_container != null:
 		(enemy as EnemyBossNailong).set_hazards_container(_hazards_container)
+	elif enemy is EnemyBossNian and _hazards_container != null:
+		(enemy as EnemyBossNian).set_hazards_container(_hazards_container)
 
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
 	enemy.projectile_speed_multiplier = float(heat.get("projectile_speed_mult", 1.0))
 
 	if not from_pool:
 		_enemies_container.add_child(enemy)
-	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong)
+	var is_boss: bool = enemy.is_boss_enemy or (enemy is EnemyBossDDL) or (enemy is EnemyBossAICore) or (enemy is EnemyBossNailong) or (enemy is EnemyBossNian)
 	if is_boss:
 		var boss_hp_mult: float = float(heat.get("boss_hp_mult", 1.0))
 		var boss_cd_mult: float = float(heat.get("boss_cooldown_mult", 1.0))
@@ -719,6 +722,13 @@ func _spawn_opening_burst(cap: int) -> int:
 				data = _DATA_TURRET
 			else:
 				data = _DATA_LASER
+		elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			if i % 3 == 0:
+				data = _DATA_SLIME
+			elif i % 3 == 1:
+				data = _DATA_WARRIOR
+			else:
+				data = _DATA_PPT
 		if spawn_enemy_data(data, pos) != null:
 			spawned += 1
 	return spawned
@@ -731,6 +741,8 @@ func _trigger_swarm_pack(wave: WaveData, cap: int) -> int:
 	var use_fan: bool = (_swarm_pack_index % 2 == 0)
 	_swarm_pack_index += 1
 	var title: String = "需求突击队" if use_fan else "全员围剿阵"
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		title = "红围巾拜年团" if use_fan else "守岁围剿阵"
 	var desired: int = _rng.randi_range(10, 15) if use_fan else _rng.randi_range(12, 18)
 	var count: int = mini(desired, available)
 	var main_ang: float = _rng.randf_range(0.0, TAU)
@@ -959,6 +971,8 @@ func _spawn_boss_now() -> EnemyBase:
 		target_boss_data = _get_boss_rush_data_for_round(maxi(_boss_rush_round, 1))
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		target_boss_data = _DATA_BOSS_AI_CORE
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		target_boss_data = _DATA_BOSS_NIAN
 	var spawned: EnemyBase = spawn_enemy_data(target_boss_data)
 	if spawned == null:
 		return null
@@ -975,6 +989,10 @@ func _spawn_boss_now() -> EnemyBase:
 		var b3: EnemyBossNailong = spawned as EnemyBossNailong
 		if not b3.summon_requested.is_connected(_on_boss_summon_requested):
 			b3.summon_requested.connect(_on_boss_summon_requested)
+	elif spawned is EnemyBossNian:
+		var b4: EnemyBossNian = spawned as EnemyBossNian
+		if not b4.summon_requested.is_connected(_on_boss_summon_requested):
+			b4.summon_requested.connect(_on_boss_summon_requested)
 	if _boss_rush_active:
 		_boss_rush_round_elapsed_sec = 0.0
 		_boss_rush_round_enraged = false
@@ -1087,6 +1105,53 @@ func _build_scaled_waves(total_sec: float) -> void:
 		}
 		_waves.append(s2_w3)
 		_wave_titles.append("Wave 4 · AI 核心觉醒前夜")
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		# 第三关《赛博春节不夜城》专属红围巾年节怪潮生态，终局迎战《年兽机甲 · 岁末裁决者》
+		var ny_w0: WaveData = WaveData.new()
+		ny_w0.start_sec = 0.0
+		ny_w0.end_sec = t1
+		ny_w0.budget_per_sec = 4.6 * pace_boost
+		ny_w0.enemy_weights = {_DATA_SLIME: 48.0, _DATA_WARRIOR: 32.0, _DATA_PPT: 20.0}
+		_waves.append(ny_w0)
+		_wave_titles.append("Wave 1 · 庙会守岁潮")
+
+		var ny_w1: WaveData = WaveData.new()
+		ny_w1.start_sec = t1
+		ny_w1.end_sec = t2
+		ny_w1.budget_per_sec = 7.2 * pace_boost
+		ny_w1.enemy_weights = {_DATA_PPT: 28.0, _DATA_WARRIOR: 26.0, _DATA_TURRET: 24.0, _DATA_POPUP: 22.0}
+		_waves.append(ny_w1)
+		_wave_titles.append("Wave 2 · 爆竹画饼团")
+
+		var ny_w2: WaveData = WaveData.new()
+		ny_w2.start_sec = t2
+		ny_w2.end_sec = t3
+		ny_w2.budget_per_sec = 9.8 * pace_boost
+		ny_w2.enemy_weights = {
+			_DATA_PPT: 22.0,
+			_DATA_POPUP: 22.0,
+			_DATA_TURRET: 18.0,
+			_DATA_VORTEX: 20.0,
+			_DATA_LASER: 18.0,
+		}
+		_waves.append(ny_w2)
+		_wave_titles.append("Wave 3 · 跨年烟花夜")
+
+		var ny_w3: WaveData = WaveData.new()
+		ny_w3.start_sec = t3
+		ny_w3.end_sec = total_sec
+		ny_w3.budget_per_sec = 13.4 * pace_boost
+		ny_w3.enemy_weights = {
+			_DATA_SLIME: 12.0,
+			_DATA_WARRIOR: 16.0,
+			_DATA_TURRET: 15.0,
+			_DATA_POPUP: 16.0,
+			_DATA_PPT: 15.0,
+			_DATA_LASER: 13.0,
+			_DATA_VORTEX: 13.0,
+		}
+		_waves.append(ny_w3)
+		_wave_titles.append("Wave 4 · 除夕年兽觉醒前夜")
 	else:
 		# 第一关《赛博写字楼》：循序渐进的写字楼怪潮，终局迎战《暴走奶龙 · 摸鱼大帝》
 		var w0: WaveData = WaveData.new()

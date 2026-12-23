@@ -183,10 +183,18 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "boss_nailong_slayer",
-		"title": "雨林驯龙师",
-		"desc": "击杀第三关终局 Boss「暴走奶龙 · 摸鱼大帝」",
+		"title": "驯龙高手",
+		"desc": "击杀终局 Boss「暴走奶龙 · 摸鱼大帝」",
 		"reward_gold": 90,
 		"accent": Color(1.0, 0.82, 0.20, 1.0),
+		"category": "boss",
+	},
+	{
+		"id": "boss_nian_slayer",
+		"title": "岁末驱年兽",
+		"desc": "在赛博春节不夜城击败终局 Boss「年兽机甲 · 岁末裁决者」",
+		"reward_gold": 100,
+		"accent": Color(1.0, 0.28, 0.24, 1.0),
 		"category": "boss",
 	},
 	{
@@ -426,9 +434,9 @@ func try_unlock_character(char_key: String, cost: int) -> bool:
 	data_changed.emit()
 	return true
 
-## 检查指定关卡 key 是否已解锁（第一关始终解锁）。
+## 检查指定关卡 key 是否已解锁（第一关与新春特供不夜城始终默认解锁）。
 func is_stage_unlocked(stage_key: String) -> bool:
-	if stage_key == RunConfig.STAGE_KEY_OFFICE:
+	if stage_key == RunConfig.STAGE_KEY_OFFICE or stage_key == RunConfig.STAGE_KEY_NEW_YEAR:
 		return true
 	return unlocked_stages.has(stage_key)
 
@@ -663,7 +671,7 @@ func load_save() -> bool:
 			upgrades[id] = clampi(int(upg_dict.get(id, 0)), 0, MAX_UPGRADE_LEVEL)
 
 	_load_string_array(data.get("unlocked_characters", []), unlocked_characters, [RunConfig.CHAR_KEY_LIN])
-	_load_string_array(data.get("unlocked_stages", []), unlocked_stages, [RunConfig.STAGE_KEY_OFFICE])
+	_load_string_array(data.get("unlocked_stages", []), unlocked_stages, [RunConfig.STAGE_KEY_OFFICE, RunConfig.STAGE_KEY_NEW_YEAR])
 	_load_string_array(data.get("discovered_weapons", []), discovered_weapons, [])
 	_load_string_array(data.get("discovered_relics", []), discovered_relics, [])
 	_load_string_array(data.get("unlocked_achievements", []), unlocked_achievements, [])
@@ -740,7 +748,7 @@ func _reset_memory_only() -> void:
 	boss_rush_clears = 0
 	best_boss_rush_sec = 0.0
 	unlocked_characters = [RunConfig.CHAR_KEY_LIN]
-	unlocked_stages = [RunConfig.STAGE_KEY_OFFICE]
+	unlocked_stages = [RunConfig.STAGE_KEY_OFFICE, RunConfig.STAGE_KEY_NEW_YEAR]
 	discovered_weapons = []
 	discovered_relics = []
 	enemy_kills_by_id = {}

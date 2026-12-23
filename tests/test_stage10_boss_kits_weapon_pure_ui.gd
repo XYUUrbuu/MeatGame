@@ -55,8 +55,8 @@ func _dispose_node(node: Node) -> void:
 
 func _test_no_rainforest_and_stage1_nailong() -> String:
 	var all_stages: Array[Dictionary] = RunConfig.get_all_stage_configs()
-	if all_stages.size() != 2:
-		return "可选地图数量应为 2（已移除卡顿雨林图），实际=%d" % all_stages.size()
+	if all_stages.size() != 3:
+		return "可选地图数量应为 3（写字楼/服务器机房/赛博春节不夜城，已移除卡顿雨林图），实际=%d" % all_stages.size()
 	var s1_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.StageId.STAGE1_CYBER_OFFICE)
 	if String(s1_cfg.get("boss_id", "")) != "boss_nailong":
 		return "第一关配置 Boss 应为暴走奶龙，实际=%s" % String(s1_cfg.get("boss_id", ""))
@@ -286,8 +286,8 @@ func _test_tactical_mode_and_heat_ui() -> String:
 		DirAccess.remove_absolute(abs_tmp)
 	SaveManager.set_save_path(orig_path, true)
 
-	if stage_cnt != 2 or vis_cnt != 2 or not init_popup_none:
-		return "地图选择页应严格展示 2 张流畅地图卡且初始无小窗 (total=%d, vis=%d, init_none=%s)" % [stage_cnt, vis_cnt, str(init_popup_none)]
+	if stage_cnt != 3 or vis_cnt != 3 or not init_popup_none:
+		return "地图选择页应严格展示 3 张流畅地图卡且初始无小窗 (total=%d, vis=%d, init_none=%s)" % [stage_cnt, vis_cnt, str(init_popup_none)]
 	if not has_confirm or not mode_popup_open or not has_all_mode_btns or not combo_ok:
 		return "选定地图弹出模式小窗或时长/玩法双选项组合异常 (confirm=%s mode_open=%s btns=%s combo=%s)" % [str(has_confirm), str(mode_popup_open), str(has_all_mode_btns), str(combo_ok)]
 	if not heat_popup_open or heat_cnt != 5 or not heat_badge.contains("Lv.2") or not heat_badge.contains("+50%") or heat_desc.is_empty():

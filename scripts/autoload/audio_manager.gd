@@ -127,7 +127,7 @@ func play_default_bgm() -> bool:
 			return play_bgm(stream)
 	return false
 
-## 按关卡 ID 切换分场景战斗 BGM（第三关奶龙雨林优先播放热带雨林曲，其余关卡沿用赛博合成器战斗曲）。
+## 按关卡 ID 切换分场景战斗 BGM（兼容三关赛博春节不夜城与各常规关卡，零卡顿）。
 func play_stage_bgm(stage_id: int) -> bool:
 	_current_stage_id = stage_id
 	if _boss_bgm_active:

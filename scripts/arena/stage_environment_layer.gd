@@ -1,10 +1,11 @@
 class_name StageEnvironmentLayer
 extends Node2D
-## 商业级两张高帧率主题场景氛围与建筑地标层（z_index = -70，位于地板之上、弹幕与角色之下）。
+## 商业级三张高帧率主题场景氛围与建筑地标层（z_index = -70，位于地板之上、弹幕与角色之下）。
 ##
 ## 严守高可读性明度隔离（低饱和/低明度背景生态，绝不抢敌方纯红/品红弹幕视线）：
 ## - 一关《赛博加班写字楼》：深夜办公大厅荧光导引通道、4 座带双屏显示器/办公椅/盆栽的工位岛、斜射城市霓虹窗光柱、四角落地幕墙柱；
-## - 二关《霓虹服务器机房》：纵横液冷光纤总线与流动数据包、8 组带呼吸 LED 状态灯阵的机柜冷通道、黑黄警戒条纹通道、中央量子核心基座。
+## - 二关《霓虹服务器机房》：纵横液冷光纤总线与流动数据包、8 组带呼吸 LED 状态灯阵的机柜冷通道、黑黄警戒条纹通道、中央量子核心基座；
+## - 三关《赛博春节不夜城》：十字庙会红毯大道、中央八角迎春祈福广场与金福地徽、四象限新春灯会庙会庭院与暖金浮灯粒子（零着色器开销、满帧 60FPS）。
 
 const LAYER_Z_INDEX: int = -70
 const AMBIENT_MOTE_COUNT: int = 52
@@ -47,6 +48,8 @@ func _init_motes() -> void:
 func _draw() -> void:
 	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		_draw_stage2_server_room()
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		_draw_stage3_new_year_city()
 	else:
 		_draw_stage1_cyber_office()
 	_draw_ambient_motes()
@@ -208,10 +211,120 @@ func _draw_stage2_server_room() -> void:
 	draw_arc(Vector2.ZERO, 162.0, -_phase * 0.45, -_phase * 0.45 + PI * 1.25, 48, Color(0.58, 0.36, 1.0, 0.34), 2.6, true)
 	draw_arc(Vector2.ZERO, 108.0, _phase * 0.65, _phase * 0.65 + PI * 1.1, 32, Color(0.32, 0.96, 0.88, 0.30), 2.0, true)
 
+func _draw_stage3_new_year_city() -> void:
+	var half: float = arena_half_px
+	var pulse: float = 0.5 + 0.5 * sin(_phase * 2.0)
+	var font: Font = ThemeDB.fallback_font
+
+	# 1. 十字庙会红毯大道（暖朱漆底 + 烫金双边线 + 流动鎏金灯火导引线）
+	var ave_w: float = 248.0
+	var carpet_fill: Color = Color(0.36, 0.075, 0.085, 0.62)
+	var gold_edge: Color = Color(0.98, 0.78, 0.26, 0.52)
+	var gold_inner: Color = Color(1.0, 0.84, 0.34, 0.28)
+	draw_rect(Rect2(-half + 24.0, -ave_w * 0.5, (half - 24.0) * 2.0, ave_w), carpet_fill, true)
+	draw_rect(Rect2(-ave_w * 0.5, -half + 24.0, ave_w, (half - 24.0) * 2.0), carpet_fill, true)
+	draw_line(Vector2(-half + 32.0, -ave_w * 0.5), Vector2(half - 32.0, -ave_w * 0.5), gold_edge, 3.0)
+	draw_line(Vector2(-half + 32.0, ave_w * 0.5), Vector2(half - 32.0, ave_w * 0.5), gold_edge, 3.0)
+	draw_line(Vector2(-ave_w * 0.5, -half + 32.0), Vector2(-ave_w * 0.5, half - 32.0), gold_edge, 3.0)
+	draw_line(Vector2(ave_w * 0.5, -half + 32.0), Vector2(ave_w * 0.5, half - 32.0), gold_edge, 3.0)
+	draw_line(Vector2(-half + 32.0, -ave_w * 0.42), Vector2(half - 32.0, -ave_w * 0.42), gold_inner, 1.4)
+	draw_line(Vector2(-half + 32.0, ave_w * 0.42), Vector2(half - 32.0, ave_w * 0.42), gold_inner, 1.4)
+
+	var dash_off: float = fposmod(_phase * 44.0, 104.0)
+	var gx: float = -half + 96.0 + dash_off
+	while gx < half - 96.0:
+		if absf(gx) > 290.0:
+			draw_line(Vector2(gx, 0.0), Vector2(gx + 34.0, 0.0), Color(1.0, 0.80, 0.28, 0.22), 2.4)
+			draw_line(Vector2(0.0, gx), Vector2(0.0, gx + 34.0), Color(1.0, 0.80, 0.28, 0.22), 2.4)
+		gx += 104.0
+
+	# 2. 中央八角迎春祈福广场 + 菱形鎏金“福”字地徽
+	var oct_pts: PackedVector2Array = PackedVector2Array()
+	for oi: int in range(8):
+		var oa: float = (TAU * float(oi) / 8.0) + PI * 0.125
+		oct_pts.append(Vector2.from_angle(oa) * 268.0)
+	draw_colored_polygon(oct_pts, Color(0.38, 0.08, 0.095, 0.58))
+	var oct_closed: PackedVector2Array = oct_pts.duplicate()
+	oct_closed.append(oct_pts[0])
+	draw_polyline(oct_closed, Color(1.0, 0.80, 0.28, 0.64 + 0.14 * pulse), 3.4, true)
+	draw_arc(Vector2.ZERO, 206.0, _phase * 0.22, _phase * 0.22 + PI * 1.35, 48, Color(1.0, 0.82, 0.30, 0.46), 2.6, true)
+	draw_arc(Vector2.ZERO, 206.0, _phase * 0.22 + PI, _phase * 0.22 + PI * 1.75, 32, Color(0.96, 0.30, 0.24, 0.42), 2.4, true)
+	# 中心红底金边倒福菱形地砖
+	var fu_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, -76.0),
+		Vector2(76.0, 0.0),
+		Vector2(0.0, 76.0),
+		Vector2(-76.0, 0.0),
+	])
+	draw_colored_polygon(fu_pts, Color(0.48, 0.08, 0.10, 0.78))
+	var fu_border: PackedVector2Array = fu_pts.duplicate()
+	fu_border.append(fu_pts[0])
+	draw_polyline(fu_border, Color(1.0, 0.84, 0.30, 0.82), 2.8, true)
+	draw_string(font, Vector2(-24.0, 15.0), "福", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 44, Color(1.0, 0.88, 0.34, 0.82))
+	draw_string(font, Vector2(-108.0, 162.0), "NEW YEAR PLAZA // 2026", HORIZONTAL_ALIGNMENT_CENTER, 216.0, 12, Color(1.0, 0.86, 0.46, 0.56))
+
+	# 3. 四象限赛博庙会灯会庭院（低饱和朱漆亭台 + 暖金灯笼串 + 迎春牌楼顶）
+	var fairs: Array[Vector2] = [
+		Vector2(-700.0, -640.0),
+		Vector2(700.0, -640.0),
+		Vector2(-700.0, 640.0),
+		Vector2(700.0, 640.0),
+	]
+	var fair_tags: Array[String] = ["【东市花灯坊】", "【瑞岁炮竹街】", "【锦绣食味巷】", "【醒狮迎春台】"]
+	for i: int in range(fairs.size()):
+		var c: Vector2 = fairs[i]
+		var box: Rect2 = Rect2(c - Vector2(215.0, 128.0), Vector2(430.0, 256.0))
+		draw_rect(box, Color(0.14, 0.045, 0.06, 0.62), true)
+		draw_rect(box, Color(0.94, 0.72, 0.24, 0.36), false, 2.4)
+		# 赛博琉璃檐顶横梁
+		draw_rect(Rect2(box.position.x + 18.0, box.position.y + 12.0, box.size.x - 36.0, 14.0), Color(0.36, 0.08, 0.10, 0.76), true)
+		draw_line(
+			Vector2(box.position.x + 12.0, box.position.y + 12.0),
+			Vector2(box.end.x - 12.0, box.position.y + 12.0),
+			Color(1.0, 0.82, 0.32, 0.46),
+			2.6
+		)
+		# 四盏暖金红灯笼点缀庭院
+		for lx_idx: int in range(4):
+			var lx: float = box.position.x + 62.0 + float(lx_idx) * 102.0
+			var ly: float = box.position.y + 52.0
+			var glow: float = 0.22 + 0.12 * sin(_phase * 2.4 + float(i * 4 + lx_idx))
+			draw_circle(Vector2(lx, ly), 22.0, Color(1.0, 0.56, 0.18, glow * 0.55))
+			draw_circle(Vector2(lx, ly), 11.0, Color(0.86, 0.18, 0.16, 0.78))
+			draw_arc(Vector2(lx, ly), 11.0, 0.0, TAU, 16, Color(1.0, 0.82, 0.30, 0.65), 1.6, true)
+		# 庭院地面金色云纹框
+		var inner_r: Rect2 = Rect2(c - Vector2(150.0, 12.0), Vector2(300.0, 96.0))
+		draw_rect(inner_r, Color(0.22, 0.06, 0.08, 0.44), true)
+		draw_rect(inner_r, Color(0.96, 0.74, 0.26, 0.26), false, 1.6)
+		draw_string(font, Vector2(c.x - 90.0, c.y + 44.0), fair_tags[i], HORIZONTAL_ALIGNMENT_CENTER, 180.0, 14, Color(1.0, 0.84, 0.42, 0.44))
+
+	# 4. 四周朱漆立柱 + 角落暖金灯池
+	for corner: Vector2 in [
+		Vector2(-half + 125.0, -half + 125.0),
+		Vector2(half - 125.0, -half + 125.0),
+		Vector2(-half + 125.0, half - 125.0),
+		Vector2(half - 125.0, half - 125.0),
+	]:
+		draw_circle(corner, 164.0, Color(0.98, 0.48, 0.18, 0.08 + 0.03 * pulse))
+		draw_arc(corner, 88.0, 0.0, TAU, 28, Color(1.0, 0.78, 0.28, 0.28), 2.2, true)
+	var col_pos: float = -half + 220.0
+	while col_pos <= half - 220.0:
+		for edge_p: Vector2 in [
+			Vector2(col_pos, -half + 18.0),
+			Vector2(col_pos, half - 18.0),
+			Vector2(-half + 18.0, col_pos),
+			Vector2(half - 18.0, col_pos),
+		]:
+			draw_rect(Rect2(edge_p - Vector2(16.0, 16.0), Vector2(32.0, 32.0)), Color(0.24, 0.05, 0.07, 0.88), true)
+			draw_rect(Rect2(edge_p - Vector2(16.0, 16.0), Vector2(32.0, 32.0)), Color(0.98, 0.78, 0.28, 0.42), false, 1.8)
+		col_pos += 380.0
+
 func _draw_ambient_motes() -> void:
 	var base_col: Color = Color(0.56, 0.46, 1.0, 1.0)
 	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		base_col = Color(0.24, 0.92, 1.0, 1.0)
+	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		base_col = Color(1.0, 0.78, 0.28, 1.0)
 	for m: Vector4 in _motes:
 		var drift_x: float = m.x + sin(_phase * 0.55 + m.w) * 28.0
 		var drift_y: float = m.y + cos(_phase * 0.42 + m.w * 1.3) * 24.0

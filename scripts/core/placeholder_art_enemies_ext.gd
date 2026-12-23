@@ -13,9 +13,11 @@ static var _laser_drone_tex: ImageTexture = null
 static var _vortex_leech_tex: ImageTexture = null
 static var _boss_nailong_idle_tex: Texture2D = null
 static var _boss_nailong_attack_tex: Texture2D = null
+static var _boss_nian_tex: Texture2D = null
 
 const BOSS_NAILONG_IDLE_PATH: String = "res://assets/art/spr_boss_nailong_idle.png"
 const BOSS_NAILONG_ATTACK_PATH: String = "res://assets/art/spr_boss_nailong_attack.png"
+const BOSS_NIAN_PATH: String = "res://assets/art/spr_enemy_boss_nian.png"
 const ELITE_PENGUIN_PATH: String = "res://assets/art/spr_elite_penguin.png"
 
 ## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
@@ -510,6 +512,108 @@ static func get_boss_nailong_attack_texture() -> Texture2D:
 		return _boss_nailong_attack_tex
 	_boss_nailong_attack_tex = _load_cutout_or_fallback(BOSS_NAILONG_ATTACK_PATH, true)
 	return _boss_nailong_attack_tex
+
+## 获取新春主题 Boss《年兽机甲 · 岁末裁决者》高清赛璐璐立绘（支持热加载 spr_enemy_boss_nian.png，缺省程序绘制）。
+static func get_boss_nian_texture() -> Texture2D:
+	if _boss_nian_tex != null:
+		return _boss_nian_tex
+	if ResourceLoader.exists(BOSS_NIAN_PATH):
+		var loaded: Resource = ResourceLoader.load(BOSS_NIAN_PATH)
+		if loaded is Texture2D and (loaded as Texture2D).get_width() > 0:
+			_boss_nian_tex = loaded as Texture2D
+			return _boss_nian_tex
+	var abs_p: String = ProjectSettings.globalize_path(BOSS_NIAN_PATH)
+	if FileAccess.file_exists(abs_p):
+		var disk_img: Image = Image.load_from_file(abs_p)
+		if disk_img != null and not disk_img.is_empty():
+			_boss_nian_tex = ImageTexture.create_from_image(disk_img)
+			return _boss_nian_tex
+
+	var img: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var ink: Color = Color(0.07, 0.02, 0.03, 1.0)
+	var lacquer_dark: Color = Color(0.56, 0.07, 0.10, 1.0)
+	var crimson: Color = Color(0.88, 0.13, 0.16, 1.0)
+	var crimson_hi: Color = Color(1.0, 0.34, 0.24, 1.0)
+	var gold_dark: Color = Color(0.76, 0.52, 0.10, 1.0)
+	var gold: Color = Color(1.0, 0.82, 0.22, 1.0)
+	var gold_hi: Color = Color(1.0, 0.96, 0.62, 1.0)
+	var ivory: Color = Color(0.98, 0.95, 0.86, 1.0)
+	var amber_eye: Color = Color(1.0, 0.90, 0.24, 1.0)
+	var cyan_core: Color = Color(0.28, 0.96, 1.0, 1.0)
+
+	# 1. 左右悬浮鞭炮/元宝肩甲炮舱
+	for side: float in [-1.0, 1.0]:
+		var px: float = 110.0 + side * 78.0
+		PlaceholderArt._fill_aa_circle(img, px, 114.0, 24.0, ink)
+		PlaceholderArt._fill_aa_circle(img, px, 114.0, 19.0, lacquer_dark)
+		PlaceholderArt._fill_aa_circle(img, px, 114.0, 12.0, gold)
+		PlaceholderArt._fill_aa_circle(img, px, 114.0, 6.0, crimson_hi)
+
+	# 2. 外圈盛放金红醒狮鬃毛刺瓣（12 枚环绕狮首）
+	for mi: int in range(12):
+		var ma: float = (TAU * float(mi) / 12.0) - PI * 0.5
+		var tip: Vector2 = Vector2(110.0, 108.0) + Vector2.from_angle(ma) * 78.0
+		var base_p: Vector2 = Vector2(110.0, 108.0) + Vector2.from_angle(ma) * 46.0
+		PlaceholderArt._draw_segment(img, base_p, tip, 24.0, ink)
+		PlaceholderArt._draw_segment(img, base_p, tip, 16.0, gold if (mi % 2 == 0) else crimson_hi)
+		PlaceholderArt._draw_segment(img, base_p, tip, 8.0, gold_hi if (mi % 2 == 0) else gold)
+
+	# 3. 顶部双支赛博金角（弯曲上扬，镶嵌青色能量纹）
+	for side: float in [-1.0, 1.0]:
+		var h0: Vector2 = Vector2(110.0 + side * 26.0, 56.0)
+		var h1: Vector2 = Vector2(110.0 + side * 52.0, 26.0)
+		var h2: Vector2 = Vector2(110.0 + side * 40.0, 12.0)
+		PlaceholderArt._draw_segment(img, h0, h1, 20.0, ink)
+		PlaceholderArt._draw_segment(img, h1, h2, 14.0, ink)
+		PlaceholderArt._draw_segment(img, h0, h1, 13.0, gold_dark)
+		PlaceholderArt._draw_segment(img, h1, h2, 8.5, gold)
+		PlaceholderArt._draw_segment(img, h0.lerp(h1, 0.35), h1, 4.5, gold_hi)
+		PlaceholderArt._fill_aa_circle(img, h1.x, h1.y, 4.5, cyan_core)
+
+	# 4. 朱漆鎏金狮王装甲头部主体
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 108.0, 62.0, 56.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 108.0, 56.0, 50.0, crimson)
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 96.0, 44.0, 32.0, crimson_hi)
+
+	# 额头赛博金冠与青光核
+	PlaceholderArt._fill_aa_round_rect(img, 84.0, 58.0, 52.0, 24.0, 7.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 88.0, 61.0, 44.0, 18.0, 5.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 70.0, 7.5, ink)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 70.0, 5.2, cyan_core)
+
+	# 5. 怒眉与炽金赛博狮目
+	for side: float in [-1.0, 1.0]:
+		var ex: float = 110.0 + side * 24.0
+		PlaceholderArt._draw_segment(img, Vector2(ex - side * 14.0, 88.0), Vector2(ex + side * 14.0, 80.0), 10.0, ink)
+		PlaceholderArt._draw_segment(img, Vector2(ex - side * 12.0, 88.0), Vector2(ex + side * 12.0, 81.0), 5.5, gold_hi)
+		PlaceholderArt._fill_aa_ellipse(img, ex, 98.0, 14.0, 11.5, ink)
+		PlaceholderArt._fill_aa_ellipse(img, ex, 98.0, 10.5, 8.2, amber_eye)
+		PlaceholderArt._fill_aa_circle(img, ex - side * 2.0, 98.0, 4.4, Color(0.95, 0.14, 0.14, 1.0))
+		PlaceholderArt._fill_aa_circle(img, ex + side * 3.0, 95.0, 2.5, Color.WHITE)
+
+	# 6. 金鼻梁、鼻环与威风狮口獠牙
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 114.0, 17.0, 11.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 113.0, 13.0, 8.0, gold)
+	PlaceholderArt._fill_aa_round_rect(img, 76.0, 124.0, 68.0, 28.0, 12.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 80.0, 128.0, 60.0, 20.0, 9.0, Color(0.24, 0.03, 0.05, 1.0))
+	for side: float in [-1.0, 1.0]:
+		var fx: float = 110.0 + side * 22.0
+		PlaceholderArt._draw_segment(img, Vector2(fx, 129.0), Vector2(fx - side * 3.0, 144.0), 8.5, ivory)
+	PlaceholderArt._fill_aa_round_rect(img, 96.0, 129.0, 28.0, 7.5, 3.0, ivory)
+	PlaceholderArt._draw_segment(img, Vector2(104.0, 122.0), Vector2(116.0, 122.0), 5.0, gold_hi)
+
+	# 7. 下颔朱红喜庆围巾襟与鎏金元宝胸徽
+	PlaceholderArt._fill_aa_round_rect(img, 54.0, 152.0, 112.0, 28.0, 10.0, ink)
+	PlaceholderArt._fill_aa_round_rect(img, 58.0, 156.0, 104.0, 20.0, 8.0, crimson)
+	PlaceholderArt._fill_aa_round_rect(img, 62.0, 169.0, 96.0, 5.0, 2.0, gold)
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 178.0, 22.0, 15.0, ink)
+	PlaceholderArt._fill_aa_ellipse(img, 110.0, 178.0, 17.0, 11.0, gold)
+	PlaceholderArt._fill_aa_circle(img, 110.0, 178.0, 7.0, crimson_hi)
+
+	_boss_nian_tex = ImageTexture.create_from_image(img)
+	return _boss_nian_tex
 
 static func _load_cutout_or_fallback(res_path: String, attack_pose: bool) -> Texture2D:
 	if ResourceLoader.exists(res_path):

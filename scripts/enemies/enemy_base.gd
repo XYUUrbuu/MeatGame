@@ -110,6 +110,8 @@ var _sprite_base_scale: float = 0.5
 var _walk_wobble_phase: float = 0.0
 var _cached_separation: Vector2 = Vector2.ZERO
 var _separation_tick: int = 0
+var _new_year_scarf_overlay: Node2D = null
+var _new_year_scarf_visible: bool = false
 
 func _ready() -> void:
 	collision_layer = LAYER_ENEMY_BODY
@@ -409,6 +411,7 @@ func reset_for_pool(data: EnemyData = null) -> void:
 		contact_hazard.monitorable = true
 		_setup_contact_hazard()
 		contact_hazard.reassign_hazard_id()
+	refresh_new_year_scarf()
 	if not is_in_group(ENEMY_GROUP):
 		add_to_group(ENEMY_GROUP)
 	if not is_in_group(PlayerController.AIM_TARGET_GROUP):
@@ -678,6 +681,86 @@ func _update_visuals(dt: float) -> void:
 		var hop_y: float = -absf(sin(_walk_wobble_phase)) * 3.0 if moving else 0.0
 		body_sprite.scale = _squash_scale * Vector2(1.0 + wobble, 1.0 - wobble) * _sprite_base_scale
 		body_sprite.offset = _base_sprite_offset + Vector2(0.0, hop_y)
+		if _new_year_scarf_overlay != null and _new_year_scarf_visible:
+			var neck_y: float = _get_new_year_scarf_offset_y()
+			_new_year_scarf_overlay.position = Vector2(0.0, neck_y + hop_y)
+			_new_year_scarf_overlay.scale = Vector2(-1.0 if body_sprite.flip_h else 1.0, 1.0)
+			_new_year_scarf_overlay.rotation = sin(_walk_wobble_phase * 0.85) * 0.045
+
+## 返回新春红围巾在角色局部坐标系中的颈部垂直偏移（子类可按立绘比例微调）。
+func _get_new_year_scarf_offset_y() -> float:
+	return -clampf(hit_radius_px * 0.24, 3.0, 16.0)
+
+## 查询当前敌人是否佩戴新春喜庆红围巾（仅在第三关《赛博春节不夜城》显示）。
+func is_new_year_scarf_visible() -> bool:
+	return _new_year_scarf_visible and _new_year_scarf_overlay != null and _new_year_scarf_overlay.visible
+
+## 同步新春红围巾显隐状态（对象池复用与关卡切换时自动调用，静态缓存绘制零卡顿）。
+func refresh_new_year_scarf() -> void:
+	var should_show: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
+	_new_year_scarf_visible = should_show
+	if should_show:
+		if _new_year_scarf_overlay == null:
+			_new_year_scarf_overlay = Node2D.new()
+			_new_year_scarf_overlay.name = "NewYearScarfOverlay"
+			_new_year_scarf_overlay.z_index = 4
+			_new_year_scarf_overlay.draw.connect(_on_new_year_scarf_draw)
+			add_child(_new_year_scarf_overlay)
+		var neck_y: float = _get_new_year_scarf_offset_y()
+		_new_year_scarf_overlay.position = Vector2(0.0, neck_y)
+		_new_year_scarf_overlay.visible = true
+		_new_year_scarf_overlay.queue_redraw()
+	elif _new_year_scarf_overlay != null:
+		_new_year_scarf_overlay.visible = false
+
+func _on_new_year_scarf_draw() -> void:
+	if _new_year_scarf_overlay == null:
+		return
+	var hw: float = clampf(hit_radius_px * 0.82, 16.0, 48.0)
+	var bh: float = clampf(hit_radius_px * 0.36, 7.5, 18.0)
+	var ink: Color = Color(0.08, 0.02, 0.03, 0.96)
+	var red_main: Color = Color(0.96, 0.11, 0.15, 1.0)
+	var red_hi: Color = Color(1.0, 0.34, 0.26, 1.0)
+	var gold: Color = Color(1.0, 0.84, 0.24, 1.0)
+
+	# 1. 向后飘扬的双条喜庆红围巾尾（带描边与鎏金流苏条纹）
+	var tail_top: PackedVector2Array = PackedVector2Array([
+		Vector2(-hw * 0.35, -bh * 0.15),
+		Vector2(-hw * 1.26, -bh * 0.52),
+		Vector2(-hw * 1.18, bh * 0.42),
+		Vector2(-hw * 0.32, bh * 0.38),
+	])
+	var tail_bot: PackedVector2Array = PackedVector2Array([
+		Vector2(-hw * 0.26, bh * 0.12),
+		Vector2(-hw * 1.04, bh * 0.95),
+		Vector2(-hw * 0.72, bh * 1.32),
+		Vector2(-hw * 0.08, bh * 0.42),
+	])
+	_new_year_scarf_overlay.draw_colored_polygon(tail_bot, red_main.darkened(0.18))
+	_new_year_scarf_overlay.draw_polyline(tail_bot, ink, 1.8, true)
+	_new_year_scarf_overlay.draw_colored_polygon(tail_top, red_main)
+	_new_year_scarf_overlay.draw_polyline(tail_top, ink, 1.8, true)
+	# 尾端烫金条纹
+	_new_year_scarf_overlay.draw_line(
+		Vector2(-hw * 1.04, -bh * 0.36),
+		Vector2(-hw * 0.98, bh * 0.36),
+		gold,
+		maxf(bh * 0.24, 2.0),
+		true
+	)
+
+	# 2. 绕颈红围巾主领（微弧形粗黑墨边 + 正红针织体 + 亮红高光 + 鎏金边饰）
+	var collar_rect: Rect2 = Rect2(-hw, -bh * 0.5, hw * 2.0, bh)
+	_new_year_scarf_overlay.draw_rect(collar_rect.grow(1.8), ink, true)
+	_new_year_scarf_overlay.draw_rect(collar_rect, red_main, true)
+	_new_year_scarf_overlay.draw_rect(Rect2(-hw + 1.5, -bh * 0.42, hw * 2.0 - 3.0, bh * 0.30), red_hi, true)
+	_new_year_scarf_overlay.draw_line(Vector2(-hw + 1.5, bh * 0.32), Vector2(hw - 1.5, bh * 0.32), gold, maxf(bh * 0.18, 1.6), true)
+
+	# 3. 侧前圆润围巾结 + 金扣点缀
+	var knot_pos: Vector2 = Vector2(-hw * 0.30, bh * 0.10)
+	_new_year_scarf_overlay.draw_circle(knot_pos, bh * 0.58, ink)
+	_new_year_scarf_overlay.draw_circle(knot_pos, bh * 0.46, red_hi)
+	_new_year_scarf_overlay.draw_circle(knot_pos, bh * 0.18, gold)
 
 func _on_damaged_feedback() -> void:
 	trigger_squash(Vector2(1.28, 0.74))
@@ -724,6 +807,7 @@ func _setup_visual_slot() -> void:
 		var target_px: float = 96.0 if (enemy_data != null and enemy_data.is_elite) or hit_radius_px >= 30.0 else 64.0
 		_sprite_base_scale = clampf(target_px / float(body_sprite.texture.get_width()), 0.25, 1.5)
 	body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
+	refresh_new_year_scarf()
 
 func _setup_contact_hazard() -> void:
 	if contact_hazard == null:

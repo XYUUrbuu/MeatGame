@@ -1,6 +1,6 @@
 class_name RunConfig
 extends RefCounted
-## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、2 张高帧率主题地图、5 条 Heat 词缀、极速/标准/纯粹武器流/Boss Rush 四大模式）。
+## 单局角色、关卡地图、加班热度词缀与节奏模式配置中心（支持 4 名可选角色、3 张高帧率主题地图、5 条 Heat 词缀、极速/标准/纯粹武器流/Boss Rush 四大模式）。
 
 enum StageMode {
 	QUICK_3M = 0,
@@ -42,6 +42,7 @@ enum StageId {
 	STAGE1_CYBER_OFFICE = 0,
 	STAGE2_SERVER_ROOM = 1,
 	STAGE3_NAILONG_ARENA = 2,
+	STAGE3_NEW_YEAR_CITY = 3,
 }
 
 const CHAR_KEY_LIN: String = "lin_jiaban"
@@ -52,6 +53,7 @@ const CHAR_KEY_JUFUFU: String = "ju_fufu"
 const STAGE_KEY_OFFICE: String = "stage1_cyber_office"
 const STAGE_KEY_SERVER: String = "stage2_server_room"
 const STAGE_KEY_NAILONG: String = "stage3_nailong_arena"
+const STAGE_KEY_NEW_YEAR: String = "stage3_new_year_city"
 
 const HEAT_GOLD_BONUS_PER_LEVEL: float = 0.25
 
@@ -293,6 +295,8 @@ static func get_stage_key(stage_id: StageId) -> String:
 			return STAGE_KEY_SERVER
 		StageId.STAGE3_NAILONG_ARENA:
 			return STAGE_KEY_NAILONG
+		StageId.STAGE3_NEW_YEAR_CITY:
+			return STAGE_KEY_NEW_YEAR
 		_:
 			return STAGE_KEY_OFFICE
 
@@ -412,6 +416,18 @@ static func get_stage_config(stage_id: StageId) -> Dictionary:
 				"unlock_hint": "通关第一关自动解锁，或花费 150 金币提前解锁",
 				"accent": Color(0.24, 0.92, 1.0, 1.0),
 			}
+		StageId.STAGE3_NEW_YEAR_CITY:
+			return {
+				"id": StageId.STAGE3_NEW_YEAR_CITY,
+				"key": STAGE_KEY_NEW_YEAR,
+				"name": "第三关 · 赛博春节不夜城",
+				"theme": "朱漆琉璃砖 · 全员红围巾怪潮 · 炮仗坊/财神阁/饺子铺/醒狮鼓 · 鞭炮红包突发",
+				"boss_name": "年兽机甲 · 岁末裁决者",
+				"boss_id": &"boss_nian",
+				"unlock_cost": 0,
+				"unlock_hint": "新春特供 · 默认开放",
+				"accent": Color(1.0, 0.30, 0.24, 1.0),
+			}
 		_:
 			return {
 				"id": StageId.STAGE1_CYBER_OFFICE,
@@ -429,6 +445,7 @@ static func get_all_stage_configs() -> Array[Dictionary]:
 	return [
 		get_stage_config(StageId.STAGE1_CYBER_OFFICE),
 		get_stage_config(StageId.STAGE2_SERVER_ROOM),
+		get_stage_config(StageId.STAGE3_NEW_YEAR_CITY),
 	]
 
 ## 切换指定加班热度词缀开关，返回切换后的激活状态。

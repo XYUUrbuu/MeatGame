@@ -308,8 +308,8 @@ func _test_achievements_hud_and_loadout() -> String:
 	var mode_label: String = RunConfig.get_mode_label()
 	loadout.free()
 
-	if ach_count != 20:
-		return "成就目录数量未扩展至 20 (实际 %d)" % ach_count
+	if ach_count < 20:
+		return "成就目录数量未扩展至 ≥20 (实际 %d)" % ach_count
 	if cd_pills < 2:
 		return "CombatHUD 左上角自动绝技冷却胶囊条未显示 (count=%d)" % cd_pills
 	if not has_br_btn or not is_br_selected or not mode_label.contains("Boss Rush"):
