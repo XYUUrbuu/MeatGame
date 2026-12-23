@@ -514,11 +514,17 @@ func _resolve_source_display_name(sid: StringName) -> String:
 		&"prop_bounce_pad":
 			return "奶龙弹跳震荡波"
 		&"prop_firecracker_shrine":
-			return "迎春炮仗坊连环炮"
+			return "天雷烟花炮楼齐射"
 		&"prop_dumpling_stall":
-			return "团圆饺子铺热浪"
+			return "九宫格火锅沸汤"
 		&"prop_lion_drum":
-			return "醒狮战鼓台震波"
+			return "醒狮战鼓三连震波"
+		&"prop_dragon_parade":
+			return "赛博金龙巡游龙火"
+		&"prop_overclock_tower":
+			return "量子超频散热链雷"
+		&"stage3_lantern_tether":
+			return "新春彩灯庙会连线"
 		&"evt_new_year_firecrackers":
 			return "万响鞭炮闹新春"
 		&"stage2_thermal_vent":

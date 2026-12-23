@@ -111,7 +111,7 @@ func _ready() -> void:
 	_rng.randomize()
 	z_index = ENEMY_Z_INDEX + 8
 	if body_sprite != null and body_sprite.texture != null and body_sprite.texture.get_width() > 0:
-		_sprite_base_scale = clampf(158.0 / float(body_sprite.texture.get_width()), 0.35, 1.5)
+		_sprite_base_scale = clampf(184.0 / float(body_sprite.texture.get_width()), 0.25, 1.5)
 		body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"outline_color", Color(2.35, 0.38, 0.22, 1.0))
@@ -481,8 +481,14 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"boss_nian"
 
-func _get_new_year_scarf_offset_y() -> float:
-	return 34.0
+## 年兽机甲 512×512 定制高清立绘已自带华丽刺绣红围巾，无需叠加通用几何围巾块以免遮挡机甲细节。
+func refresh_new_year_scarf() -> void:
+	_new_year_scarf_visible = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
+	if _new_year_scarf_overlay != null:
+		_new_year_scarf_overlay.visible = false
+
+func is_new_year_scarf_visible() -> bool:
+	return RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
 
 func _ensure_boss_badge() -> void:
 	var existing: Node = get_node_or_null("BossBadgeLabel")

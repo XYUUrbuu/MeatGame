@@ -2507,11 +2507,11 @@ func _short_stage_name(sid: RunConfig.StageId, fallback: String) -> String:
 func _short_stage_gimmick(sid: RunConfig.StageId) -> String:
 	match sid:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
-			return "热力喷口冲刺加速 · 光纤传送门"
+			return "量子超频塔 · 光纤传送门 · 热力喷口"
 		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
-			return "炮仗坊 · 财神阁 · 饺子铺 · 醒狮鼓"
+			return "6大新春建筑 · 赛博舞龙 · 孔明灯许愿"
 		_:
-			return "过载咖啡机爆破 · 弹跳踏板"
+			return "996打卡连签 · 咖啡爆破 · 弹跳踏板"
 
 func _stage_boss_texture(sid: RunConfig.StageId) -> Texture2D:
 	match sid:

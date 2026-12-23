@@ -59,6 +59,12 @@ class _ThermalVent extends RefCounted:
 	var burn_tick: float = 0.0
 	var boost_cooldown: float = 0.0
 
+class _LanternTether extends RefCounted:
+	var a: Vector2 = Vector2.ZERO
+	var b: Vector2 = Vector2.ZERO
+	var remaining: float = 10.0
+	var zap_tick: float = 0.0
+
 @onready var world_environment: WorldEnvironment = $WorldEnvironment
 @onready var floor_grid: Node2D = $FloorGrid
 @onready var battlefield_decals: BattlefieldDecals = $BattlefieldDecals
@@ -106,6 +112,9 @@ var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
 var _step_trail: Dictionary = {}
 var _vending_spawn_timer: float = 18.0
 var _thermal_vents: Array[_ThermalVent] = []
+var _lantern_tethers: Array[_LanternTether] = []
+var _last_ny_anchor_pos: Vector2 = Vector2(INF, INF)
+var _ny_tether_phase: float = 0.0
 var _gold_credited_this_run: int = 0
 var _base_gold_multiplier: float = 1.0
 var _boss_victory_pending: bool = false
@@ -405,6 +414,7 @@ func _process(delta: float) -> void:
 		if floor_dirty and floor_fx_overlay != null:
 			floor_fx_overlay.queue_redraw()
 		_update_thermal_vents(combat_delta)
+		_update_new_year_map_mechanics(combat_delta)
 		_update_vending_spawner(combat_delta)
 		_update_boss_rush_intermission_market(combat_delta)
 
@@ -1028,6 +1038,8 @@ func _on_floor_fx_overlay_draw() -> void:
 	if is_stage2:
 		for vent: _ThermalVent in _thermal_vents:
 			_draw_thermal_vent(vent)
+	elif is_stage3:
+		_draw_new_year_plaza_aura_and_tethers()
 
 ## 返回当前地板踩踏残影活跃格子数（供自动化测试校验三关踩踏特效响应）。
 func get_step_trail_count() -> int:
@@ -1124,7 +1136,10 @@ func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
 
 func _init_stage_hazards() -> void:
 	RunConfig.sanitize_selected_stage()
+	StageInteractiveProp.reset_shared_anchor_state()
 	_thermal_vents.clear()
+	_lantern_tethers.clear()
+	_last_ny_anchor_pos = Vector2(INF, INF)
 	if stage_env_layer != null and is_instance_valid(stage_env_layer):
 		stage_env_layer.reset_visuals()
 	if floor_fx_overlay != null and is_instance_valid(floor_fx_overlay):
@@ -1139,7 +1154,7 @@ func _init_stage_hazards() -> void:
 
 	match RunConfig.selected_stage:
 		RunConfig.StageId.STAGE2_SERVER_ROOM:
-			# 二关专属：服务器过热喷口 + 2 组成对光纤传送门
+			# 二关专属：服务器过热喷口 + 2 组成对光纤传送门 + 2 座量子超频散热锚点
 			var positions: Array[Vector2] = [
 				Vector2(-420.0, -260.0),
 				Vector2(420.0, -260.0),
@@ -1164,17 +1179,18 @@ func _init_stage_hazards() -> void:
 			if p2a != null and p2b != null:
 				p2a.paired_portal = p2b
 				p2b.paired_portal = p2a
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR, Vector2(-470.0, 0.0), Color(0.24, 0.96, 1.0, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR, Vector2(470.0, 0.0), Color(0.24, 0.96, 1.0, 1.0))
 		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
-			# 三关《赛博春节不夜城》专属四大功能建筑（环绕中央迎春广场四角，避开顶栏/底栏一眼可见）
-			var b_shrine: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE, Vector2(-460.0, -210.0), Color(1.0, 0.28, 0.20, 1.0))
-			var b_pagoda: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FORTUNE_PAGODA, Vector2(460.0, -210.0), Color(1.0, 0.84, 0.24, 1.0))
-			var b_dumpling: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DUMPLING_STALL, Vector2(-460.0, 250.0), Color(0.36, 0.98, 0.62, 1.0))
-			var b_drum: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.LION_DRUM_STAGE, Vector2(460.0, 250.0), Color(1.0, 0.56, 0.20, 1.0))
-			for ny_b: StageInteractiveProp in [b_shrine, b_pagoda, b_dumpling, b_drum]:
-				if ny_b != null:
-					ny_b.bind_arena_services(_run_state, level_up_manager, weapon_controller, hazards_container)
+			# 三关《赛博春节不夜城》6 大定制高清立绘特色建筑/锚点（环绕中央迎春广场六方落位）
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE, Vector2(-470.0, -240.0), Color(1.0, 0.28, 0.20, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FORTUNE_PAGODA, Vector2(470.0, -240.0), Color(1.0, 0.84, 0.24, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DUMPLING_STALL, Vector2(-470.0, 260.0), Color(0.36, 0.98, 0.62, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.LION_DRUM_STAGE, Vector2(470.0, 260.0), Color(1.0, 0.56, 0.20, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR, Vector2(0.0, -455.0), Color(1.0, 0.78, 0.22, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR, Vector2(0.0, 455.0), Color(1.0, 0.72, 0.24, 1.0))
 		_:
-			# 一关专属互动机关：4 台过载咖啡机（靠近引爆滚烫火圈重创敌群）+ 2 座弹跳踏板（踩上凌空无敌重砸奶龙失衡条）
+			# 一关专属互动机关：4 台过载咖啡机 + 2 座弹跳踏板 + 2 座 996 打卡考勤锚点
 			for pos: Vector2 in [
 				Vector2(-460.0, -340.0),
 				Vector2(460.0, -340.0),
@@ -1187,6 +1203,8 @@ func _init_stage_hazards() -> void:
 				Vector2(520.0, 0.0),
 			]:
 				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.BOUNCE_PAD, pad_pos, Color(1.0, 0.84, 0.24, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR, Vector2(0.0, -420.0), Color(1.0, 0.34, 0.82, 1.0))
+			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR, Vector2(0.0, 420.0), Color(1.0, 0.34, 0.82, 1.0))
 
 func _spawn_stage_interactive_prop(kind: StageInteractiveProp.PropKind, world_pos: Vector2, accent: Color) -> StageInteractiveProp:
 	if props_container == null:
@@ -1194,6 +1212,7 @@ func _spawn_stage_interactive_prop(kind: StageInteractiveProp.PropKind, world_po
 	var prop: StageInteractiveProp = StageInteractiveProp.new()
 	prop.position = world_pos
 	prop.setup(kind, player, enemies_container, accent)
+	prop.bind_arena_services(_run_state, level_up_manager, weapon_controller, hazards_container)
 	prop.prop_triggered.connect(_on_stage_prop_triggered)
 	props_container.add_child(prop)
 	return prop
@@ -1208,9 +1227,97 @@ func get_stage_interactive_props() -> Array[StageInteractiveProp]:
 			list.append(child as StageInteractiveProp)
 	return list
 
-func _on_stage_prop_triggered(_prop: StageInteractiveProp, summary: String) -> void:
+func _on_stage_prop_triggered(prop: StageInteractiveProp, summary: String) -> void:
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY and prop != null and prop.is_new_year_building():
+		var cur_pos: Vector2 = prop.global_position
+		if not is_inf(_last_ny_anchor_pos.x) and _last_ny_anchor_pos.distance_to(cur_pos) > 40.0:
+			var tether: _LanternTether = _LanternTether.new()
+			tether.a = _last_ny_anchor_pos
+			tether.b = cur_pos
+			tether.remaining = 10.0
+			tether.zap_tick = 0.0
+			_lantern_tethers.append(tether)
+			if _lantern_tethers.size() > 3:
+				_lantern_tethers.remove_at(0)
+			if floor_fx_overlay != null:
+				floor_fx_overlay.queue_redraw()
+			if combat_hud != null:
+				combat_hud.show_banner("🏮 彩灯庙会连线激活！拉怪穿过红金彩灯弧线持续灼烧敌群（10s）！", Color(1.0, 0.84, 0.28, 1.0), 2.4)
+		_last_ny_anchor_pos = cur_pos
 	if combat_hud != null and not summary.is_empty():
-		combat_hud.show_banner(summary, Color(1.0, 0.86, 0.28, 1.0), 2.0)
+		combat_hud.show_banner(summary, Color(1.0, 0.86, 0.28, 1.0), 2.2)
+
+## 返回第三关当前激活的红金彩灯庙会连线数量（供单元测试验证）。
+func get_active_lantern_tether_count() -> int:
+	return _lantern_tethers.size()
+
+func _update_new_year_map_mechanics(dt: float) -> void:
+	if RunConfig.selected_stage != RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+		return
+	_ny_tether_phase += dt * 4.2
+	var need_redraw: bool = false
+
+	# 1. 中央八角「福」字广场：守岁聚福核心（圈内战斗每秒额外充能 +1.8 奥义）
+	if player != null and not player.is_dead and player.position.length() <= 245.0:
+		if _run_state != null:
+			_run_state.ult_energy = minf(_run_state.ult_energy + 1.8 * dt, 100.0)
+		need_redraw = true
+
+	# 2. 彩灯庙会连线持续灼烧穿过灯线的敌人
+	if not _lantern_tethers.is_empty():
+		need_redraw = true
+		var remain: Array[_LanternTether] = []
+		for t: _LanternTether in _lantern_tethers:
+			t.remaining -= dt
+			if t.remaining <= 0.0:
+				continue
+			t.zap_tick -= dt
+			if t.zap_tick <= 0.0:
+				t.zap_tick = 0.35
+				_zap_enemies_on_tether(t)
+			remain.append(t)
+		_lantern_tethers = remain
+
+	if need_redraw and floor_fx_overlay != null:
+		floor_fx_overlay.queue_redraw()
+
+func _zap_enemies_on_tether(t: _LanternTether) -> void:
+	if enemies_container == null or not is_instance_valid(enemies_container):
+		return
+	var ab: Vector2 = t.b - t.a
+	var ab_len_sq: float = maxf(ab.length_squared(), 1.0)
+	for child: Node in enemies_container.get_children():
+		if child is EnemyBase and (child as EnemyBase).is_alive():
+			var e: EnemyBase = child as EnemyBase
+			var proj: float = clampf((e.global_position - t.a).dot(ab) / ab_len_sq, 0.0, 1.0)
+			var closest: Vector2 = t.a + ab * proj
+			if e.global_position.distance_to(closest) <= 34.0 + e.get_hit_radius_px():
+				var ctx: AttackContext = DamagePipeline.create_environmental_context(&"stage3_lantern_tether", 55.0)
+				DamagePipeline.process_damage(ctx, e, 1.0, 1.0)
+				if is_inside_tree():
+					VFXManager.spawn_hit_spark(e.global_position, Color(2.45, 1.68, 0.26, 1.0), 0.85)
+
+func _draw_new_year_plaza_aura_and_tethers() -> void:
+	if floor_fx_overlay == null:
+		return
+	# 中央福字广场聚福共鸣光环（主角在广场内时点亮金色聚福流光）
+	if player != null and not player.is_dead and player.position.length() <= 245.0:
+		var pulse: float = 0.5 + 0.5 * sin(_ny_tether_phase)
+		floor_fx_overlay.draw_arc(Vector2.ZERO, 245.0, 0.0, TAU, 56, Color(2.35, 1.84, 0.28, 0.44 + 0.22 * pulse), 3.6, true)
+
+	# 红金赛博彩灯连线（悬挂摇曳小灯笼 + 炽金连结电弧）
+	for t: _LanternTether in _lantern_tethers:
+		var u: float = clampf(t.remaining / 10.0, 0.15, 1.0)
+		floor_fx_overlay.draw_line(t.a, t.b, Color(2.35, 0.28, 0.20, 0.42 * u), 12.0, true)
+		floor_fx_overlay.draw_line(t.a, t.b, Color(2.45, 1.92, 0.32, 0.92 * u), 3.4, true)
+		var lantern_cnt: int = 6
+		for li: int in range(1, lantern_cnt):
+			var frac: float = float(li) / float(lantern_cnt)
+			var sway: float = sin(_ny_tether_phase * 1.3 + float(li) * 1.1) * 6.0
+			var lp: Vector2 = t.a.lerp(t.b, frac) + Vector2(0.0, sway)
+			floor_fx_overlay.draw_circle(lp, 11.0, Color(1.0, 0.44, 0.16, 0.28 * u))
+			floor_fx_overlay.draw_circle(lp, 6.2, Color(0.96, 0.14, 0.16, 0.96 * u))
+			floor_fx_overlay.draw_arc(lp, 6.2, 0.0, TAU, 12, Color(1.0, 0.86, 0.28, 0.92 * u), 1.5, true)
 
 func _on_fever_started(duration_sec: float) -> void:
 	if combat_hud != null:

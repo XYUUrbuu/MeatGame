@@ -28,7 +28,8 @@ func _run_all() -> void:
 
 	await _run_case("NewYear_Stage_Config_And_ZeroLag_Render", _test_stage_config_and_zero_lag)
 	await _run_case("Enemy_Red_Scarf_And_Pool_Sync", _test_enemy_red_scarf_and_pool_sync)
-	await _run_case("Four_NewYear_Functional_Buildings", _test_four_new_year_buildings)
+	await _run_case("Six_NewYear_Buildings_Dragon_Wish_And_Tether", _test_four_new_year_buildings)
+	await _run_case("Stage1_PunchClock_And_Stage2_Overclock_Anchors", _test_stage1_and_stage2_new_anchors)
 	await _run_case("Nian_Boss_Signature_Kit_And_Victory", _test_nian_boss_kit_and_victory)
 	await _run_case("NewYear_Firecrackers_And_Red_Envelope_Events", _test_new_year_random_events)
 
@@ -147,15 +148,21 @@ func _test_four_new_year_buildings() -> String:
 	wd.enabled = false
 
 	var props: Array[StageInteractiveProp] = arena.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	if props.size() != 4:
+	if props.size() != 6:
 		await _dispose_node(arena)
-		return "赛博春节不夜城应刷新 4 座特殊功能建筑，实际=%d" % props.size()
+		return "赛博春节不夜城应刷新 6 座高清立绘特色建筑/锚点，实际=%d" % props.size()
 
 	var shrine: StageInteractiveProp = null
 	var pagoda: StageInteractiveProp = null
 	var dumpling: StageInteractiveProp = null
 	var drum: StageInteractiveProp = null
+	var dragon_p: StageInteractiveProp = null
+	var wish_a: StageInteractiveProp = null
 	for p: StageInteractiveProp in props:
+		var tex: Texture2D = StageInteractiveProp.get_prop_texture(p.kind)
+		if tex == null or tex.get_width() < 256:
+			await _dispose_node(arena)
+			return "新春特色建筑缺少高清定制立绘 (kind=%d)" % int(p.kind)
 		match p.kind:
 			StageInteractiveProp.PropKind.FIRECRACKER_SHRINE:
 				shrine = p
@@ -165,11 +172,15 @@ func _test_four_new_year_buildings() -> String:
 				dumpling = p
 			StageInteractiveProp.PropKind.LION_DRUM_STAGE:
 				drum = p
-	if shrine == null or pagoda == null or dumpling == null or drum == null:
+			StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR:
+				dragon_p = p
+			StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR:
+				wish_a = p
+	if shrine == null or pagoda == null or dumpling == null or drum == null or dragon_p == null or wish_a == null:
 		await _dispose_node(arena)
-		return "四大新春功能建筑类型不完整"
+		return "六大新春特色建筑/锚点类型不完整"
 
-	# 1. 迎春炮仗坊：重创敌人并清除范围内敌方弹幕
+	# 1. 天雷烟花炮楼：重创敌人 + 清弹幕 + 发射 3 枚自导烟花火箭
 	var e1: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, shrine.global_position + Vector2(60.0, 0.0))
 	e1.max_hp = 500.0
 	e1.current_hp = 500.0
@@ -180,21 +191,23 @@ func _test_four_new_year_buildings() -> String:
 	bullet.configure(false, 12.0, &"test_b", Vector2.ZERO, 10.0, 10.0)
 	player.global_position = shrine.global_position
 	var shrine_trig: bool = shrine.step_prop(0.05)
+	var shrine_rockets: int = shrine.get_active_rocket_count()
 	var shrine_dmg_ok: bool = e1.current_hp < 500.0
 	var shrine_clear_ok: bool = (not is_instance_valid(bullet)) or bullet.is_queued_for_deletion() or not bullet.visible
 
-	# 2. 财神聚宝阁：加金币 + 全图吸经验 + 6s 临时增伤 +30%
+	# 2. 赛博财神摇钱树：加金币 + 全图吸经验 + 6s 增伤 +30% + 与炮楼形成彩灯庙会连线!
 	var gold_before: int = rs.gold
 	lum.spawn_xp_orb(Vector2(600.0, 600.0), 10, Vector2.ZERO)
 	player.global_position = pagoda.global_position
 	var pagoda_trig: bool = pagoda.step_prop(0.05)
-	var pagoda_ok: bool = pagoda_trig and rs.gold >= gold_before + StageInteractiveProp.FORTUNE_PAGODA_GOLD and wc.get_temp_damage_multiplier() >= 1.29
+	var tether_cnt: int = int(arena.call(&"get_active_lantern_tether_count"))
+	var pagoda_ok: bool = pagoda_trig and rs.gold >= gold_before + StageInteractiveProp.FORTUNE_PAGODA_GOLD and wc.get_temp_damage_multiplier() >= 1.29 and tether_cnt >= 1
 
-	# 3. 团圆饺子铺：回血 + 2.5s 无敌护盾
+	# 3. 九宫格火锅饺子摊：回血 + 2.5s 无敌护盾 + 5.5s 麻辣沸汤灼烧结界
 	player.current_hp = 40.0
 	player.global_position = dumpling.global_position
 	var dump_trig: bool = dumpling.step_prop(0.05)
-	var dump_ok: bool = dump_trig and player.current_hp > 40.0 and player.is_invulnerable()
+	var dump_ok: bool = dump_trig and player.current_hp > 40.0 and player.is_invulnerable() and dumpling.is_hotpot_broth_active()
 
 	# 4. 醒狮战鼓台：对精英/Boss 造成巨额失衡 + 移速/攻速双 +25%
 	var elite: EnemyBase = wd.spawn_enemy_data(_DATA_ELITE_KPI, drum.global_position + Vector2(120.0, 0.0))
@@ -202,11 +215,87 @@ func _test_four_new_year_buildings() -> String:
 	var drum_trig: bool = drum.step_prop(0.05)
 	var drum_ok: bool = drum_trig and elite.stagger_current > 50.0 and player.vent_speed_multiplier >= 1.24 and wc.get_temp_attack_speed_cooldown_multiplier() < 0.85
 
+	# 5. 赛博舞龙巡游柱：唤醒 10 节发光金龙环绕巡游
+	player.global_position = dragon_p.global_position
+	var dragon_trig: bool = dragon_p.step_prop(0.05)
+	var dragon_segs: int = dragon_p.get_active_dragon_segment_count()
+	var dragon_ok: bool = dragon_trig and dragon_segs == StageInteractiveProp.DRAGON_PARADE_SEGMENTS
+
+	# 6. 孔明灯祈福许愿坛：站圈累计 2.2s 放飞孔明灯并抽取新春上上签运
+	var dmg_before_wish: float = wc.bonus_damage_multiplier
+	player.global_position = wish_a.global_position
+	var wish_trig: bool = false
+	for _w: int in range(30):
+		if wish_a.step_prop(0.10):
+			wish_trig = true
+			break
+	var wish_ok: bool = wish_trig and (not wish_a.get_last_wish_fortune().is_empty()) and wc.bonus_damage_multiplier > dmg_before_wish + 0.04
+
 	await _dispose_node(arena)
-	if not (shrine_trig and shrine_dmg_ok and shrine_clear_ok):
-		return "迎春炮仗坊未正常伤害或清弹幕 (trig=%s dmg=%s clear=%s)" % [str(shrine_trig), str(shrine_dmg_ok), str(shrine_clear_ok)]
+	if not (shrine_trig and shrine_dmg_ok and shrine_clear_ok and shrine_rockets == 3):
+		return "天雷烟花炮楼异常 (trig=%s dmg=%s clear=%s rockets=%d)" % [str(shrine_trig), str(shrine_dmg_ok), str(shrine_clear_ok), shrine_rockets]
 	if not pagoda_ok or not dump_ok or not drum_ok:
-		return "财神阁/饺子铺/醒狮鼓效果异常 (pagoda=%s dump=%s drum=%s)" % [str(pagoda_ok), str(dump_ok), str(drum_ok)]
+		return "摇钱树/火锅摊/醒狮鼓或彩灯连线异常 (pagoda=%s tethers=%d dump=%s drum=%s)" % [str(pagoda_ok), tether_cnt, str(dump_ok), str(drum_ok)]
+	if not dragon_ok or not wish_ok:
+		return "赛博舞龙柱或孔明灯许愿坛异常 (dragon=%s segs=%d wish=%s fortune=%s)" % [str(dragon_ok), dragon_segs, str(wish_ok), wish_a.get_last_wish_fortune()]
+	return ""
+
+func _test_stage1_and_stage2_new_anchors() -> String:
+	# 1. 一关 996 打卡考勤锚点：打卡连签 + 金币 + 暴击增幅
+	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var a1: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a1)
+	var p1: PlayerController = a1.get_node("Player") as PlayerController
+	var rs1: RunState = a1.call(&"get_run_state") as RunState
+	var props1: Array[StageInteractiveProp] = a1.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
+	var punch: StageInteractiveProp = null
+	for pr: StageInteractiveProp in props1:
+		if pr.kind == StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR:
+			punch = pr
+			break
+	var s1_ok: bool = false
+	if punch != null and StageInteractiveProp.get_prop_texture(punch.kind) != null:
+		var g0: int = rs1.gold
+		p1.global_position = punch.global_position
+		var trig1: bool = punch.step_prop(0.05)
+		s1_ok = trig1 and punch.get_punch_streak() >= 1 and rs1.gold > g0 and p1.get_temp_crit_bonus() >= 0.17
+	await _dispose_node(a1)
+	if not s1_ok:
+		return "一关 996 打卡考勤锚点未正确触发连签金币与暴击增幅"
+
+	# 2. 二关 量子超频散热锚点：站圈高频攻速 + 满热液氮泄压波
+	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
+	var a2: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(a2)
+	var p2: PlayerController = a2.get_node("Player") as PlayerController
+	var wc2: WeaponController = a2.get_node("WeaponController") as WeaponController
+	var wd2: WaveDirector = a2.get_node("WaveDirector") as WaveDirector
+	wc2.clear_weapons()
+	wd2.enabled = false
+	var props2: Array[StageInteractiveProp] = a2.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
+	var tower: StageInteractiveProp = null
+	for pr2: StageInteractiveProp in props2:
+		if pr2.kind == StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR:
+			tower = pr2
+			break
+	var s2_ok: bool = false
+	if tower != null and StageInteractiveProp.get_prop_texture(tower.kind) != null:
+		var target_e: EnemyBase = wd2.spawn_enemy_data(_DATA_SLIME, tower.global_position + Vector2(95.0, 0.0))
+		target_e.max_hp = 800.0
+		target_e.current_hp = 800.0
+		p2.global_position = tower.global_position
+		var vented: bool = false
+		var boosted_atk: bool = false
+		for _step: int in range(60):
+			if tower.step_prop(0.10):
+				vented = true
+				break
+			if wc2.get_temp_attack_speed_cooldown_multiplier() < 0.80:
+				boosted_atk = true
+		s2_ok = boosted_atk and vented and target_e.current_hp < 800.0
+	await _dispose_node(a2)
+	if not s2_ok:
+		return "二关量子超频散热锚点未正确赋予攻速增幅或触发满热液氮泄压"
 	return ""
 
 func _test_nian_boss_kit_and_victory() -> String:
@@ -389,17 +478,41 @@ func _capture_visual_screenshots() -> void:
 
 	ed.trigger_event(ArenaEventDirector.EventKind.NEW_YEAR_FIRECRACKERS)
 
+	# 激活赛博舞龙巡游 + 彩灯连线，让实机截图同时呈现高清 6 建筑、发光舞龙、彩灯连线、鞭炮与高清年兽机甲！
+	var all_props: Array[StageInteractiveProp] = arena.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
+	var dp_node: StageInteractiveProp = null
+	var sh_node: StageInteractiveProp = null
+	var pa_node: StageInteractiveProp = null
+	for pr: StageInteractiveProp in all_props:
+		if pr.kind == StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR:
+			dp_node = pr
+		elif pr.kind == StageInteractiveProp.PropKind.FIRECRACKER_SHRINE:
+			sh_node = pr
+		elif pr.kind == StageInteractiveProp.PropKind.FORTUNE_PAGODA:
+			pa_node = pr
+	if sh_node != null and pa_node != null:
+		player.position = sh_node.global_position
+		sh_node.step_prop(0.05)
+		sh_node.cooldown_remaining = 0.0
+		player.position = pa_node.global_position
+		pa_node.step_prop(0.05)
+		pa_node.cooldown_remaining = 0.0
+	if dp_node != null:
+		player.position = dp_node.global_position
+		dp_node.step_prop(0.05)
+		dp_node.cooldown_remaining = 0.0
+
 	var nian: EnemyBossNian = wd.force_spawn_boss() as EnemyBossNian
-	# 等待实机警报条完整退场（1.6s），再摆拍清晰无遮挡的新春广场混战特写
+	# 等待实机警报条完整退场（1.65s），再摆拍清晰无遮挡的新春广场混战特写
 	await get_tree().create_timer(1.65).timeout
 	player.position = Vector2(-55.0, 22.0)
 	if nian != null and is_instance_valid(nian):
-		nian.position = Vector2(225.0, -65.0)
-		nian.fire_firework_salvo(Vector2(290.0, -165.0))
-		for _s: int in range(22):
+		nian.position = Vector2(215.0, -45.0)
+		nian.fire_firework_salvo(Vector2(285.0, -155.0))
+		for _s: int in range(20):
 			nian.step_ai(0.05)
 
-	for _f: int in range(12):
+	for _f: int in range(14):
 		await get_tree().process_frame
 	_save_viewport_png("D:/MeatGame/docs/screenshots/08_new_year_map.png")
 	await _dispose_node(arena)

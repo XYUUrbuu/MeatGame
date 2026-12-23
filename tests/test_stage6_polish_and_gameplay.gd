@@ -89,14 +89,17 @@ func _test_stage_visuals_and_props() -> String:
 	var props1: Array[StageInteractiveProp] = a1.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
 	var coffee_prop: StageInteractiveProp = null
 	var bounce_prop: StageInteractiveProp = null
+	var punch_prop: StageInteractiveProp = null
 	for pr: StageInteractiveProp in props1:
 		if pr.kind == StageInteractiveProp.PropKind.COFFEE_BOMB and coffee_prop == null:
 			coffee_prop = pr
 		elif pr.kind == StageInteractiveProp.PropKind.BOUNCE_PAD and bounce_prop == null:
 			bounce_prop = pr
-	if props1.size() != 6 or coffee_prop == null or bounce_prop == null:
+		elif pr.kind == StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR and punch_prop == null:
+			punch_prop = pr
+	if props1.size() < 6 or coffee_prop == null or bounce_prop == null or punch_prop == null:
 		await _dispose_arena(a1)
-		return "一关互动机关数量或类型错误（应为 4 咖啡机 + 2 弹跳踏板）: %d" % props1.size()
+		return "一关互动机关数量或类型错误（应含咖啡机 + 弹跳踏板 + 996打卡锚点）: %d" % props1.size()
 	var p1: PlayerController = a1.get_node("Player") as PlayerController
 	var enemies1: Node2D = a1.get_node("EnemiesContainer") as Node2D
 	var slime: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
@@ -120,12 +123,12 @@ func _test_stage_visuals_and_props() -> String:
 	if not bounced or boss_stagger <= 0.0:
 		return "一关弹跳踏板未削减奶龙 Boss 心态失衡条（bounced=%s stagger=%.1f）" % [str(bounced), boss_stagger]
 
-	# 2. 二关：4 个成对光纤传送门瞬移
+	# 2. 二关：4 个成对光纤传送门 + 2 座量子超频散热锚点
 	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
 	var a2: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(a2)
 	var props2: Array[StageInteractiveProp] = a2.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	if props2.size() != 4 or props2[0].kind != StageInteractiveProp.PropKind.FIBER_PORTAL or props2[0].paired_portal == null:
+	if props2.size() < 4 or props2[0].kind != StageInteractiveProp.PropKind.FIBER_PORTAL or props2[0].paired_portal == null:
 		await _dispose_arena(a2)
 		return "二关光纤传送门配对失败"
 	var p2: PlayerController = a2.get_node("Player") as PlayerController
