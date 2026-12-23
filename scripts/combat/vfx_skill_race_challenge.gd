@@ -4,12 +4,14 @@ extends Node2D
 ## - 选完技能立即在主角身旁召唤采用新素材2透明抠图（vfx_s23_race_rival.png）的极速对手，并在地图随机位置生成终点；
 ## - 0.90s 发令倒计时后双方同时冲向终点（对手不会伤害主角亦不受武器秒杀，确保竞速公平完整）；
 ## - 主角率先冲线：永久移速 +10%（add_permanent_speed_ratio(+0.10)）；
-## - 对手率先冲线：永久移速 -10%（add_permanent_speed_ratio(-0.10)）。
+## - 对手率先冲线：持续 10 秒的短暂喘气减速 -15%（apply_brief_slow(0.85, 10.0)，避免一次失误永久毁档）。
 
 const SOURCE_ID: StringName = &"S23_CANT_OUTRUN_ME"
 const RIVAL_CUTOUT_PATH: String = "res://assets/art/vfx_s23_race_rival.png"
 const SPEED_WIN_DELTA_RATIO: float = 0.10
-const SPEED_LOSE_DELTA_RATIO: float = -0.10
+const SPEED_LOSE_DELTA_RATIO: float = -0.15
+const SPEED_LOSE_TEMP_SLOW_MULT: float = 0.85
+const SPEED_LOSE_TEMP_SLOW_SEC: float = 10.0
 const COUNTDOWN_SEC: float = 0.90
 const FINISH_RADIUS_PX: float = 68.0
 const RIVAL_DISPLAY_SIZE_PX: float = 96.0
@@ -197,7 +199,10 @@ func _settle_race(player_won: bool) -> void:
 
 	var delta_ratio: float = SPEED_WIN_DELTA_RATIO if player_won else SPEED_LOSE_DELTA_RATIO
 	if _player != null and is_instance_valid(_player):
-		_player.add_permanent_speed_ratio(delta_ratio)
+		if player_won:
+			_player.add_permanent_speed_ratio(SPEED_WIN_DELTA_RATIO)
+		else:
+			_player.apply_brief_slow(SPEED_LOSE_TEMP_SLOW_MULT, SPEED_LOSE_TEMP_SLOW_SEC)
 
 	if is_inside_tree():
 		if player_won:
@@ -206,10 +211,10 @@ func _settle_race(player_won: bool) -> void:
 			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -86.0), "🏆 跑赢了! 永久移速 +10%!", Color(0.32, 1.0, 0.68, 1.0), 34)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 		else:
-			VFXManager.spawn_aura_pulse(_finish_pos, 210.0, Color(0.30, 0.85, 2.35, 0.96), Color(1.0, 0.26, 0.42, 0.94), 0.52)
+			VFXManager.spawn_aura_pulse(_finish_pos, 210.0, Color(0.30, 0.85, 2.35, 0.96), Color(1.0, 0.52, 0.32, 0.94), 0.52)
 			VFXManager.spawn_hit_spark(_rival_pos, Color(0.42, 1.85, 2.40, 1.0), 1.6)
-			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -86.0), "💨 跑输了! 永久移速 -10%!", Color(1.0, 0.34, 0.42, 1.0), 34)
-			VFXManager.add_camera_trauma(0.26)
+			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -86.0), "😮‍💨 跑岔气了! 喘气减速 10s (-15%)", Color(1.0, 0.64, 0.34, 1.0), 32)
+			VFXManager.add_camera_trauma(0.18)
 			AudioManager.play_sfx(&"sfx_hit_crit", 0.05, 0.6, 0.04)
 
 	queue_redraw()
@@ -235,7 +240,7 @@ func did_player_win() -> bool:
 
 func get_hud_status_text() -> String:
 	if _settled:
-		return "🏆 竞速胜利！永久移速 +10%" if _player_won else "💨 竞速落败！永久移速 -10%"
+		return "🏆 竞速胜利！永久移速 +10%" if _player_won else "😮‍💨 竞速落败！喘气减速 10s (-15%)"
 	if _player == null or not is_instance_valid(_player):
 		return ""
 	var p_dist: int = int(roundf(_player.global_position.distance_to(_finish_pos)))
@@ -243,7 +248,7 @@ func get_hud_status_text() -> String:
 	if _countdown_left > 0.0:
 		return "🏁 你跑不过你信吗 · 即将开跑 %.1fs | 终点距离 %dm" % [_countdown_left, p_dist]
 	var state_tag: String = "领先!" if p_dist <= r_dist else "落后!"
-	return "🏁 极速竞速(%s) · 你 %dm vs 对手 %dm（赢+10%%/输-10%%移速）" % [state_tag, p_dist, r_dist]
+	return "🏁 极速竞速(%s) · 你 %dm vs 对手 %dm（赢永久+10%%/输喘气10s）" % [state_tag, p_dist, r_dist]
 
 func _clamp_inside_arena(pos: Vector2) -> Vector2:
 	var limit: float = maxf(_arena_half_px - 200.0, 220.0)

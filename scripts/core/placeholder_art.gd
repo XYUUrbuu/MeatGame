@@ -39,6 +39,44 @@ static var _portrait_tex: ImageTexture = null
 static var _card_art_cache: Dictionary = {}
 static var _item_icon_cache: Dictionary = {}
 static var _drop_in_tex_cache: Dictionary = {}
+static var _prewarmed_vfx_textures: Dictionary = {}
+static var _common_textures_prewarmed: bool = false
+
+## 常用高分辨率透明抠图特效 PNG 清单（竞技场初始化时一次性预热解码，消除首次触发绝技/事件 200ms–350ms 单帧卡顿）。
+const PREWARM_VFX_ART_PATHS: Array[String] = [
+	"res://assets/art/vfx_w03_muyu.png",
+	"res://assets/art/vfx_w04_dayun_truck.png",
+	"res://assets/art/vfx_w05_ding_chain.png",
+	"res://assets/art/vfx_r01_gpu_cooler.png",
+	"res://assets/art/vfx_r03_cyber_beads.png",
+	"res://assets/art/vfx_r07_red_scarf.png",
+	"res://assets/art/vfx_r14_night_pill.png",
+	"res://assets/art/vfx_r15_iron_shoulder.png",
+	"res://assets/art/vfx_r16_wisdom_siphon.png",
+	"res://assets/art/vfx_r19_grin_cat.png",
+	"res://assets/art/vfx_r20_nailong_stare.png",
+	"res://assets/art/vfx_r22_big_light.png",
+	"res://assets/art/vfx_r23_capybara.png",
+	"res://assets/art/vfx_meme_throw_actor.png",
+	"res://assets/art/vfx_s05_super_pie.png",
+	"res://assets/art/vfx_s06_meeting_pull.png",
+	"res://assets/art/vfx_s10_cyber_dragon.png",
+	"res://assets/art/vfx_s11_come_here.png",
+	"res://assets/art/vfx_s12_love_myself.png",
+	"res://assets/art/vfx_s14_running_man.png",
+	"res://assets/art/vfx_s16_snow_king.png",
+	"res://assets/art/vfx_s17_daipai.png",
+	"res://assets/art/vfx_s18_no_such_person.png",
+	"res://assets/art/vfx_s22_crazy_thursday.png",
+	"res://assets/art/vfx_s23_race_rival.png",
+	"res://assets/art/vfx_evt_boss_inspect_watch.png",
+	"res://assets/art/vfx_evt_boss_inspect_angry.png",
+	"res://assets/art/vfx_evt_melon_start.png",
+	"res://assets/art/vfx_evt_melon_prop.png",
+	"res://assets/art/vfx_evt_melon_half.png",
+	"res://assets/art/vfx_evt_melon_win.png",
+	"res://assets/art/vfx_evt_melon_attack.png",
+]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
 static func create_outlined_flash_material() -> ShaderMaterial:
@@ -1280,3 +1318,93 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 			_draw_segment(img, Vector2(168.0, 48.0), Vector2(176.0, 26.0), 6.0, Color.WHITE)
 
 	return ImageTexture.create_from_image(img)
+
+## 查询全仓高频战斗透明抠图与角色/怪物/建筑纹理是否已完成初始化预热。
+static func is_common_textures_prewarmed() -> bool:
+	return _common_textures_prewarmed
+
+## 返回已预热缓存的指定特效纹理（未预热时按需加载并缓存）。
+static func get_prewarmed_vfx_texture(res_path: String) -> Texture2D:
+	if _prewarmed_vfx_textures.has(res_path):
+		return _prewarmed_vfx_textures[res_path] as Texture2D
+	var tex: Texture2D = _load_texture_any(res_path)
+	if tex != null:
+		_prewarmed_vfx_textures[res_path] = tex
+	return tex
+
+## 在竞技场初始化阶段一次性预热常用透明抠图纹理、角色多态立绘、怪物/Boss 精灵与 8 大特色建筑立绘，消除首次触发同步 PNG 解码尖峰。
+static func prewarm_common_textures() -> int:
+	if _common_textures_prewarmed:
+		return _prewarmed_vfx_textures.size()
+	_common_textures_prewarmed = true
+	var loaded_count: int = 0
+
+	# 1. 预热 4 名角色的多朝向精灵与头像（含橘福福 4 态 512×512 PNG）
+	for cid: int in [
+		RunConfig.CharacterId.LIN_JIABAN,
+		RunConfig.CharacterId.JUAN_AQIANG,
+		RunConfig.CharacterId.CYBER_MONK,
+		RunConfig.CharacterId.JU_FUFU,
+	]:
+		for facing: int in range(3):
+			if get_character_sprite(cid, facing) != null:
+				loaded_count += 1
+		if get_character_portrait(cid) != null:
+			loaded_count += 1
+	if get_ju_fufu_dash_texture() != null:
+		loaded_count += 1
+	if get_ju_fufu_ult_texture() != null:
+		loaded_count += 1
+
+	# 2. 预热基础敌人、精英与终局 Boss 精灵（含奶龙与年兽 512×512 PNG）
+	if get_slime_texture() != null:
+		loaded_count += 1
+	if get_keyboard_warrior_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_turret_enemy_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_popup_bomber_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_elite_kpi_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_elite_penguin_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_ppt_spinner_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_laser_drone_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_vortex_leech_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_ddl_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_ai_core_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_nailong_attack_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_nian_texture() != null:
+		loaded_count += 1
+
+	# 3. 预热三张地图 8 座高清立绘建筑/战略锚点 PNG
+	for pk: StageInteractiveProp.PropKind in [
+		StageInteractiveProp.PropKind.FIRECRACKER_SHRINE,
+		StageInteractiveProp.PropKind.FORTUNE_PAGODA,
+		StageInteractiveProp.PropKind.DUMPLING_STALL,
+		StageInteractiveProp.PropKind.LION_DRUM_STAGE,
+		StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR,
+		StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR,
+		StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR,
+		StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR,
+	]:
+		if StageInteractiveProp.get_prop_texture(pk) != null:
+			loaded_count += 1
+
+	# 4. 预热全部常用透明抠图特效 PNG
+	for p: String in PREWARM_VFX_ART_PATHS:
+		var tex: Texture2D = _load_texture_any(p)
+		if tex != null:
+			_prewarmed_vfx_textures[p] = tex
+			loaded_count += 1
+
+	return loaded_count

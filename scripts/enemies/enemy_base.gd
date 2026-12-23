@@ -32,13 +32,13 @@ const BOSS_VULN_CAP: float = 1.20
 const BOSS_STAGGER_MAX: float = 520.0
 const ELITE_STAGGER_MAX: float = 210.0
 
-## Boss 防瞬秒防线：登场霸体减伤 + 单次软上限 + 1 秒滑动爆发阻尼（避免终局构筑 2 秒融化 Boss）。
-const BOSS_ENTRANCE_ARMOR_SEC: float = 2.0
+## Boss 防瞬秒防线：登场 1.2s 霸体减伤 + 6% 单次软上限 + 15% 1 秒滑动爆发阻尼（防 2 秒秒杀的同时保证成型构筑爽快压制）。
+const BOSS_ENTRANCE_ARMOR_SEC: float = 1.2
 const BOSS_ENTRANCE_DMG_MULT: float = 0.35
-const BOSS_SINGLE_HIT_SOFT_CAP_RATIO: float = 0.035
+const BOSS_SINGLE_HIT_SOFT_CAP_RATIO: float = 0.06
 const BOSS_SINGLE_HIT_OVERFLOW_MULT: float = 0.25
-const BOSS_WINDOW_DPS_CAP_RATIO: float = 0.085
-const BOSS_WINDOW_OVERFLOW_MULT: float = 0.32
+const BOSS_WINDOW_DPS_CAP_RATIO: float = 0.15
+const BOSS_WINDOW_OVERFLOW_MULT: float = 0.35
 const BOSS_TEST_INSTAKILL_RATIO: float = 0.85
 
 ## Boss / 精英心态条打满进入 4 秒破防晕眩时发出。

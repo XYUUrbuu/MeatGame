@@ -973,6 +973,27 @@ func apply_event_hp_penalty(hp_ratio: float, source_id: StringName = &"event_pen
 		EventBus.player_damaged.emit(actual_loss, current_hp, source_id)
 	return actual_loss
 
+## 施加非致死的当前生命百分比扣除（如买瓜超时扣 15% 当前生命，最低保底留 1 HP 绝不直接暴毙）。
+func apply_non_lethal_current_hp_penalty(hp_ratio: float, source_id: StringName = &"event_penalty") -> float:
+	if is_dead or hp_ratio <= 0.0:
+		return 0.0
+	var prev_hp: float = current_hp
+	var raw_loss: float = current_hp * clampf(hp_ratio, 0.0, 1.0)
+	var next_hp: float = maxf(current_hp - raw_loss, 1.0)
+	current_hp = next_hp
+	_hurt_iframes_timer = maxf(_hurt_iframes_timer, HURT_IFRAMES_SEC)
+	_hurt_flash_timer = _HURT_FLASH_DURATION_SEC
+	_squash_scale = Vector2(1.24, 0.78)
+	if is_inside_tree():
+		VFXManager.trigger_hit_flash(self, _HURT_FLASH_DURATION_SEC)
+	_sync_action_state(_last_input_dir)
+	_sync_state_visuals()
+	queue_redraw()
+	var actual_loss: float = maxf(prev_hp - current_hp, 0.0)
+	if is_inside_tree() and actual_loss > 0.0:
+		EventBus.player_damaged.emit(actual_loss, current_hp, source_id)
+	return actual_loss
+
 ## 隐藏融合《复活甲 · 彻底疯狂》触发时的 260px 震退反击冲击波。
 func _trigger_revive_armor_blast() -> void:
 	if not is_inside_tree():

@@ -18,6 +18,18 @@ const MAX_AUTO_SKILL_SLOTS: int = 5
 const WEAPON_PURE_AUTO_SKILL_SLOTS: int = 1
 ## 《纯粹武器流》模式下 R21（子弹数量 +1）允许叠加的最高层数。
 const WEAPON_PURE_R21_MAX_STACKS: int = 4
+## 《纯粹武器流》每次 4 选 1 强制保底的最少武器/超武卡数量（只要仍有可用武器）。
+const WEAPON_PURE_MIN_WEAPON_CARDS: int = 2
+## 《纯粹武器流》连续未出现 R21 的次数阈值（连续 2 次未出则第 3 次强制保底出现）。
+const WEAPON_PURE_R21_PITY_MISS_LIMIT: int = 2
+## 《纯粹武器流》武器升阶/进化附带的基础生存补偿（回复 12% 最大生命并清除周围 140px 普通敌弹）。
+const WEAPON_PURE_UPGRADE_HEAL_RATIO: float = 0.12
+const WEAPON_PURE_UPGRADE_CLEAR_RADIUS_PX: float = 140.0
+## 《纯粹武器流》重点强化的武器攻速/弹体/暴击/增伤核心遗物集合（其余无关遗物权重压缩 ×0.45）。
+const WEAPON_PURE_CORE_RELIC_IDS: Array[StringName] = [
+	&"R01", &"R02", &"R03", &"R04", &"R07",
+	&"R18", &"R19", &"R20", &"R21", &"R22", &"R24", &"R25",
+]
 ## R21（子弹数量 +1）在常规与纯粹武器流模式下的抽取权重倍率。
 const R21_WEIGHT_BOOST_NORMAL: float = 2.0
 const R21_WEIGHT_BOOST_WEAPON_PURE: float = 4.2
@@ -171,6 +183,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _active_r07_vfx: RelicRedScarfVFX = null
 var _active_meme_vfx: MemeShowcaseVFX = null
 var _active_race_challenge: SkillRaceChallengeEntity = null
+var _weapon_pure_r21_miss_streak: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -303,6 +316,10 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 	var is_weapon_pure: bool = RunConfig.is_weapon_pure_mode()
 	var auto_skill_cap: int = get_effective_auto_skill_slot_cap()
 	var locked_candidate: DraftCard = null
+	var weapon_candidates: Array[DraftCard] = []
+	var weapon_weights: Array[float] = []
+	var r21_candidate: DraftCard = null
+	var r21_eligible: bool = false
 
 	for wpn: WeaponData in _weapon_pool:
 		if wpn == null or wpn.id == &"" or seen_ids.has(wpn.id) or _banished_ids.has(wpn.id):
@@ -322,9 +339,12 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			continue
 		var wpn_mult: float = 1.85 if cur_lv > 0 else 1.30
 		if is_weapon_pure:
-			wpn_mult *= 2.25
+			wpn_mult *= 2.40
+		var final_wpn_w: float = base_w * wpn_mult
+		weapon_candidates.append(card)
+		weapon_weights.append(final_wpn_w)
 		candidates.append(card)
-		weights.append(base_w * wpn_mult)
+		weights.append(final_wpn_w)
 		seen_ids[wpn.id] = true
 
 	for relic: RelicData in _relic_pool:
@@ -346,12 +366,17 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 		if is_weapon_pure:
 			if is_meme_skill_relic_id(relic.id):
 				rel_w *= 0.14
-			else:
-				rel_w *= 1.85
+			elif WEAPON_PURE_CORE_RELIC_IDS.has(relic.id):
+				rel_w *= 2.15
 				if relic.id == &"R22":
 					rel_w *= 1.35
+			else:
+				# 压缩非武器无关遗物权重（×0.45）
+				rel_w *= 0.45
 		if relic.id == &"R21":
 			rel_w *= (R21_WEIGHT_BOOST_WEAPON_PURE if is_weapon_pure else R21_WEIGHT_BOOST_NORMAL)
+			r21_eligible = true
+			r21_candidate = card
 		if _locked_card_id != &"" and card.id == _locked_card_id:
 			locked_candidate = card
 			seen_ids[relic.id] = true
@@ -372,7 +397,7 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			seen_ids[spec.id] = true
 			continue
 		candidates.append(card)
-		weights.append(_weight_for_rarity(card.rarity) * (1.45 if is_weapon_pure else 1.0))
+		weights.append(_weight_for_rarity(card.rarity) * (1.35 if is_weapon_pure else 1.0))
 		seen_ids[spec.id] = true
 
 	var picked: Array[DraftCard] = []
@@ -382,6 +407,36 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 			picked.append(evo_c)
 	if locked_candidate != null and picked.size() < target_count and not _contains_card_id(picked, locked_candidate.id):
 		picked.append(locked_candidate)
+
+	# 纯粹武器模式硬保底 1：强制至少出现 2 张武器/超武卡（只要仍有未满级或未解锁武器）
+	if is_weapon_pure and target_count >= WEAPON_PURE_MIN_WEAPON_CARDS:
+		var cur_wpn_in_picked: int = 0
+		for pc: DraftCard in picked:
+			if pc.kind == CardKind.WEAPON or pc.kind == CardKind.EVOLUTION:
+				cur_wpn_in_picked += 1
+		while cur_wpn_in_picked < WEAPON_PURE_MIN_WEAPON_CARDS and picked.size() < target_count and not weapon_candidates.is_empty():
+			var w_idx: int = _pick_weighted_index(weapon_weights)
+			var w_card: DraftCard = weapon_candidates[w_idx]
+			weapon_candidates.remove_at(w_idx)
+			weapon_weights.remove_at(w_idx)
+			if _contains_card_id(picked, w_card.id):
+				continue
+			picked.append(w_card)
+			cur_wpn_in_picked += 1
+			var main_idx: int = candidates.find(w_card)
+			if main_idx >= 0:
+				candidates.remove_at(main_idx)
+				weights.remove_at(main_idx)
+
+	# 纯粹武器模式硬保底 2：连续 2 次升级未出现 R21 且未满 4 层时，第 3 次强制塞入 1 张 R21
+	if is_weapon_pure and r21_eligible and r21_candidate != null and _weapon_pure_r21_miss_streak >= WEAPON_PURE_R21_PITY_MISS_LIMIT:
+		if picked.size() < target_count and not _contains_card_id(picked, r21_candidate.id):
+			picked.append(r21_candidate)
+			var r21_idx: int = candidates.find(r21_candidate)
+			if r21_idx >= 0:
+				candidates.remove_at(r21_idx)
+				weights.remove_at(r21_idx)
+
 	while picked.size() < target_count and not candidates.is_empty():
 		var chosen_idx: int = _pick_weighted_index(weights)
 		picked.append(candidates[chosen_idx])
@@ -395,6 +450,14 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 		if _contains_card_id(picked, fb.id):
 			continue
 		picked.append(_build_boost_card(fb, get_boost_stacks(fb.id)))
+
+	if is_weapon_pure and target_count >= DRAFT_CHOICE_COUNT:
+		if _contains_card_id(picked, &"R21"):
+			_weapon_pure_r21_miss_streak = 0
+		elif r21_eligible:
+			_weapon_pure_r21_miss_streak += 1
+		else:
+			_weapon_pure_r21_miss_streak = 0
 
 	return picked
 
@@ -593,6 +656,10 @@ func get_banished_count() -> int:
 func get_owned_auto_skill_count() -> int:
 	return _count_owned_auto_skills()
 
+## 查询纯粹武器模式下 R21 连续未出现的保底计数（满 2 次则下一次必出）。
+func get_weapon_pure_r21_miss_streak() -> int:
+	return _weapon_pure_r21_miss_streak
+
 ## 连续压入 count 次战前速成构筑 4 选 1 队列（供 Boss Rush 开局快速成型使用）。
 func queue_bonus_drafts(count: int) -> void:
 	var n: int = maxi(count, 0)
@@ -696,6 +763,7 @@ func reset() -> void:
 	_boost_stacks.clear()
 	_banished_ids.clear()
 	_locked_card_id = &""
+	_weapon_pure_r21_miss_streak = 0
 	xp_gain_multiplier = 1.0
 	gold_gain_multiplier = 1.0
 	event_xp_multiplier = 1.0
@@ -778,6 +846,8 @@ func _apply_card_effect(card: DraftCard) -> void:
 		CardKind.WEAPON:
 			if _weapon_controller != null and card.weapon_data != null:
 				_weapon_controller.upgrade_or_add_weapon(card.weapon_data)
+			if RunConfig.is_weapon_pure_mode():
+				_apply_weapon_pure_upgrade_sustain()
 		CardKind.RELIC:
 			if card.relic_data != null:
 				_add_relic_to_run_state(card.relic_data)
@@ -789,6 +859,26 @@ func _apply_card_effect(card: DraftCard) -> void:
 		CardKind.EVOLUTION:
 			if _weapon_controller != null and card.weapon_data != null and card.weapon_data.evolved_weapon_data != null:
 				_weapon_controller.evolve_weapon(card.weapon_data.id, card.weapon_data.evolved_weapon_data)
+			if RunConfig.is_weapon_pure_mode():
+				_apply_weapon_pure_upgrade_sustain()
+
+## 纯粹武器模式生存补偿：每次武器升阶/进化立即回复 12% 最大生命并清除周围 140px 普通敌方弹幕。
+func _apply_weapon_pure_upgrade_sustain() -> void:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead:
+		return
+	_player.heal(_player.max_hp * WEAPON_PURE_UPGRADE_HEAL_RATIO)
+	if is_inside_tree():
+		var origin: Vector2 = _player.global_position
+		var r_sq: float = WEAPON_PURE_UPGRADE_CLEAR_RADIUS_PX * WEAPON_PURE_UPGRADE_CLEAR_RADIUS_PX
+		for h_node: Node in get_tree().get_nodes_in_group(HazardBase.HAZARD_GROUP):
+			if h_node is HazardBase and is_instance_valid(h_node):
+				var hz: HazardBase = h_node as HazardBase
+				if hz.is_boss or hz.is_contact_hazard or not hz.visible:
+					continue
+				if hz.global_position.distance_squared_to(origin) <= r_sq:
+					if not PoolManager.release_node(hz):
+						hz.queue_free()
+		VFXManager.spawn_aura_pulse(origin, WEAPON_PURE_UPGRADE_CLEAR_RADIUS_PX, Color(0.28, 0.98, 0.64, 0.92), Color(1.0, 0.88, 0.30, 0.86), 0.36)
 
 func _add_relic_to_run_state(relic: RelicData) -> int:
 	if relic != null:

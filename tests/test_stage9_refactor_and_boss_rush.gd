@@ -347,10 +347,10 @@ func _test_boss_rush_full_gauntlet() -> String:
 			drafts_completed += 1
 	var unpaused_after_drafts: bool = TimeManager.combat_scale > 0.99
 
-	# 第 1 轮：强化版 DDL 裁决机（1.55x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
+	# 第 1 轮：暴走奶龙（1.25x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
 	run_state.elapsed_sec = 42.5
 	var b1: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r1_hp_ok: bool = (b1 is EnemyBossDDL) and b1.max_hp >= 13500.0 * 1.50 and wd.get_boss_rush_round() == 1
+	var r1_hp_ok: bool = (b1 is EnemyBossNailong) and b1.max_hp >= 20500.0 * 1.20 and wd.get_boss_rush_round() == 1
 	var r1_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
 	b1.current_hp = b1.max_hp * 0.40
 	wd.step_director(0.25)
@@ -372,10 +372,10 @@ func _test_boss_rush_full_gauntlet() -> String:
 	hud.refresh_status()
 	var inter_hud_title: String = hud.get_stage_title_text()
 
-	# 第 2 轮：强化版 AI 降本增效核心（1.95x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
+	# 第 2 轮：AI 降本增效核心（1.55x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
 	run_state.elapsed_sec = 98.0
 	var b2: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 16800.0 * 1.90 and wd.get_boss_rush_round() == 2
+	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 16800.0 * 1.50 and wd.get_boss_rush_round() == 2
 	var r2_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
 	var b2_speed_before_enrage: float = b2.move_speed
 	wd.step_director(RunConfig.BOSS_RUSH_PAR_TIME_SEC + 1.0)
@@ -383,11 +383,11 @@ func _test_boss_rush_full_gauntlet() -> String:
 	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
 	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
 
-	# 第 3 轮：强化版暴走奶龙（2.40x HP + 回归写字楼总控大厅 + 终局绩效评定与纪录持久化）
+	# 第 3 轮：年兽机甲 · 岁末裁决者（1.85x HP + 切入第三关赛博春节不夜城 + 终局绩效评定与纪录持久化）
 	run_state.elapsed_sec = 165.0
 	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r3_hp_ok: bool = (b3 is EnemyBossNailong) and b3.max_hp >= 20500.0 * 2.35 and wd.get_boss_rush_round() == 3
-	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
+	var r3_hp_ok: bool = (b3 is EnemyBossNian) and b3.max_hp >= 17200.0 * 1.80 and wd.get_boss_rush_round() == 3
+	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
 	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
 
 	var victory_open: bool = result_ui.is_open() and result_ui.was_victory()
@@ -397,6 +397,7 @@ func _test_boss_rush_full_gauntlet() -> String:
 	var best_sec: float = SaveManager.best_boss_rush_sec
 	var br_ach: bool = SaveManager.is_achievement_unlocked("boss_rush_clear")
 	var nailong_ach: bool = SaveManager.is_achievement_unlocked("boss_nailong_slayer")
+	var nian_ach: bool = SaveManager.is_achievement_unlocked("boss_nian_slayer")
 	arena.free()
 	var stage_restored: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
 
@@ -407,7 +408,7 @@ func _test_boss_rush_full_gauntlet() -> String:
 	if drafts_completed != RunConfig.BOSS_RUSH_START_DRAFTS or not unpaused_after_drafts:
 		return "开局 5 连抽构筑未完整结算 (done=%d, unpaused=%s)" % [drafts_completed, str(unpaused_after_drafts)]
 	if not r1_hp_ok or not r1_stage_ok or not r1_p2_elite_spawned or not r1_intermission_ok or not inter_hud_title.contains("年终述职"):
-		return "第 1 轮强化 DDL / P2 援军 / 中场黑市异常 (hp=%s, stg=%s, elite=%s, inter=%s, hud=%s)" % [
+		return "第 1 轮暴走奶龙 / P2 援军 / 中场黑市异常 (hp=%s, stg=%s, elite=%s, inter=%s, hud=%s)" % [
 			str(r1_hp_ok), str(r1_stage_ok), str(r1_p2_elite_spawned), str(r1_intermission_ok), inter_hud_title
 		]
 	if not r2_hp_ok or not r2_stage_ok or not r2_enrage_ok or not r2_intermission_ok:
@@ -415,12 +416,12 @@ func _test_boss_rush_full_gauntlet() -> String:
 			str(r2_hp_ok), str(r2_stage_ok), str(r2_enrage_ok), str(r2_intermission_ok)
 		]
 	if not r3_hp_ok or not r3_stage_ok or not victory_open or not endless_hidden_in_br or not stats_has_grade:
-		return "第 3 轮强化奶龙 / 雨林切图 / 绩效结算异常 (hp=%s, stg=%s, vic=%s, no_endless=%s, grade=%s)" % [
+		return "第 3 轮年兽机甲 / 春节不夜城切图 / 绩效结算异常 (hp=%s, stg=%s, vic=%s, no_endless=%s, grade=%s)" % [
 			str(r3_hp_ok), str(r3_stage_ok), str(victory_open), str(endless_hidden_in_br), str(stats_has_grade)
 		]
-	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach or not stage_restored:
-		return "Boss Rush 纪录/成就/关卡恢复异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s, restored=%s)" % [
-			clears_cnt, best_sec, str(br_ach), str(nailong_ach), str(stage_restored)
+	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach or not nian_ach or not stage_restored:
+		return "Boss Rush 纪录/成就/关卡恢复异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s, nian_ach=%s, restored=%s)" % [
+			clears_cnt, best_sec, str(br_ach), str(nailong_ach), str(nian_ach), str(stage_restored)
 		]
 	return ""
 
@@ -445,7 +446,13 @@ func _test_balance_rarity_and_boss_anti_melt() -> String:
 	if not pyramid_ok or not r21_ok:
 		return "稀有度金字塔或 R21 评级异常 (counts=%s, r21_ok=%s)" % [str(counts), str(r21_ok)]
 
-	# 2) 验证 Boss 防瞬秒防线：登场 2s 霸体减伤 + 易伤上限 1.20× + 1s 窗口爆发阻尼
+	# 2) 验证重构后的 Boss 防瞬秒防线：登场 1.2s 霸体减伤 + 易伤上限 1.20× + 6% 单击软上限 + 15% 窗口爆发阻尼（0.35 溢出）
+	var constants_ok: bool = (
+		is_equal_approx(EnemyBase.BOSS_ENTRANCE_ARMOR_SEC, 1.2)
+		and is_equal_approx(EnemyBase.BOSS_SINGLE_HIT_SOFT_CAP_RATIO, 0.06)
+		and is_equal_approx(EnemyBase.BOSS_WINDOW_DPS_CAP_RATIO, 0.15)
+		and is_equal_approx(EnemyBase.BOSS_WINDOW_OVERFLOW_MULT, 0.35)
+	)
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
@@ -456,26 +463,26 @@ func _test_balance_rarity_and_boss_anti_melt() -> String:
 	boss.apply_vulnerability(2.5, 4.0)
 	var vuln_capped: bool = boss.get_vulnerability_multiplier() <= EnemyBase.BOSS_VULN_CAP + 0.001
 
-	# 登场护盾期吃一发 3000 原始爆发伤害 -> 受 65% 登场减伤 + 3.5% 单击软上限压制，掉血应 < 8% MaxHP
+	# 登场护盾期吃一发 3000 原始爆发伤害 -> 受 65% 登场减伤 + 6% 单击软上限压制，掉血应 < 8% MaxHP
 	var hp0: float = boss.current_hp
 	var burst_ctx: AttackContext = DamagePipeline.create_primary_context(&"S17_DAIPAI", 3000.0, 0.0, 1.5, false)
 	DamagePipeline.process_damage(burst_ctx, boss, 1.0, 1.0)
 	var entrance_loss_ratio: float = (hp0 - boss.current_hp) / maxf(boss.max_hp, 1.0)
 	var entrance_mitigated: bool = boss.is_alive() and entrance_loss_ratio < 0.08
 
-	# 解除登场霸体后同帧连续灌入 6 发 1200 爆发（合计 7200 原始伤害）-> 1 秒窗口自适应阻尼应阻止被瞬间融化
+	# 解除登场霸体后同帧连续灌入 6 发 1200 爆发（合计 7200 原始伤害）-> 放宽后的 15% 窗口 + 0.35 溢出应打出可观压制（>3000）同时防止瞬间融化（<5200）
 	boss.set_boss_entrance_armor_timer(0.0)
 	var hp_mid: float = boss.current_hp
 	for _i: int in range(6):
 		var hit_c: AttackContext = DamagePipeline.create_primary_context(&"S10_DRAGON_DANMAKU_CARP", 1200.0, 0.0, 1.5, false)
 		DamagePipeline.process_damage(hit_c, boss, 1.0, 1.0)
 	var window_loss: float = hp_mid - boss.current_hp
-	var window_mitigated: bool = boss.is_alive() and window_loss < 3200.0 and boss.current_hp > boss.max_hp * 0.65
+	var window_mitigated: bool = boss.is_alive() and window_loss > 3000.0 and window_loss < 5200.0 and boss.current_hp > boss.max_hp * 0.65
 	arena.free()
 
-	if not base_hp_ok or not entrance_on or not vuln_capped or not entrance_mitigated or not window_mitigated:
-		return "Boss 防瞬秒护甲异常 (hp_ok=%s, ent=%s, vuln_cap=%s, ent_loss=%.3f, win_loss=%.1f)" % [
-			str(base_hp_ok), str(entrance_on), str(vuln_capped), entrance_loss_ratio, window_loss
+	if not constants_ok or not base_hp_ok or not entrance_on or not vuln_capped or not entrance_mitigated or not window_mitigated:
+		return "Boss 防瞬秒护甲异常 (const=%s, hp_ok=%s, ent=%s, vuln_cap=%s, ent_loss=%.3f, win_loss=%.1f)" % [
+			str(constants_ok), str(base_hp_ok), str(entrance_on), str(vuln_capped), entrance_loss_ratio, window_loss
 		]
 	return ""
 

@@ -1027,8 +1027,8 @@ func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 		_mode_boss_rush_button,
 		RunConfig.GameplayMode.BOSS_RUSH,
 		"👑 BOSS 模式",
-		"三王车轮战",
-		"开局 Lv.3 武器 + 5 连抽 + 120G，车轮连战强化版 DDL / AI核心 / 暴走奶龙！",
+		"三图三王车轮战",
+		"开局 Lv.3 武器 + 5 连抽 + 120G，跨三图连战 暴走奶龙 / AI核心 / 年兽机甲！",
 		Color(1.0, 0.80, 0.24, 1.0)
 	)
 

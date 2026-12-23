@@ -30,6 +30,10 @@ const ENDLESS_BASE_BUDGET_MULT: float = 1.15
 const ENDLESS_BUDGET_STEP_PER_MIN: float = 0.22
 const ENDLESS_BASE_GOLD_MULT: float = 1.15
 const ENDLESS_GOLD_STEP_PER_MIN: float = 0.20
+const EARLY_STAGE_CAP_20S: int = 28
+const EARLY_STAGE_CAP_45S: int = 45
+const EARLY_STAGE_SOFT_WINDOW_SEC: float = 45.0
+const EARLY_STAGE_CONTACT_DMG_MULT: float = 0.65
 const ENEMY_POOL_MAX_PER_KIND: int = 96
 const BOSS_RUSH_INTERMISSION_SEC: float = 12.0
 const BOSS_RUSH_ESCORT_INTERVAL_SEC: float = 4.2
@@ -188,9 +192,34 @@ func reset() -> void:
 	_boss_rush_last_round_speed_kill = false
 	_boss_rush_round_times.clear()
 
+## 返回考虑加班热度加成后的同屏最大敌人数上限配置。
 func get_effective_max_live_enemies() -> int:
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
 	return maxi(max_live_enemies + int(heat.get("max_live_bonus", 0)), 1)
+
+## 返回叠加开局 0–45 秒软封顶后的实时同屏敌人数上限（0–20s ≤28，20–45s ≤45，45s 后平滑恢复完整上限）。
+func get_runtime_max_live_enemies() -> int:
+	var base_cap: int = get_effective_max_live_enemies()
+	if _endless_active or _boss_rush_active or _run_state == null:
+		return base_cap
+	var elapsed: float = _run_state.elapsed_sec
+	if elapsed < 20.0:
+		return mini(base_cap, EARLY_STAGE_CAP_20S)
+	if elapsed < EARLY_STAGE_SOFT_WINDOW_SEC:
+		return mini(base_cap, EARLY_STAGE_CAP_45S)
+	return base_cap
+
+## 预热常规小怪对象池（竞技场初始化时调用，消除首波突发刷怪造成的单帧解码与实例化尖峰）。
+func prewarm_common_enemy_pools(count_per_kind: int = 12) -> void:
+	var warm_n: int = clampi(count_per_kind, 0, 24)
+	for data: EnemyData in [_DATA_SLIME, _DATA_WARRIOR, _DATA_TURRET, _DATA_PPT]:
+		if not _is_poolable_enemy_data(data):
+			continue
+		var pool_key: StringName = get_enemy_pool_key(data.id)
+		if not PoolManager.has_pool(pool_key):
+			if PoolManager.register_scene_pool(pool_key, data.scene, ENEMY_POOL_MAX_PER_KIND, warm_n, false):
+				if not _registered_enemy_pool_keys.has(pool_key):
+					_registered_enemy_pool_keys.append(pool_key)
 
 func get_current_wave_index() -> int:
 	return _current_wave_index
@@ -226,7 +255,7 @@ func get_stage_progress() -> float:
 		return 0.0
 	return clampf(_run_state.elapsed_sec / maxf(run_victory_sec, 1.0), 0.0, 1.0)
 
-## 启动《年终述职 · Boss Rush（三王车轮战）》：连续迎战强化版 DDL 裁决机 → AI 降本核心 → 暴走奶龙。
+## 启动《年终述职 · Boss Rush（三王车轮战）》：连续迎战暴走奶龙 → AI 降本核心 → 年兽机甲（三图三王不重复）。
 func start_boss_rush() -> void:
 	_boss_rush_active = true
 	_boss_rush_round = 1
@@ -385,10 +414,13 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 			"damage": (1.0 + 0.70 * p) * heat_dmg,
 			"xp": 1.0 + 0.40 * p,
 		}
+	var early_dmg_mult: float = 1.0
+	if not _boss_rush_active and _run_state != null and _run_state.elapsed_sec < EARLY_STAGE_SOFT_WINDOW_SEC:
+		early_dmg_mult = EARLY_STAGE_CONTACT_DMG_MULT
 	return {
 		"hp": (1.0 + 1.40 * p + 4.60 * pow(p, 2.2)) * heat_hp,
 		"speed": (1.0 + 0.30 * p) * heat_spd,
-		"damage": (1.0 + 0.90 * p) * heat_dmg,
+		"damage": (1.0 + 0.90 * p) * heat_dmg * early_dmg_mult,
 		"xp": 1.0 + 0.40 * p,
 	}
 
@@ -529,7 +561,7 @@ func step_director(combat_delta: float) -> int:
 		wave_changed.emit(wave_idx, get_current_wave_title())
 
 	var spawned_now: int = 0
-	var cap: int = get_effective_max_live_enemies()
+	var cap: int = get_runtime_max_live_enemies()
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
 
 	# 首次突破开局宽限期时，立即在视野外环分 2–3 个小簇刷出 8–10 只基础怪，确保开局 1 秒内即刻开打
@@ -777,7 +809,7 @@ func _step_endless_director(combat_delta: float) -> int:
 
 	var spawned_now: int = 0
 	var heat: Dictionary = RunConfig.get_heat_modifiers()
-	var cap: int = get_effective_max_live_enemies()
+	var cap: int = get_runtime_max_live_enemies()
 	var elite_copies: int = 2 if bool(heat.get("double_elites", false)) else 1
 	_endless_elite_timer -= combat_delta
 	if _endless_elite_timer <= 0.0:
@@ -840,18 +872,18 @@ func _get_boss_rush_data_for_round(round_idx: int) -> EnemyData:
 		2:
 			return _DATA_BOSS_AI_CORE
 		3:
-			return _DATA_BOSS_NAILONG
+			return _DATA_BOSS_NIAN
 		_:
-			return _DATA_BOSS_DDL
+			return _DATA_BOSS_NAILONG
 
 func _get_boss_rush_name_for_round(round_idx: int) -> String:
 	match round_idx:
 		2:
 			return EnemyBossAICore.BOSS_DISPLAY_NAME
 		3:
-			return EnemyBossNailong.BOSS_DISPLAY_NAME
+			return EnemyBossNian.BOSS_DISPLAY_NAME
 		_:
-			return EnemyBossDDL.BOSS_DISPLAY_NAME
+			return EnemyBossNailong.BOSS_DISPLAY_NAME
 
 func _step_boss_rush_director(combat_delta: float) -> int:
 	if _boss_defeated_flag and _boss_rush_round >= RunConfig.BOSS_RUSH_TOTAL_ROUNDS:
@@ -1007,7 +1039,7 @@ func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 	if _enemies_container == null or not is_instance_valid(_enemies_container) or _player == null or not is_instance_valid(_player):
 		return
 	var live: int = get_live_enemy_count()
-	var cap: int = get_effective_max_live_enemies()
+	var cap: int = get_runtime_max_live_enemies()
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
 	var is_ai_core: bool = _active_boss is EnemyBossAICore
 	for i: int in range(count):

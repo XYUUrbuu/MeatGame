@@ -61,10 +61,16 @@ const _KEY_AURA_PULSE: StringName = &"aura_pulse"
 const _KEY_CROSS_FLARE: StringName = &"impact_cross_flare"
 const _KEY_KILL_SHATTER: StringName = &"kill_shatter"
 const _KEY_ULT_STORM: StringName = &"ult_slash_storm"
+const _KEY_ULT_LIGHTNING: StringName = &"ult_lightning_storm"
+const _KEY_ULT_LOTUS: StringName = &"ult_lotus_domain"
+const _KEY_ULT_TIGER: StringName = &"ult_tiger_flurry"
 const _MAX_AURA_PULSES: int = 20
 const _MAX_CROSS_FLARES: int = 28
 const _MAX_KILL_SHATTERS: int = 36
 const _MAX_ULT_STORMS: int = 4
+const _MAX_ULT_LIGHTNINGS: int = 4
+const _MAX_ULT_LOTUSES: int = 4
+const _MAX_ULT_TIGERS: int = 4
 
 ## 冲刺霓虹光谱残影池节点（青蓝 → 电光紫 → 赛博品红渐变消散）。
 class _GhostTrailNode extends Sprite2D:
@@ -689,6 +695,200 @@ class _DimensionSlashStormNode extends Node2D:
 			draw_line(a, b, edge_c, 7.6 * (1.0 - lt * 0.52), true)
 			draw_line(c_pt - d * (hl * 0.92), c_pt + d * (hl * 0.92), Color(1.98, 2.15, 2.28, 0.98 * lf), 2.8 * (1.0 - lt * 0.45), true)
 
+## 卷王阿强专属奥义《超频闪电连环轰击》青蓝高压电弧落雷池节点。
+class _LightningStormNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.56
+	var storm_radius: float = 680.0
+	var bolts: Array[PackedVector2Array] = []
+	var bolt_delays: Array[float] = []
+
+	func _init() -> void:
+		z_index = _Z_ULT_STORM
+
+	func activate(origin: Vector2, target_positions: Array[Vector2], radius_px: float, seed_val: int) -> void:
+		global_position = origin
+		storm_radius = maxf(radius_px, 260.0)
+		age = 0.0
+		bolts.clear()
+		bolt_delays.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = seed_val
+		var strike_pts: Array[Vector2] = []
+		for tp: Vector2 in target_positions:
+			if strike_pts.size() >= 10:
+				break
+			strike_pts.append(tp - origin)
+		while strike_pts.size() < 8:
+			var ang: float = (TAU * float(strike_pts.size()) / 8.0) + rng.randf_range(-0.22, 0.22)
+			var dist: float = rng.randf_range(storm_radius * 0.26, storm_radius * 0.82)
+			strike_pts.append(Vector2.from_angle(ang) * dist)
+		for idx: int in range(strike_pts.size()):
+			var end_pt: Vector2 = strike_pts[idx]
+			var start_pt: Vector2 = end_pt + Vector2(rng.randf_range(-85.0, 85.0), -rng.randf_range(380.0, 520.0))
+			var poly: PackedVector2Array = PackedVector2Array()
+			var segs: int = 7
+			for s: int in range(segs + 1):
+				var frac: float = float(s) / float(segs)
+				var pt: Vector2 = start_pt.lerp(end_pt, frac)
+				if s > 0 and s < segs:
+					pt += Vector2(rng.randf_range(-34.0, 34.0), rng.randf_range(-14.0, 14.0))
+				poly.append(pt)
+			bolts.append(poly)
+			bolt_delays.append(float(idx) * 0.022)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var op: float = VFXManager.player_vfx_opacity
+		var env_fade: float = (1.0 - pow(t, 1.9)) * op
+		if env_fade <= 0.01:
+			return
+		var ring_r: float = lerpf(64.0, storm_radius * 0.62, 1.0 - pow(1.0 - t, 3.0))
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(0.24, 1.95, 2.45, 0.88 * env_fade), lerpf(9.0, 1.8, t), true)
+		draw_arc(Vector2.ZERO, ring_r * 0.78, -t * 5.2, -t * 5.2 + PI * 1.45, 44, Color(0.62, 1.65, 2.55, 0.84 * env_fade), lerpf(4.5, 1.0, t), true)
+		for i: int in range(bolts.size()):
+			var dly: float = bolt_delays[i]
+			if age < dly:
+				continue
+			var lt: float = clampf((age - dly) / maxf(duration - dly, 0.14), 0.0, 1.0)
+			var lf: float = (1.0 - lt * lt) * op
+			var poly: PackedVector2Array = bolts[i]
+			draw_polyline(poly, Color(0.14, 0.85, 2.20, 0.56 * lf), 13.0 * (1.0 - lt * 0.55), true)
+			draw_polyline(poly, Color(0.45, 2.05, 2.55, 0.96 * lf), 6.2 * (1.0 - lt * 0.45), true)
+			draw_polyline(poly, Color(1.95, 2.25, 2.45, 0.98 * lf), 2.4 * (1.0 - lt * 0.40), true)
+			if poly.size() > 0:
+				var hit_pt: Vector2 = poly[poly.size() - 1]
+				draw_arc(hit_pt, lerpf(16.0, 74.0, lt), 0.0, TAU, 24, Color(0.36, 2.05, 2.55, 0.86 * lf), 3.4 * (1.0 - lt * 0.5), true)
+
+## 赛博禅师专属奥义《电子佛光净土震荡》金色赛博莲台曼荼罗池节点。
+class _LotusDomainNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.64
+	var domain_radius: float = 720.0
+
+	func _init() -> void:
+		z_index = _Z_ULT_STORM
+
+	func activate(origin: Vector2, radius_px: float) -> void:
+		global_position = origin
+		domain_radius = maxf(radius_px, 280.0)
+		age = 0.0
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var eased: float = 1.0 - pow(1.0 - t, 3.0)
+		var fade: float = (1.0 - pow(t, 1.85)) * VFXManager.player_vfx_opacity
+		if fade <= 0.01:
+			return
+		var r: float = lerpf(84.0, domain_radius, eased)
+		draw_circle(Vector2.ZERO, r * 0.92, Color(1.45, 1.12, 0.22, 0.14 * fade))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(2.20, 1.82, 0.36, 0.95 * fade), lerpf(12.0, 2.2, t), true)
+		draw_arc(Vector2.ZERO, r * 0.78, t * 2.4, t * 2.4 + TAU * 0.86, 56, Color(0.40, 2.15, 1.85, 0.85 * fade), lerpf(5.8, 1.2, t), true)
+		draw_arc(Vector2.ZERO, r * 0.54, -t * 3.0, -t * 3.0 + TAU * 0.80, 44, Color(2.15, 1.92, 0.56, 0.90 * fade), lerpf(4.4, 1.0, t), true)
+		# 12 瓣旋转金色赛博莲瓣（每瓣 3 顶点凸三角，Vulkan 安全）
+		var petal_count: int = 12
+		var rot: float = t * 1.15
+		for k: int in range(petal_count):
+			var ang: float = rot + float(k) * (TAU / float(petal_count))
+			var dir: Vector2 = Vector2.from_angle(ang)
+			var perp: Vector2 = Vector2(-dir.y, dir.x)
+			var tip: Vector2 = dir * (r * 0.96)
+			var base_l: Vector2 = dir * (r * 0.44) + perp * (r * 0.11)
+			var base_r: Vector2 = dir * (r * 0.44) - perp * (r * 0.11)
+			draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), Color(2.05, 1.66, 0.34, 0.30 * fade))
+			draw_polyline(PackedVector2Array([tip, base_l, base_r, tip]), Color(2.25, 1.98, 0.62, 0.86 * fade), 2.4, true)
+
+## 橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破池节点。
+class _TigerFlurryNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.60
+	var flurry_radius: float = 680.0
+	var claw_sets: Array[Dictionary] = []
+
+	func _init() -> void:
+		z_index = _Z_ULT_STORM
+
+	func activate(origin: Vector2, radius_px: float, seed_val: int) -> void:
+		global_position = origin
+		flurry_radius = maxf(radius_px, 260.0)
+		age = 0.0
+		claw_sets.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = seed_val
+		for i: int in range(6):
+			var ang: float = (TAU * float(i) / 6.0) + rng.randf_range(-0.24, 0.24)
+			var off_r: float = rng.randf_range(0.0, flurry_radius * 0.36)
+			var off_a: float = rng.randf_range(0.0, TAU)
+			claw_sets.append({
+				"center": Vector2.from_angle(off_a) * off_r,
+				"dir": Vector2.from_angle(ang),
+				"half_len": rng.randf_range(flurry_radius * 0.46, flurry_radius * 0.82),
+				"delay": float(i) * 0.038,
+			})
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += dt
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var op: float = VFXManager.player_vfx_opacity
+		var env_fade: float = (1.0 - pow(t, 1.85)) * op
+		if env_fade <= 0.01:
+			return
+		var ring_r: float = lerpf(70.0, flurry_radius * 0.64, 1.0 - pow(1.0 - t, 3.0))
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(2.35, 0.96, 0.22, 0.90 * env_fade), lerpf(10.0, 2.0, t), true)
+		draw_arc(Vector2.ZERO, ring_r * 0.72, t * 3.6, t * 3.6 + PI * 1.5, 44, Color(2.35, 1.72, 0.34, 0.92 * env_fade), lerpf(5.6, 1.2, t), true)
+		for cs: Dictionary in claw_sets:
+			var delay: float = float(cs["delay"])
+			if age < delay:
+				continue
+			var lt: float = clampf((age - delay) / maxf(duration - delay, 0.14), 0.0, 1.0)
+			var pop: float = 1.0 - pow(1.0 - minf(lt * 4.2, 1.0), 3.0)
+			var lf: float = (1.0 - lt * lt) * op
+			var c_pt: Vector2 = cs["center"] as Vector2
+			var d: Vector2 = cs["dir"] as Vector2
+			var perp: Vector2 = Vector2(-d.y, d.x)
+			var hl: float = float(cs["half_len"]) * pop
+			# 每组绘制 3 条平行猛虎爪痕
+			for claw_i: int in range(-1, 2):
+				var lane: Vector2 = c_pt + perp * (float(claw_i) * 28.0)
+				var lane_hl: float = hl * (1.0 if claw_i == 0 else 0.82)
+				var a: Vector2 = lane - d * lane_hl
+				var b: Vector2 = lane + d * lane_hl
+				draw_line(a, b, Color(0.14, 0.03, 0.02, 0.84 * lf), 12.0 * (1.0 - lt * 0.5), true)
+				draw_line(a, b, Color(2.35, 0.78, 0.18, 0.94 * lf), 7.2 * (1.0 - lt * 0.45), true)
+				draw_line(lane - d * (lane_hl * 0.90), lane + d * (lane_hl * 0.90), Color(2.45, 2.18, 1.35, 0.98 * lf), 2.8 * (1.0 - lt * 0.40), true)
+
 class _FlashEntry extends RefCounted:
 	var material: ShaderMaterial = null
 	var remaining: float = 0.0
@@ -1095,7 +1295,7 @@ func spawn_kill_shatter(
 		(node as _KillShatterNode).activate(world_pos, primary_color, is_major, _spread_rng.randi())
 	return node
 
-## 从对象池生成觉醒奥义全屏《次元万剑斩裂阵》+ 空间冲击波与色差脉冲。
+## 从对象池生成觉醒奥义全屏《次元万剑斩裂阵》+ 空间冲击波与色差脉冲（林加班专属）。
 func spawn_ultimate_slash_storm(origin: Vector2, radius_px: float = 680.0) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_STORM)
@@ -1104,6 +1304,43 @@ func spawn_ultimate_slash_storm(origin: Vector2, radius_px: float = 680.0) -> No
 	trigger_screen_shockwave(origin, 0.068, 0.44, Color(1.95, 1.55, 0.32, 1.0))
 	trigger_chromatic_pulse(0.020, 0.24)
 	trigger_screen_flash(0.28, 0.14, Color(0.92, 0.98, 1.0, 1.0))
+	return node
+
+## 从对象池生成卷王阿强专属奥义《超频闪电连环轰击》青蓝电弧落雷风暴。
+func spawn_ultimate_lightning_storm(
+	origin: Vector2,
+	target_positions: Array[Vector2] = [],
+	radius_px: float = 680.0
+) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_ULT_LIGHTNING)
+	if node is _LightningStormNode:
+		(node as _LightningStormNode).activate(origin, target_positions, radius_px, _spread_rng.randi())
+	trigger_screen_shockwave(origin, 0.062, 0.40, Color(0.28, 1.95, 2.45, 1.0))
+	trigger_chromatic_pulse(0.022, 0.24)
+	trigger_screen_flash(0.24, 0.12, Color(0.74, 0.96, 1.0, 1.0))
+	return node
+
+## 从对象池生成赛博禅师专属奥义《金色赛博佛光净土震荡》莲台光轮。
+func spawn_ultimate_lotus_domain(origin: Vector2, radius_px: float = 720.0) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_ULT_LOTUS)
+	if node is _LotusDomainNode:
+		(node as _LotusDomainNode).activate(origin, radius_px)
+	trigger_screen_shockwave(origin, 0.065, 0.46, Color(2.15, 1.75, 0.34, 1.0))
+	trigger_chromatic_pulse(0.016, 0.20)
+	trigger_screen_flash(0.26, 0.14, Color(1.0, 0.96, 0.76, 1.0))
+	return node
+
+## 从对象池生成橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破。
+func spawn_ultimate_tiger_flurry(origin: Vector2, radius_px: float = 680.0) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_ULT_TIGER)
+	if node is _TigerFlurryNode:
+		(node as _TigerFlurryNode).activate(origin, radius_px, _spread_rng.randi())
+	trigger_screen_shockwave(origin, 0.068, 0.42, Color(2.35, 1.05, 0.24, 1.0))
+	trigger_chromatic_pulse(0.020, 0.22)
+	trigger_screen_flash(0.26, 0.13, Color(1.0, 0.88, 0.68, 1.0))
 	return node
 
 ## 清空活跃闪白、速度线与全部 VFX 池内活跃节点（用于场景复位或单元测试隔离）。
@@ -1153,6 +1390,9 @@ func reset() -> void:
 		_KEY_CROSS_FLARE,
 		_KEY_KILL_SHATTER,
 		_KEY_ULT_STORM,
+		_KEY_ULT_LIGHTNING,
+		_KEY_ULT_LOTUS,
+		_KEY_ULT_TIGER,
 	]:
 		PoolManager.release_all(key)
 
@@ -1224,6 +1464,27 @@ func _ensure_pools_registered() -> void:
 		_KEY_ULT_STORM,
 		func() -> Node: return _DimensionSlashStormNode.new(),
 		_MAX_ULT_STORMS,
+		1,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_ULT_LIGHTNING,
+		func() -> Node: return _LightningStormNode.new(),
+		_MAX_ULT_LIGHTNINGS,
+		1,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_ULT_LOTUS,
+		func() -> Node: return _LotusDomainNode.new(),
+		_MAX_ULT_LOTUSES,
+		1,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_ULT_TIGER,
+		func() -> Node: return _TigerFlurryNode.new(),
+		_MAX_ULT_TIGERS,
 		1,
 		true
 	)

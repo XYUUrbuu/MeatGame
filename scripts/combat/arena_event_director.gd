@@ -77,7 +77,9 @@ const PANTRY_REWARD_GOLD: int = 95
 const WATERMELON_COUNT: int = 5
 const WATERMELON_DURATION_SEC: float = 40.0
 const WATERMELON_WIN_ATK_BONUS: float = 0.10
-const WATERMELON_FAIL_HP_LOSS_RATIO: float = 0.40
+const WATERMELON_WIN_BONUS_GOLD: int = 35
+const WATERMELON_FAIL_HP_LOSS_RATIO: float = 0.15
+const WATERMELON_FAIL_RIND_PUSH_RADIUS_PX: float = 240.0
 const WATERMELON_TOUCH_SLICE_RADIUS_PX: float = 54.0
 
 # 新春万响鞭炮突发事件参数
@@ -389,8 +391,8 @@ func trigger_event(kind: EventKind) -> bool:
 			_event_time_left = WATERMELON_DURATION_SEC
 			_spawn_watermelon_challenge()
 			_spawn_guide_arrow()
-			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完地图 5 个西瓜！切完永久攻击力 +10%，超时遭强哥劈砍扣 40% 血！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
-			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻击，超时扣 40% 血！", WATERMELON_DURATION_SEC)
+			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完地图 5 个西瓜！切完永久攻击力 +10% 并爆 +35 金，超时扣 15% 当前血（不致死）并吐瓜皮弹飞周围小怪！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
+			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻 +35 金，超时扣 15% 当前血并吐瓜皮！", WATERMELON_DURATION_SEC)
 			return true
 		EventKind.NEW_YEAR_FIRECRACKERS:
 			_event_time_left = FIRECRACKER_EVENT_DURATION_SEC
@@ -577,7 +579,7 @@ func get_active_event_hud_text() -> String:
 		EventKind.PANTRY_SAFE_ZONE:
 			return "☕ 茶水间摸鱼圈 · 摸鱼 %.1f/%.0fs（清弹幕+爆金币） |  剩余 %.0fs" % [_pantry_progress, PANTRY_REQUIRED_SEC, ceilf(_event_time_left)]
 		EventKind.WATERMELON_CHALLENGE:
-			return "🍉 买瓜突发 · 已切 %d/%d 个西瓜（切完+10%%攻 / 超时-40%%血） |  剩余 %.1fs" % [_watermelons_sliced, WATERMELON_COUNT, _event_time_left]
+			return "🍉 买瓜突发 · 已切 %d/%d 个西瓜（切完+10%%攻+35金 / 超时-15%%当前血） |  剩余 %.1fs" % [_watermelons_sliced, WATERMELON_COUNT, _event_time_left]
 		EventKind.NEW_YEAR_FIRECRACKERS:
 			return "🧨 万响鞭炮闹新春 · 已引爆 %d/%d 串（清弹幕+爆破） |  剩余 %.1fs" % [_firecrackers_ignited, FIRECRACKER_STRING_COUNT, _event_time_left]
 		EventKind.NEW_YEAR_RED_ENVELOPE_RAIN:
@@ -1210,24 +1212,34 @@ func _step_watermelon_challenge(_dt: float) -> void:
 
 	_prop_node = _find_nearest_watermelon()
 
-	# 40 秒倒计时结束仍有未切完的西瓜 -> 新素材5 杀出攻击角色，扣除 40% 血量！
+	# 40 秒倒计时结束仍有未切完的西瓜 -> 扣除 15% 当前血量（保底留 1 HP 绝不致死）+ 搞笑吐瓜皮弹飞周围小怪！
 	if _event_time_left <= 0.0:
 		var hit_pos: Vector2 = _player.global_position
-		var hp_lost: float = _player.apply_event_hp_penalty(WATERMELON_FAIL_HP_LOSS_RATIO, &"event_watermelon_fail")
+		var hp_lost: float = _player.apply_non_lethal_current_hp_penalty(WATERMELON_FAIL_HP_LOSS_RATIO, &"event_watermelon_fail")
 		_last_watermelon_succeeded = false
 		_spawn_melon_attack_vfx(hit_pos)
+		# 搞笑吐瓜皮冲击波：把主角周围 240px 内的小怪狠狠弹飞，防止双重夹击暴毙
 		if is_inside_tree():
-			VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -98.0), "🔪 萨日朗! 没切完 -40%% HP!", Color(1.0, 0.20, 0.28, 1.0), 36)
-			VFXManager.spawn_hit_spark(hit_pos, Color(2.4, 0.24, 0.30, 1.0), 2.1)
-			VFXManager.trigger_screen_flash(0.30, 0.16, Color(1.0, 0.12, 0.22, 1.0))
-			VFXManager.add_camera_trauma(0.50)
-			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)
+			for e_node: Node in get_tree().get_nodes_in_group(EnemyBase.ENEMY_GROUP):
+				if e_node is EnemyBase and is_instance_valid(e_node) and (e_node as EnemyBase).is_alive():
+					var eb: EnemyBase = e_node as EnemyBase
+					var diff: Vector2 = eb.global_position - hit_pos
+					var d: float = diff.length()
+					if d <= WATERMELON_FAIL_RIND_PUSH_RADIUS_PX + eb.get_hit_radius_px():
+						var push_dir: Vector2 = (diff / d) if d > 0.01 else Vector2.RIGHT
+						eb.apply_knockback(push_dir * 480.0)
+			VFXManager.spawn_aura_pulse(hit_pos, WATERMELON_FAIL_RIND_PUSH_RADIUS_PX, Color(0.28, 0.96, 0.44, 0.94), Color(1.0, 0.28, 0.34, 0.90), 0.42)
+			VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -98.0), "🍉 呸! 吐瓜皮弹飞! -15%当前血", Color(1.0, 0.44, 0.34, 1.0), 34)
+			VFXManager.spawn_hit_spark(hit_pos, Color(1.6, 2.2, 0.45, 1.0), 1.8)
+			VFXManager.trigger_screen_flash(0.20, 0.12, Color(1.0, 0.22, 0.28, 1.0))
+			VFXManager.add_camera_trauma(0.32)
+			AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 0.8, 0.04)
 		_cleanup_active_event()
 		_schedule_next_event()
 		_show_right_slide_banner(
-			"🔪 切瓜超时！遭强哥怒劈！",
-			"40 秒内未切完 5 个西瓜，受到强哥劈瓜突袭扣除 40%% 血量（-%.0f HP）！" % hp_lost,
-			Color(1.0, 0.18, 0.28, 1.0),
+			"🍉 切瓜超时！怒吐瓜皮弹飞敌群！",
+			"未切完 5 个西瓜，扣除 15%% 当前生命（-%.0f HP，最低保留 1 血）并吐出瓜皮震飞周围小怪！" % hp_lost,
+			Color(1.0, 0.42, 0.30, 1.0),
 			_tex_melon_attack
 		)
 		event_expired.emit(EventKind.WATERMELON_CHALLENGE)
@@ -1247,15 +1259,17 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 	_prop_node = _find_nearest_watermelon()
 
 	if _watermelons_sliced >= WATERMELON_COUNT:
-		# 40 秒内切完全部 5 个西瓜 -> 新素材4 登场，永久增加 10% 攻击力！
+		# 40 秒内切完全部 5 个西瓜 -> 新素材4 登场，永久增加 10% 攻击力并额外掉落金币！
 		_last_watermelon_succeeded = true
 		if _level_up_manager != null:
 			_level_up_manager.grant_permanent_damage_bonus(WATERMELON_WIN_ATK_BONUS)
+		if _run_state != null:
+			_run_state.gold += WATERMELON_WIN_BONUS_GOLD
 		var win_pos: Vector2 = _player.global_position if (_player != null and is_instance_valid(_player)) else world_pos
 		_spawn_melon_cameo_vfx(
 			_tex_melon_win,
 			win_pos,
-			"🍉 哈哈保熟! 永久攻击力 +10%!",
+			"🍉 哈哈保熟! +10%%攻 +%d金!" % WATERMELON_WIN_BONUS_GOLD,
 			Color(1.0, 0.88, 0.24, 1.0),
 			Color(0.28, 1.0, 0.58, 1.0),
 			2.10
@@ -1269,13 +1283,13 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 		_schedule_next_event()
 		_show_right_slide_banner(
 			"🍉 5 个西瓜全切完！瓜真保熟！",
-			"强哥大悦：本局永久增加 +10%% 全局攻击力！",
+			"强哥大悦：本局永久增加 +10%% 全局攻击力，并额外赏赐 +%d 金币！" % WATERMELON_WIN_BONUS_GOLD,
 			Color(1.0, 0.86, 0.22, 1.0),
 			_tex_melon_win
 		)
 		event_completed.emit(
 			EventKind.WATERMELON_CHALLENGE,
-			"🍉 买瓜挑战大成功！40 秒内切完 5 个西瓜，永久攻击力 +10%%！"
+			"🍉 买瓜挑战大成功！40 秒内切完 5 个西瓜，永久攻击力 +10%% 并获得 +%d 金币！" % WATERMELON_WIN_BONUS_GOLD
 		)
 
 func _spawn_melon_cameo_vfx(

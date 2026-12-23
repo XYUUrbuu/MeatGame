@@ -1,11 +1,22 @@
 class_name UltimateController
 extends Node
-## 觉醒奥义控制器：满 100 能量按 R（或 ultimate 动作）触发 Cut-in 冻结演出 + 全屏清弹与高额斩击清算。
+## 觉醒奥义控制器：满 100 能量按 R（或 ultimate 动作）触发 Cut-in 冻结演出 + 四角色差异化专属奥义清算。
+##
+## 1. 林加班（ULT_LIN_JIABAN）：高频斩击风暴 + 高额失衡破韧（+115 失衡值）；
+## 2. 卷王阿强（ULT_JUAN_AQIANG）：超频闪电连环轰击 + 4s 移速(+30%)/攻速(+35%) 爆发光环；
+## 3. 赛博禅师（ULT_CYBER_MONK）：金色赛博佛光领域震荡 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
+## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
+## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤8% Max HP）。
 
 const MAX_ULT_ENERGY: float = 100.0
 const CUTIN_DURATION_SEC: float = 0.95
 const CUTIN_REASON: StringName = &"player_ultimate"
 const CHARACTER_ID: StringName = &"lin_jiaban"
+const ULT_ID_LIN_JIABAN: StringName = &"ULT_LIN_JIABAN"
+const ULT_ID_JUAN_AQIANG: StringName = &"ULT_JUAN_AQIANG"
+const ULT_ID_CYBER_MONK: StringName = &"ULT_CYBER_MONK"
+const ULT_ID_JU_FUFU: StringName = &"ULT_JU_FUFU"
+
 const BASE_ULT_DAMAGE: float = 220.0
 const ULT_RADIUS_PX: float = 920.0
 const KILL_ENERGY_NORMAL: float = 0.60
@@ -14,6 +25,20 @@ const KILL_ENERGY_ELITE: float = 8.0
 const ULT_COOLDOWN_SEC: float = 22.0
 const POST_CAST_LOCKOUT_SEC: float = 2.0
 const BOSS_ULT_MAX_HP_RATIO: float = 0.08
+
+## 4 名角色专属机制参数（总强度均衡）。
+const LIN_STAGGER_DAMAGE: float = 115.0
+const JUAN_BUFF_DURATION_SEC: float = 4.0
+const JUAN_SPEED_MULT: float = 1.30
+const JUAN_ATK_SPEED_BONUS: float = 0.35
+const JUAN_MAX_BONUS_BOLTS: int = 5
+const MONK_HEAL_RATIO: float = 0.15
+const MONK_SHIELD_AMOUNT: float = 55.0
+const MONK_SHIELD_DURATION_SEC: float = 8.0
+const MONK_KNOCKBACK_IMPULSE: float = 360.0
+const JUFUFU_FLURRY_HITS: int = 3
+const JUFUFU_VULN_MULT: float = 1.35
+const JUFUFU_VULN_DURATION_SEC: float = 5.0
 
 signal ultimate_impact_executed(enemies_hit: int, hazards_cleared: int)
 
@@ -25,8 +50,31 @@ var _cutin_overlay: UltimateCutinOverlay = null
 var _cutin_handle: int = -1
 var _is_casting: bool = false
 var _resolving_impact: bool = false
+var _casting_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
+var _last_cast_ult_id: StringName = ULT_ID_LIN_JIABAN
 var _cooldown_remaining: float = 0.0
 var _energy_lockout_remaining: float = 0.0
+
+## 按角色枚举返回对应的专属奥义伤害来源 ID（用于 DamagePipeline 与结算 DPS 统计）。
+static func get_ult_source_id_for_character(cid: RunConfig.CharacterId) -> StringName:
+	match cid:
+		RunConfig.CharacterId.JUAN_AQIANG:
+			return ULT_ID_JUAN_AQIANG
+		RunConfig.CharacterId.CYBER_MONK:
+			return ULT_ID_CYBER_MONK
+		RunConfig.CharacterId.JU_FUFU:
+			return ULT_ID_JU_FUFU
+		_:
+			return ULT_ID_LIN_JIABAN
+
+## 判断给定伤害来源 ID 是否属于任意角色的觉醒奥义。
+static func is_ultimate_source_id(sid: StringName) -> bool:
+	return (
+		sid == ULT_ID_LIN_JIABAN
+		or sid == ULT_ID_JUAN_AQIANG
+		or sid == ULT_ID_CYBER_MONK
+		or sid == ULT_ID_JU_FUFU
+	)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -82,6 +130,17 @@ func _process(delta: float) -> void:
 func get_cooldown_remaining() -> float:
 	return _cooldown_remaining
 
+func get_energy_lockout_remaining() -> float:
+	return _energy_lockout_remaining
+
+## 返回当前选中角色对应的专属奥义 ID。
+func get_active_ult_source_id() -> StringName:
+	return get_ult_source_id_for_character(RunConfig.selected_character)
+
+## 返回最近一次施放的专属奥义 ID。
+func get_last_cast_ult_source_id() -> StringName:
+	return _last_cast_ult_id
+
 func is_ready() -> bool:
 	return _run_state != null and _run_state.ult_energy >= MAX_ULT_ENERGY and _cooldown_remaining <= 0.0 and not _is_casting and _player != null and not _player.is_dead
 
@@ -97,6 +156,8 @@ func try_cast_ultimate() -> bool:
 	if not is_ready():
 		return false
 	_is_casting = true
+	_casting_character = RunConfig.selected_character
+	_last_cast_ult_id = get_ult_source_id_for_character(_casting_character)
 	_run_state.ult_energy = 0.0
 	_cooldown_remaining = ULT_COOLDOWN_SEC
 	_energy_lockout_remaining = POST_CAST_LOCKOUT_SEC
@@ -105,28 +166,27 @@ func try_cast_ultimate() -> bool:
 
 	_player.set_ult_cutin_active(true)
 	_cutin_handle = TimeManager.request_cutin(0.0, CUTIN_DURATION_SEC, 10, CUTIN_REASON)
-	EventBus.ultimate_cast.emit(CHARACTER_ID)
+	EventBus.ultimate_cast.emit(StringName(RunConfig.get_character_key(_casting_character)))
 	VFXManager.flash_speedlines(CUTIN_DURATION_SEC, 0.85)
 
 	if _cutin_overlay != null:
-		var cid: RunConfig.CharacterId = RunConfig.selected_character
-		if cid == RunConfig.CharacterId.JU_FUFU:
+		if _casting_character == RunConfig.CharacterId.JU_FUFU:
 			_cutin_overlay.play_cutin(
-				"橘福福 · 萌虎神拳",
-				"虎破神拳——把所有需求全都拍飞喵！！",
+				"橘福福 · 烈焰虎爪狂舞",
+				"烈焰虎爪——把所有需求全都拍碎点燃喵！！",
 				CUTIN_DURATION_SEC,
 				PlaceholderArt.get_ju_fufu_ult_texture()
 			)
-		elif cid == RunConfig.CharacterId.JUAN_AQIANG:
+		elif _casting_character == RunConfig.CharacterId.JUAN_AQIANG:
 			_cutin_overlay.play_cutin(
-				"卷王阿强 · 弹幕狂魔",
-				"通宵连发——极限过载清屏！！",
+				"卷王阿强 · 超频闪电连环轰击",
+				"极限超频——十万伏特连环雷击清屏！！",
 				CUTIN_DURATION_SEC
 			)
-		elif cid == RunConfig.CharacterId.CYBER_MONK:
+		elif _casting_character == RunConfig.CharacterId.CYBER_MONK:
 			_cutin_overlay.play_cutin(
-				"赛博禅师 · 功德无量",
-				"电子佛光——物理超度一切需求！",
+				"赛博禅师 · 电子佛光净土震荡",
+				"功德无量——佛光净屏，渡尽一切弹幕！",
 				CUTIN_DURATION_SEC
 			)
 		else:
@@ -147,6 +207,8 @@ func finish_cutin_now() -> void:
 func reset() -> void:
 	_cooldown_remaining = 0.0
 	_energy_lockout_remaining = 0.0
+	_casting_character = RunConfig.selected_character
+	_last_cast_ult_id = get_ult_source_id_for_character(_casting_character)
 	_release_cutin_state()
 	if _cutin_overlay != null:
 		_cutin_overlay.cancel()
@@ -155,6 +217,9 @@ func _on_cutin_finished() -> void:
 	if not _is_casting:
 		return
 	_resolving_impact = true
+	var cid: RunConfig.CharacterId = _casting_character
+	var ult_source_id: StringName = get_ult_source_id_for_character(cid)
+	_last_cast_ult_id = ult_source_id
 	_release_cutin_state()
 	if _player == null or not is_instance_valid(_player):
 		_resolving_impact = false
@@ -164,44 +229,187 @@ func _on_cutin_finished() -> void:
 	var ult_dmg: float = BASE_ULT_DAMAGE * mult
 	var origin: Vector2 = _player.global_position
 	var hit_count: int = 0
-	var cleared_hazards: int = 0
+	var cleared_hazards: int = _clear_ordinary_hazards(origin, cid == RunConfig.CharacterId.CYBER_MONK)
 
-	# 1. 清空半径内所有非 Boss、非接触类敌方弹幕
-	if _hazards_container != null and is_instance_valid(_hazards_container):
-		var children: Array[Node] = _hazards_container.get_children()
-		for child: Node in children:
-			if child is HazardBase and (child as CanvasItem).visible:
-				var h: HazardBase = child as HazardBase
-				if not h.is_boss and not h.is_contact_hazard:
+	match cid:
+		RunConfig.CharacterId.JUAN_AQIANG:
+			hit_count = _execute_juan_overclock_lightning(origin, ult_dmg, ult_source_id)
+		RunConfig.CharacterId.CYBER_MONK:
+			hit_count = _execute_monk_lotus_domain(origin, ult_dmg, ult_source_id)
+		RunConfig.CharacterId.JU_FUFU:
+			hit_count = _execute_jufufu_tiger_flurry(origin, ult_dmg, ult_source_id)
+		_:
+			hit_count = _execute_lin_slash_storm(origin, ult_dmg, ult_source_id)
+
+	_resolving_impact = false
+	ultimate_impact_executed.emit(hit_count, cleared_hazards)
+
+func _clear_ordinary_hazards(origin: Vector2, full_arena: bool) -> int:
+	var cleared: int = 0
+	if _hazards_container == null or not is_instance_valid(_hazards_container):
+		return 0
+	var children: Array[Node] = _hazards_container.get_children()
+	for child: Node in children:
+		if child is HazardBase and (child as CanvasItem).visible:
+			var h: HazardBase = child as HazardBase
+			if not h.is_boss and not h.is_contact_hazard:
+				if full_arena or origin.distance_to(h.global_position) <= ULT_RADIUS_PX:
 					if not PoolManager.release_node(h):
 						h.queue_free()
-					cleared_hazards += 1
+					cleared += 1
+	return cleared
 
-	# 2. 对全屏范围内全部存活敌人造成高额清算伤害
+## 1. 林加班：高频斩击风暴 + 高破韧（大幅削减 Boss / 精英失衡条）。
+func _execute_lin_slash_storm(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+	var hit_count: int = 0
 	if is_inside_tree():
 		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
-			if not e.is_alive():
+			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
 				continue
-			if origin.distance_to(e.global_position) <= ULT_RADIUS_PX:
-				var target_dmg: float = ult_dmg
-				if e.is_boss_enemy:
-					target_dmg = minf(ult_dmg, maxf(e.max_hp * BOSS_ULT_MAX_HP_RATIO, 1.0))
+			var target_dmg: float = _cap_boss_ult_damage(e, ult_dmg, BOSS_ULT_MAX_HP_RATIO)
+			var ctx: AttackContext = DamagePipeline.create_primary_context(
+				ult_source_id,
+				target_dmg,
+				1.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false
+			)
+			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+			if e.is_alive() and e.stagger_enabled:
+				e.add_stagger_damage(LIN_STAGGER_DAMAGE)
+			hit_count += 1
+	VFXManager.spawn_ultimate_slash_storm(origin, ULT_RADIUS_PX * 0.78)
+	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "绝命截稿 · 全屏破韧斩!", Color(1.0, 0.92, 0.36, 1.0), 40)
+	VFXManager.add_camera_trauma(0.55)
+	return hit_count
+
+## 2. 卷王阿强：超频闪电连环轰击 + 4s 移速(+30%)与攻速(+35%)爆发光环。
+func _execute_juan_overclock_lightning(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+	var hit_count: int = 0
+	var strike_targets: Array[Vector2] = []
+	var alive_candidates: Array[EnemyBase] = []
+	if is_inside_tree():
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
+			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+				continue
+			alive_candidates.append(e)
+			strike_targets.append(e.global_position)
+			var primary_dmg: float = _cap_boss_ult_damage(e, ult_dmg * 0.85, BOSS_ULT_MAX_HP_RATIO * 0.70)
+			var ctx: AttackContext = DamagePipeline.create_primary_context(
+				ult_source_id,
+				primary_dmg,
+				1.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false
+			)
+			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+			hit_count += 1
+
+		# 对射程内最近的至多 5 名残存目标追加一次超频落雷轰击（Boss 总伤害严控 ≤8% Max HP）
+		alive_candidates.sort_custom(func(a: EnemyBase, b: EnemyBase) -> bool:
+			var da: float = origin.distance_squared_to(a.global_position) if is_instance_valid(a) else INF
+			var db: float = origin.distance_squared_to(b.global_position) if is_instance_valid(b) else INF
+			return da < db
+		)
+		var bonus_hits: int = 0
+		for e2: EnemyBase in alive_candidates:
+			if bonus_hits >= JUAN_MAX_BONUS_BOLTS:
+				break
+			if not is_instance_valid(e2) or not e2.is_alive():
+				continue
+			var bonus_dmg: float = _cap_boss_ult_damage(e2, ult_dmg * 0.30, BOSS_ULT_MAX_HP_RATIO * 0.30)
+			var ctx2: AttackContext = DamagePipeline.create_primary_context(
+				ult_source_id,
+				bonus_dmg,
+				1.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false
+			)
+			DamagePipeline.process_damage(ctx2, e2, 0.0, -1.0)
+			bonus_hits += 1
+
+	_player.apply_vent_speed_boost(JUAN_SPEED_MULT, JUAN_BUFF_DURATION_SEC)
+	if _weapon_controller != null:
+		_weapon_controller.apply_temp_attack_speed_boost(JUAN_ATK_SPEED_BONUS, JUAN_BUFF_DURATION_SEC)
+
+	VFXManager.spawn_ultimate_lightning_storm(origin, strike_targets, ULT_RADIUS_PX * 0.78)
+	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.62, Color(0.24, 1.95, 2.45, 0.94), Color(0.55, 1.45, 2.55, 0.90), 0.44)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "⚡ 超频雷暴 · 攻速移速爆发 4s!", Color(0.36, 0.96, 1.0, 1.0), 38)
+	VFXManager.add_camera_trauma(0.52)
+	return hit_count
+
+## 3. 赛博禅师：金色赛博佛光领域震荡 + 清除全屏普通弹幕 + 回复 15% 生命 + 55 护盾。
+func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+	var hit_count: int = 0
+	if is_inside_tree():
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
+			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+				continue
+			var target_dmg: float = _cap_boss_ult_damage(e, ult_dmg * 0.85, BOSS_ULT_MAX_HP_RATIO)
+			var ctx: AttackContext = DamagePipeline.create_primary_context(
+				ult_source_id,
+				target_dmg,
+				1.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false
+			)
+			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+			if e.is_alive():
+				var push_dir: Vector2 = (e.global_position - origin).normalized()
+				if push_dir.length_squared() < 0.01:
+					push_dir = Vector2.RIGHT
+				e.apply_knockback(push_dir * MONK_KNOCKBACK_IMPULSE)
+			hit_count += 1
+
+	_player.heal(_player.max_hp * MONK_HEAL_RATIO)
+	_player.add_temp_shield(MONK_SHIELD_AMOUNT, MONK_SHIELD_DURATION_SEC)
+
+	VFXManager.spawn_ultimate_lotus_domain(origin, ULT_RADIUS_PX * 0.80)
+	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.72, Color(2.15, 1.78, 0.34, 0.96), Color(0.36, 2.08, 1.78, 0.90), 0.48)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🪷 电子佛光 · 全屏清弹 +15%HP&护盾!", Color(1.0, 0.90, 0.38, 1.0), 36)
+	VFXManager.add_camera_trauma(0.48)
+	return hit_count
+
+## 4. 橘福福：烈焰虎爪狂舞三段灼烧爆破 + 赋予目标 5s 易伤（橙金火焰特效）。
+func _execute_jufufu_tiger_flurry(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+	var hit_count: int = 0
+	var per_hit_raw: float = ult_dmg * 0.36
+	var boss_ratio_per_hit: float = BOSS_ULT_MAX_HP_RATIO / float(JUFUFU_FLURRY_HITS)
+	if is_inside_tree():
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
+			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+				continue
+			e.apply_vulnerability(JUFUFU_VULN_MULT, JUFUFU_VULN_DURATION_SEC)
+			hit_count += 1
+			for _h: int in range(JUFUFU_FLURRY_HITS):
+				if not is_instance_valid(e) or not e.is_alive():
+					break
+				var target_dmg: float = _cap_boss_ult_damage(e, per_hit_raw, boss_ratio_per_hit)
 				var ctx: AttackContext = DamagePipeline.create_primary_context(
-					&"ULT_LIN_JIABAN",
+					ult_source_id,
 					target_dmg,
 					1.0,
 					DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 					false
 				)
 				DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
-				hit_count += 1
 
-	VFXManager.spawn_ultimate_slash_storm(origin, ULT_RADIUS_PX * 0.78)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "绝命截稿 · 全屏清算!", Color(1.0, 0.92, 0.36, 1.0), 40)
+	VFXManager.spawn_ultimate_tiger_flurry(origin, ULT_RADIUS_PX * 0.78)
+	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.66, Color(2.35, 1.02, 0.22, 0.96), Color(2.25, 1.72, 0.32, 0.92), 0.44)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🔥 烈焰虎爪狂舞 · 三段灼烧+5s易伤!", Color(1.0, 0.68, 0.24, 1.0), 38)
 	VFXManager.add_camera_trauma(0.55)
-	_resolving_impact = false
-	ultimate_impact_executed.emit(hit_count, cleared_hazards)
+	return hit_count
+
+func _cap_boss_ult_damage(e: EnemyBase, raw_dmg: float, max_ratio: float) -> float:
+	if e != null and e.is_boss_enemy:
+		var crit_m: float = maxf(DamagePipeline.DEFAULT_CRIT_MULTIPLIER, 1.0)
+		var vuln_m: float = maxf(e.get_vulnerability_multiplier(), 1.0)
+		if e.is_stagger_broken():
+			vuln_m *= EnemyBase.BOSS_STAGGER_VULN_MULTIPLIER
+		var pre_crit_cap: float = maxf((e.max_hp * max_ratio) / (crit_m * vuln_m), 1.0)
+		return minf(raw_dmg, pre_crit_cap)
+	return raw_dmg
 
 func _release_cutin_state() -> void:
 	_is_casting = false
@@ -214,7 +422,7 @@ func _release_cutin_state() -> void:
 func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) -> void:
 	if _is_casting or _resolving_impact or _energy_lockout_remaining > 0.0 or _run_state == null:
 		return
-	if ctx != null and ctx.source_id == &"ULT_LIN_JIABAN":
+	if ctx != null and is_ultimate_source_id(ctx.source_id):
 		return
 	var is_elite: bool = enemy is EnemyEliteKPI
 	if not is_elite and enemy is EnemyBase:

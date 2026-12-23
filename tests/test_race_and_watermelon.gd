@@ -2,9 +2,9 @@ extends Node
 ## 《你跑不过你信吗》（S23_CANT_OUTRUN_ME）竞速技能与《40秒切5西瓜》买瓜突发事件自动化验收套件（6 组用例）：
 ## 1. 新素材1卡面（512×268）与新素材2/3/4/5四张透明底抠图（384×384）尺寸与透明通道校验 + 临时源图清理；
 ## 2. S23《你跑不过你信吗》主角率先冲线 -> 永久移速 +10% 且持续不衰减；
-## 3. S23《你跑不过你信吗》新素材2对手率先冲线 -> 永久移速 -10%；
-## 4. 买瓜突发事件：新素材3开场 + 随机刷5个西瓜 + 40s内切完（武器与贴身双路径）-> 新素材4登场且永久攻击力 +10%；
-## 5. 买瓜突发事件：40s超时未切完 -> 新素材5突袭攻击主角并精准扣除 40% 血量；
+## 3. S23《你跑不过你信吗》新素材2对手率先冲线 -> 10 秒短暂喘气减速 -15%（不永久毁档，10s 后恢复）；
+## 4. 买瓜突发事件：新素材3开场 + 随机刷5个西瓜 + 40s内切完（武器与贴身双路径）-> 新素材4登场且永久攻击力 +10% + 额外金币；
+## 5. 买瓜突发事件：40s超时未切完 -> 新素材5突袭扣除 15% 当前生命（绝不致死，最低保留 1 HP）+ 吐瓜皮弹飞周围小怪；
 ## 6. S23 在图鉴 CodexScreen、选卡卡片及不占自动绝技槽位逻辑的完整联动校验。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
@@ -27,9 +27,9 @@ func _ready() -> void:
 
 	_run_case("Assets_Card_512x268_And_Four_Cutouts_Valid", _test_assets_and_cleanup)
 	_run_case("Skill_S23_Race_Win_Grants_Permanent_Plus10Pct_Speed", _test_race_win)
-	_run_case("Skill_S23_Race_Lose_Applies_Permanent_Minus10Pct_Speed", _test_race_lose)
-	_run_case("Watermelon_Event_Win_Within_40s_Grants_Permanent_Plus10Pct_Attack", _test_watermelon_win)
-	_run_case("Watermelon_Event_Timeout_40s_Spawns_Attacker_And_Deducts_40Pct_HP", _test_watermelon_timeout_fail)
+	_run_case("Skill_S23_Race_Lose_Applies_Temporary_10s_Slow", _test_race_lose)
+	_run_case("Watermelon_Event_Win_Within_40s_Grants_Permanent_Plus10Pct_Attack_And_Gold", _test_watermelon_win)
+	_run_case("Watermelon_Event_Timeout_40s_NonLethal_15Pct_CurrentHP_And_Knockback", _test_watermelon_timeout_fail)
 	_run_case("Codex_And_Draft_Include_S23_Cant_Outrun_Me", _test_codex_and_draft_s23)
 
 	RunConfig.selected_character = prev_char
@@ -212,14 +212,23 @@ func _test_race_lose() -> String:
 	var race_won_flag: bool = race.did_player_win()
 	var speed_after: float = player.get_effective_move_speed()
 	var mult_after: float = player.get_permanent_speed_multiplier()
+	var slow_mult_immediate: float = player.slow_speed_multiplier
+	# 推进 10.5 秒战斗时间，验证 10 秒短暂喘气减速自动完全恢复
+	for _j: int in range(105):
+		player.step_simulation(0.10, Vector2.ZERO)
+	var speed_recovered: float = player.get_effective_move_speed()
 	arena.free()
 
 	if not settled or not race_settled_flag or race_won_flag:
 		return "对手率先到达终点未判定主角落败"
-	if not bool(finished_info["fired"]) or bool(finished_info["won"]) or not is_equal_approx(float(finished_info["delta"]), -0.10):
+	if not bool(finished_info["fired"]) or bool(finished_info["won"]) or not is_equal_approx(float(finished_info["delta"]), -0.15):
 		return "竞速落败信号参数异常 (%s)" % str(finished_info)
-	if not is_equal_approx(mult_after, mult_before - 0.10) or absf(speed_after - speed_before * 0.90) > 0.25:
-		return "竞速落败未永久降低 10%% 移速 (mult: %.2f->%.2f, spd: %.1f->%.1f)" % [mult_before, mult_after, speed_before, speed_after]
+	if not is_equal_approx(mult_after, mult_before):
+		return "竞速落败不应永久扣减移速 (mult: %.2f->%.2f)" % [mult_before, mult_after]
+	if slow_mult_immediate > 0.86 or absf(speed_after - speed_before * 0.85) > 0.35:
+		return "竞速落败未施加 10s -15%% 短暂喘气减速 (slow_mult=%.2f, spd: %.1f->%.1f)" % [slow_mult_immediate, speed_before, speed_after]
+	if absf(speed_recovered - speed_before) > 0.35:
+		return "竞速落败的 10s 喘气减速未在到期后完全恢复 (before=%.1f, recovered=%.1f)" % [speed_before, speed_recovered]
 	return ""
 
 func _test_watermelon_win() -> String:
@@ -228,8 +237,10 @@ func _test_watermelon_win() -> String:
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var rs: RunState = arena.call(&"get_run_state") as RunState
 
 	var atk_before: float = wc.bonus_damage_multiplier
+	var gold_before: int = rs.gold
 	var completed_kinds: Array[int] = []
 	ev_dir.event_completed.connect(func(k: ArenaEventDirector.EventKind, _s: String) -> void: completed_kinds.append(int(k)))
 
@@ -260,6 +271,7 @@ func _test_watermelon_win() -> String:
 	var succeeded: bool = ev_dir.did_last_watermelon_succeed()
 	var win_vfx: bool = ev_dir.was_watermelon_win_vfx_spawned()
 	var atk_after: float = wc.bonus_damage_multiplier
+	var gold_after: int = rs.gold
 	var kind_after: ArenaEventDirector.EventKind = ev_dir.get_active_event_kind()
 	arena.free()
 
@@ -271,6 +283,8 @@ func _test_watermelon_win() -> String:
 		return "切完 5 西瓜未发射 event_completed(WATERMELON_CHALLENGE)"
 	if absf(atk_after - (atk_before + 0.10)) > 0.001:
 		return "切完 5 西瓜未永久增加 +10%% 攻击力 (%.2f -> %.2f)" % [atk_before, atk_after]
+	if gold_after < gold_before + ArenaEventDirector.WATERMELON_WIN_BONUS_GOLD:
+		return "切完 5 西瓜未额外奖励金币 (gold: %d -> %d)" % [gold_before, gold_after]
 	return ""
 
 func _test_watermelon_timeout_fail() -> String:
@@ -279,9 +293,15 @@ func _test_watermelon_timeout_fail() -> String:
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
 
+	var slime_scene: PackedScene = load("res://scenes/enemies/enemy_slime.tscn") as PackedScene
+	var near_slime: EnemyBase = slime_scene.instantiate() as EnemyBase
+	near_slime.global_position = player.global_position + Vector2(110.0, 0.0)
+	enemies_box.add_child(near_slime)
+
+	player.current_hp = 80.0
 	var hp_before: float = player.current_hp
-	var max_hp: float = player.max_hp
 	var atk_before: float = wc.bonus_damage_multiplier
 	var expired_kinds: Array[int] = []
 	ev_dir.event_expired.connect(func(k: ArenaEventDirector.EventKind) -> void: expired_kinds.append(int(k)))
@@ -298,12 +318,18 @@ func _test_watermelon_timeout_fail() -> String:
 
 	var hp_after: float = player.current_hp
 	var hp_lost: float = hp_before - hp_after
-	var expected_loss: float = max_hp * 0.40
+	var expected_loss: float = hp_before * 0.15
+	var kb_len: float = near_slime.knockback_velocity.length()
 	var atk_after: float = wc.bonus_damage_multiplier
 	var succeeded: bool = ev_dir.did_last_watermelon_succeed()
 	var attack_vfx: bool = ev_dir.was_watermelon_attack_vfx_spawned()
 	var left_melons: int = ev_dir.get_watermelon_targets().size()
 	var kind_after: ArenaEventDirector.EventKind = ev_dir.get_active_event_kind()
+
+	# 额外验证残血（1.5 HP）吃 15% 当前生命惩罚绝不致死且最低保留 1.0 HP
+	player.current_hp = 1.5
+	player.apply_non_lethal_current_hp_penalty(0.15, &"watermelon_fail")
+	var low_hp_survived: bool = (not player.is_dead) and player.current_hp >= 1.0
 	arena.free()
 
 	if succeeded or not attack_vfx or left_melons != 0 or kind_after != ArenaEventDirector.EventKind.NONE:
@@ -311,7 +337,11 @@ func _test_watermelon_timeout_fail() -> String:
 	if not expired_kinds.has(int(ArenaEventDirector.EventKind.WATERMELON_CHALLENGE)):
 		return "买瓜超时未发射 event_expired(WATERMELON_CHALLENGE)"
 	if absf(hp_lost - expected_loss) > 0.5:
-		return "买瓜超时未精准扣除 40%% 血量 (lost=%.1f, expected=%.1f, hp=%.1f->%.1f)" % [hp_lost, expected_loss, hp_before, hp_after]
+		return "买瓜超时未扣除 15%% 当前生命 (lost=%.1f, expected=%.1f, hp=%.1f->%.1f)" % [hp_lost, expected_loss, hp_before, hp_after]
+	if kb_len < 120.0:
+		return "买瓜超时未触发吐瓜皮弹飞周围小怪效果 (kb_len=%.1f)" % kb_len
+	if not low_hp_survived:
+		return "买瓜超时惩罚在残血时不应致死（最低保留 1 HP）"
 	if absf(atk_after - atk_before) > 0.001:
 		return "买瓜超时不应增加攻击力 (%.2f -> %.2f)" % [atk_before, atk_after]
 	return ""

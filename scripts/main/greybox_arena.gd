@@ -181,6 +181,7 @@ func _ready() -> void:
 	level_up_screen.bind_manager(level_up_manager)
 	wave_director.arena_half_px = ARENA_HALF_PX
 	wave_director.setup(player, _run_state, enemies_container, hazards_container)
+	_prewarm_combat_assets()
 	synergy_manager.setup(player, weapon_controller, level_up_manager, _run_state)
 	ultimate_controller.setup(player, weapon_controller, _run_state, hazards_container, ultimate_cutin_overlay)
 	chest_open_screen.bind_systems(weapon_controller, level_up_manager, _run_state)
@@ -1847,6 +1848,16 @@ func _update_vending_spawner(dt: float) -> void:
 	pos.x = clampf(pos.x, -limit, limit)
 	pos.y = clampf(pos.y, -limit, limit)
 	spawn_vending_machine(pos)
+
+## 预热高频透明抠图纹理与常规敌人/特效对象池，消除首波突发怪潮或首次触发绝技的单帧解码尖峰。
+func _prewarm_combat_assets() -> void:
+	PlaceholderArt.prewarm_common_textures()
+	if wave_director != null:
+		wave_director.prewarm_common_enemy_pools(10)
+
+## 查询当前竞技场高频贴图预热状态（供自动化验收测试校验）。
+func is_assets_prewarmed() -> bool:
+	return PlaceholderArt.is_common_textures_prewarmed()
 
 ## 在指定世界坐标生成一台可交互赛博能量贩卖机。
 func spawn_vending_machine(world_pos: Vector2) -> VendingMachine:

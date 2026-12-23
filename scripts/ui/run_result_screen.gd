@@ -125,7 +125,7 @@ func show_result(
 	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless) and (not is_boss_rush)
 	endless_button.visible = can_enter_endless
 	if is_boss_rush and is_victory and boss_defeated:
-		subtitle_label.text = "三王车轮战完美通关（DDL 裁决机 → AI 核心 → 暴走奶龙）· 用时 %02d:%02d" % [mins, secs]
+		subtitle_label.text = "三王车轮战完美通关（暴走奶龙 → AI 核心 → 年兽机甲）· 用时 %02d:%02d" % [mins, secs]
 	elif can_enter_endless:
 		subtitle_label.text = "成功斩杀【%s】— 可选择「自愿加班」挑战无尽模式，或直接再来一局" % boss_title
 	elif is_victory:
@@ -469,6 +469,12 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "全员已读 · 赛博群轰炸"
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·绝命截稿"
+		&"ULT_JUAN_AQIANG":
+			return "觉醒奥义·超频雷霆风暴"
+		&"ULT_CYBER_MONK":
+			return "觉醒奥义·赛博佛光普度"
+		&"ULT_JU_FUFU":
+			return "觉醒奥义·烈焰虎爪狂舞"
 		&"S04_HUPOWANG":
 			return "一切献给虎破王"
 		&"S05_SUPER_PIE":

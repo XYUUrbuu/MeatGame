@@ -172,7 +172,7 @@ static func set_mode(mode: StageMode) -> void:
 	elif mode == StageMode.QUICK_3M:
 		selected_duration = RunDuration.MIN_3
 
-## 返回 Boss Rush 指定轮次（1..3）的考核词缀、主场地图与强化数值配置。
+## 返回 Boss Rush 指定轮次（1..3）的考核词缀、不重复三图主场与单轮 45–80s 目标强化数值配置。
 static func get_boss_rush_round_spec(round_idx: int) -> Dictionary:
 	match round_idx:
 		2:
@@ -180,39 +180,39 @@ static func get_boss_rush_round_spec(round_idx: int) -> Dictionary:
 				"round": 2,
 				"stage_id": StageId.STAGE2_SERVER_ROOM,
 				"audit_name": "二审 · 算力超频",
-				"audit_desc": "切入服务器机房 · Boss 血量 1.95× / 技能冷却 -24% · P2 召唤高雅企鹅视察官",
-				"hp_mult": 1.95,
-				"cd_mult": 0.76,
-				"proj_speed_mult": 1.18,
-				"move_speed_mult": 1.14,
-				"dmg_mult": 1.25,
-				"escort_hp_mult": 1.85,
+				"audit_desc": "切入服务器机房 · Boss 血量 1.55× / 技能冷却 -20% · P2 召唤高雅企鹅视察官",
+				"hp_mult": 1.55,
+				"cd_mult": 0.80,
+				"proj_speed_mult": 1.15,
+				"move_speed_mult": 1.12,
+				"dmg_mult": 1.22,
+				"escort_hp_mult": 1.55,
 			}
 		3:
 			return {
 				"round": 3,
-				"stage_id": StageId.STAGE1_CYBER_OFFICE,
-				"audit_name": "终审 · 奶龙总考",
-				"audit_desc": "回归赛博写字楼总控大厅 · Boss 血量 2.40× / 技能冷却 -32% · P2 召唤双精英监考官",
-				"hp_mult": 2.40,
-				"cd_mult": 0.68,
-				"proj_speed_mult": 1.26,
-				"move_speed_mult": 1.20,
-				"dmg_mult": 1.35,
-				"escort_hp_mult": 2.40,
+				"stage_id": StageId.STAGE3_NEW_YEAR_CITY,
+				"audit_name": "终审 · 岁末年兽",
+				"audit_desc": "切入赛博春节不夜城 · Boss 血量 1.85× / 技能冷却 -28% · P2 召唤双精英监考官",
+				"hp_mult": 1.85,
+				"cd_mult": 0.72,
+				"proj_speed_mult": 1.22,
+				"move_speed_mult": 1.18,
+				"dmg_mult": 1.30,
+				"escort_hp_mult": 1.85,
 			}
 		_:
 			return {
 				"round": 1,
 				"stage_id": StageId.STAGE1_CYBER_OFFICE,
-				"audit_name": "一审 · 需求叠压",
-				"audit_desc": "赛博写字楼主场 · Boss 血量 1.55× / 技能冷却 -16% · P2 召唤 KPI 监工护卫",
-				"hp_mult": 1.55,
-				"cd_mult": 0.84,
-				"proj_speed_mult": 1.10,
-				"move_speed_mult": 1.08,
-				"dmg_mult": 1.15,
-				"escort_hp_mult": 1.35,
+				"audit_name": "一审 · 奶龙总考",
+				"audit_desc": "赛博写字楼主场 · Boss 血量 1.25× / 技能冷却 -12% · P2 召唤 KPI 监工护卫",
+				"hp_mult": 1.25,
+				"cd_mult": 0.88,
+				"proj_speed_mult": 1.08,
+				"move_speed_mult": 1.06,
+				"dmg_mult": 1.12,
+				"escort_hp_mult": 1.25,
 			}
 
 ## 根据 Boss Rush 总用时、受击次数与 90s 内速杀轮数评定年终述职绩效等级与年终奖金币。

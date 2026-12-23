@@ -85,7 +85,8 @@ func _test_swarm_density_and_relocate() -> String:
 		host.free()
 		return "开局 1 秒内应立即刷出至少 8 只基础怪，实际 %d" % burst_count
 
-	# 2. 持续推进 18 秒，触发至少 1 次周期性怪潮包（3m 局间隔 16s）且总量显著高于旧版
+	# 2. 进入 45s 后完整刷怪密度段，持续推进 18 秒，触发至少 1 次周期性怪潮包（3m 局间隔 16s）且总量显著高于旧版
+	rs.elapsed_sec = 46.0
 	for _i: int in range(36):
 		rs.elapsed_sec += 0.5
 		wd.step_director(0.5)
