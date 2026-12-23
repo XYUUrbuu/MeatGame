@@ -9,6 +9,19 @@ enum StageMode {
 	WEAPON_PURE = 3,
 }
 
+## 对局时长选项（作用于普通模式与纯粹武器模式；BOSS 模式为三王车轮战不限时）。
+enum RunDuration {
+	MIN_3 = 0,
+	MIN_10 = 1,
+}
+
+## 玩法规则大类（普通模式 / 纯粹武器模式 / BOSS 模式）。
+enum GameplayMode {
+	NORMAL = 0,
+	WEAPON_PURE = 1,
+	BOSS_RUSH = 2,
+}
+
 const BOSS_RUSH_TOTAL_ROUNDS: int = 3
 const BOSS_RUSH_START_DRAFTS: int = 5
 const BOSS_RUSH_START_WEAPON_LEVEL: int = 3
@@ -82,6 +95,8 @@ const HEAT_AFFIX_CATALOG: Array[Dictionary] = [
 
 ## 当前选中的关卡节奏模式（默认 3 分钟极速试玩）。
 static var selected_mode: StageMode = StageMode.QUICK_3M
+## 当前选中的对局时长（3 分钟 / 10 分钟，与普通模式及纯粹武器模式组合生效）。
+static var selected_duration: RunDuration = RunDuration.MIN_3
 ## 当前选中的出战角色（默认林加班，兼容全部阶段一既有测试）。
 static var selected_character: CharacterId = CharacterId.LIN_JIABAN
 ## 当前选中的出战关卡（默认第一关赛博加班写字楼，兼容全部阶段一既有测试）。
@@ -95,9 +110,19 @@ static var active_gemini_contract: Dictionary = {}
 static func get_boss_spawn_sec() -> float:
 	if selected_mode == StageMode.BOSS_RUSH:
 		return 180.0
-	if selected_mode == StageMode.WEAPON_PURE:
-		return 240.0
-	return 180.0 if selected_mode == StageMode.QUICK_3M else 600.0
+	if selected_mode == StageMode.STANDARD_10M:
+		return 600.0
+	if selected_mode == StageMode.QUICK_3M:
+		return 180.0
+	return 600.0 if selected_duration == RunDuration.MIN_10 else 180.0
+
+## 查询当前是否为 10 分钟标准时长局（支持普通 10 分钟与纯粹武器 10 分钟）。
+static func is_10m_duration() -> bool:
+	if selected_mode == StageMode.STANDARD_10M:
+		return true
+	if selected_mode == StageMode.QUICK_3M:
+		return false
+	return selected_duration == RunDuration.MIN_10
 
 ## 查询当前是否处于《年终述职 · Boss Rush（三王车轮战）》模式。
 static func is_boss_rush_mode() -> bool:
@@ -107,15 +132,43 @@ static func is_boss_rush_mode() -> bool:
 static func is_weapon_pure_mode() -> bool:
 	return selected_mode == StageMode.WEAPON_PURE
 
+## 返回当前选中的玩法大类（普通模式 / 纯粹武器模式 / BOSS 模式）。
+static func get_gameplay_mode() -> GameplayMode:
+	if selected_mode == StageMode.BOSS_RUSH:
+		return GameplayMode.BOSS_RUSH
+	if selected_mode == StageMode.WEAPON_PURE:
+		return GameplayMode.WEAPON_PURE
+	return GameplayMode.NORMAL
+
+## 显式设置对局时长（3 分钟 / 10 分钟），并同步普通模式下的 StageMode 枚举。
+static func set_duration(dur: RunDuration) -> void:
+	selected_duration = dur
+	if selected_mode == StageMode.QUICK_3M or selected_mode == StageMode.STANDARD_10M:
+		selected_mode = StageMode.STANDARD_10M if dur == RunDuration.MIN_10 else StageMode.QUICK_3M
+
+## 显式设置玩法模式（普通 / 纯粹武器 / BOSS 模式），保留当前所选时长。
+static func set_gameplay_mode(gmode: GameplayMode) -> void:
+	match gmode:
+		GameplayMode.WEAPON_PURE:
+			selected_mode = StageMode.WEAPON_PURE
+		GameplayMode.BOSS_RUSH:
+			selected_mode = StageMode.BOSS_RUSH
+		_:
+			selected_mode = StageMode.STANDARD_10M if selected_duration == RunDuration.MIN_10 else StageMode.QUICK_3M
+
 ## 将已下线的雨林图旧枚举值自动归一化到第一关，确保零卡顿与存档兼容。
 static func sanitize_selected_stage() -> StageId:
 	if selected_stage == StageId.STAGE3_NAILONG_ARENA:
 		selected_stage = StageId.STAGE1_CYBER_OFFICE
 	return selected_stage
 
-## 显式设置当前对局节奏模式。
+## 显式设置当前对局节奏模式（同时同步 selected_duration）。
 static func set_mode(mode: StageMode) -> void:
 	selected_mode = mode
+	if mode == StageMode.STANDARD_10M:
+		selected_duration = RunDuration.MIN_10
+	elif mode == StageMode.QUICK_3M:
+		selected_duration = RunDuration.MIN_3
 
 ## 返回 Boss Rush 指定轮次（1..3）的考核词缀、主场地图与强化数值配置。
 static func get_boss_rush_round_spec(round_idx: int) -> Dictionary:
@@ -193,16 +246,34 @@ static func evaluate_boss_rush_grade(total_sec: float, hits_taken: int, speed_ki
 ## 返回当前模式的中文展示名称。
 static func get_mode_label() -> String:
 	if selected_mode == StageMode.BOSS_RUSH:
-		return "年终述职 · Boss Rush（三王车轮战）"
+		return "BOSS 模式 · 年终述职 Boss Rush（三王车轮战）"
+	var dur_str: String = "10:00" if is_10m_duration() else "03:00"
 	if selected_mode == StageMode.WEAPON_PURE:
-		return "纯粹武器流 (04:00 武器+被动)"
-	if selected_mode == StageMode.QUICK_3M:
-		return "极速试玩 (03:00 降临Boss)"
-	return "标准完整 (10:00 降临Boss)"
+		return "纯粹武器模式 (%s 武器+被动)" % dur_str
+	if is_10m_duration():
+		return "普通模式 (10:00 标准完整)"
+	return "普通模式 (03:00 极速试玩)"
+
+## 返回紧凑时长文字（3 分钟 / 10 分钟）。
+static func get_duration_short_label() -> String:
+	return "10 分钟" if is_10m_duration() else "3 分钟"
+
+## 返回紧凑玩法模式名称（普通模式 / 纯粹武器模式 / BOSS 模式）。
+static func get_gameplay_mode_short_label() -> String:
+	match get_gameplay_mode():
+		GameplayMode.WEAPON_PURE:
+			return "纯粹武器模式"
+		GameplayMode.BOSS_RUSH:
+			return "BOSS 模式"
+		_:
+			return "普通模式"
 
 ## 在极速试玩与标准完整局之间切换，并返回切换后的模式。
 static func toggle_mode() -> StageMode:
-	selected_mode = StageMode.STANDARD_10M if selected_mode == StageMode.QUICK_3M else StageMode.QUICK_3M
+	if selected_mode == StageMode.QUICK_3M:
+		set_mode(StageMode.STANDARD_10M)
+	else:
+		set_mode(StageMode.QUICK_3M)
 	return selected_mode
 
 static func get_character_key(char_id: CharacterId) -> String:

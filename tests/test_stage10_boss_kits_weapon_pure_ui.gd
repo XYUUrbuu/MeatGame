@@ -33,7 +33,8 @@ func _run_case(case_name: String, fn: Callable) -> void:
 		Log.error("TestStage10", "[FAIL] %s -> %s" % [case_name, err])
 
 func _reset_globals() -> void:
-	RunConfig.selected_mode = RunConfig.StageMode.QUICK_3M
+	RunConfig.set_duration(RunConfig.RunDuration.MIN_3)
+	RunConfig.set_mode(RunConfig.StageMode.QUICK_3M)
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	RunConfig.clear_heat_affixes()
@@ -167,9 +168,14 @@ func _test_three_bosses_signature_kits() -> String:
 	return ""
 
 func _test_weapon_pure_mode_and_r21_boost() -> String:
-	RunConfig.selected_mode = RunConfig.StageMode.WEAPON_PURE
-	if not RunConfig.is_weapon_pure_mode() or not is_equal_approx(RunConfig.get_boss_spawn_sec(), 240.0):
-		return "WEAPON_PURE 模式配置或 240s 时长异常"
+	RunConfig.set_duration(RunConfig.RunDuration.MIN_3)
+	RunConfig.set_gameplay_mode(RunConfig.GameplayMode.WEAPON_PURE)
+	if not RunConfig.is_weapon_pure_mode() or not is_equal_approx(RunConfig.get_boss_spawn_sec(), 180.0):
+		return "WEAPON_PURE 3 分钟时长配置异常 (sec=%.1f)" % RunConfig.get_boss_spawn_sec()
+	RunConfig.set_duration(RunConfig.RunDuration.MIN_10)
+	if not RunConfig.is_weapon_pure_mode() or not RunConfig.is_10m_duration() or not is_equal_approx(RunConfig.get_boss_spawn_sec(), 600.0):
+		return "WEAPON_PURE 10 分钟时长配置异常 (sec=%.1f)" % RunConfig.get_boss_spawn_sec()
+	RunConfig.set_duration(RunConfig.RunDuration.MIN_3)
 	if LevelUpManager.get_effective_auto_skill_slot_cap() != 1:
 		return "WEAPON_PURE 自动绝技槽位上限应为 1"
 
@@ -228,26 +234,51 @@ func _test_tactical_mode_and_heat_ui() -> String:
 
 	var stage_cnt: int = ls.get_stage_card_count()
 	var vis_cnt: int = ls.get_visible_stage_card_count()
+	var init_popup_none: bool = ls.get_popup_stage() == LoadoutSelectScreen.PopupStage.NONE
+
+	# Step 1：选定地图 -> 弹出「模式选择小窗」
+	var confirm_btn: Button = ls.get_stage_confirm_button()
+	var has_confirm: bool = confirm_btn != null
+	if has_confirm:
+		confirm_btn.pressed.emit()
+	var mode_popup_open: bool = ls.get_popup_stage() == LoadoutSelectScreen.PopupStage.MODE_SELECT
+
+	# 在模式小窗中测试：选项一（3分钟/10分钟）+ 选项二（普通/纯粹武器/BOSS）独立组合
+	var normal_btn: Button = ls.get_normal_mode_button()
 	var wp_btn: Button = ls.get_weapon_pure_mode_button()
 	var br_btn: Button = ls.get_boss_rush_mode_button()
-	var has_wp_btn: bool = wp_btn != null
-	var has_br_btn: bool = br_btn != null
-	var heat_cnt: int = ls.get_heat_chip_count()
-
-	var clicked_wp_ok: bool = false
-	var mode_after_click: int = -1
-	var launch_txt_after_click: String = ""
-	if has_wp_btn:
+	var has_all_mode_btns: bool = (normal_btn != null and wp_btn != null and br_btn != null)
+	var combo_ok: bool = false
+	if has_all_mode_btns:
+		ls.mode_standard_button.pressed.emit()
 		wp_btn.pressed.emit()
-		mode_after_click = int(RunConfig.selected_mode)
-		launch_txt_after_click = ls.launch_button.text
-		clicked_wp_ok = (RunConfig.selected_mode == RunConfig.StageMode.WEAPON_PURE and launch_txt_after_click.contains("武器流"))
+		var wp_10m_ok: bool = RunConfig.is_weapon_pure_mode() and RunConfig.is_10m_duration() and is_equal_approx(RunConfig.get_boss_spawn_sec(), 600.0)
+		ls.mode_quick_button.pressed.emit()
+		var wp_3m_ok: bool = RunConfig.is_weapon_pure_mode() and (not RunConfig.is_10m_duration()) and is_equal_approx(RunConfig.get_boss_spawn_sec(), 180.0)
+		br_btn.pressed.emit()
+		var br_ok: bool = RunConfig.is_boss_rush_mode()
+		normal_btn.pressed.emit()
+		var norm_ok: bool = (RunConfig.get_gameplay_mode() == RunConfig.GameplayMode.NORMAL) and RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M
+		wp_btn.pressed.emit()
+		combo_ok = wp_10m_ok and wp_3m_ok and br_ok and norm_ok
 
+	# Step 2：点击下一步 -> 弹出「加班热度小窗」
+	var mode_next_btn: Button = ls.get_mode_next_button()
+	if mode_next_btn != null:
+		mode_next_btn.pressed.emit()
+	var heat_popup_open: bool = ls.get_popup_stage() == LoadoutSelectScreen.PopupStage.HEAT_SELECT
+
+	var heat_cnt: int = ls.get_heat_chip_count()
 	RunConfig.toggle_heat_affix("swarm_overload")
 	RunConfig.toggle_heat_affix("high_kpi")
 	ls.refresh_view()
 	var heat_badge: String = ls.get_heat_badge_text()
 	var heat_desc: String = ls.get_heat_desc_text()
+	var launch_txt: String = ls.launch_button.text
+
+	var launched: Array[bool] = [false]
+	ls.launch_requested.connect(func() -> void: launched[0] = true)
+	ls.launch_button.pressed.emit()
 
 	await _dispose_node(ls)
 	var abs_tmp: String = ProjectSettings.globalize_path("user://test_stage10_ui_tmp.json")
@@ -255,10 +286,12 @@ func _test_tactical_mode_and_heat_ui() -> String:
 		DirAccess.remove_absolute(abs_tmp)
 	SaveManager.set_save_path(orig_path, true)
 
-	if stage_cnt != 2 or vis_cnt != 2:
-		return "地图选择页应严格展示 2 张流畅地图卡 (total=%d, vis=%d)" % [stage_cnt, vis_cnt]
-	if not has_wp_btn or not has_br_btn or not clicked_wp_ok:
-		return "战术模式栏缺少纯粹武器流/Boss Rush 按钮或点击切换异常 (wp=%s br=%s mode=%d launch=%s)" % [str(has_wp_btn), str(has_br_btn), mode_after_click, launch_txt_after_click]
-	if heat_cnt != 5 or not heat_badge.contains("Lv.2") or not heat_badge.contains("+50%") or heat_desc.is_empty():
-		return "加班热度面板刷新异常 (cnt=%d badge=%s desc=%s)" % [heat_cnt, heat_badge, heat_desc]
+	if stage_cnt != 2 or vis_cnt != 2 or not init_popup_none:
+		return "地图选择页应严格展示 2 张流畅地图卡且初始无小窗 (total=%d, vis=%d, init_none=%s)" % [stage_cnt, vis_cnt, str(init_popup_none)]
+	if not has_confirm or not mode_popup_open or not has_all_mode_btns or not combo_ok:
+		return "选定地图弹出模式小窗或时长/玩法双选项组合异常 (confirm=%s mode_open=%s btns=%s combo=%s)" % [str(has_confirm), str(mode_popup_open), str(has_all_mode_btns), str(combo_ok)]
+	if not heat_popup_open or heat_cnt != 5 or not heat_badge.contains("Lv.2") or not heat_badge.contains("+50%") or heat_desc.is_empty():
+		return "加班热度小窗弹出或词缀刷新异常 (heat_open=%s cnt=%d badge=%s desc=%s)" % [str(heat_popup_open), heat_cnt, heat_badge, heat_desc]
+	if not launched[0] or not launch_txt.contains("武器流"):
+		return "加班热度小窗确认出击信号或按钮文案异常 (launched=%s txt=%s)" % [str(launched[0]), launch_txt]
 	return ""

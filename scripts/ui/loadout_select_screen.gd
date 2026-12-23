@@ -15,6 +15,13 @@ enum SelectStep {
 	STAGE = 1,
 }
 
+## 选定战场后的两步悬浮小窗状态：无弹窗 → 模式选择小窗 → 加班热度小窗。
+enum PopupStage {
+	NONE = 0,
+	MODE_SELECT = 1,
+	HEAT_SELECT = 2,
+}
+
 const _ATMOSPHERIC_BG_SHADER_PATH: String = "res://assets/shaders/atmospheric_loadout_bg.gdshader"
 const CHAR_CARD_SIZE: Vector2 = Vector2(304.0, 392.0)
 const CHAR_CARD_SPACING: float = 342.0
@@ -108,6 +115,7 @@ var focus_sprite_rect: TextureRect = null
 
 var _is_open: bool = false
 var _active_step: SelectStep = SelectStep.CHARACTER
+var _popup_stage: PopupStage = PopupStage.NONE
 var _phase: float = 0.0
 var _preview_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
 var _preview_stage: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
@@ -144,15 +152,38 @@ var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
 var _gemini_forge_button: Button = null
 var _gemini_forge_modal: GeminiForgeModal = null
+var _stage_confirm_button: Button = null
+var _stage_confirm_sheen: Control = null
+var _stage_info_code_label: Label = null
+var _stage_info_name_label: Label = null
+var _stage_info_status_label: Label = null
+var _stage_info_boss_label: Label = null
+var _stage_info_gimmick_label: Label = null
+
+var _popup_backdrop: ColorRect = null
+var _mode_modal_panel: PanelContainer = null
+var _mode_modal_context_label: Label = null
+var _mode_duration_box: HBoxContainer = null
+var _mode_duration_note_label: Label = null
+var _mode_normal_button: Button = null
 var _mode_weapon_pure_button: Button = null
 var _mode_boss_rush_button: Button = null
-var _mode_card_widgets: Dictionary = {}
+var _mode_back_button: Button = null
+var _mode_next_button: Button = null
+var _duration_card_widgets: Dictionary = {}
+var _gameplay_card_widgets: Dictionary = {}
+
+var _heat_modal_panel: PanelContainer = null
+var _heat_modal_recap_label: Label = null
+var _heat_modal_list: VBoxContainer = null
+var _heat_back_button: Button = null
+var _heat_clear_button: Button = null
 var _heat_card_widgets: Dictionary = {}
-var _mode_desc_label: Label = null
 var _heat_desc_label: Label = null
 var _heat_badge_pill: PanelContainer = null
 var _hovered_heat_id: String = ""
 var _step_tween: Tween = null
+var _popup_tween: Tween = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -182,10 +213,9 @@ func _ready() -> void:
 	stage_prev_button.pressed.connect(_step_carousel.bind(SelectStep.STAGE, -1))
 	stage_next_button.pressed.connect(_step_carousel.bind(SelectStep.STAGE, 1))
 	launch_button.pressed.connect(_on_stage_primary_pressed)
-	mode_quick_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.QUICK_3M))
-	mode_standard_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.STANDARD_10M))
-	_build_extra_mode_buttons()
-	_upgrade_tactical_command_dock()
+	mode_quick_button.pressed.connect(_on_duration_selected.bind(RunConfig.RunDuration.MIN_3))
+	mode_standard_button.pressed.connect(_on_duration_selected.bind(RunConfig.RunDuration.MIN_10))
+	_build_clean_stage_dock_and_popups()
 
 	if not SaveManager.data_changed.is_connected(refresh_view):
 		SaveManager.data_changed.connect(refresh_view)
@@ -210,6 +240,9 @@ func _exit_tree() -> void:
 	if _step_tween != null and _step_tween.is_valid():
 		_step_tween.kill()
 		_step_tween = null
+	if _popup_tween != null and _popup_tween.is_valid():
+		_popup_tween.kill()
+		_popup_tween = null
 	if SaveManager.data_changed.is_connected(refresh_view):
 		SaveManager.data_changed.disconnect(refresh_view)
 
@@ -262,6 +295,8 @@ func _process(delta: float) -> void:
 				cv.bg_art_canvas.queue_redraw()
 	else:
 		stage_carousel_canvas.queue_redraw()
+		if _stage_confirm_sheen != null:
+			_stage_confirm_sheen.queue_redraw()
 		launch_sheen_canvas.queue_redraw()
 		for sv: _StageCardView in _stage_cards:
 			if sv.panel.visible and sv.art_canvas != null:
@@ -275,6 +310,24 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo:
+			if _popup_stage == PopupStage.MODE_SELECT:
+				match k.physical_keycode:
+					KEY_ESCAPE:
+						close_popups()
+						get_viewport().set_input_as_handled()
+					KEY_ENTER, KEY_KP_ENTER:
+						open_heat_popup()
+						get_viewport().set_input_as_handled()
+				return
+			if _popup_stage == PopupStage.HEAT_SELECT:
+				match k.physical_keycode:
+					KEY_ESCAPE:
+						open_mode_popup()
+						get_viewport().set_input_as_handled()
+					KEY_ENTER, KEY_KP_ENTER:
+						_on_stage_primary_pressed()
+						get_viewport().set_input_as_handled()
+				return
 			match k.physical_keycode:
 				KEY_ESCAPE:
 					_on_top_back_pressed()
@@ -289,7 +342,7 @@ func _input(event: InputEvent) -> void:
 					if _active_step == SelectStep.CHARACTER:
 						_on_char_primary_pressed()
 					else:
-						_on_stage_primary_pressed()
+						_on_stage_confirm_pressed()
 					get_viewport().set_input_as_handled()
 
 func is_open() -> bool:
@@ -313,6 +366,7 @@ func show_loadout(initial_step: SelectStep = SelectStep.CHARACTER) -> void:
 	_stage_scroll = float(_find_stage_index(_preview_stage))
 	_stage_target_scroll = _stage_scroll
 	_active_step = initial_step
+	_set_popup_stage(PopupStage.NONE, false)
 	_apply_step_visibility(false)
 	refresh_view()
 	_snap_atmosphere_colors()
@@ -322,12 +376,13 @@ func show_loadout(initial_step: SelectStep = SelectStep.CHARACTER) -> void:
 	bg_canvas.queue_redraw()
 	if _active_step == SelectStep.CHARACTER:
 		char_primary_button.grab_focus()
-	else:
-		launch_button.grab_focus()
+	elif _stage_confirm_button != null:
+		_stage_confirm_button.grab_focus()
 
 ## 在「选择角色」与「选择地图」两个独立界面间平滑切换。
 func show_step(step: SelectStep) -> void:
 	_is_dragging = false
+	_set_popup_stage(PopupStage.NONE, false)
 	_active_step = step
 	_apply_step_visibility(true)
 	refresh_view()
@@ -337,17 +392,65 @@ func show_step(step: SelectStep) -> void:
 	if _is_open:
 		if _active_step == SelectStep.CHARACTER:
 			char_primary_button.grab_focus()
-		else:
-			launch_button.grab_focus()
+		elif _stage_confirm_button != null:
+			_stage_confirm_button.grab_focus()
 
 func hide_loadout() -> void:
 	if not _is_open:
 		return
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	_set_popup_stage(PopupStage.NONE, false)
 	_is_open = false
 	_is_dragging = false
 	root_control.visible = false
 	closed.emit()
+
+func get_popup_stage() -> PopupStage:
+	return _popup_stage
+
+## 弹出第一步小窗：选择对局时长（3分钟/10分钟）与玩法模式（普通/纯粹武器/BOSS模式）。
+func open_mode_popup() -> void:
+	_set_popup_stage(PopupStage.MODE_SELECT, true)
+	refresh_view()
+	if _mode_next_button != null:
+		_mode_next_button.grab_focus()
+
+## 弹出第二步小窗：自由勾选加班热度词缀并开始出击。
+func open_heat_popup() -> void:
+	_set_popup_stage(PopupStage.HEAT_SELECT, true)
+	refresh_view()
+	if launch_button != null:
+		launch_button.grab_focus()
+
+## 关闭小窗返回干净的地图选择界面。
+func close_popups() -> void:
+	_set_popup_stage(PopupStage.NONE, false)
+	refresh_view()
+	if _is_open and _active_step == SelectStep.STAGE and _stage_confirm_button != null:
+		_stage_confirm_button.grab_focus()
+
+func _set_popup_stage(stage: PopupStage, animate: bool) -> void:
+	_popup_stage = stage
+	if _popup_backdrop == null:
+		return
+	var show_any: bool = (stage != PopupStage.NONE)
+	_popup_backdrop.visible = show_any
+	if _mode_modal_panel != null:
+		_mode_modal_panel.visible = (stage == PopupStage.MODE_SELECT)
+	if _heat_modal_panel != null:
+		_heat_modal_panel.visible = (stage == PopupStage.HEAT_SELECT)
+	if animate and show_any and is_inside_tree():
+		var active_panel: PanelContainer = _mode_modal_panel if stage == PopupStage.MODE_SELECT else _heat_modal_panel
+		if active_panel != null:
+			if _popup_tween != null and _popup_tween.is_valid():
+				_popup_tween.kill()
+			active_panel.pivot_offset = active_panel.custom_minimum_size * 0.5
+			active_panel.scale = Vector2(0.94, 0.94)
+			active_panel.modulate.a = 0.0
+			_popup_tween = create_tween()
+			_popup_tween.set_parallel(true)
+			_popup_tween.tween_property(active_panel, ^"scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_popup_tween.tween_property(active_panel, ^"modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func get_character_card_count() -> int:
 	return _char_cards.size()
@@ -484,6 +587,21 @@ func get_gemini_forge_modal() -> GeminiForgeModal:
 ## 选中对局节奏模式（极速 3 分钟 / 标准 10 分钟 / 纯粹武器流 / 年终述职 Boss Rush），供 UI 与自动化测试共用。
 func select_mode(mode: RunConfig.StageMode) -> void:
 	_on_mode_selected(mode)
+
+func select_duration(dur: RunConfig.RunDuration) -> void:
+	_on_duration_selected(dur)
+
+func select_gameplay_mode(gmode: RunConfig.GameplayMode) -> void:
+	_on_gameplay_mode_selected(gmode)
+
+func get_stage_confirm_button() -> Button:
+	return _stage_confirm_button
+
+func get_mode_next_button() -> Button:
+	return _mode_next_button
+
+func get_normal_mode_button() -> Button:
+	return _mode_normal_button
 
 func get_boss_rush_mode_button() -> Button:
 	return _mode_boss_rush_button
@@ -669,157 +787,407 @@ func _apply_static_theme() -> void:
 	_apply_primary_cta_style(char_primary_button, _focus_accent, true)
 	_apply_primary_cta_style(launch_button, _focus_accent, true)
 	gold_pill.add_theme_stylebox_override(&"panel", _make_glass_style(Color(1.0, 1.0, 1.0, 0.04), Color(0.98, 0.86, 0.50, 0.28), 1, 18, 18.0, 7.0))
-	var dock_sb: StyleBoxFlat = StyleBoxFlat.new()
-	dock_sb.bg_color = Color(0.045, 0.062, 0.125, 0.90)
-	dock_sb.border_color = Color(0.32, 0.52, 0.86, 0.48)
-	dock_sb.border_width_left = 1
-	dock_sb.border_width_right = 1
-	dock_sb.border_width_bottom = 1
-	dock_sb.border_width_top = 2
-	dock_sb.set_corner_radius_all(14)
-	dock_sb.content_margin_left = 12.0
-	dock_sb.content_margin_right = 12.0
-	dock_sb.content_margin_top = 10.0
-	dock_sb.content_margin_bottom = 10.0
-	dock_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
-	dock_sb.shadow_size = 18
-	dock_sb.shadow_offset = Vector2(0.0, 6.0)
-	mode_track.add_theme_stylebox_override(&"panel", dock_sb)
 
-func _build_extra_mode_buttons() -> void:
-	if mode_quick_button == null:
-		return
-	var mode_hbox: HBoxContainer = mode_quick_button.get_parent() as HBoxContainer
-	if mode_hbox == null:
-		return
+func _make_modal_shell_style(top_accent: Color) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.045, 0.062, 0.128, 0.96)
+	sb.border_color = top_accent
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 2
+	sb.border_width_top = 4
+	sb.set_corner_radius_all(18)
+	sb.content_margin_left = 30.0
+	sb.content_margin_right = 30.0
+	sb.content_margin_top = 24.0
+	sb.content_margin_bottom = 24.0
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.68)
+	sb.shadow_size = 34
+	sb.shadow_offset = Vector2(0.0, 12.0)
+	return sb
+
+func _build_clean_stage_dock_and_popups() -> void:
+	# 1. 清空并替换为简洁大气的战场底部简报区（彻底移除左下角拥挤的模式与热度条）
+	var top_row_old: Node = mode_track.get_parent()
+	var options_left: VBoxContainer = top_row_old.get_parent() as VBoxContainer if top_row_old != null else null
+	if top_row_old is Control:
+		(top_row_old as Control).visible = false
+	if heat_chips_row != null:
+		heat_chips_row.visible = false
+
+	if options_left != null:
+		options_left.size_flags_stretch_ratio = 5.6
+		options_left.alignment = BoxContainer.ALIGNMENT_END
+		options_left.add_theme_constant_override(&"separation", 6)
+
+		var head_r: HBoxContainer = HBoxContainer.new()
+		head_r.name = "CleanStageHeadRow"
+		head_r.add_theme_constant_override(&"separation", 12)
+		options_left.add_child(head_r)
+
+		_stage_info_code_label = Label.new()
+		_stage_info_code_label.add_theme_font_size_override(&"font_size", 13)
+		_stage_info_code_label.add_theme_color_override(&"font_color", Color(0.68, 0.64, 0.98, 0.95))
+		head_r.add_child(_stage_info_code_label)
+
+		_stage_info_name_label = Label.new()
+		_stage_info_name_label.add_theme_font_size_override(&"font_size", 28)
+		_stage_info_name_label.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 0.99))
+		head_r.add_child(_stage_info_name_label)
+
+		_stage_info_status_label = Label.new()
+		_stage_info_status_label.add_theme_font_size_override(&"font_size", 14)
+		head_r.add_child(_stage_info_status_label)
+
+		_stage_info_boss_label = Label.new()
+		_stage_info_boss_label.add_theme_font_size_override(&"font_size", 15)
+		_stage_info_boss_label.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.44, 0.96))
+		options_left.add_child(_stage_info_boss_label)
+
+		_stage_info_gimmick_label = Label.new()
+		_stage_info_gimmick_label.add_theme_font_size_override(&"font_size", 13)
+		_stage_info_gimmick_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.94, 0.84))
+		options_left.add_child(_stage_info_gimmick_label)
+
+	# 2. 在战场界面右下角放入「选定战场 · 选择模式 →」主按钮（与 Step 1 干员页视觉完全对齐）
+	var launch_right: VBoxContainer = launch_button.get_parent() as VBoxContainer
+	if launch_right != null:
+		launch_right.size_flags_stretch_ratio = 4.4
+		_stage_confirm_button = Button.new()
+		_stage_confirm_button.name = "StageConfirmButton"
+		_stage_confirm_button.custom_minimum_size = Vector2(320.0, 66.0)
+		_stage_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_stage_confirm_button.add_theme_font_size_override(&"font_size", 19)
+		_stage_confirm_button.text = "选定战场 · 选择模式  →"
+		_stage_confirm_button.pressed.connect(_on_stage_confirm_pressed)
+		launch_right.add_child(_stage_confirm_button)
+
+		_stage_confirm_sheen = Control.new()
+		_stage_confirm_sheen.name = "StageConfirmSheen"
+		_stage_confirm_sheen.clip_contents = true
+		_stage_confirm_sheen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_stage_confirm_sheen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stage_confirm_sheen.draw.connect(_on_sheen_draw.bind(_stage_confirm_sheen))
+		_stage_confirm_button.add_child(_stage_confirm_sheen)
+
+	# 3. 搭建居中半透明遮罩层，承载两步递进悬浮小窗（小窗 1：模式选择 → 小窗 2：加班热度）
+	_popup_backdrop = ColorRect.new()
+	_popup_backdrop.name = "PopupBackdrop"
+	_popup_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_popup_backdrop.color = Color(0.02, 0.03, 0.07, 0.78)
+	_popup_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_popup_backdrop.z_index = 100
+	_popup_backdrop.visible = false
+	root_control.add_child(_popup_backdrop)
+
+	var center_box: CenterContainer = CenterContainer.new()
+	center_box.name = "PopupCenterContainer"
+	center_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	_popup_backdrop.add_child(center_box)
+
+	_build_mode_select_modal(center_box)
+	_build_heat_select_modal(center_box)
+
+func _build_mode_select_modal(parent_center: CenterContainer) -> void:
+	_mode_modal_panel = PanelContainer.new()
+	_mode_modal_panel.name = "ModeSelectModal"
+	_mode_modal_panel.custom_minimum_size = Vector2(920.0, 0.0)
+	_mode_modal_panel.add_theme_stylebox_override(&"panel", _make_modal_shell_style(Color(0.28, 0.88, 1.0, 0.94)))
+	_mode_modal_panel.visible = false
+	parent_center.add_child(_mode_modal_panel)
+
+	var root_vb: VBoxContainer = VBoxContainer.new()
+	root_vb.add_theme_constant_override(&"separation", 20)
+	_mode_modal_panel.add_child(root_vb)
+
+	# 顶栏：小窗步骤标识 + 标题 + 干员/战场胶囊
+	var head_row: HBoxContainer = HBoxContainer.new()
+	head_row.add_theme_constant_override(&"separation", 14)
+	root_vb.add_child(head_row)
+
+	var title_col: VBoxContainer = VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override(&"separation", 3)
+	head_row.add_child(title_col)
+
+	var step_tag: Label = Label.new()
+	step_tag.text = "POPUP 01 / 02  ·  OPERATION CONFIG"
+	step_tag.add_theme_font_size_override(&"font_size", 12)
+	step_tag.add_theme_color_override(&"font_color", Color(0.38, 0.90, 1.0, 0.92))
+	title_col.add_child(step_tag)
+
+	var main_t: Label = Label.new()
+	main_t.text = "选择作战模式"
+	main_t.add_theme_font_size_override(&"font_size", 28)
+	main_t.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 1.0))
+	title_col.add_child(main_t)
+
+	var ctx_pill: PanelContainer = PanelContainer.new()
+	ctx_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctx_pill.add_theme_stylebox_override(&"panel", _make_glass_style(Color(0.09, 0.13, 0.24, 0.94), Color(0.42, 0.62, 0.92, 0.65), 1, 16, 16.0, 7.0))
+	head_row.add_child(ctx_pill)
+
+	_mode_modal_context_label = Label.new()
+	_mode_modal_context_label.add_theme_font_size_override(&"font_size", 14)
+	_mode_modal_context_label.add_theme_color_override(&"font_color", Color(0.92, 0.96, 1.0, 0.96))
+	ctx_pill.add_child(_mode_modal_context_label)
+
+	# 分割细线
+	var sep1: ColorRect = ColorRect.new()
+	sep1.custom_minimum_size = Vector2(0.0, 1.0)
+	sep1.color = Color(0.45, 0.62, 0.92, 0.22)
+	root_vb.add_child(sep1)
+
+	# 选项一：对局时长（3 分钟 / 10 分钟）
+	var dur_sec_vb: VBoxContainer = VBoxContainer.new()
+	dur_sec_vb.add_theme_constant_override(&"separation", 10)
+	root_vb.add_child(dur_sec_vb)
+
+	var dur_head: HBoxContainer = HBoxContainer.new()
+	dur_sec_vb.add_child(dur_head)
+
+	var dur_title: Label = Label.new()
+	dur_title.text = "⏱  选项一 · 对局时长  //  RUN DURATION"
+	dur_title.add_theme_font_size_override(&"font_size", 15)
+	dur_title.add_theme_color_override(&"font_color", Color(0.56, 0.90, 1.0, 0.98))
+	dur_head.add_child(dur_title)
+
+	_mode_duration_note_label = Label.new()
+	_mode_duration_note_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_duration_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mode_duration_note_label.add_theme_font_size_override(&"font_size", 13)
+	_mode_duration_note_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.96, 0.85))
+	dur_head.add_child(_mode_duration_note_label)
+
+	_mode_duration_box = HBoxContainer.new()
+	_mode_duration_box.add_theme_constant_override(&"separation", 14)
+	dur_sec_vb.add_child(_mode_duration_box)
+
+	if mode_quick_button != null and mode_quick_button.get_parent() != null:
+		mode_quick_button.reparent(_mode_duration_box, false)
+	if mode_standard_button != null and mode_standard_button.get_parent() != null:
+		mode_standard_button.reparent(_mode_duration_box, false)
+	_decorate_duration_card(mode_quick_button, RunConfig.RunDuration.MIN_3, "⚡ 3 分钟极速", "03:00 爽快冲刺 · 迅速发育迎战终局 Boss", Color(0.24, 0.92, 1.0, 1.0))
+	_decorate_duration_card(mode_standard_button, RunConfig.RunDuration.MIN_10, "🔥 10 分钟标准", "10:00 深度构筑 · 满编超进化与多轮黑市事件", Color(0.74, 0.50, 1.0, 1.0))
+
+	# 选项二：玩法模式（普通模式 / 纯粹武器模式 / BOSS 模式）
+	var gm_sec_vb: VBoxContainer = VBoxContainer.new()
+	gm_sec_vb.add_theme_constant_override(&"separation", 10)
+	root_vb.add_child(gm_sec_vb)
+
+	var gm_title: Label = Label.new()
+	gm_title.text = "⚔  选项二 · 玩法模式  //  GAMEPLAY MODE"
+	gm_title.add_theme_font_size_override(&"font_size", 15)
+	gm_title.add_theme_color_override(&"font_color", Color(0.34, 0.96, 0.70, 0.98))
+	gm_sec_vb.add_child(gm_title)
+
+	var gm_hbox: HBoxContainer = HBoxContainer.new()
+	gm_hbox.add_theme_constant_override(&"separation", 14)
+	gm_sec_vb.add_child(gm_hbox)
+
+	_mode_normal_button = Button.new()
+	_mode_normal_button.name = "ModeNormalButton"
+	_mode_normal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_normal_button.pressed.connect(_on_gameplay_mode_selected.bind(RunConfig.GameplayMode.NORMAL))
+	gm_hbox.add_child(_mode_normal_button)
+
 	_mode_weapon_pure_button = Button.new()
 	_mode_weapon_pure_button.name = "ModeWeaponPureButton"
-	_mode_weapon_pure_button.custom_minimum_size = Vector2(0.0, 68.0)
 	_mode_weapon_pure_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_weapon_pure_button.text = ""
-	_mode_weapon_pure_button.tooltip_text = "以武器与被动强化为主（绝技限 1 槽）！R21 子弹数+1 出现率大幅提升且上限升至 ×4 层！"
-	_mode_weapon_pure_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.WEAPON_PURE))
-	mode_hbox.add_child(_mode_weapon_pure_button)
+	_mode_weapon_pure_button.pressed.connect(_on_gameplay_mode_selected.bind(RunConfig.GameplayMode.WEAPON_PURE))
+	gm_hbox.add_child(_mode_weapon_pure_button)
 
 	_mode_boss_rush_button = Button.new()
 	_mode_boss_rush_button.name = "ModeBossRushButton"
-	_mode_boss_rush_button.custom_minimum_size = Vector2(0.0, 68.0)
 	_mode_boss_rush_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_boss_rush_button.text = ""
-	_mode_boss_rush_button.tooltip_text = "开局武器 Lv.3 + 5 连精选抽 + 120 金币！连战强化版三王（DDL → AI核心 → 暴走奶龙）冲击 SSS 绩效评级！"
-	_mode_boss_rush_button.pressed.connect(_on_mode_selected.bind(RunConfig.StageMode.BOSS_RUSH))
-	mode_hbox.add_child(_mode_boss_rush_button)
+	_mode_boss_rush_button.pressed.connect(_on_gameplay_mode_selected.bind(RunConfig.GameplayMode.BOSS_RUSH))
+	gm_hbox.add_child(_mode_boss_rush_button)
 
-func _upgrade_tactical_command_dock() -> void:
-	var options_left: VBoxContainer = mode_track.get_parent().get_parent() as VBoxContainer
-	if options_left == null:
-		return
-	# 1. 在 ModeTrack 上方插入清晰的「作战模式 // OPERATION MODE」战术标题栏与动态模式说明
-	var mode_header_row: HBoxContainer = HBoxContainer.new()
-	mode_header_row.name = "ModeSectionHeader"
-	mode_header_row.add_theme_constant_override(&"separation", 12)
-	var mode_title_l: Label = Label.new()
-	mode_title_l.text = "⚔  作战模式  //  OPERATION MODE"
-	mode_title_l.add_theme_font_size_override(&"font_size", 14)
-	mode_title_l.add_theme_color_override(&"font_color", Color(0.58, 0.90, 1.0, 0.98))
-	mode_header_row.add_child(mode_title_l)
+	_decorate_gameplay_card(
+		_mode_normal_button,
+		RunConfig.GameplayMode.NORMAL,
+		"🎯 普通模式",
+		"经典全卡池",
+		"武器、热梗绝技与遗物自由搭配，体验完整梗王肉鸽爽感。",
+		Color(0.32, 0.84, 1.0, 1.0)
+	)
+	_decorate_gameplay_card(
+		_mode_weapon_pure_button,
+		RunConfig.GameplayMode.WEAPON_PURE,
+		"⚔ 纯粹武器模式",
+		"武器被动 · 高率 R21",
+		"主打武器升阶与被动强化（绝技限 1 槽），R21 子弹+1 爆率大增且上限 ×4 层！",
+		Color(0.24, 0.96, 0.62, 1.0)
+	)
+	_decorate_gameplay_card(
+		_mode_boss_rush_button,
+		RunConfig.GameplayMode.BOSS_RUSH,
+		"👑 BOSS 模式",
+		"三王车轮战",
+		"开局 Lv.3 武器 + 5 连抽 + 120G，车轮连战强化版 DDL / AI核心 / 暴走奶龙！",
+		Color(1.0, 0.80, 0.24, 1.0)
+	)
 
-	_mode_desc_label = Label.new()
-	_mode_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_mode_desc_label.add_theme_font_size_override(&"font_size", 13)
-	_mode_desc_label.add_theme_color_override(&"font_color", Color(0.84, 0.90, 1.0, 0.90))
-	mode_header_row.add_child(_mode_desc_label)
-	options_left.add_child(mode_header_row)
-	options_left.move_child(mode_header_row, 0)
+	# 底部操作栏：返回选图 + 下一步 · 加班热度
+	var footer_r: HBoxContainer = HBoxContainer.new()
+	footer_r.add_theme_constant_override(&"separation", 16)
+	root_vb.add_child(footer_r)
 
-	# 2. 将 4 张模式按钮装潢成大气双行霓虹战术卡片（带左侧彩条 + 大字标题 + 副标 + 选中亮徽章）
-	_decorate_mode_card(mode_quick_button, RunConfig.StageMode.QUICK_3M, "⚡ 极速试玩", "03:00  爽快直面Boss", Color(0.24, 0.92, 1.0, 1.0))
-	_decorate_mode_card(mode_standard_button, RunConfig.StageMode.STANDARD_10M, "🔥 标准完整", "10:00  深度构筑发育", Color(0.74, 0.50, 1.0, 1.0))
-	_decorate_mode_card(_mode_weapon_pure_button, RunConfig.StageMode.WEAPON_PURE, "⚔ 纯粹武器流", "04:00  武器被动·高率R21", Color(0.24, 0.96, 0.62, 1.0))
-	_decorate_mode_card(_mode_boss_rush_button, RunConfig.StageMode.BOSS_RUSH, "👑 年终述职", "Boss Rush  三王车轮", Color(1.0, 0.80, 0.24, 1.0))
+	_mode_back_button = Button.new()
+	_mode_back_button.name = "ModeBackButton"
+	_mode_back_button.custom_minimum_size = Vector2(150.0, 54.0)
+	_mode_back_button.add_theme_font_size_override(&"font_size", 15)
+	_mode_back_button.text = "←  返回选图"
+	_mode_back_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		close_popups()
+	)
+	_apply_minimal_ghost_button(_mode_back_button, Color(0.74, 0.84, 0.96, 1.0), false, 12)
+	footer_r.add_child(_mode_back_button)
 
-	# 3. 将 HeatBadgeLabel 搬迁到专属高对比「加班热度」战术头栏，并附带悬停/激活实时词缀效果解读条
-	var heat_header_row: HBoxContainer = HBoxContainer.new()
-	heat_header_row.name = "HeatSectionHeader"
-	heat_header_row.add_theme_constant_override(&"separation", 12)
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_r.add_child(spacer)
 
-	var heat_title_l: Label = Label.new()
-	heat_title_l.text = "🔥  加班热度  //  HEAT OVERCLOCK"
-	heat_title_l.add_theme_font_size_override(&"font_size", 14)
-	heat_title_l.add_theme_color_override(&"font_color", Color(1.0, 0.72, 0.34, 0.98))
-	heat_header_row.add_child(heat_title_l)
+	_mode_next_button = Button.new()
+	_mode_next_button.name = "ModeNextButton"
+	_mode_next_button.custom_minimum_size = Vector2(280.0, 58.0)
+	_mode_next_button.add_theme_font_size_override(&"font_size", 18)
+	_mode_next_button.text = "下一步 · 加班热度  →"
+	_mode_next_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		open_heat_popup()
+	)
+	footer_r.add_child(_mode_next_button)
 
-	_heat_desc_label = Label.new()
-	_heat_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_heat_desc_label.clip_text = true
-	_heat_desc_label.add_theme_font_size_override(&"font_size", 13)
-	_heat_desc_label.add_theme_color_override(&"font_color", Color(0.86, 0.91, 1.0, 0.88))
-	_heat_desc_label.text = "点击下方词缀叠加挑战难度 · 每启用 1 项结算金币 +25%"
-	heat_header_row.add_child(_heat_desc_label)
+func _build_heat_select_modal(parent_center: CenterContainer) -> void:
+	_heat_modal_panel = PanelContainer.new()
+	_heat_modal_panel.name = "HeatSelectModal"
+	_heat_modal_panel.custom_minimum_size = Vector2(920.0, 0.0)
+	_heat_modal_panel.add_theme_stylebox_override(&"panel", _make_modal_shell_style(Color(1.0, 0.62, 0.24, 0.96)))
+	_heat_modal_panel.visible = false
+	parent_center.add_child(_heat_modal_panel)
+
+	var root_vb: VBoxContainer = VBoxContainer.new()
+	root_vb.add_theme_constant_override(&"separation", 16)
+	_heat_modal_panel.add_child(root_vb)
+
+	# 顶栏：步骤标识 + 加班热度主标题 + 发光 HEAT 金币加成胶囊
+	var head_row: HBoxContainer = HBoxContainer.new()
+	head_row.add_theme_constant_override(&"separation", 16)
+	root_vb.add_child(head_row)
+
+	var title_col: VBoxContainer = VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override(&"separation", 3)
+	head_row.add_child(title_col)
+
+	var step_tag: Label = Label.new()
+	step_tag.text = "POPUP 02 / 02  ·  HEAT OVERCLOCK"
+	step_tag.add_theme_font_size_override(&"font_size", 12)
+	step_tag.add_theme_color_override(&"font_color", Color(1.0, 0.74, 0.34, 0.96))
+	title_col.add_child(step_tag)
+
+	var main_t: Label = Label.new()
+	main_t.text = "🔥 加班热度加压"
+	main_t.add_theme_font_size_override(&"font_size", 28)
+	main_t.add_theme_color_override(&"font_color", Color(0.99, 0.99, 1.0, 1.0))
+	title_col.add_child(main_t)
+
+	_heat_modal_recap_label = Label.new()
+	_heat_modal_recap_label.add_theme_font_size_override(&"font_size", 13)
+	_heat_modal_recap_label.add_theme_color_override(&"font_color", Color(0.76, 0.86, 0.98, 0.90))
+	title_col.add_child(_heat_modal_recap_label)
 
 	_heat_badge_pill = PanelContainer.new()
 	_heat_badge_pill.name = "HeatBadgePill"
-	heat_header_row.add_child(_heat_badge_pill)
+	_heat_badge_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_row.add_child(_heat_badge_pill)
 	if heat_badge_label != null and heat_badge_label.get_parent() != null:
 		heat_badge_label.reparent(_heat_badge_pill, false)
-	options_left.add_child(heat_header_row)
-	options_left.move_child(heat_header_row, heat_chips_row.get_index())
+		heat_badge_label.add_theme_font_size_override(&"font_size", 17)
 
-	# 4. 为 HeatChipsRow 套上与 ModeTrack 呼应的深邃战术底框（暖琥珀顶边），让底部指挥台整体大气浑然一体
-	var heat_track: PanelContainer = PanelContainer.new()
-	heat_track.name = "HeatTrack"
-	var heat_sb: StyleBoxFlat = StyleBoxFlat.new()
-	heat_sb.bg_color = Color(0.048, 0.060, 0.120, 0.90)
-	heat_sb.border_color = Color(0.92, 0.56, 0.24, 0.48)
-	heat_sb.border_width_left = 1
-	heat_sb.border_width_right = 1
-	heat_sb.border_width_bottom = 1
-	heat_sb.border_width_top = 2
-	heat_sb.set_corner_radius_all(14)
-	heat_sb.content_margin_left = 12.0
-	heat_sb.content_margin_right = 12.0
-	heat_sb.content_margin_top = 10.0
-	heat_sb.content_margin_bottom = 10.0
-	heat_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
-	heat_sb.shadow_size = 16
-	heat_sb.shadow_offset = Vector2(0.0, 5.0)
-	heat_track.add_theme_stylebox_override(&"panel", heat_sb)
-	var heat_idx: int = heat_chips_row.get_index()
-	options_left.add_child(heat_track)
-	options_left.move_child(heat_track, heat_idx)
-	heat_chips_row.reparent(heat_track, false)
+	# 提示行（同时兼容 get_heat_desc_text()）
+	_heat_desc_label = Label.new()
+	_heat_desc_label.add_theme_font_size_override(&"font_size", 13)
+	_heat_desc_label.add_theme_color_override(&"font_color", Color(0.84, 0.90, 1.0, 0.90))
+	_heat_desc_label.text = "点击下方词缀自由叠加挑战难度（可不选直接开打）· 每启用 1 项结算金币额外 +25%"
+	root_vb.add_child(_heat_desc_label)
 
-func _decorate_mode_card(btn: Button, mode: RunConfig.StageMode, title_txt: String, sub_txt: String, accent: Color) -> void:
+	# 5 条全宽大字词缀卡片列表
+	_heat_modal_list = VBoxContainer.new()
+	_heat_modal_list.name = "HeatModalList"
+	_heat_modal_list.add_theme_constant_override(&"separation", 10)
+	root_vb.add_child(_heat_modal_list)
+
+	# 底部栏：返回重选模式 + 清空词缀 + 开始出击（复用的 launch_button）
+	var footer_r: HBoxContainer = HBoxContainer.new()
+	footer_r.add_theme_constant_override(&"separation", 12)
+	root_vb.add_child(footer_r)
+
+	_heat_back_button = Button.new()
+	_heat_back_button.name = "HeatBackButton"
+	_heat_back_button.custom_minimum_size = Vector2(168.0, 56.0)
+	_heat_back_button.add_theme_font_size_override(&"font_size", 15)
+	_heat_back_button.text = "←  重选模式"
+	_heat_back_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		open_mode_popup()
+	)
+	_apply_minimal_ghost_button(_heat_back_button, Color(0.74, 0.84, 0.96, 1.0), false, 12)
+	footer_r.add_child(_heat_back_button)
+
+	_heat_clear_button = Button.new()
+	_heat_clear_button.name = "HeatClearButton"
+	_heat_clear_button.custom_minimum_size = Vector2(128.0, 56.0)
+	_heat_clear_button.add_theme_font_size_override(&"font_size", 14)
+	_heat_clear_button.text = "↺ 清空词缀"
+	_heat_clear_button.pressed.connect(func() -> void:
+		RunConfig.clear_heat_affixes()
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		refresh_view()
+	)
+	_apply_minimal_ghost_button(_heat_clear_button, Color(1.0, 0.62, 0.32, 1.0), false, 12)
+	footer_r.add_child(_heat_clear_button)
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_r.add_child(spacer)
+
+	if launch_button != null and launch_button.get_parent() != null:
+		launch_button.reparent(footer_r, false)
+		launch_button.custom_minimum_size = Vector2(290.0, 62.0)
+		launch_button.add_theme_font_size_override(&"font_size", 20)
+
+func _decorate_duration_card(btn: Button, dur: RunConfig.RunDuration, title_txt: String, sub_txt: String, accent: Color) -> void:
 	if btn == null:
 		return
 	btn.text = ""
 	btn.clip_contents = true
-	btn.custom_minimum_size = Vector2(0.0, 68.0)
-
-	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override(&"margin_left", 14)
-	margin.add_theme_constant_override(&"margin_right", 10)
-	margin.add_theme_constant_override(&"margin_top", 8)
-	margin.add_theme_constant_override(&"margin_bottom", 8)
-	btn.add_child(margin)
+	btn.custom_minimum_size = Vector2(0.0, 82.0)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var stripe: ColorRect = ColorRect.new()
 	stripe.anchor_bottom = 1.0
-	stripe.offset_left = 0.0
-	stripe.offset_top = 0.0
-	stripe.offset_right = 5.0
-	stripe.offset_bottom = 0.0
+	stripe.offset_right = 6.0
 	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stripe.color = accent
 	btn.add_child(stripe)
 
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override(&"margin_left", 18)
+	margin.add_theme_constant_override(&"margin_right", 14)
+	margin.add_theme_constant_override(&"margin_top", 10)
+	margin.add_theme_constant_override(&"margin_bottom", 10)
+	btn.add_child(margin)
+
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override(&"separation", 3)
+	vb.add_theme_constant_override(&"separation", 5)
 	margin.add_child(vb)
 
 	var top_r: HBoxContainer = HBoxContainer.new()
@@ -829,28 +1197,96 @@ func _decorate_mode_card(btn: Button, mode: RunConfig.StageMode, title_txt: Stri
 	var t_lbl: Label = Label.new()
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t_lbl.add_theme_font_size_override(&"font_size", 16)
-	t_lbl.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 1.0))
+	t_lbl.add_theme_font_size_override(&"font_size", 19)
 	t_lbl.text = title_txt
 	top_r.add_child(t_lbl)
 
 	var pill_l: Label = Label.new()
 	pill_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill_l.add_theme_font_size_override(&"font_size", 11)
+	pill_l.add_theme_font_size_override(&"font_size", 13)
 	pill_l.text = "● 已选"
 	top_r.add_child(pill_l)
 
 	var s_lbl: Label = Label.new()
 	s_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	s_lbl.add_theme_font_size_override(&"font_size", 12)
+	s_lbl.add_theme_font_size_override(&"font_size", 13)
 	s_lbl.text = sub_txt
 	vb.add_child(s_lbl)
 
-	_mode_card_widgets[int(mode)] = {
+	_duration_card_widgets[int(dur)] = {
 		"btn": btn,
 		"stripe": stripe,
 		"title": t_lbl,
 		"sub": s_lbl,
+		"pill": pill_l,
+		"accent": accent,
+	}
+
+func _decorate_gameplay_card(btn: Button, gmode: RunConfig.GameplayMode, title_txt: String, tag_txt: String, desc_txt: String, accent: Color) -> void:
+	if btn == null:
+		return
+	btn.text = ""
+	btn.clip_contents = true
+	btn.custom_minimum_size = Vector2(0.0, 128.0)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var stripe: ColorRect = ColorRect.new()
+	stripe.anchor_bottom = 1.0
+	stripe.offset_right = 6.0
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stripe.color = accent
+	btn.add_child(stripe)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override(&"margin_left", 16)
+	margin.add_theme_constant_override(&"margin_right", 14)
+	margin.add_theme_constant_override(&"margin_top", 12)
+	margin.add_theme_constant_override(&"margin_bottom", 12)
+	btn.add_child(margin)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override(&"separation", 6)
+	margin.add_child(vb)
+
+	var top_r: HBoxContainer = HBoxContainer.new()
+	top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_r)
+
+	var t_lbl: Label = Label.new()
+	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t_lbl.add_theme_font_size_override(&"font_size", 18)
+	t_lbl.text = title_txt
+	top_r.add_child(t_lbl)
+
+	var pill_l: Label = Label.new()
+	pill_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_l.add_theme_font_size_override(&"font_size", 12)
+	pill_l.text = "● 已选"
+	top_r.add_child(pill_l)
+
+	var tag_l: Label = Label.new()
+	tag_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_l.add_theme_font_size_override(&"font_size", 12)
+	tag_l.text = tag_txt
+	vb.add_child(tag_l)
+
+	var d_lbl: Label = Label.new()
+	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_lbl.add_theme_font_size_override(&"font_size", 12)
+	d_lbl.text = desc_txt
+	vb.add_child(d_lbl)
+
+	_gameplay_card_widgets[int(gmode)] = {
+		"btn": btn,
+		"stripe": stripe,
+		"title": t_lbl,
+		"tag": tag_l,
+		"desc": d_lbl,
 		"pill": pill_l,
 		"accent": accent,
 	}
@@ -1179,9 +1615,10 @@ func _build_stage_cards() -> void:
 func _build_heat_chips() -> void:
 	_heat_buttons.clear()
 	_heat_card_widgets.clear()
-	if heat_chips_row == null:
+	var target_parent: Node = _heat_modal_list if _heat_modal_list != null else heat_chips_row
+	if target_parent == null:
 		return
-	for child: Node in heat_chips_row.get_children():
+	for child: Node in target_parent.get_children():
 		child.free()
 	var icons: Dictionary = {
 		"swarm_overload": "👾",
@@ -1195,7 +1632,7 @@ func _build_heat_chips() -> void:
 		var accent: Color = spec.get("accent", Color(1.0, 0.56, 0.36, 1.0)) as Color
 		var btn: Button = Button.new()
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, 56.0)
+		btn.custom_minimum_size = Vector2(0.0, 58.0)
 		btn.clip_contents = true
 		btn.text = ""
 		btn.tooltip_text = "%s：%s" % [String(spec.get("name", aid)), String(spec.get("desc", ""))]
@@ -1207,7 +1644,7 @@ func _build_heat_chips() -> void:
 		stripe.anchor_bottom = 1.0
 		stripe.offset_left = 0.0
 		stripe.offset_top = 0.0
-		stripe.offset_right = 4.0
+		stripe.offset_right = 5.0
 		stripe.offset_bottom = 0.0
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stripe.color = accent
@@ -1216,51 +1653,61 @@ func _build_heat_chips() -> void:
 		var mg: MarginContainer = MarginContainer.new()
 		mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mg.add_theme_constant_override(&"margin_left", 12)
-		mg.add_theme_constant_override(&"margin_right", 10)
-		mg.add_theme_constant_override(&"margin_top", 6)
-		mg.add_theme_constant_override(&"margin_bottom", 6)
+		mg.add_theme_constant_override(&"margin_left", 18)
+		mg.add_theme_constant_override(&"margin_right", 16)
+		mg.add_theme_constant_override(&"margin_top", 8)
+		mg.add_theme_constant_override(&"margin_bottom", 8)
 		btn.add_child(mg)
 
-		var vb: VBoxContainer = VBoxContainer.new()
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.add_theme_constant_override(&"separation", 2)
-		mg.add_child(vb)
-
-		var top_r: HBoxContainer = HBoxContainer.new()
-		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_child(top_r)
+		var row: HBoxContainer = HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override(&"separation", 16)
+		mg.add_child(row)
 
 		var name_l: Label = Label.new()
-		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_l.custom_minimum_size = Vector2(150.0, 0.0)
+		name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_l.add_theme_font_size_override(&"font_size", 14)
-		name_l.text = "%s %s" % [String(icons.get(aid, "🔥")), String(spec.get("short_label", aid))]
-		top_r.add_child(name_l)
+		name_l.add_theme_font_size_override(&"font_size", 16)
+		name_l.text = "%s  %s" % [String(icons.get(aid, "🔥")), String(spec.get("name", aid))]
+		row.add_child(name_l)
 
-		var dot_l: Label = Label.new()
-		dot_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot_l.add_theme_font_size_override(&"font_size", 12)
-		dot_l.text = "○"
-		top_r.add_child(dot_l)
+		var desc_l: Label = Label.new()
+		desc_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		desc_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc_l.add_theme_font_size_override(&"font_size", 14)
+		var raw_desc: String = String(spec.get("desc", ""))
+		desc_l.text = raw_desc.replace("（结算金币 +25%）", "")
+		row.add_child(desc_l)
 
 		var sub_l: Label = Label.new()
+		sub_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sub_l.add_theme_font_size_override(&"font_size", 11)
+		sub_l.add_theme_font_size_override(&"font_size", 13)
 		sub_l.text = "+25% 金币"
-		vb.add_child(sub_l)
+		row.add_child(sub_l)
 
-		heat_chips_row.add_child(btn)
+		var dot_l: Label = Label.new()
+		dot_l.custom_minimum_size = Vector2(82.0, 0.0)
+		dot_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		dot_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot_l.add_theme_font_size_override(&"font_size", 13)
+		dot_l.text = "○ 未启用"
+		row.add_child(dot_l)
+
+		target_parent.add_child(btn)
 		_heat_buttons[aid] = btn
 		_heat_card_widgets[aid] = {
 			"btn": btn,
 			"stripe": stripe,
 			"name": name_l,
+			"desc_label": desc_l,
 			"dot": dot_l,
 			"sub": sub_l,
 			"accent": accent,
-			"desc": "%s：%s" % [String(spec.get("name", aid)), String(spec.get("desc", ""))],
+			"desc": "%s：%s" % [String(spec.get("name", aid)), raw_desc],
 		}
 
 func _layout_char_cards() -> void:
@@ -1431,6 +1878,7 @@ func _refresh_character_panel() -> void:
 func _refresh_stage_panel() -> void:
 	var active_idx: int = _find_stage_index(_preview_stage)
 	var stage_accent: Color = _stage_palette_accent(_preview_stage)
+	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 	for sv: _StageCardView in _stage_cards:
 		var s_unlocked: bool = SaveManager.is_stage_unlocked(sv.stage_key)
 		if s_unlocked:
@@ -1442,61 +1890,132 @@ func _refresh_stage_panel() -> void:
 
 	var cur_key: String = RunConfig.get_stage_key(_preview_stage)
 	var cur_unlocked: bool = SaveManager.is_stage_unlocked(cur_key)
+
+	# 刷新战场页左下角极简地图简报
+	if _stage_info_code_label != null:
+		_stage_info_code_label.text = "SECTOR 0%d" % (active_idx + 1)
+		_stage_info_code_label.add_theme_color_override(&"font_color", stage_accent)
+	if _stage_info_name_label != null:
+		_stage_info_name_label.text = _short_stage_name(_preview_stage, String(scfg.get("name", "")))
+	if _stage_info_status_label != null:
+		if cur_unlocked:
+			_stage_info_status_label.text = "·  已就绪"
+			_stage_info_status_label.add_theme_color_override(&"font_color", Color(0.96, 0.88, 0.54, 0.92))
+		else:
+			_stage_info_status_label.text = "·  未解锁（需 %d G）" % int(scfg.get("unlock_cost", 0))
+			_stage_info_status_label.add_theme_color_override(&"font_color", Color(0.96, 0.62, 0.66, 0.90))
+	if _stage_info_boss_label != null:
+		_stage_info_boss_label.text = "终局 Boss：%s" % String(scfg.get("boss_name", ""))
+	if _stage_info_gimmick_label != null:
+		_stage_info_gimmick_label.text = "战场特性：%s" % String(scfg.get("theme", _short_stage_gimmick(_preview_stage)))
+
+	# 刷新战场页主确认按钮（选定地图 → 弹出模式小窗；未解锁则先解锁）
+	if _stage_confirm_button != null:
+		if cur_unlocked:
+			_stage_confirm_button.text = "选定战场 · 选择模式  →"
+			_stage_confirm_button.disabled = false
+			_apply_primary_cta_style(_stage_confirm_button, stage_accent, true)
+		else:
+			var cost: int = int(scfg.get("unlock_cost", 0))
+			var can_buy: bool = SaveManager.total_gold >= cost
+			_stage_confirm_button.text = "解锁战场 · %d G" % cost
+			_stage_confirm_button.disabled = not can_buy
+			_apply_primary_cta_style(_stage_confirm_button, Color(0.98, 0.82, 0.36, 1.0), can_buy)
+
+	# 刷新小窗 2 的最终出击按钮样式
 	if RunConfig.is_boss_rush_mode():
 		launch_button.text = "👑 迎 战 三 王 述 职"
 		launch_button.disabled = false
 		_apply_primary_cta_style(launch_button, Color(1.0, 0.82, 0.26, 1.0), true)
-	elif RunConfig.is_weapon_pure_mode() and cur_unlocked:
+	elif RunConfig.is_weapon_pure_mode():
 		launch_button.text = "⚔ 武器流空降出击"
 		launch_button.disabled = false
 		_apply_primary_cta_style(launch_button, Color(0.28, 0.96, 0.66, 1.0), true)
-	elif cur_unlocked:
-		launch_button.text = "开 始 出 击"
+	else:
+		launch_button.text = "⚡ 开 始 出 击"
 		launch_button.disabled = false
 		_apply_primary_cta_style(launch_button, stage_accent, true)
-	else:
-		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
-		var cost: int = int(scfg.get("unlock_cost", 0))
-		var can_buy: bool = SaveManager.total_gold >= cost
-		launch_button.text = "解锁战场 · %d G" % cost
-		launch_button.disabled = not can_buy
-		_apply_primary_cta_style(launch_button, Color(0.98, 0.82, 0.36, 1.0), can_buy)
 
-	stage_drag_hint.text = "←  左右拖动切换战场（%d / %d）  →" % [active_idx + 1, _stage_cards.size()]
+	stage_drag_hint.text = "←  左右拖动或点击战场卡片选择（%d / %d）  →" % [active_idx + 1, _stage_cards.size()]
 	for i: int in range(_stage_dots.size()):
 		var is_cur: bool = i == active_idx
 		_stage_dots[i].custom_minimum_size = Vector2(28.0 if is_cur else 12.0, 3.0)
 		_stage_dots[i].color = stage_accent if is_cur else Color(1.0, 1.0, 1.0, 0.20)
 
 func _refresh_mode_segments() -> void:
-	var mode_descs: Dictionary = {
-		int(RunConfig.StageMode.QUICK_3M): "3 分钟紧凑快节奏 · 迅速成长迎战关卡终局 Boss",
-		int(RunConfig.StageMode.STANDARD_10M): "10 分钟完整成长曲线 · 体验满编超进化与多轮黑市事件",
-		int(RunConfig.StageMode.WEAPON_PURE): "武器与被动主导（自动绝技限 1 槽）· R21 子弹+1 爆率大增且可叠至 ×4 层！",
-		int(RunConfig.StageMode.BOSS_RUSH): "起手武器 Lv.3 + 5 连抽 + 120G · 车轮连战强化版三王冲击 SSS 评级！",
-	}
-	if _mode_desc_label != null:
-		_mode_desc_label.text = String(mode_descs.get(int(RunConfig.selected_mode), ""))
-	for mode_k: Variant in _mode_card_widgets.keys():
-		var m_int: int = int(mode_k)
-		var info: Dictionary = _mode_card_widgets[m_int] as Dictionary
+	var gmode: RunConfig.GameplayMode = RunConfig.get_gameplay_mode()
+	var is_10m: bool = RunConfig.is_10m_duration()
+	var is_boss_rush: bool = (gmode == RunConfig.GameplayMode.BOSS_RUSH)
+
+	if _mode_modal_context_label != null:
+		var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		_mode_modal_context_label.text = "%s  ·  %s" % [
+			String(ccfg.get("name", "林加班")),
+			_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
+		]
+
+	if _mode_duration_note_label != null:
+		if is_boss_rush:
+			_mode_duration_note_label.text = "👑 BOSS 模式采用三王车轮战计时，不受 3/10 分钟倒计时限制"
+			_mode_duration_note_label.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.36, 0.96))
+		else:
+			_mode_duration_note_label.text = "当前时长：%s · 适用于普通模式与纯粹武器模式" % RunConfig.get_duration_short_label()
+			_mode_duration_note_label.add_theme_color_override(&"font_color", Color(0.76, 0.86, 0.98, 0.88))
+
+	if _mode_duration_box != null:
+		_mode_duration_box.modulate.a = 0.48 if is_boss_rush else 1.0
+
+	for dur_k: Variant in _duration_card_widgets.keys():
+		var d_int: int = int(dur_k)
+		var info: Dictionary = _duration_card_widgets[d_int] as Dictionary
 		var btn: Button = info.get("btn", null) as Button
 		var stripe: ColorRect = info.get("stripe", null) as ColorRect
 		var t_lbl: Label = info.get("title", null) as Label
 		var s_lbl: Label = info.get("sub", null) as Label
 		var pill_l: Label = info.get("pill", null) as Label
-		var accent: Color = info.get("accent", Color(0.32, 0.88, 1.0, 1.0)) as Color
-		var active: bool = (int(RunConfig.selected_mode) == m_int)
-		_apply_tactical_card_button_style(btn, accent, active, 11)
+		var accent: Color = info.get("accent", Color(0.24, 0.92, 1.0, 1.0)) as Color
+		var active: bool = (d_int == int(RunConfig.RunDuration.MIN_10)) == is_10m
+		_apply_tactical_card_button_style(btn, accent, active and not is_boss_rush, 12)
+		if stripe != null:
+			stripe.color = accent if (active and not is_boss_rush) else Color(accent.r, accent.g, accent.b, 0.46)
+		if t_lbl != null:
+			t_lbl.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if active else Color(0.88, 0.93, 1.0, 0.90))
+		if s_lbl != null:
+			s_lbl.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.35) if active else Color(0.72, 0.80, 0.92, 0.86))
+		if pill_l != null:
+			pill_l.visible = active and not is_boss_rush
+			pill_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25))
+
+	var next_accent: Color = Color(0.32, 0.84, 1.0, 1.0)
+	for gm_k: Variant in _gameplay_card_widgets.keys():
+		var g_int: int = int(gm_k)
+		var info: Dictionary = _gameplay_card_widgets[g_int] as Dictionary
+		var btn: Button = info.get("btn", null) as Button
+		var stripe: ColorRect = info.get("stripe", null) as ColorRect
+		var t_lbl: Label = info.get("title", null) as Label
+		var tag_l: Label = info.get("tag", null) as Label
+		var d_lbl: Label = info.get("desc", null) as Label
+		var pill_l: Label = info.get("pill", null) as Label
+		var accent: Color = info.get("accent", Color(0.32, 0.84, 1.0, 1.0)) as Color
+		var active: bool = (g_int == int(gmode))
+		if active:
+			next_accent = accent
+		_apply_tactical_card_button_style(btn, accent, active, 12)
 		if stripe != null:
 			stripe.color = accent if active else Color(accent.r, accent.g, accent.b, 0.48)
 		if t_lbl != null:
 			t_lbl.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if active else Color(0.90, 0.94, 1.0, 0.92))
-		if s_lbl != null:
-			s_lbl.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.35) if active else Color(0.72, 0.78, 0.90, 0.86))
+		if tag_l != null:
+			tag_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.22) if active else Color(accent.r, accent.g, accent.b, 0.82))
+		if d_lbl != null:
+			d_lbl.add_theme_color_override(&"font_color", Color(0.94, 0.97, 1.0, 0.94) if active else Color(0.74, 0.80, 0.92, 0.84))
 		if pill_l != null:
 			pill_l.visible = active
 			pill_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25))
+
+	if _mode_next_button != null:
+		_apply_primary_cta_style(_mode_next_button, next_accent, true)
 
 func _refresh_heat_chips() -> void:
 	var heat_lv: int = RunConfig.get_heat_level()
@@ -1510,11 +2029,25 @@ func _refresh_heat_chips() -> void:
 	if _heat_badge_pill != null:
 		var pill_bg: Color = Color(0.32, 0.12, 0.08, 0.96) if heat_lv > 0 else Color(0.09, 0.13, 0.24, 0.94)
 		var pill_bd: Color = Color(1.0, 0.64, 0.20, 0.98) if heat_lv > 0 else Color(0.42, 0.56, 0.82, 0.75)
-		var pill_sb: StyleBoxFlat = _make_glass_style(pill_bg, pill_bd, 2 if heat_lv > 0 else 1, 14, 14.0, 4.0)
+		var pill_sb: StyleBoxFlat = _make_glass_style(pill_bg, pill_bd, 2 if heat_lv > 0 else 1, 16, 16.0, 6.0)
 		if heat_lv > 0:
-			pill_sb.shadow_color = Color(1.0, 0.50, 0.14, 0.42)
-			pill_sb.shadow_size = 12
+			pill_sb.shadow_color = Color(1.0, 0.50, 0.14, 0.44)
+			pill_sb.shadow_size = 14
 		_heat_badge_pill.add_theme_stylebox_override(&"panel", pill_sb)
+
+	if _heat_modal_recap_label != null:
+		var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		var mode_part: String = "BOSS 模式 · 三王车轮战" if RunConfig.is_boss_rush_mode() else ("%s · %s" % [RunConfig.get_duration_short_label(), RunConfig.get_gameplay_mode_short_label()])
+		_heat_modal_recap_label.text = "已选配置：%s  ·  %s  ·  %s" % [
+			String(ccfg.get("name", "林加班")),
+			_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
+			mode_part,
+		]
+
+	if _heat_clear_button != null:
+		_heat_clear_button.disabled = (heat_lv == 0)
+		_heat_clear_button.modulate.a = 1.0 if heat_lv > 0 else 0.45
 
 	for spec: Dictionary in RunConfig.HEAT_AFFIX_CATALOG:
 		var aid: String = String(spec.get("id", ""))
@@ -1524,21 +2057,24 @@ func _refresh_heat_chips() -> void:
 		var btn: Button = info.get("btn", null) as Button
 		var stripe: ColorRect = info.get("stripe", null) as ColorRect
 		var name_l: Label = info.get("name", null) as Label
+		var desc_l: Label = info.get("desc_label", null) as Label
 		var dot_l: Label = info.get("dot", null) as Label
 		var sub_l: Label = info.get("sub", null) as Label
 		var accent: Color = info.get("accent", Color(1.0, 0.56, 0.36, 1.0)) as Color
 		var active: bool = RunConfig.has_heat_affix(aid)
-		_apply_tactical_card_button_style(btn, accent, active, 10)
+		_apply_tactical_card_button_style(btn, accent, active, 11)
 		if stripe != null:
-			stripe.color = accent if active else Color(accent.r, accent.g, accent.b, 0.44)
+			stripe.color = accent if active else Color(accent.r, accent.g, accent.b, 0.46)
 		if name_l != null:
-			name_l.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if active else Color(0.88, 0.93, 1.0, 0.94))
+			name_l.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if active else Color(0.92, 0.96, 1.0, 0.96))
+		if desc_l != null:
+			desc_l.add_theme_color_override(&"font_color", Color(0.96, 0.98, 1.0, 0.96) if active else Color(0.76, 0.83, 0.95, 0.88))
 		if dot_l != null:
-			dot_l.text = "●" if active else "○"
-			dot_l.add_theme_color_override(&"font_color", accent if active else Color(0.54, 0.62, 0.78, 0.70))
+			dot_l.text = "✓ 已启用" if active else "○ 未启用"
+			dot_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25) if active else Color(0.58, 0.66, 0.82, 0.78))
 		if sub_l != null:
-			sub_l.text = "✓ 已启用 · +25%G" if active else "+25% 金币"
-			sub_l.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.42, 1.0) if active else Color(0.76, 0.82, 0.92, 0.78))
+			sub_l.text = "+25% 金币"
+			sub_l.add_theme_color_override(&"font_color", Color(1.0, 0.88, 0.42, 1.0) if active else Color(0.84, 0.82, 0.68, 0.82))
 	_refresh_heat_desc_label()
 
 func _refresh_heat_desc_label() -> void:
@@ -1557,8 +2093,8 @@ func _refresh_heat_desc_label() -> void:
 			_heat_desc_label.text = "已激活 %d 项词缀 · %s" % [heat_lv, String(linfo.get("desc", ""))]
 			_heat_desc_label.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.56, 0.96))
 			return
-	_heat_desc_label.text = "点击下方词缀自由加压 · 每启用 1 项结算金币 +25%"
-	_heat_desc_label.add_theme_color_override(&"font_color", Color(0.78, 0.85, 0.96, 0.84))
+	_heat_desc_label.text = "点击下方词缀自由叠加挑战难度（可不选直接开打）· 每启用 1 项结算金币额外 +25%"
+	_heat_desc_label.add_theme_color_override(&"font_color", Color(0.78, 0.85, 0.96, 0.88))
 
 func _on_heat_chip_hovered(affix_id: String) -> void:
 	_hovered_heat_id = affix_id
@@ -1581,26 +2117,22 @@ func _refresh_brief_summary() -> void:
 		if SaveManager.best_boss_rush_sec > 0.0:
 			var b_sec: int = int(roundf(SaveManager.best_boss_rush_sec))
 			best_str = "  ·  最快纪录 %02d:%02d" % [b_sec / 60, b_sec % 60]
-		brief_hint_label.text = "%s  ·  年终述职三王车轮战（武器Lv.3+5连抽 · 切图+中场黑市）%s%s" % [
+		brief_hint_label.text = "%s  ·  BOSS 模式（三王车轮战）%s%s" % [
 			String(ccfg.get("name", "林加班")),
 			best_str,
 			suffix,
 		]
 		return
-	var pace_str: String = "10:00"
-	if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M:
-		pace_str = "03:00"
-	elif RunConfig.selected_mode == RunConfig.StageMode.WEAPON_PURE:
-		pace_str = "纯粹武器流 04:00"
-	brief_hint_label.text = "%s  ·  %s  ·  %s%s" % [
+	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s" % [
 		String(ccfg.get("name", "林加班")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
-		pace_str,
+		RunConfig.get_duration_short_label(),
+		RunConfig.get_gameplay_mode_short_label(),
 		suffix,
 	]
 
 func _on_carousel_gui_input(event: InputEvent, step: SelectStep) -> void:
-	if not _is_open or step != _active_step:
+	if not _is_open or step != _active_step or _popup_stage != PopupStage.NONE:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -1629,6 +2161,8 @@ func _on_carousel_gui_input(event: InputEvent, step: SelectStep) -> void:
 						_step_carousel(step, -1)
 					elif dx_center > card_w * 0.52:
 						_step_carousel(step, 1)
+					elif step == SelectStep.STAGE:
+						_on_stage_confirm_pressed()
 				else:
 					finish_carousel_drag(_drag_velocity_x, false, int(step))
 			get_viewport().set_input_as_handled()
@@ -1687,7 +2221,13 @@ func _sync_preview_from_stage_scroll(use_target: bool) -> void:
 		refresh_view()
 
 func _on_top_back_pressed() -> void:
-	if _active_step == SelectStep.STAGE:
+	if _popup_stage == PopupStage.HEAT_SELECT:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		open_mode_popup()
+	elif _popup_stage == PopupStage.MODE_SELECT:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		close_popups()
+	elif _active_step == SelectStep.STAGE:
 		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 		show_step(SelectStep.CHARACTER)
 	else:
@@ -1707,6 +2247,20 @@ func _on_char_primary_pressed() -> void:
 		AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
 		refresh_view()
 
+func _on_stage_confirm_pressed() -> void:
+	var skey: String = RunConfig.get_stage_key(_preview_stage)
+	if not SaveManager.is_stage_unlocked(skey):
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		var cost: int = int(scfg.get("unlock_cost", 0))
+		if SaveManager.try_unlock_stage(skey, cost):
+			RunConfig.selected_stage = _preview_stage
+			AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
+			refresh_view()
+		return
+	RunConfig.selected_stage = _preview_stage
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	open_mode_popup()
+
 func _on_stage_primary_pressed() -> void:
 	if not RunConfig.is_boss_rush_mode():
 		var skey: String = RunConfig.get_stage_key(_preview_stage)
@@ -1721,13 +2275,24 @@ func _on_stage_primary_pressed() -> void:
 		RunConfig.selected_stage = _preview_stage
 	_ensure_valid_selection()
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
+	_set_popup_stage(PopupStage.NONE, false)
 	_is_open = false
 	_is_dragging = false
 	root_control.visible = false
 	launch_requested.emit()
 
+func _on_duration_selected(dur: RunConfig.RunDuration) -> void:
+	RunConfig.set_duration(dur)
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	refresh_view()
+
+func _on_gameplay_mode_selected(gmode: RunConfig.GameplayMode) -> void:
+	RunConfig.set_gameplay_mode(gmode)
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	refresh_view()
+
 func _on_mode_selected(mode: RunConfig.StageMode) -> void:
-	RunConfig.selected_mode = mode
+	RunConfig.set_mode(mode)
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	refresh_view()
 

@@ -221,5 +221,5 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) ->
 		var eb: EnemyBase = enemy as EnemyBase
 		if eb.enemy_data != null and eb.enemy_data.is_elite:
 			is_elite = true
-	var normal_gain: float = KILL_ENERGY_NORMAL_QUICK if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M else KILL_ENERGY_NORMAL
+	var normal_gain: float = KILL_ENERGY_NORMAL if RunConfig.is_10m_duration() else KILL_ENERGY_NORMAL_QUICK
 	add_energy(KILL_ENERGY_ELITE if is_elite else normal_gain)

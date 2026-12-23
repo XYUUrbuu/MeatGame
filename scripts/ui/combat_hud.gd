@@ -1319,11 +1319,8 @@ func _refresh_stage_and_boss_bars() -> void:
 				_stage_panel_style.bg_color = Color(0.06, 0.07, 0.13, 0.84)
 				_stage_panel_style.border_color = Color(0.32, 0.78, 0.96, 0.76)
 			if _stage_title_label != null:
-				var mode_short: String = "10分标准"
-				if RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M:
-					mode_short = "3分极速"
-				elif RunConfig.selected_mode == RunConfig.StageMode.WEAPON_PURE:
-					mode_short = "纯粹武器流"
+				var dur_short: String = "10分" if RunConfig.is_10m_duration() else "3分"
+				var mode_short: String = "%s·纯粹武器" % dur_short if RunConfig.is_weapon_pure_mode() else ("%s标准" % dur_short if RunConfig.is_10m_duration() else "%s极速" % dur_short)
 				_stage_title_label.text = "%s  [%s]" % [_wave_director.get_current_wave_title(), mode_short]
 				_stage_title_label.add_theme_color_override(&"font_color", Color(0.92, 0.97, 1.0, 0.98))
 			if _stage_pct_label != null:

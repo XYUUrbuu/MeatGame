@@ -525,7 +525,7 @@ func interact_gamble_altar() -> bool:
 	return true
 
 func _should_trigger_scheduled_market() -> bool:
-	if _run_state == null or RunConfig.selected_mode != RunConfig.StageMode.STANDARD_10M:
+	if _run_state == null or RunConfig.is_boss_rush_mode() or not RunConfig.is_10m_duration():
 		return false
 	if _next_market_milestone_idx >= STANDARD_10M_MARKET_MILESTONES.size():
 		return false

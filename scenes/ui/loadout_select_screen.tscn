@@ -280,7 +280,7 @@ theme_override_constants/separation = 16
 clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
-size_flags_stretch_ratio = 1.38
+size_flags_stretch_ratio = 1.90
 
 [node name="StageCarouselCanvas" type="Control" parent="Root/MainMargin/MainVBox/StepHost/StageScreen/StageCarouselStage"]
 layout_mode = 1
