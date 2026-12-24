@@ -115,41 +115,35 @@ func _on_indicator_draw() -> void:
 	label_pos.y = clampf(label_pos.y, 24.0, vp_rect.size.y - 12.0)
 	_indicator_canvas.draw_string(font, label_pos, "🎁 精英宝箱", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.90, 0.36, 0.96))
 
+const _CHEST_TEX_PATH: String = "res://assets/art/prop_cyber_chest.png"
+const _CHEST_DRAW_SIZE_PX: float = 84.0
+
+var _chest_tex: Texture2D = null
+
 func _draw() -> void:
-	var pulse: float = 0.55 + 0.45 * sin(_phase)
-	var bob: float = sin(_phase * 1.1) * 4.5
+	if _chest_tex == null:
+		_chest_tex = PlaceholderArt.get_prewarmed_vfx_texture(_CHEST_TEX_PATH)
+	var pulse: float = 0.5 + 0.5 * sin(_phase)
+	var bob: float = sin(_phase * 1.0) * 2.2
 
-	# 1. 顶部升空全息光柱（高辨识度防漏捡）
-	var beam_w: float = 24.0 + 6.0 * pulse
-	var beam_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(-beam_w * 0.65, -8.0),
-		Vector2(beam_w * 0.65, -8.0),
-		Vector2(beam_w * 1.15, -138.0 + bob * 0.5),
-		Vector2(-beam_w * 1.15, -138.0 + bob * 0.5),
-	])
-	draw_colored_polygon(beam_pts, Color(1.0, 0.82, 0.24, 0.16 + 0.08 * pulse))
-	draw_line(Vector2(0.0, -10.0), Vector2(0.0, -124.0 + bob), Color(1.0, 0.28, 0.68, 0.55), 3.0)
-
-	# 2. 接地暗金/品红脉冲光环
-	draw_set_transform(Vector2(0.0, 14.0), 0.0, Vector2(1.0, 0.44))
-	draw_circle(Vector2.ZERO, 34.0, Color(0.03, 0.02, 0.06, 0.60))
-	draw_arc(Vector2.ZERO, 38.0 + 5.0 * pulse, 0.0, TAU, 36, Color(1.0, 0.84, 0.22, 0.78), 2.8, true)
-	draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 28, Color(1.0, 0.24, 0.62, 0.84), 2.0, true)
+	# 1. 写实接地阴影与克制的暖金交互细环（移除刺眼冲天光柱）
+	draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
+	draw_circle(Vector2.ZERO, 38.0, Color(0.02, 0.02, 0.04, 0.52))
+	draw_circle(Vector2.ZERO, 24.0, Color(0.01, 0.01, 0.02, 0.36))
+	draw_arc(Vector2.ZERO, 40.0 + 3.0 * pulse, 0.0, TAU, 36, Color(0.92, 0.76, 0.34, 0.36 + 0.18 * pulse), 2.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 3. 粗墨边暗金赛博宝箱本体
-	var y_off: float = bob - 18.0
-	draw_rect(Rect2(-24.0, y_off - 14.0, 48.0, 34.0), Color(0.04, 0.03, 0.08, 1.0), true)
-	draw_rect(Rect2(-21.0, y_off - 11.0, 42.0, 28.0), Color(0.24, 0.14, 0.30, 1.0), true)
-	# 箱盖暗金霓虹边
-	draw_rect(Rect2(-21.0, y_off - 11.0, 42.0, 11.0), Color(0.88, 0.64, 0.16, 1.0), true)
-	draw_rect(Rect2(-19.0, y_off - 9.0, 38.0, 4.0), Color(1.0, 0.92, 0.48, 0.88), true)
-	# 品红霓虹腰带与中央发光锁扣
-	draw_rect(Rect2(-21.0, y_off + 1.0, 42.0, 4.0), Color(1.0, 0.22, 0.62, 1.0), true)
-	draw_rect(Rect2(-6.0, y_off - 3.0, 12.0, 12.0), Color(0.04, 0.03, 0.08, 1.0), true)
-	draw_rect(Rect2(-4.0, y_off - 1.0, 8.0, 8.0), Color(0.26, 0.96, 1.0, 1.0), true)
-	# 悬浮光粒
-	for i: int in range(4):
-		var a: float = _phase * 0.9 + float(i) * (TAU * 0.25)
-		var sp: Vector2 = Vector2(cos(a) * 28.0, y_off - 6.0 + sin(a * 1.4) * 14.0)
-		draw_circle(sp, 3.0, Color(1.0, 0.90, 0.34, 0.88))
+	# 2. 写实重装战术宝箱本体
+	var y_off: float = bob - 14.0
+	if _chest_tex != null:
+		var half: float = _CHEST_DRAW_SIZE_PX * 0.5
+		draw_texture_rect(_chest_tex, Rect2(-half, y_off - half, _CHEST_DRAW_SIZE_PX, _CHEST_DRAW_SIZE_PX), false, Color.WHITE)
+	else:
+		draw_rect(Rect2(-22.0, y_off - 14.0, 44.0, 30.0), Color(0.24, 0.26, 0.32, 1.0), true)
+		draw_rect(Rect2(-22.0, y_off - 14.0, 44.0, 30.0), Color(0.76, 0.62, 0.28, 1.0), false, 2.0)
+
+	# 3. 细腻暖金微尘粒子（克制不刺眼）
+	for i: int in range(3):
+		var a: float = _phase * 0.8 + float(i) * (TAU / 3.0)
+		var sp: Vector2 = Vector2(cos(a) * 26.0, y_off - 4.0 + sin(a * 1.3) * 10.0)
+		draw_circle(sp, 2.2, Color(0.96, 0.84, 0.42, 0.48 + 0.22 * pulse))

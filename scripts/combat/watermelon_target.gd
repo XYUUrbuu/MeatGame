@@ -130,7 +130,7 @@ func apply_damage(amount: float, _ctx: AttackContext) -> bool:
 	var split_pos: Vector2 = global_position
 	if is_inside_tree():
 		_spawn_split_halves_vfx(split_pos)
-		VFXManager.spawn_hit_spark(split_pos + Vector2(0.0, -8.0), Color(2.30, 0.32, 0.36, 1.0), 1.35)
+		VFXManager.spawn_hit_spark(split_pos + Vector2(0.0, -8.0), Color(0.96, 0.30, 0.32, 1.0), 1.15)
 		AudioManager.play_sfx(&"sfx_wpn_katana", 0.10, -1.0, 0.04)
 	watermelon_sliced.emit(self, split_pos)
 	call_deferred(&"queue_free")
@@ -171,41 +171,24 @@ func _draw() -> void:
 	var pulse: float = 0.55 + 0.45 * sin(_pulse_phase + float(melon_index))
 	var bob: float = sin(_pulse_phase * 0.8 + float(melon_index) * 1.3) * 4.0
 
-	# 冲天翠绿信标光柱，确保全图 5 个西瓜远距离一眼辨识
-	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-24.0, 14.0),
-		Vector2(24.0, 14.0),
-		Vector2(44.0, -280.0),
-		Vector2(-44.0, -280.0),
-	])
-	draw_colored_polygon(beam, Color(0.24, 0.98, 0.48, 0.14 + 0.09 * pulse))
-
-	# 地面双层目标脉冲环 + 柔和接地阴影
-	draw_set_transform(Vector2(0.0, 20.0), 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, hit_radius_px * 1.12, Color(0.18, 0.92, 0.42, 0.15 + 0.08 * pulse))
-	draw_arc(Vector2.ZERO, hit_radius_px * 1.14, 0.0, TAU, 36, Color(0.28, 1.0, 0.52, 0.96), 3.6, true)
-	draw_arc(Vector2.ZERO, hit_radius_px * (0.76 + 0.16 * pulse), 0.0, TAU, 28, Color(1.0, 0.30, 0.38, 0.88), 2.4, true)
-	draw_circle(Vector2.ZERO, 28.0, Color(0.02, 0.04, 0.03, 0.45))
+	# 地面写实接地阴影 + 克制的浅绿目标细环（去除冲天光柱与过曝绿晕）
+	draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, 34.0, Color(0.02, 0.03, 0.02, 0.48))
+	draw_circle(Vector2.ZERO, 22.0, Color(0.01, 0.02, 0.01, 0.34))
+	draw_arc(Vector2.ZERO, hit_radius_px * 1.06, 0.0, TAU, 36, Color(0.36, 0.84, 0.46, 0.48 + 0.16 * pulse), 2.2, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 高清透明底赛璐璐大西瓜精灵本体（带微幅晃动 + 受击闪白 + 柔光描影）
-	var center: Vector2 = Vector2(0.0, -18.0 + bob)
-	var sway_rot: float = sin(_pulse_phase * 0.65 + float(melon_index)) * 0.06
-	var flash_mul: Color = Color(1.65, 1.65, 1.65, 1.0) if _hit_flash_timer > 0.0 else Color(1.05, 1.06, 1.04, 1.0)
+	# 高清透明底大西瓜精灵本体（自然质感 + 轻度受击闪白）
+	var center: Vector2 = Vector2(0.0, -16.0 + bob * 0.55)
+	var sway_rot: float = sin(_pulse_phase * 0.65 + float(melon_index)) * 0.05
+	var flash_mul: Color = Color(1.22, 1.22, 1.22, 1.0) if _hit_flash_timer > 0.0 else Color.WHITE
 	draw_set_transform(center, sway_rot, _squash_scale)
 	var tex: Texture2D = _whole_tex if _whole_tex != null else get_whole_texture()
 	if tex != null:
 		var half_sz: float = DISPLAY_SIZE_PX * 0.5
-		var glow_sz: float = DISPLAY_SIZE_PX * 1.08
-		draw_texture_rect(
-			tex,
-			Rect2(-glow_sz * 0.5, -glow_sz * 0.5, glow_sz, glow_sz),
-			false,
-			Color(0.32, 1.85, 0.62, 0.28 + 0.14 * pulse)
-		)
 		draw_texture_rect(tex, Rect2(-half_sz, -half_sz, DISPLAY_SIZE_PX, DISPLAY_SIZE_PX), false, flash_mul)
 	else:
-		draw_circle(Vector2.ZERO, 28.0, Color(0.26, 0.84, 0.34, 1.0))
+		draw_circle(Vector2.ZERO, 28.0, Color(0.26, 0.72, 0.34, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var font: Font = ThemeDB.fallback_font

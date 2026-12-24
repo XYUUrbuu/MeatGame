@@ -86,6 +86,9 @@ const WISH_ALTAR_REQUIRED_SEC: float = 2.2
 const WISH_ALTAR_COOLDOWN_SEC: float = 18.0
 
 const _PROP_ART_PATHS: Dictionary = {
+	PropKind.COFFEE_BOMB: "res://assets/art/bld_s1_coffee_bomb.png",
+	PropKind.BOUNCE_PAD: "res://assets/art/bld_s1_bounce_pad.png",
+	PropKind.FIBER_PORTAL: "res://assets/art/bld_s2_fiber_portal.png",
 	PropKind.FIRECRACKER_SHRINE: "res://assets/art/bld_ny_firecracker_tower.png",
 	PropKind.FORTUNE_PAGODA: "res://assets/art/bld_ny_fortune_tree.png",
 	PropKind.DUMPLING_STALL: "res://assets/art/bld_ny_hotpot_stall.png",
@@ -362,8 +365,8 @@ func _detonate_coffee_bomb() -> void:
 	cooldown_remaining = COFFEE_RESPAWN_SEC
 	var hits: int = _deal_aoe_damage(global_position, &"prop_coffee_bomb", COFFEE_BLAST_RADIUS_PX, COFFEE_BLAST_DAMAGE, 320.0, 40.0)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.2, 0.92, 0.24, 1.0), 1.55)
-		VFXManager.spawn_aura_pulse(global_position, COFFEE_BLAST_RADIUS_PX, Color(2.25, 0.88, 0.20, 0.96), Color(2.1, 0.34, 0.16, 0.90), 0.42)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.56, 0.20, 1.0), 1.35)
+		VFXManager.spawn_aura_pulse(global_position, COFFEE_BLAST_RADIUS_PX, Color(0.96, 0.54, 0.18, 0.85), Color(0.88, 0.28, 0.14, 0.72), 0.42)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -34.0), "咖啡过载!", Color(1.0, 0.78, 0.24, 1.0), 26)
 		VFXManager.add_camera_trauma(0.28)
 		AudioManager.play_sfx(&"sfx_wpn_truck", 0.08, -2.0, 0.06)
@@ -390,8 +393,8 @@ func _trigger_bounce_slam() -> void:
 	_player.apply_vent_speed_boost(1.20, 1.40)
 	var hits: int = _deal_aoe_damage(global_position, &"prop_bounce_pad", BOUNCE_BLAST_RADIUS_PX, BOUNCE_BLAST_DAMAGE, 420.0, 55.0)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.35, 1.82, 0.24, 1.0), 1.50)
-		VFXManager.spawn_aura_pulse(global_position, BOUNCE_BLAST_RADIUS_PX, Color(2.35, 1.85, 0.26, 0.96), Color(2.25, 0.36, 0.78, 0.90), 0.40)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.82, 0.26, 1.0), 1.30)
+		VFXManager.spawn_aura_pulse(global_position, BOUNCE_BLAST_RADIUS_PX, Color(0.96, 0.80, 0.26, 0.82), Color(0.88, 0.34, 0.62, 0.68), 0.40)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -42.0), "蹦床重砸!", Color(1.0, 0.90, 0.28, 1.0), 28)
 		VFXManager.add_camera_trauma(0.24)
 		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.06, 1.5, 0.05)
@@ -407,7 +410,7 @@ func _trigger_punch_clock() -> void:
 		_run_state.gold += gold_gain
 	_player.apply_temp_crit_boost(PUNCH_CLOCK_CRIT_BONUS, PUNCH_CLOCK_CRIT_SEC)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.25, 0.42, 1.95, 1.0), 1.45)
+		VFXManager.spawn_hit_spark(global_position, Color(0.88, 0.38, 0.86, 1.0), 1.25)
 		VFXManager.spawn_aura_pulse(global_position, 170.0, Color(0.28, 0.94, 1.0, 0.94), Color(1.0, 0.28, 0.82, 0.90), 0.38)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -64.0), "996 连签×%d! +%dG" % [_shared_punch_streak, gold_gain], Color(1.0, 0.42, 0.88, 1.0), 26)
 		AudioManager.play_sfx(&"sfx_level_up", 0.06, 0.2, 0.04)
@@ -473,8 +476,8 @@ func _trigger_firecracker_shrine() -> void:
 	var cleared_bullets: int = _clear_enemy_bullets_in_radius(FIRECRACKER_SHRINE_BLAST_RADIUS_PX)
 	_launch_homing_firework_rockets(3)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.45, 0.56, 0.22, 1.0), 1.85)
-		VFXManager.spawn_aura_pulse(global_position, FIRECRACKER_SHRINE_BLAST_RADIUS_PX, Color(2.35, 0.34, 0.22, 0.96), Color(2.40, 1.88, 0.32, 0.92), 0.46)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.42, 0.20, 1.0), 1.45)
+		VFXManager.spawn_aura_pulse(global_position, FIRECRACKER_SHRINE_BLAST_RADIUS_PX, Color(0.94, 0.28, 0.20, 0.84), Color(0.96, 0.78, 0.26, 0.72), 0.46)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -72.0), "天雷烟花齐射!", Color(1.0, 0.84, 0.26, 1.0), 28)
 		VFXManager.add_camera_trauma(0.24)
 		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.08, 0.5, 0.05)
@@ -540,8 +543,8 @@ func _trigger_fortune_pagoda() -> void:
 		c.remaining = _rng.randf_range(0.75, 1.15)
 		_falling_coins.append(c)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.40, 1.98, 0.36, 1.0), 1.65)
-		VFXManager.spawn_aura_pulse(global_position, 240.0, Color(2.45, 1.96, 0.32, 0.96), Color(2.20, 0.42, 0.24, 0.86), 0.44)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.84, 0.30, 1.0), 1.35)
+		VFXManager.spawn_aura_pulse(global_position, 240.0, Color(0.96, 0.80, 0.26, 0.82), Color(0.88, 0.34, 0.22, 0.68), 0.44)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -72.0), "摇钱树赐福! +%dG" % gold_gain, Color(1.0, 0.90, 0.30, 1.0), 28)
 		AudioManager.play_sfx(&"sfx_level_up", 0.06, 0.2, 0.04)
 	prop_triggered.emit(self, "⛩ 摇动赛博财神摇钱树！+%d 金币 · 磁吸 %d 颗经验 · 6s 伤害 +30%%！" % [gold_gain, pulled])
@@ -568,7 +571,7 @@ func _trigger_dumpling_stall() -> void:
 	var pushed: int = _deal_aoe_damage(global_position, &"prop_dumpling_stall", DUMPLING_STALL_STEAM_RADIUS_PX, 32.0, 380.0, 20.0)
 	if is_inside_tree():
 		VFXManager.spawn_hit_spark(global_position, Color(1.45, 2.25, 1.25, 1.0), 1.45)
-		VFXManager.spawn_aura_pulse(global_position, DUMPLING_STALL_STEAM_RADIUS_PX, Color(0.45, 2.15, 1.12, 0.92), Color(2.40, 0.56, 0.22, 0.90), 0.44)
+		VFXManager.spawn_aura_pulse(global_position, DUMPLING_STALL_STEAM_RADIUS_PX, Color(0.36, 0.88, 0.56, 0.78), Color(0.94, 0.42, 0.18, 0.72), 0.44)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -72.0), "九宫格火锅开涮!", Color(0.42, 1.0, 0.68, 1.0), 26)
 		AudioManager.play_sfx(&"sfx_level_up", 0.08, -1.0, 0.04)
 	prop_triggered.emit(self, "🥟 九宫格火锅饺子摊开锅！回血 %.0f + 2.5s 无敌 + 5.5s 麻辣沸汤灼烧圈（推开 %d 怪）！" % [heal_amt, pushed])
@@ -592,8 +595,8 @@ func _trigger_lion_drum_stage() -> void:
 	if _weapon_controller != null:
 		_weapon_controller.apply_temp_attack_speed_boost(0.25, LION_DRUM_BUFF_SEC)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.45, 1.62, 0.24, 1.0), 1.75)
-		VFXManager.spawn_aura_pulse(global_position, 220.0, Color(2.40, 1.76, 0.26, 0.96), Color(2.30, 0.28, 0.24, 0.92), 0.36)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.72, 0.24, 1.0), 1.40)
+		VFXManager.spawn_aura_pulse(global_position, 220.0, Color(0.96, 0.74, 0.24, 0.84), Color(0.90, 0.24, 0.22, 0.72), 0.36)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -72.0), "咚咚锵! 三连战鼓!", Color(1.0, 0.84, 0.24, 1.0), 28)
 		VFXManager.add_camera_trauma(0.22)
 		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.06, 1.5, 0.05)
@@ -609,7 +612,7 @@ func _tick_drum_waves(dt: float) -> void:
 		_drum_wave_queue -= 1
 		_deal_aoe_damage(global_position, &"prop_lion_drum", wave_r, 42.0, 260.0, 28.0)
 		if is_inside_tree():
-			VFXManager.spawn_aura_pulse(global_position, wave_r, Color(2.45, 1.82, 0.26, 0.92), Color(2.30, 0.30, 0.24, 0.88), 0.34)
+			VFXManager.spawn_aura_pulse(global_position, wave_r, Color(0.96, 0.74, 0.24, 0.78), Color(0.90, 0.26, 0.22, 0.68), 0.34)
 			AudioManager.play_sfx(&"sfx_wpn_muyu", 0.06, 0.6, 0.04)
 
 func _trigger_dragon_parade() -> void:
@@ -619,8 +622,8 @@ func _trigger_dragon_parade() -> void:
 	_dragon_hit_tick = 0.0
 	_update_dragon_segments()
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.45, 1.92, 0.28, 1.0), 1.85)
-		VFXManager.spawn_aura_pulse(global_position, 220.0, Color(2.45, 1.88, 0.26, 0.96), Color(0.26, 2.25, 2.55, 0.90), 0.46)
+		VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.80, 0.26, 1.0), 1.45)
+		VFXManager.spawn_aura_pulse(global_position, 220.0, Color(0.96, 0.78, 0.24, 0.82), Color(0.28, 0.84, 0.94, 0.72), 0.46)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -76.0), "赛博金龙巡游!", Color(1.0, 0.88, 0.28, 1.0), 30)
 		AudioManager.play_sfx(&"sfx_ult_cutin", 0.06, -1.5, 0.05)
 	prop_triggered.emit(self, "🐉 唤醒赛博舞龙巡游柱！金龙护体巡游 8 秒，龙火席卷沿途敌群！")
@@ -661,7 +664,7 @@ func _tick_dragon_parade(dt: float) -> void:
 					var dir: Vector2 = (e.global_position - seg_pos).normalized()
 					e.apply_knockback((dir if dir.length_squared() > 0.01 else Vector2.RIGHT) * 210.0)
 				if is_inside_tree():
-					VFXManager.spawn_hit_spark(e.global_position, Color(2.45, 1.72, 0.26, 1.0), 0.95)
+					VFXManager.spawn_hit_spark(e.global_position, Color(0.98, 0.72, 0.24, 1.0), 0.85)
 				break
 
 func _step_wish_lantern_altar(dt: float, dist: float) -> bool:
@@ -709,8 +712,8 @@ func _step_wish_lantern_altar(dt: float, dist: float) -> bool:
 				summary = "🏮 放飞孔明灯抽中【平安签 · 岁岁平安】！回血 25%% + 60 护盾 + 35 奥义！"
 
 		if is_inside_tree():
-			VFXManager.spawn_hit_spark(global_position, Color(2.45, 1.94, 0.34, 1.0), 1.85)
-			VFXManager.spawn_aura_pulse(global_position, 220.0, Color(2.45, 1.88, 0.30, 0.96), Color(2.35, 0.38, 0.24, 0.90), 0.48)
+			VFXManager.spawn_hit_spark(global_position, Color(0.98, 0.82, 0.30, 1.0), 1.40)
+			VFXManager.spawn_aura_pulse(global_position, 220.0, Color(0.96, 0.80, 0.28, 0.82), Color(0.92, 0.32, 0.22, 0.72), 0.48)
 			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -78.0), _last_wish_fortune + "!", Color(1.0, 0.92, 0.36, 1.0), 28)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 		prop_triggered.emit(self, summary)
@@ -795,8 +798,8 @@ func _draw() -> void:
 		PropKind.DUMPLING_STALL:
 			if _hotpot_broth_timer > 0.001:
 				var ba: float = clampf(_hotpot_broth_timer / DUMPLING_STALL_BROTH_DURATION_SEC, 0.25, 1.0)
-				draw_circle(Vector2.ZERO, DUMPLING_STALL_STEAM_RADIUS_PX, Color(0.95, 0.26, 0.14, 0.16 * ba))
-				draw_arc(Vector2.ZERO, DUMPLING_STALL_STEAM_RADIUS_PX, 0.0, TAU, 40, Color(2.35, 0.56, 0.20, 0.82 * ba), 3.2, true)
+				draw_circle(Vector2.ZERO, DUMPLING_STALL_STEAM_RADIUS_PX, Color(0.88, 0.28, 0.16, 0.11 * ba))
+				draw_arc(Vector2.ZERO, DUMPLING_STALL_STEAM_RADIUS_PX, 0.0, TAU, 40, Color(0.94, 0.44, 0.18, 0.58 * ba), 2.4, true)
 			_draw_illustrated_landmark(pulse, DUMPLING_STALL_COOLDOWN_SEC, Color(0.36, 0.98, 0.62, 1.0), Color(1.0, 0.88, 0.38, 1.0), "【九宫格火锅摊】", "+28%血 · 2.5s无敌 · 沸汤", 140.0)
 		PropKind.LION_DRUM_STAGE:
 			_draw_illustrated_landmark(pulse, LION_DRUM_COOLDOWN_SEC, Color(1.0, 0.54, 0.20, 1.0), Color(1.0, 0.88, 0.32, 1.0), "【醒狮战鼓戏台】", "三连鼓浪破防 · 双速+25%", 142.0)
@@ -832,25 +835,22 @@ func _draw_illustrated_landmark(
 	var font: Font = ThemeDB.fallback_font
 	var bob: float = sin(_phase * 0.75) * (2.6 if ready_now else 0.0)
 
-	# 1. 地面透视椭圆发光基座与旋转符文光环
-	draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.46))
-	draw_circle(Vector2.ZERO, 66.0, Color(primary_col.r * 0.22, primary_col.g * 0.14, primary_col.b * 0.12, 0.62 * alpha))
-	draw_arc(Vector2.ZERO, 66.0 + (pulse * 4.5 if ready_now else 0.0), 0.0, TAU, 40, Color(primary_col.r, primary_col.g, primary_col.b, 0.90 * alpha), 3.6 if ready_now else 2.0, true)
-	if ready_now:
-		draw_arc(Vector2.ZERO, 52.0, _phase * 0.65, _phase * 0.65 + PI * 1.15, 24, Color(trim_col.r, trim_col.g, trim_col.b, 0.72), 2.2, true)
-	else:
+	# 1. 写实接地阴影与克制的交互基座环
+	draw_set_transform(Vector2(0.0, 24.0), 0.0, Vector2(1.0, 0.46))
+	draw_circle(Vector2.ZERO, 60.0, Color(0.02, 0.02, 0.04, 0.48 * alpha))
+	draw_circle(Vector2.ZERO, 38.0, Color(0.01, 0.01, 0.02, 0.32 * alpha))
+	draw_arc(Vector2.ZERO, 62.0 + (pulse * 2.5 if ready_now else 0.0), 0.0, TAU, 40, Color(primary_col.r, primary_col.g, primary_col.b, 0.56 * alpha), 2.4 if ready_now else 1.6, true)
+	if not ready_now:
 		var prog: float = clampf(1.0 - cooldown_remaining / maxf(max_cd, 0.1), 0.0, 1.0)
-		draw_arc(Vector2.ZERO, 54.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 32, trim_col, 4.0, true)
+		draw_arc(Vector2.ZERO, 52.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 32, Color(trim_col.r, trim_col.g, trim_col.b, 0.78), 3.2, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. 高清赛璐璐定制建筑立绘（带柔光晕，无白边透明融合）
+	# 2. 高清写实建筑立绘（去光晕杂讯，保持材质真实感）
 	var tex: Texture2D = get_prop_texture(kind)
 	if tex != null:
 		var half_s: float = sprite_px * 0.5
-		var dst: Rect2 = Rect2(-half_s, -sprite_px * 0.72 + bob, sprite_px, sprite_px)
-		if ready_now:
-			draw_circle(Vector2(0.0, -sprite_px * 0.22), half_s * 0.72, Color(primary_col.r, primary_col.g, primary_col.b, 0.14 + 0.06 * pulse))
-		var tint: Color = Color(1.04, 1.04, 1.04, 1.0) if ready_now else Color(0.55, 0.52, 0.58, 0.78)
+		var dst: Rect2 = Rect2(-half_s, -sprite_px * 0.72 + bob * 0.45, sprite_px, sprite_px)
+		var tint: Color = Color.WHITE if ready_now else Color(0.56, 0.54, 0.58, 0.82)
 		draw_texture_rect(tex, dst, false, tint)
 	else:
 		draw_circle(Vector2(0.0, -16.0), 28.0, Color(primary_col.r, primary_col.g, primary_col.b, 0.85 * alpha))
@@ -881,7 +881,7 @@ func _draw_wish_altar_zone(pulse: float) -> void:
 	draw_circle(Vector2.ZERO, WISH_ALTAR_ZONE_RADIUS_PX, Color(1.0, 0.78, 0.22, 0.10 + 0.16 * prog))
 	draw_arc(Vector2.ZERO, WISH_ALTAR_ZONE_RADIUS_PX, 0.0, TAU, 36, Color(1.0, 0.84, 0.28, 0.68 + 0.18 * pulse), 2.6, true)
 	if prog > 0.01:
-		draw_arc(Vector2.ZERO, WISH_ALTAR_ZONE_RADIUS_PX - 6.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 36, Color(2.45, 1.92, 0.30, 0.98), 4.6, true)
+		draw_arc(Vector2.ZERO, WISH_ALTAR_ZONE_RADIUS_PX - 6.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 36, Color(0.98, 0.82, 0.28, 0.88), 3.6, true)
 
 func _draw_dynamic_overlays(pulse: float) -> void:
 	# 1. 天雷烟花炮楼自导烟花火箭
@@ -898,80 +898,101 @@ func _draw_dynamic_overlays(pulse: float) -> void:
 		draw_circle(c.pos, 6.5, Color(1.0, 0.86, 0.24, a))
 		draw_rect(Rect2(c.pos - Vector2(2.2, 2.2), Vector2(4.4, 4.4)), Color(0.32, 0.08, 0.08, a), true)
 
-	# 3. 量子超频塔链雷电弧
+	# 3. 量子超频塔链雷电弧（收敛亮度，避免 HDR 泛白）
 	if _overclock_arc_visual_timer > 0.001:
 		var dst: Vector2 = to_local(_overclock_arc_target)
 		var src: Vector2 = Vector2(0.0, -56.0)
 		var mid: Vector2 = src.lerp(dst, 0.5) + Vector2(-dst.y, dst.x).normalized() * 18.0
-		draw_polyline(PackedVector2Array([src, mid, dst]), Color(0.45, 2.35, 2.55, 0.95), 4.2, true)
-		draw_polyline(PackedVector2Array([src, mid, dst]), Color.WHITE, 1.8, true)
+		draw_polyline(PackedVector2Array([src, mid, dst]), Color(0.32, 0.88, 1.0, 0.82), 3.2, true)
+		draw_polyline(PackedVector2Array([src, mid, dst]), Color(0.88, 0.98, 1.0, 0.92), 1.4, true)
 
-	# 4. 赛博舞龙 10 节发光金红巡游巨龙
+	# 4. 赛博舞龙 10 节金红巡游巨龙（柔和金属红金质感）
 	if _dragon_timer > 0.001 and _dragon_segments.size() >= 2:
 		var pts: PackedVector2Array = PackedVector2Array()
 		for seg: Vector2 in _dragon_segments:
 			pts.append(to_local(seg))
-		draw_polyline(pts, Color(0.96, 0.16, 0.16, 0.88), 22.0, true)
-		draw_polyline(pts, Color(2.40, 1.84, 0.28, 0.96), 13.0, true)
+		draw_polyline(pts, Color(0.76, 0.14, 0.14, 0.86), 20.0, true)
+		draw_polyline(pts, Color(0.95, 0.74, 0.24, 0.92), 11.0, true)
 		for i: int in range(pts.size() - 1, -1, -1):
-			var r_seg: float = lerpf(16.0, 8.0, float(i) / float(pts.size()))
-			draw_circle(pts[i], r_seg + 2.0, Color(0.14, 0.02, 0.03, 0.92))
-			draw_circle(pts[i], r_seg, Color(1.0, 0.82, 0.24, 0.96) if (i % 2 == 0) else Color(0.96, 0.20, 0.18, 0.96))
-		# 龙首 + 前方悬浮青光龙珠
+			var r_seg: float = lerpf(15.0, 7.5, float(i) / float(pts.size()))
+			draw_circle(pts[i], r_seg + 2.0, Color(0.14, 0.03, 0.03, 0.88))
+			draw_circle(pts[i], r_seg, Color(0.95, 0.76, 0.26, 0.94) if (i % 2 == 0) else Color(0.84, 0.18, 0.16, 0.94))
 		var head: Vector2 = pts[0]
 		var head_dir: Vector2 = (pts[0] - pts[1]).normalized() if pts.size() >= 2 else Vector2.RIGHT
-		draw_circle(head, 20.0, Color(2.45, 1.88, 0.26, 0.98))
-		draw_circle(head + head_dir * 8.0, 5.0, Color(0.32, 2.35, 2.55, 1.0))
-		draw_circle(head + head_dir * 34.0, 10.0 + pulse * 3.0, Color(0.36, 2.35, 2.55, 0.95))
+		draw_circle(head, 18.0, Color(0.96, 0.76, 0.24, 0.96))
+		draw_circle(head + head_dir * 8.0, 4.5, Color(0.32, 0.88, 0.96, 0.95))
+		draw_circle(head + head_dir * 32.0, 9.0 + pulse * 2.0, Color(0.38, 0.88, 0.96, 0.82))
 
-	# 5. 放飞升空的暖金发光孔明灯
+	# 5. 放飞升空的暖金孔明灯（纸灯暖光不刺眼）
 	for lt: _RisingLantern in _rising_lanterns:
 		var u: float = clampf(lt.remaining / maxf(lt.max_life, 0.1), 0.0, 1.0)
-		draw_circle(lt.pos, 22.0, Color(1.0, 0.64, 0.18, 0.26 * u))
-		draw_rect(Rect2(lt.pos - Vector2(10.0, 13.0), Vector2(20.0, 26.0)), Color(1.0, 0.78, 0.26, 0.94 * u), true)
-		draw_rect(Rect2(lt.pos - Vector2(10.0, 13.0), Vector2(20.0, 26.0)), Color(0.92, 0.24, 0.16, 0.92 * u), false, 2.0)
-		draw_circle(lt.pos + Vector2(0.0, 6.0), 4.5, Color(2.45, 2.15, 0.65, u))
+		draw_circle(lt.pos, 18.0, Color(0.98, 0.64, 0.22, 0.16 * u))
+		draw_rect(Rect2(lt.pos - Vector2(9.0, 12.0), Vector2(18.0, 24.0)), Color(0.96, 0.74, 0.28, 0.92 * u), true)
+		draw_rect(Rect2(lt.pos - Vector2(9.0, 12.0), Vector2(18.0, 24.0)), Color(0.72, 0.20, 0.14, 0.88 * u), false, 1.8)
+		draw_circle(lt.pos + Vector2(0.0, 5.0), 4.0, Color(1.0, 0.90, 0.48, 0.92 * u))
 
 func _draw_coffee_bomb(pulse: float) -> void:
-	if cooldown_remaining > 0.0:
-		var ratio: float = clampf(1.0 - cooldown_remaining / COFFEE_RESPAWN_SEC, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, 28.0, Color(0.10, 0.08, 0.14, 0.45))
-		draw_arc(Vector2.ZERO, 28.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color(0.95, 0.58, 0.20, 0.55), 3.0, true)
-		return
+	var tex: Texture2D = get_prop_texture(PropKind.COFFEE_BOMB)
+	var ready_now: bool = cooldown_remaining <= 0.001
+	var alpha: float = 1.0 if ready_now else 0.52
 	if windup_remaining > 0.0:
 		var u: float = clampf(1.0 - windup_remaining / COFFEE_WINDUP_SEC, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, COFFEE_BLAST_RADIUS_PX * u, Color(1.0, 0.44, 0.14, 0.24 + 0.16 * u))
-		draw_arc(Vector2.ZERO, COFFEE_BLAST_RADIUS_PX, 0.0, TAU, 44, Color(2.2, 0.62, 0.18, 0.96), 3.6, true)
-	draw_circle(Vector2.ZERO, 34.0, Color(0.18, 0.10, 0.06, 0.86))
-	draw_arc(Vector2.ZERO, 34.0 + pulse * 3.0, 0.0, TAU, 32, Color(1.0, 0.60, 0.20, 0.88), 2.8, true)
-	draw_rect(Rect2(-16.0, -18.0, 32.0, 34.0), Color(0.28, 0.18, 0.16, 0.96), true)
-	draw_rect(Rect2(-16.0, -18.0, 32.0, 34.0), Color(1.0, 0.72, 0.24, 0.95), false, 2.2)
-	draw_rect(Rect2(-10.0, -12.0, 20.0, 10.0), Color(1.0, 0.36, 0.16, 0.92), true)
+		draw_circle(Vector2.ZERO, COFFEE_BLAST_RADIUS_PX * u, Color(0.96, 0.44, 0.16, 0.16 + 0.12 * u))
+		draw_arc(Vector2.ZERO, COFFEE_BLAST_RADIUS_PX, 0.0, TAU, 44, Color(0.98, 0.48, 0.18, 0.78), 2.6, true)
+	# 接地阴影与克制状态环
+	draw_set_transform(Vector2(0.0, 20.0), 0.0, Vector2(1.0, 0.46))
+	draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.02, 0.03, 0.50 * alpha))
+	if ready_now:
+		draw_arc(Vector2.ZERO, 46.0 + pulse * 2.0, 0.0, TAU, 32, Color(0.94, 0.58, 0.24, 0.50), 2.2, true)
+	else:
+		var ratio: float = clampf(1.0 - cooldown_remaining / COFFEE_RESPAWN_SEC, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, 42.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color(0.90, 0.56, 0.24, 0.65), 2.8, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if tex != null:
+		var shake_x: float = sin(_phase * 18.0) * 2.5 if windup_remaining > 0.0 else 0.0
+		var tint: Color = Color(1.12, 0.88, 0.78, 1.0) if windup_remaining > 0.0 else (Color.WHITE if ready_now else Color(0.55, 0.52, 0.52, 0.78))
+		draw_texture_rect(tex, Rect2(-52.0 + shake_x, -68.0, 104.0, 104.0), false, tint)
+	else:
+		draw_rect(Rect2(-18.0, -22.0, 36.0, 38.0), Color(0.32, 0.24, 0.20, alpha), true)
 	var f1: Font = ThemeDB.fallback_font
-	draw_string(f1, Vector2(-42.0, 48.0), "【过载咖啡机】", HORIZONTAL_ALIGNMENT_CENTER, 84.0, 11, Color(1.0, 0.82, 0.42, 0.92))
+	draw_string(f1, Vector2(-46.0, 50.0), "【过载咖啡机】", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 11, Color(0.98, 0.84, 0.50, 0.92 * alpha))
 
 func _draw_fiber_portal() -> void:
+	var tex: Texture2D = get_prop_texture(PropKind.FIBER_PORTAL)
 	var ready_now: bool = cooldown_remaining <= 0.001
-	var col: Color = portal_accent if ready_now else Color(0.32, 0.42, 0.56, 0.55)
-	draw_circle(Vector2.ZERO, 48.0, Color(col.r * 0.18, col.g * 0.24, col.b * 0.32, 0.52 if ready_now else 0.26))
-	draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 36, col, 3.6 if ready_now else 2.2, true)
+	var col: Color = portal_accent if ready_now else Color(0.36, 0.44, 0.52, 0.55)
+	draw_set_transform(Vector2(0.0, 10.0), 0.0, Vector2(1.0, 0.54))
+	draw_circle(Vector2.ZERO, 52.0, Color(0.02, 0.03, 0.05, 0.48))
 	if ready_now:
-		draw_arc(Vector2.ZERO, 32.0, _phase * 1.4, _phase * 1.4 + PI * 1.3, 24, Color(1.0, 1.0, 1.0, 0.85), 2.6, true)
-		draw_arc(Vector2.ZERO, 20.0, -_phase * 1.8, -_phase * 1.8 + PI * 1.2, 20, col.lightened(0.28), 2.2, true)
+		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.46), 2.2, true)
 	else:
 		var pr: float = clampf(1.0 - cooldown_remaining / PORTAL_COOLDOWN_SEC, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, 34.0, -PI * 0.5, -PI * 0.5 + TAU * pr, 28, portal_accent, 3.2, true)
+		draw_arc(Vector2.ZERO, 48.0, -PI * 0.5, -PI * 0.5 + TAU * pr, 28, Color(col.r, col.g, col.b, 0.72), 2.8, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if tex != null:
+		var tint: Color = Color.WHITE if ready_now else Color(0.56, 0.58, 0.64, 0.76)
+		draw_texture_rect(tex, Rect2(-52.0, -48.0, 104.0, 104.0), false, tint)
+	else:
+		draw_arc(Vector2.ZERO, 42.0, 0.0, TAU, 32, col, 2.4, true)
 	var f2: Font = ThemeDB.fallback_font
-	draw_string(f2, Vector2(-42.0, 62.0), "【光纤传送门】", HORIZONTAL_ALIGNMENT_CENTER, 84.0, 11, Color(0.68, 0.96, 1.0, 0.90))
+	draw_string(f2, Vector2(-46.0, 62.0), "【光纤传送门】", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 11, Color(0.76, 0.92, 0.98, 0.90))
 
 func _draw_bounce_pad(pulse: float) -> void:
+	var tex: Texture2D = get_prop_texture(PropKind.BOUNCE_PAD)
 	var ready_b: bool = cooldown_remaining <= 0.001
-	var bcol: Color = Color(1.0, 0.82, 0.22, 0.96) if ready_b else Color(0.46, 0.38, 0.24, 0.52)
-	draw_circle(Vector2.ZERO, 48.0, Color(0.24, 0.16, 0.04, 0.62 if ready_b else 0.28))
-	draw_arc(Vector2.ZERO, 46.0 + (pulse * 4.0 if ready_b else 0.0), 0.0, TAU, 36, bcol, 3.8 if ready_b else 2.0, true)
-	draw_arc(Vector2.ZERO, 30.0, 0.0, TAU, 28, Color(1.0, 0.34, 0.72, 0.85 if ready_b else 0.32), 2.6, true)
-	if not ready_b:
+	draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.48))
+	draw_circle(Vector2.ZERO, 50.0, Color(0.02, 0.02, 0.03, 0.50))
+	if ready_b:
+		draw_arc(Vector2.ZERO, 52.0 + pulse * 2.0, 0.0, TAU, 36, Color(0.94, 0.78, 0.28, 0.48), 2.2, true)
+	else:
 		var br: float = clampf(1.0 - cooldown_remaining / BOUNCE_COOLDOWN_SEC, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, 38.0, -PI * 0.5, -PI * 0.5 + TAU * br, 28, Color(1.0, 0.84, 0.24, 0.82), 3.0, true)
+		draw_arc(Vector2.ZERO, 46.0, -PI * 0.5, -PI * 0.5 + TAU * br, 28, Color(0.92, 0.76, 0.30, 0.72), 2.8, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if tex != null:
+		var bob: float = sin(_phase * 1.1) * 1.4 if ready_b else 0.0
+		var tint: Color = Color.WHITE if ready_b else Color(0.56, 0.54, 0.52, 0.78)
+		draw_texture_rect(tex, Rect2(-52.0, -56.0 + bob, 104.0, 104.0), false, tint)
+	else:
+		draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 28, Color(0.90, 0.74, 0.26, 0.80), 2.4, true)
 	var f3: Font = ThemeDB.fallback_font
-	draw_string(f3, Vector2(-42.0, 62.0), "【电音蹦床】", HORIZONTAL_ALIGNMENT_CENTER, 84.0, 11, Color(1.0, 0.90, 0.42, 0.94))
+	draw_string(f3, Vector2(-46.0, 62.0), "【电音蹦床】", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 11, Color(0.98, 0.88, 0.48, 0.92))

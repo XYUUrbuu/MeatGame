@@ -5,7 +5,7 @@ extends EnemyBase
 ## 每次受到玩家任意武器或技能命中均削减 1 刀（与单次伤害数值无关），进度从 99.99% 一路砍到 100.00% 砍爆。
 ## 宝箱静止且无接触伤害，不会推挤或伤害贴脸连击的玩家。
 
-const _CHEST_TEX_PATH: String = "res://assets/art/vfx_evt_bargain_chest.svg"
+const _CHEST_TEX_PATH: String = "res://assets/art/vfx_evt_bargain_chest.png"
 const DEFAULT_HITS_REQUIRED: int = 18
 
 signal chest_cracked(world_pos: Vector2)
@@ -111,7 +111,7 @@ func apply_damage(amount: float, _ctx: AttackContext) -> bool:
 	var done: int = get_hits_done()
 	chest_hit.emit(done, hits_required)
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position + Vector2(0.0, -14.0), Color(1.95, 1.55, 0.35, 1.0), 1.05)
+		VFXManager.spawn_hit_spark(global_position + Vector2(0.0, -14.0), Color(1.0, 0.82, 0.36, 1.0), 0.95)
 		if done % 5 == 0 and hits_remaining > 0:
 			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -68.0), "还差0.001%!", Color(1.0, 0.88, 0.28, 1.0), 22)
 		AudioManager.play_sfx(&"sfx_hit_normal", 0.08, 0.0, 0.03)
@@ -136,51 +136,23 @@ func _draw() -> void:
 	var shake_x: float = sin(_pulse_phase * 14.0) * 7.0 * (_hit_shake_timer / 0.14) if _hit_shake_timer > 0.0 else 0.0
 	var bob: float = sin(_pulse_phase * 0.7) * 4.0
 
-	# 冲天双层金红光柱（超远视野一眼可见）
-	var outer_beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-44.0, 14.0),
-		Vector2(44.0, 14.0),
-		Vector2(78.0, -360.0),
-		Vector2(-78.0, -360.0),
-	])
-	draw_colored_polygon(outer_beam, Color(1.0, 0.80, 0.16, 0.22 + 0.12 * pulse))
-	var inner_beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-18.0, 10.0),
-		Vector2(18.0, 10.0),
-		Vector2(30.0, -340.0),
-		Vector2(-30.0, -340.0),
-	])
-	draw_colored_polygon(inner_beam, Color(1.0, 0.96, 0.62, 0.30 + 0.12 * pulse))
-
-	# 地面双层扩散黄金受击脉冲环
-	draw_set_transform(Vector2(0.0, 24.0), 0.0, Vector2(1.0, 0.46))
-	draw_circle(Vector2.ZERO, hit_radius_px * 1.35, Color(1.0, 0.82, 0.16, 0.14 + 0.08 * pulse))
-	draw_arc(Vector2.ZERO, hit_radius_px * 1.35, 0.0, TAU, 44, Color(1.0, 0.88, 0.22, 0.96), 4.2, true)
-	draw_arc(Vector2.ZERO, hit_radius_px * (0.85 + 0.25 * pulse), 0.0, TAU, 36, Color(1.0, 0.24, 0.38, 0.92), 3.0, true)
+	# 写实接地阴影与克制的暖金互动细环（去除冲天双光柱与旋转刺眼射线）
+	draw_set_transform(Vector2(0.0, 26.0), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, hit_radius_px * 1.15, Color(0.02, 0.02, 0.04, 0.50))
+	draw_circle(Vector2.ZERO, hit_radius_px * 0.82, Color(0.01, 0.01, 0.02, 0.35))
+	draw_arc(Vector2.ZERO, hit_radius_px * 1.24, 0.0, TAU, 44, Color(0.94, 0.78, 0.32, 0.56 + 0.18 * pulse), 2.4, true)
+	draw_arc(Vector2.ZERO, hit_radius_px * (0.94 + 0.08 * pulse), 0.0, TAU, 36, Color(0.86, 0.34, 0.28, 0.38), 1.6, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 背后旋转金色放射光芒
-	var center: Vector2 = Vector2(shake_x, -20.0 + bob)
-	var ray_count: int = 8
-	for i: int in range(ray_count):
-		var a0: float = _pulse_phase * 0.32 + (TAU * float(i) / float(ray_count))
-		var a1: float = a0 + 0.22
-		var tri: PackedVector2Array = PackedVector2Array([
-			center,
-			center + Vector2.from_angle(a0) * (74.0 + 12.0 * pulse),
-			center + Vector2.from_angle(a1) * (74.0 + 12.0 * pulse),
-		])
-		draw_colored_polygon(tri, Color(1.0, 0.90, 0.28, 0.22 + 0.10 * pulse))
-
-	# 巨型金箱主体（放大至 116×116，存在感拉满）
-	var flash_col: Color = Color(1.75, 1.65, 1.40, 1.0) if _hit_flash_timer > 0.0 else Color.WHITE
+	# 巨型写实雕花金箱主体（124×124，金属受击微闪不爆白）
+	var center: Vector2 = Vector2(shake_x, -18.0 + bob * 0.5)
+	var flash_col: Color = Color(1.22, 1.16, 1.06, 1.0) if _hit_flash_timer > 0.0 else Color.WHITE
 	draw_set_transform(center, 0.0, _squash_scale)
 	if _chest_tex != null:
-		draw_texture_rect(_chest_tex, Rect2(-58.0, -58.0, 116.0, 116.0), false, flash_col)
+		draw_texture_rect(_chest_tex, Rect2(-62.0, -62.0, 124.0, 124.0), false, flash_col)
 	else:
-		draw_rect(Rect2(-42.0, -30.0, 84.0, 60.0), Color(0.98, 0.74, 0.16, 1.0) * flash_col, true)
-		draw_rect(Rect2(-42.0, -30.0, 84.0, 60.0), Color(0.12, 0.05, 0.02, 1.0), false, 4.0)
-		draw_circle(Vector2.ZERO, 16.0, Color(0.92, 0.16, 0.32, 1.0))
+		draw_rect(Rect2(-42.0, -30.0, 84.0, 60.0), Color(0.76, 0.56, 0.18, 1.0) * flash_col, true)
+		draw_rect(Rect2(-42.0, -30.0, 84.0, 60.0), Color(0.12, 0.05, 0.02, 1.0), false, 3.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 头顶超大 99.99% 极窄红金血条 + 剩余刀数醒目标签

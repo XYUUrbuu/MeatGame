@@ -55,30 +55,26 @@ func trigger_interact() -> bool:
 	queue_free()
 	return true
 
+const _VENDING_TEX_PATH: String = "res://assets/art/prop_vending_machine.png"
+const _SPRITE_SIZE_PX: float = 96.0
+
+var _vending_tex: Texture2D = null
+
 func _draw() -> void:
-	var glow_a: float = 0.34 + 0.18 * sin(_pulse)
-	# 地面交互光环
-	draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, 36.0, Color(0.04, 0.06, 0.10, 0.55))
-	draw_arc(Vector2.ZERO, INTERACT_RADIUS_PX * 0.55, 0.0, TAU, 36, Color(0.28, 0.92, 1.0, glow_a), 2.2, true)
+	if _vending_tex == null:
+		_vending_tex = PlaceholderArt.get_prewarmed_vfx_texture(_VENDING_TEX_PATH)
+	var pulse: float = 0.5 + 0.5 * sin(_pulse * 0.85)
+	# 写实接地阴影与克制的交互提示细环（无刺眼霓虹光污染）
+	draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.44))
+	draw_circle(Vector2.ZERO, 38.0, Color(0.02, 0.03, 0.06, 0.48))
+	draw_circle(Vector2.ZERO, 24.0, Color(0.01, 0.02, 0.04, 0.36))
+	draw_arc(Vector2.ZERO, INTERACT_RADIUS_PX * 0.56, 0.0, TAU, 36, Color(0.45, 0.82, 0.92, 0.22 + 0.14 * pulse), 1.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	var bob: float = sin(_pulse * 0.8) * 1.5
-	# 粗黑描边外壳
-	draw_rect(Rect2(-22.0, -40.0 + bob, 44.0, 60.0), Color(0.06, 0.07, 0.12, 1.0), true)
-	# 深蓝紫机身
-	draw_rect(Rect2(-19.0, -37.0 + bob, 38.0, 54.0), Color(0.18, 0.22, 0.36, 1.0), true)
-	# 顶部霓虹灯条
-	draw_rect(Rect2(-17.0, -35.0 + bob, 34.0, 7.0), Color(1.0, 0.26, 0.46, 1.0), true)
-	# 发光饮料展示窗
-	draw_rect(Rect2(-15.0, -25.0 + bob, 22.0, 26.0), Color(0.24, 0.88, 1.0, 0.92), true)
-	# 窗内小饮料瓶剪影
-	draw_rect(Rect2(-12.0, -22.0 + bob, 5.0, 9.0), Color(1.0, 0.82, 0.24, 1.0), true)
-	draw_rect(Rect2(-4.0, -22.0 + bob, 5.0, 9.0), Color(0.32, 0.98, 0.58, 1.0), true)
-	draw_rect(Rect2(-12.0, -10.0 + bob, 5.0, 9.0), Color(1.0, 0.34, 0.52, 1.0), true)
-	draw_rect(Rect2(-4.0, -10.0 + bob, 5.0, 9.0), Color(0.76, 0.46, 1.0, 1.0), true)
-	# 右侧投币按键区
-	draw_rect(Rect2(9.0, -22.0 + bob, 7.0, 14.0), Color(0.09, 0.11, 0.18, 1.0), true)
-	draw_rect(Rect2(11.0, -19.0 + bob, 3.0, 3.0), Color(0.38, 1.0, 0.64, 1.0), true)
-	# 底部取货口
-	draw_rect(Rect2(-14.0, 5.0 + bob, 28.0, 9.0), Color(0.07, 0.08, 0.13, 1.0), true)
+	var bob: float = sin(_pulse * 0.7) * 1.2
+	if _vending_tex != null:
+		var half: float = _SPRITE_SIZE_PX * 0.5
+		draw_texture_rect(_vending_tex, Rect2(-half, -half - 14.0 + bob, _SPRITE_SIZE_PX, _SPRITE_SIZE_PX), false, Color.WHITE)
+	else:
+		draw_rect(Rect2(-20.0, -38.0 + bob, 40.0, 56.0), Color(0.20, 0.24, 0.32, 1.0), true)
+		draw_rect(Rect2(-20.0, -38.0 + bob, 40.0, 56.0), Color(0.08, 0.10, 0.14, 1.0), false, 2.0)
