@@ -175,6 +175,7 @@ var _last_watermelon_attack_vfx_spawned: bool = false
 # 新春鞭炮 & 红包雨运行态
 var _firecracker_nodes: Array[Node2D] = []
 var _firecrackers_ignited: int = 0
+var _firecracker_cleared_bullets_total: int = 0
 var _red_envelope_nodes: Array[Node2D] = []
 var _red_envelopes_collected: int = 0
 var _red_envelope_spawn_timer: float = 0.0
@@ -245,6 +246,7 @@ func reset() -> void:
 	_last_watermelon_win_vfx_spawned = false
 	_last_watermelon_attack_vfx_spawned = false
 	_firecrackers_ignited = 0
+	_firecracker_cleared_bullets_total = 0
 	_red_envelopes_collected = 0
 	_red_envelope_spawn_timer = 0.0
 	_last_slide_banner_title = ""
@@ -518,6 +520,10 @@ func get_firecracker_nodes() -> Array[Node2D]:
 func get_firecrackers_ignited_count() -> int:
 	return _firecrackers_ignited
 
+## 返回最近一次新春鞭炮事件累计震碎的敌方弹幕总数（供测试验证）。
+func get_firecracker_cleared_bullets_total() -> int:
+	return _firecracker_cleared_bullets_total
+
 ## 返回当前活跃的发光红包节点列表（供测试与指引使用）。
 func get_red_envelope_nodes() -> Array[Node2D]:
 	var alive: Array[Node2D] = []
@@ -698,6 +704,7 @@ func _step_capture_zone(dt: float) -> void:
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.5, 0.04)
 		_cleanup_active_event()
 		_schedule_next_event()
+		_show_right_slide_banner("🎉 摸鱼空投占领成功！", "获得 +%d 金币、8 颗高额经验晶体与 +20%% 生命回复！" % CAPTURE_REWARD_GOLD, Color(0.24, 0.96, 1.0, 1.0), null)
 		event_completed.emit(EventKind.CAPTURE_ZONE, "🎉 摸鱼空投占领成功！+%d 金币 / 8 颗高额经验 / +20%% 生命！" % CAPTURE_REWARD_GOLD)
 		return
 
@@ -741,6 +748,7 @@ func _step_overtime_rush() -> void:
 			sucked = _level_up_manager.magnetize_all_orbs()
 		_cleanup_active_event()
 		_schedule_next_event()
+		_show_right_slide_banner("🧲 全员红温潮结算！", "已触发全图经验磁铁，吸引 %d 颗经验晶体！" % sucked, Color(1.0, 0.44, 0.30, 1.0), null)
 		event_completed.emit(
 			EventKind.OVERTIME_RUSH,
 			"🧲 全员红温潮结算！触发全图经验磁铁（吸引 %d 颗经验晶体）！" % sucked
@@ -1658,7 +1666,8 @@ func _on_guide_arrow_draw(node: Node2D) -> void:
 	node.draw_polyline(PackedVector2Array([tip, base + perp, base - perp, tip]), Color(0.04, 0.02, 0.08, 0.95), 2.5, true)
 	var font: Font = ThemeDB.fallback_font
 	var txt_pos: Vector2 = dir * (orbit_r + 34.0) + Vector2(-56.0, 5.0)
-	node.draw_string(font, txt_pos, "%s %dm" % [tag, int(roundf(dist))], HORIZONTAL_ALIGNMENT_CENTER, 112.0, 14, col)
+	var dist_m: int = maxi(int(roundf(dist / 28.0)), 1)
+	node.draw_string(font, txt_pos, "%s %dm" % [tag, dist_m], HORIZONTAL_ALIGNMENT_CENTER, 112.0, 14, col)
 
 func _spawn_boss_monitor_ui() -> void:
 	if not is_inside_tree():
@@ -1941,6 +1950,7 @@ func _on_pantry_safe_zone_draw(node: Node2D) -> void:
 func _spawn_new_year_firecrackers() -> void:
 	_firecracker_nodes.clear()
 	_firecrackers_ignited = 0
+	_firecracker_cleared_bullets_total = 0
 	var limit: float = maxf(arena_half_px - 180.0, 220.0)
 	for i: int in range(FIRECRACKER_STRING_COUNT):
 		var ang: float = (TAU * float(i) / float(FIRECRACKER_STRING_COUNT)) + _rng.randf_range(-0.30, 0.30)
@@ -1985,6 +1995,7 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 	_firecrackers_ignited += 1
 	var hits: int = _deal_event_aoe_damage(blast_pos, &"evt_new_year_firecrackers", FIRECRACKER_BLAST_RADIUS_PX, FIRECRACKER_BLAST_DAMAGE, 420.0, 45.0)
 	var cleared: int = _clear_enemy_bullets_near(blast_pos, FIRECRACKER_BLAST_RADIUS_PX)
+	_firecracker_cleared_bullets_total += cleared
 	if is_inside_tree():
 		VFXManager.spawn_hit_spark(blast_pos, Color(2.45, 0.44, 0.20, 1.0), 1.85)
 		VFXManager.spawn_aura_pulse(blast_pos, FIRECRACKER_BLAST_RADIUS_PX, Color(2.40, 0.30, 0.20, 0.96), Color(2.45, 1.88, 0.28, 0.92), 0.44)
@@ -2002,11 +2013,18 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 			VFXManager.spawn_aura_pulse(_player.global_position, 420.0, Color(2.45, 1.86, 0.28, 0.98), Color(2.40, 0.28, 0.22, 0.94), 0.56)
 			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -76.0), "🎆 万响齐鸣! +45G / +10%攻!", Color(1.0, 0.90, 0.30, 1.0), 34)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
+		var total_cleared: int = _firecracker_cleared_bullets_total
 		_cleanup_active_event()
 		_schedule_next_event()
+		_show_right_slide_banner(
+			"🎆 万响鞭炮全引爆！",
+			"累计震碎 %d 枚弹幕，赢取 +%d 金币与永久 +10%% 攻击力！" % [total_cleared, FIRECRACKER_FINALE_GOLD],
+			Color(1.0, 0.34, 0.22, 1.0),
+			null
+		)
 		event_completed.emit(
 			EventKind.NEW_YEAR_FIRECRACKERS,
-			"🎆 万响鞭炮全引爆！重创敌群并震碎 %d 枚弹幕，赢取 +%d 金币与永久 +10%% 攻击力！" % [cleared, FIRECRACKER_FINALE_GOLD]
+			"🎆 万响鞭炮全引爆！重创敌群并累计震碎 %d 枚弹幕，赢取 +%d 金币与永久 +10%% 攻击力！" % [total_cleared, FIRECRACKER_FINALE_GOLD]
 		)
 	elif hits > 0:
 		_prop_node = _find_nearest_node(_firecracker_nodes)
@@ -2097,6 +2115,12 @@ func _step_new_year_red_envelopes(dt: float) -> void:
 					AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 				_cleanup_active_event()
 				_schedule_next_event()
+				_show_right_slide_banner(
+					"🧧 压岁红包大满贯！",
+					"抢满 %d 个新春红包，额外爆出 +%d 压岁金币大奖！" % [RED_ENVELOPE_TARGET_COUNT, RED_ENVELOPE_JACKPOT_GOLD],
+					Color(1.0, 0.84, 0.22, 1.0),
+					null
+				)
 				event_completed.emit(
 					EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
 					"🧧 抢满 %d 个新春红包！额外爆出 +%d 压岁金币大奖！" % [RED_ENVELOPE_TARGET_COUNT, RED_ENVELOPE_JACKPOT_GOLD]
@@ -2109,6 +2133,12 @@ func _step_new_year_red_envelopes(dt: float) -> void:
 		_cleanup_active_event()
 		_schedule_next_event()
 		if got > 0:
+			_show_right_slide_banner(
+				"🧧 新春红包雨结算！",
+				"本轮共抢到 %d 个压岁红包，满载而归！" % got,
+				Color(1.0, 0.82, 0.24, 1.0),
+				null
+			)
 			event_completed.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN, "🧧 新春红包雨结束！共抢到 %d 个压岁红包！" % got)
 		else:
 			event_expired.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN)

@@ -31,6 +31,7 @@ func _ready() -> void:
 	_run_case("BargainChest_Crack_Drops_FreeVoucher_And_Market_ZeroGold", _test_bargain_chest_voucher_and_market)
 	_run_case("PantrySafeZone_Hold_6s_ClearsBullets_And_DropsGold", _test_pantry_safe_zone)
 	_run_case("AutoSchedule_Triggers_New_Meme_Event_Within_30s_And_Shows_SlideBanner", _test_auto_schedule_and_slide_banner)
+	_run_case("HUD_ToastOffset_VoucherBadge_NewYearBGM_W05Ding_FirecrackerTotal", _test_polish_fixes)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -280,4 +281,61 @@ func _test_auto_schedule_and_slide_banner() -> String:
 		return "开局 28s 内未自动触发三大新玩法之一 (kind=%d)" % int(triggered_kind)
 	if not banner_vis or banner_title.is_empty():
 		return "右侧滑入式提示条未显示 (vis=%s, title=%s)" % [str(banner_vis), banner_title]
+	return ""
+
+func _test_polish_fixes() -> String:
+	# 1. 第三关新春城 BGM 与 W05 专属叮咚音效
+	AudioManager.set_boss_bgm_mode(false)
+	var ok_ny: bool = AudioManager.play_stage_bgm(int(RunConfig.StageId.STAGE3_NEW_YEAR_CITY))
+	var key_ny: String = AudioManager.get_current_bgm_key()
+	if not ok_ny or not key_ny.begins_with("bgm_stage3_new_year"):
+		return "第三关新春城未切换至专属新春 BGM (ok=%s, key=%s)" % [str(ok_ny), key_ny]
+	if not AudioManager.has_sfx(&"sfx_wpn_ding"):
+		return "AudioManager 未解析 W05 专属叮咚音效 sfx_wpn_ding"
+
+	# 2. HUD 成就弹窗避让右侧事件条 + 左下角黑市免单券常驻徽章
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	var run_state: RunState = arena.call("get_run_state") as RunState
+	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var props: Node2D = arena.get_node("PropsContainer") as Node2D
+
+	var toast_top: float = hud.get_achievement_toast_top_offset()
+	run_state.black_market_free_vouchers = 0
+	hud.refresh_status()
+	var badge_empty: String = hud.get_voucher_badge_text()
+	run_state.black_market_free_vouchers = 2
+	hud.refresh_status()
+	var badge_two: String = hud.get_voucher_badge_text()
+
+	# 3. 新春鞭炮累计清弹统计与完成右侧滑入横幅
+	ev_dir.trigger_event(ArenaEventDirector.EventKind.NEW_YEAR_FIRECRACKERS)
+	var fcs: Array[Node2D] = ev_dir.get_firecracker_nodes()
+	if fcs.size() >= 2:
+		for bi: int in range(2):
+			var hz: HazardBase = HazardBase.new()
+			hz.is_contact_hazard = false
+			hz.damage = 10.0
+			hz.global_position = fcs[bi].global_position + Vector2(20.0, 0.0)
+			props.add_child(hz)
+	var last_summary: String = ""
+	ev_dir.event_completed.connect(func(_k: ArenaEventDirector.EventKind, s: String) -> void: last_summary = s)
+	for fc: Node2D in fcs:
+		if is_instance_valid(fc):
+			player.global_position = fc.global_position
+			ev_dir.step_events(0.05)
+	var total_cleared: int = ev_dir.get_firecracker_cleared_bullets_total()
+	var banner_title: String = ev_dir.get_last_slide_banner_title()
+	arena.free()
+
+	if toast_top < 180.0:
+		return "成就弹窗顶部偏移过小，仍会与右侧事件条重叠 (offset_top=%.1f)" % toast_top
+	if not badge_empty.is_empty() or not badge_two.contains("2"):
+		return "黑市免单券 HUD 徽章状态异常 (empty='%s', two='%s')" % [badge_empty, badge_two]
+	if total_cleared < 2 or not last_summary.contains("累计震碎 %d 枚" % total_cleared):
+		return "新春鞭炮累计清弹统计异常 (total=%d, summary=%s)" % [total_cleared, last_summary]
+	if not banner_title.contains("万响鞭炮"):
+		return "新春鞭炮完成未弹出右侧滑入横幅 (title=%s)" % banner_title
 	return ""

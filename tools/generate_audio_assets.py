@@ -193,6 +193,28 @@ def _synth_wpn_truck() -> list[float]:
     return out
 
 
+def _synth_wpn_ding() -> list[float]:
+    dur = 0.24
+    n = int(SAMPLE_RATE * dur)
+    out = []
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        # 清脆聊天软件“叮-咚”双音弹窗提示（E6 1318.5Hz -> B6 1975.5Hz）
+        tone1 = (
+            math.sin(2.0 * math.pi * 1318.51 * t)
+            + 0.35 * math.sin(2.0 * math.pi * 2637.02 * t)
+        ) * _env_ad(t, 0.002, 0.13, 2.2) * 0.72
+        tone2 = 0.0
+        if t >= 0.055:
+            lt = t - 0.055
+            tone2 = (
+                math.sin(2.0 * math.pi * 1975.53 * lt)
+                + 0.28 * math.sin(2.0 * math.pi * 3951.07 * lt)
+            ) * _env_ad(lt, 0.002, dur - 0.055, 2.1) * 0.78
+        out.append(_soft_clip(tone1 + tone2, 1.45))
+    return out
+
+
 def _synth_enemy_kill() -> list[float]:
     rng = random.Random(301)
     dur = 0.14
@@ -726,6 +748,92 @@ def _synth_bgm_stage3_rainforest_loop() -> list[float]:
     return [_soft_clip(x, 1.35) * 0.82 for x in out]
 
 
+def _synth_bgm_stage3_new_year_loop() -> list[float]:
+    bpm = 136.0
+    beat_sec = 60.0 / bpm
+    step_sec = beat_sec / 4.0
+    total_steps = 128
+    dur = total_steps * step_sec
+    n = int(SAMPLE_RATE * dur)
+    out = [0.0] * n
+    rng = random.Random(202601)
+
+    # 赛博国潮新春 C 大调五声音阶（C D E G A C' D' E'）
+    guzheng_scale = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51]
+    bass_roots = [130.81, 130.81, 98.00, 98.00, 110.00, 110.00, 98.00, 130.81]
+    melody_a = [0, 2, 3, 4, 5, -1, 4, 3, 2, 3, 4, 2, 0, -1, 2, 3]
+    melody_b = [5, 4, 5, 7, 5, -1, 4, 3, 4, 5, 3, 2, 3, 2, 0, -1]
+
+    for step in range(total_steps):
+        bar = step // 16
+        step_in_bar = step % 16
+        root = bass_roots[bar]
+        t0 = int(step * step_sec * SAMPLE_RATE)
+        step_n = int(step_sec * SAMPLE_RATE)
+
+        # 堂鼓重拍底鼓（强拍饱满弹性）
+        if step_in_bar in (0, 4, 8, 12, 14):
+            kn = min(int(0.15 * SAMPLE_RATE), n - t0)
+            kp = 0.0
+            gain = 0.44 if step_in_bar in (0, 8) else 0.30
+            for j in range(kn):
+                lt = j / SAMPLE_RATE
+                kf = 155.0 * math.exp(-lt * 24.0) + 52.0
+                kp += 2.0 * math.pi * kf / SAMPLE_RATE
+                out[t0 + j] += math.sin(kp) * _env_ad(lt, 0.002, 0.15, 1.9) * gain
+
+        # 鞭炮脆响军鼓与小镲切分
+        if step_in_bar in (4, 12):
+            sn = min(int(0.095 * SAMPLE_RATE), n - t0)
+            for j in range(sn):
+                lt = j / SAMPLE_RATE
+                snap = rng.uniform(-1.0, 1.0) * 0.72 + math.sin(2.0 * math.pi * 310.0 * lt) * 0.28
+                out[t0 + j] += snap * _env_ad(lt, 0.0008, 0.095, 2.8) * 0.25
+        elif step_in_bar % 2 == 1:
+            hn = min(int(0.032 * SAMPLE_RATE), n - t0)
+            for j in range(hn):
+                lt = j / SAMPLE_RATE
+                out[t0 + j] += rng.uniform(-1.0, 1.0) * _env_ad(lt, 0.0006, 0.032, 3.4) * 0.075
+
+        # 赛博电子脉冲贝斯
+        bn = min(step_n, n - t0)
+        bf = root * (2.0 if step_in_bar % 4 == 2 else 1.0)
+        for j in range(bn):
+            lt = j / SAMPLE_RATE
+            env = _env_ad(lt, 0.003, step_sec * 0.90, 1.5)
+            saw = 2.0 * ((lt * bf) % 1.0) - 1.0
+            out[t0 + j] += (0.62 * math.sin(2.0 * math.pi * bf * lt) + 0.38 * saw) * env * 0.21
+
+        # 拨弦电子古筝 / 琵琶五声主旋律
+        pattern = melody_a if (bar % 2 == 0) else melody_b
+        note_idx = pattern[step_in_bar]
+        if note_idx >= 0:
+            gf = guzheng_scale[note_idx]
+            gn = min(int(0.28 * SAMPLE_RATE), n - t0)
+            for j in range(gn):
+                lt = j / SAMPLE_RATE
+                pluck = (
+                    math.sin(2.0 * math.pi * gf * lt) * _env_ad(lt, 0.0015, 0.28, 2.3)
+                    + 0.42 * math.sin(2.0 * math.pi * gf * 2.0 * lt) * _env_ad(lt, 0.001, 0.14, 2.8)
+                    + 0.20 * math.sin(2.0 * math.pi * gf * 3.0 * lt) * _env_ad(lt, 0.001, 0.075, 3.2)
+                )
+                out[t0 + j] += pluck * 0.24
+
+        # 每 2 小节开头的喜庆铜锣泛音点缀
+        if step_in_bar == 0 and bar % 2 == 0:
+            gn2 = min(int(0.55 * SAMPLE_RATE), n - t0)
+            for j in range(gn2):
+                lt = j / SAMPLE_RATE
+                gong = (
+                    math.sin(2.0 * math.pi * 261.63 * lt)
+                    + 0.5 * math.sin(2.0 * math.pi * 392.00 * lt)
+                    + 0.35 * math.sin(2.0 * math.pi * 622.25 * lt)
+                ) * _env_ad(lt, 0.006, 0.55, 2.0)
+                out[t0 + j] += gong * 0.11
+
+    return [_soft_clip(x, 1.45) * 0.84 for x in out]
+
+
 def _synth_bgm_battle_loop() -> list[float]:
     bpm = 144.0
     beat_sec = 60.0 / bpm
@@ -793,6 +901,7 @@ def generate_all(project_root: str = ".") -> list[str]:
         "sfx_wpn_keycap.wav": _synth_wpn_keycap,
         "sfx_wpn_muyu.wav": _synth_wpn_muyu,
         "sfx_wpn_truck.wav": _synth_wpn_truck,
+        "sfx_wpn_ding.wav": _synth_wpn_ding,
         "sfx_enemy_kill.wav": _synth_enemy_kill,
         "sfx_player_hurt.wav": _synth_player_hurt,
         "sfx_dash.wav": _synth_dash,
@@ -824,6 +933,7 @@ def generate_all(project_root: str = ".") -> list[str]:
         "bgm_battle_synth.wav": _synth_bgm_battle_loop,
         "bgm_boss_battle.wav": _synth_bgm_boss_battle_loop,
         "bgm_stage3_rainforest.wav": _synth_bgm_stage3_rainforest_loop,
+        "bgm_stage3_new_year.wav": _synth_bgm_stage3_new_year_loop,
     }
     for filename, fn in bgm_map.items():
         bgm_path = os.path.join(bgm_dir, filename)

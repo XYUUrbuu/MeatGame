@@ -17,6 +17,10 @@ const STAGE3_BGM_CANDIDATES: Array[String] = [
 	"bgm_stage3_rainforest.ogg",
 	"bgm_stage3_rainforest.wav",
 ]
+const STAGE3_NEW_YEAR_BGM_CANDIDATES: Array[String] = [
+	"bgm_stage3_new_year.ogg",
+	"bgm_stage3_new_year.wav",
+]
 const BOSS_BGM_CANDIDATES: Array[String] = [
 	"bgm_boss_cyberpunk.ogg",
 	"bgm_boss_battle.wav",
@@ -133,7 +137,10 @@ func play_stage_bgm(stage_id: int) -> bool:
 	if _boss_bgm_active:
 		return true
 	var candidates: Array[String] = []
-	if stage_id == int(RunConfig.StageId.STAGE3_NAILONG_ARENA):
+	if stage_id == int(RunConfig.StageId.STAGE3_NEW_YEAR_CITY):
+		for f: String in STAGE3_NEW_YEAR_BGM_CANDIDATES:
+			candidates.append(f)
+	elif stage_id == int(RunConfig.StageId.STAGE3_NAILONG_ARENA):
 		for f: String in STAGE3_BGM_CANDIDATES:
 			candidates.append(f)
 	for f: String in BGM_CANDIDATES:
@@ -324,7 +331,8 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 		&"W04":
 			play_sfx(&"sfx_wpn_truck", 0.05, 0.0, 0.15)
 		&"W05", &"W05_EVO":
-			play_sfx(&"sfx_wpn_keycap", 0.08, -2.0, 0.06)
+			if not play_sfx(&"sfx_wpn_ding", 0.06, -1.5, 0.06):
+				play_sfx(&"sfx_wpn_keycap", 0.08, -2.0, 0.06)
 
 func _on_enemy_hit(_enemy: Node2D, _ctx: AttackContext, _final_damage: float, is_crit: bool) -> void:
 	if not is_crit:

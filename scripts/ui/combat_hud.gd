@@ -80,6 +80,7 @@ var _toast_desc_label: Label = null
 var _toast_queue: Array[Dictionary] = []
 var _toast_timer: float = 0.0
 var _toast_active: bool = false
+var _voucher_label: Label = null
 var _hud_pulse: float = 0.0
 var _skill_slot_views: Array[_SkillSlotView] = []
 
@@ -432,6 +433,11 @@ func refresh_status() -> void:
 		var seconds: int = total_sec % 60
 		timer_label.text = "%02d:%02d" % [minutes, seconds]
 		coin_count_label.text = "×%d" % _run_state.gold
+		if _voucher_label != null:
+			var v_cnt: int = _run_state.black_market_free_vouchers
+			_voucher_label.visible = v_cnt > 0
+			if v_cnt > 0:
+				_voucher_label.text = "  🎫×%d" % v_cnt
 
 	if _level_up_manager != null:
 		total_exp_label.text = "经验存量 %d" % _level_up_manager.total_xp_earned
@@ -451,6 +457,16 @@ func get_displayed_weapon_count() -> int:
 ## 返回当前顶排渲染的遗物与强化图标数量（供测试校验）。
 func get_displayed_passive_count() -> int:
 	return _passive_slot_count
+
+## 返回左下角黑市免单券徽章当前文本（未持有时返回空串，供测试校验）。
+func get_voucher_badge_text() -> String:
+	if _voucher_label != null and _voucher_label.visible:
+		return _voucher_label.text.strip_edges()
+	return ""
+
+## 返回成就解锁 Toast 的顶部偏移像素（供测试校验与事件滑入条无重叠）。
+func get_achievement_toast_top_offset() -> float:
+	return _toast_panel.offset_top if _toast_panel != null else 0.0
 
 func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, tile_size: int, tooltip_text: String = "", is_evolved: bool = false) -> Control:
 	var frame: PanelContainer = PanelContainer.new()
@@ -1202,8 +1218,9 @@ func _build_overlay_widgets() -> void:
 	_toast_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toast_panel.offset_left = -396.0
 	_toast_panel.offset_right = -24.0
-	_toast_panel.offset_top = 84.0
-	_toast_panel.offset_bottom = 166.0
+	# 下移避开 ArenaEventDirector 右侧滑入事件条（offset_top = 86..174）
+	_toast_panel.offset_top = 186.0
+	_toast_panel.offset_bottom = 268.0
 	_toast_style = StyleBoxFlat.new()
 	_toast_style.bg_color = Color(0.06, 0.05, 0.14, 0.95)
 	_toast_style.border_color = CyberUITheme.GOLD_NEON
@@ -1259,6 +1276,19 @@ func _build_overlay_widgets() -> void:
 	_toast_desc_label.add_theme_color_override(&"font_color", Color(0.78, 0.86, 0.96, 0.92))
 	toast_vbox.add_child(_toast_desc_label)
 	root_node.add_child(_toast_panel)
+
+	# 9. 左下角金币旁紧凑黑市免单券常驻徽章（持有免单券时自动显现）
+	var coin_row: HBoxContainer = get_node_or_null(^"Root/BottomLeft/CoinRow") as HBoxContainer
+	if coin_row != null:
+		_voucher_label = Label.new()
+		_voucher_label.name = "VoucherCountLabel"
+		_voucher_label.visible = false
+		_voucher_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_voucher_label.add_theme_font_size_override(&"font_size", 15)
+		_voucher_label.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON)
+		_voucher_label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.03, 0.02, 1.0))
+		_voucher_label.add_theme_constant_override(&"outline_size", 5)
+		coin_row.add_child(_voucher_label)
 
 func _on_achievement_unlocked(entry: Dictionary) -> void:
 	if entry.is_empty():
