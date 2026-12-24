@@ -5,7 +5,7 @@ extends Node
 ## - 事件 B：全员红温潮（Overtime Rush，12s 限时生成高速红温怪 + 收益 ×1.8 倍，结束/全歼送全图经验磁铁）；
 ## - 事件 C：移动黑市贩卖机（Black Market Drop，持续 32s，靠近弹出局内金币二选一交易面板）；
 ## - 事件 D：资本家赌命祭坛（Gamble Altar，持续 26s，靠近签署高风险高回报契约）；
-## - 事件 E：老板查岗（123 木头人：2.5s 监控预警 + 1.5s 红灯冻结，原地装忙不动得 12s 双倍经验 + 45 护盾，乱动会被激光点名）；
+## - 事件 E：老板查岗（123 木头人：2.5s 监控预警 + 1.5s 红灯冻结，原地装忙不动得 12s 双倍经验 + 45 护盾，乱动吃激光点名）；
 ## - 事件 F：砍一刀宝箱（0.01% 血条：15s 内高频连击 18 刀砍爆 99.99% 巨型金箱，必掉超武前置遗物或黑市免单券）；
 ## - 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6.0s 清空全场敌方弹幕并掉落 +95 大量金币）；
 ## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，40s 内切完出现新素材4 永久 +10% 攻击力，超时出现新素材5 攻击主角扣 40% 血量）；
@@ -113,8 +113,13 @@ const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_
 const _TEX_BOSS_CAM_PATH: String = "res://assets/art/vfx_evt_boss_cam.svg"
 const _TEX_BOSS_WATCH_PATH: String = "res://assets/art/vfx_evt_boss_inspect_watch.png"
 const _TEX_BOSS_ANGRY_PATH: String = "res://assets/art/vfx_evt_boss_inspect_angry.png"
-const _TEX_BARGAIN_CHEST_PATH: String = "res://assets/art/vfx_evt_bargain_chest.svg"
-const _TEX_PANTRY_COFFEE_PATH: String = "res://assets/art/vfx_evt_pantry_coffee.svg"
+const _TEX_BARGAIN_CHEST_PATH: String = "res://assets/art/vfx_evt_bargain_chest.png"
+const _TEX_PANTRY_COFFEE_PATH: String = "res://assets/art/vfx_evt_pantry_coffee.png"
+const _TEX_BLACK_MARKET_PATH: String = "res://assets/art/evt_black_market_booth.png"
+const _TEX_GAMBLE_ALTAR_PATH: String = "res://assets/art/evt_gamble_altar.png"
+const _TEX_AIRDROP_CRATE_PATH: String = "res://assets/art/evt_airdrop_crate.png"
+const _TEX_NY_FIRECRACKER_PATH: String = "res://assets/art/vfx_evt_ny_firecracker.png"
+const _TEX_NY_RED_ENVELOPE_PATH: String = "res://assets/art/vfx_evt_ny_red_envelope.png"
 const _TEX_MELON_START_PATH: String = "res://assets/art/vfx_evt_melon_start.png"
 const _TEX_MELON_WIN_PATH: String = "res://assets/art/vfx_evt_melon_win.png"
 const _TEX_MELON_ATTACK_PATH: String = "res://assets/art/vfx_evt_melon_attack.png"
@@ -194,6 +199,11 @@ var _tex_pantry_coffee: Texture2D = null
 var _tex_melon_start: Texture2D = null
 var _tex_melon_win: Texture2D = null
 var _tex_melon_attack: Texture2D = null
+var _tex_black_market: Texture2D = null
+var _tex_gamble_altar: Texture2D = null
+var _tex_airdrop_crate: Texture2D = null
+var _tex_ny_firecracker: Texture2D = null
+var _tex_ny_red_envelope: Texture2D = null
 
 func _ready() -> void:
 	_rng.randomize()
@@ -203,6 +213,11 @@ func _ready() -> void:
 	_tex_boss_angry = _load_event_texture(_TEX_BOSS_ANGRY_PATH)
 	_tex_bargain_chest = _load_event_texture(_TEX_BARGAIN_CHEST_PATH)
 	_tex_pantry_coffee = _load_event_texture(_TEX_PANTRY_COFFEE_PATH)
+	_tex_black_market = _load_event_texture(_TEX_BLACK_MARKET_PATH)
+	_tex_gamble_altar = _load_event_texture(_TEX_GAMBLE_ALTAR_PATH)
+	_tex_airdrop_crate = _load_event_texture(_TEX_AIRDROP_CRATE_PATH)
+	_tex_ny_firecracker = _load_event_texture(_TEX_NY_FIRECRACKER_PATH)
+	_tex_ny_red_envelope = _load_event_texture(_TEX_NY_RED_ENVELOPE_PATH)
 	_tex_melon_start = _load_event_texture(_TEX_MELON_START_PATH)
 	_tex_melon_win = _load_event_texture(_TEX_MELON_WIN_PATH)
 	_tex_melon_attack = _load_event_texture(_TEX_MELON_ATTACK_PATH)
@@ -833,8 +848,8 @@ func _start_boss_inspection() -> void:
 	node.queue_redraw()
 	_spawn_boss_monitor_ui()
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(_player.global_position, 220.0, Color(1.0, 0.84, 0.20, 0.96), Color(1.0, 0.20, 0.30, 0.90), 0.45)
-		VFXManager.trigger_screen_flash(0.18, 0.10, Color(1.0, 0.82, 0.20, 1.0))
+		VFXManager.spawn_aura_pulse(_player.global_position, 200.0, Color(0.95, 0.78, 0.24, 0.78), Color(0.88, 0.24, 0.30, 0.68), 0.42)
+		VFXManager.trigger_screen_flash(0.06, 0.08, Color(0.96, 0.78, 0.22, 1.0))
 		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -86.0), "📹 老板查岗!", Color(1.0, 0.88, 0.24, 1.0), 34)
 		AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 1.0, 0.04)
 
@@ -851,10 +866,10 @@ func _step_boss_inspection(dt: float) -> void:
 			_boss_phase_timer = BOSS_RED_LIGHT_SEC
 			_boss_red_anchor_pos = _player.global_position
 			if is_inside_tree():
-				VFXManager.spawn_aura_pulse(_player.global_position, 280.0, Color(1.0, 0.14, 0.26, 0.98), Color(1.0, 0.86, 0.26, 0.90), 0.40)
+				VFXManager.spawn_aura_pulse(_player.global_position, 240.0, Color(0.94, 0.18, 0.26, 0.82), Color(0.96, 0.80, 0.26, 0.70), 0.38)
 				VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -90.0), "🚨 红灯! 别动!", Color(1.0, 0.22, 0.34, 1.0), 36)
-				VFXManager.trigger_screen_flash(0.24, 0.12, Color(1.0, 0.12, 0.24, 1.0))
-				VFXManager.add_camera_trauma(0.28)
+				VFXManager.trigger_screen_flash(0.09, 0.10, Color(0.94, 0.16, 0.24, 1.0))
+				VFXManager.add_camera_trauma(0.24)
 				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 0.5, 0.04)
 		return
 
@@ -870,9 +885,9 @@ func _step_boss_inspection(dt: float) -> void:
 			_spawn_boss_angry_catch_vfx(hit_pos)
 			if is_inside_tree():
 				VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -96.0), "摸鱼被抓! 还敢乱动!", Color(1.0, 0.20, 0.30, 1.0), 36)
-				VFXManager.spawn_hit_spark(hit_pos, Color(2.4, 0.28, 0.36, 1.0), 1.95)
-				VFXManager.trigger_screen_flash(0.28, 0.14, Color(1.0, 0.12, 0.22, 1.0))
-				VFXManager.add_camera_trauma(0.48)
+				VFXManager.spawn_hit_spark(hit_pos, Color(0.98, 0.26, 0.32, 1.0), 1.45)
+				VFXManager.trigger_screen_flash(0.11, 0.11, Color(0.94, 0.16, 0.22, 1.0))
+				VFXManager.add_camera_trauma(0.42)
 				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.04, 1.5, 0.04)
 			_last_boss_inspection_passed = false
 			_cleanup_active_event()
@@ -912,21 +927,25 @@ func _spawn_boss_laser_vfx(target_pos: Vector2) -> void:
 	laser.position = target_pos
 	laser.z_index = 85
 	laser.draw.connect(func() -> void:
+		# 细腻聚焦红光束 + 接地焦痕环（去除刺眼大块白底光柱）
 		var outer: PackedVector2Array = PackedVector2Array([
-			Vector2(-38.0, -640.0),
-			Vector2(38.0, -640.0),
-			Vector2(48.0, 18.0),
-			Vector2(-48.0, 18.0),
+			Vector2(-16.0, -560.0),
+			Vector2(16.0, -560.0),
+			Vector2(24.0, 14.0),
+			Vector2(-24.0, 14.0),
 		])
 		var inner: PackedVector2Array = PackedVector2Array([
-			Vector2(-14.0, -640.0),
-			Vector2(14.0, -640.0),
-			Vector2(18.0, 18.0),
-			Vector2(-18.0, 18.0),
+			Vector2(-5.0, -560.0),
+			Vector2(5.0, -560.0),
+			Vector2(7.0, 14.0),
+			Vector2(-7.0, 14.0),
 		])
-		laser.draw_colored_polygon(outer, Color(1.0, 0.14, 0.26, 0.78))
-		laser.draw_colored_polygon(inner, Color(1.0, 0.94, 0.96, 0.98))
-		laser.draw_circle(Vector2.ZERO, 60.0, Color(1.0, 0.20, 0.32, 0.68))
+		laser.draw_colored_polygon(outer, Color(0.92, 0.18, 0.24, 0.42))
+		laser.draw_colored_polygon(inner, Color(1.0, 0.72, 0.72, 0.84))
+		laser.draw_set_transform(Vector2(0.0, 14.0), 0.0, Vector2(1.0, 0.46))
+		laser.draw_circle(Vector2.ZERO, 38.0, Color(0.10, 0.03, 0.04, 0.48))
+		laser.draw_arc(Vector2.ZERO, 44.0, 0.0, TAU, 32, Color(0.96, 0.24, 0.30, 0.78), 2.6, true)
+		laser.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	)
 	var host: Node = _props_container if _props_container != null else self
 	host.add_child(laser)
@@ -1007,10 +1026,10 @@ func _spawn_bargain_chest() -> void:
 	_bargain_chest = chest
 	_prop_node = chest
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(pos, 240.0, Color(1.0, 0.88, 0.20, 0.98), Color(1.0, 0.22, 0.40, 0.94), 0.55)
-		VFXManager.spawn_hit_spark(pos, Color(2.2, 1.8, 0.35, 1.0), 1.9)
-		VFXManager.trigger_screen_flash(0.16, 0.09, Color(1.0, 0.88, 0.26, 1.0))
-		VFXManager.trigger_screen_shockwave(pos, 0.045, 0.36, Color(1.0, 0.84, 0.22, 1.0))
+		VFXManager.spawn_aura_pulse(pos, 210.0, Color(0.96, 0.80, 0.26, 0.80), Color(0.90, 0.28, 0.34, 0.70), 0.48)
+		VFXManager.spawn_hit_spark(pos, Color(0.98, 0.82, 0.32, 1.0), 1.35)
+		VFXManager.trigger_screen_flash(0.06, 0.07, Color(0.96, 0.82, 0.28, 1.0))
+		VFXManager.trigger_screen_shockwave(pos, 0.036, 0.32, Color(0.96, 0.80, 0.26, 1.0))
 		VFXManager.spawn_comic_pop(pos + Vector2(0.0, -110.0), "🪓 砍一刀金箱 99.99%!", Color(1.0, 0.92, 0.26, 1.0), 32)
 		AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 
@@ -1045,11 +1064,11 @@ func _on_bargain_chest_cracked(world_pos: Vector2) -> void:
 		banner_sub = "获得【黑市免单券 ×1】（黑市 0 金币白嫖）+ %d 金币！" % BARGAIN_BONUS_GOLD
 
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(world_pos, 260.0, Color(1.0, 0.88, 0.22, 0.98), Color(1.0, 0.28, 0.46, 0.96), 0.55)
-		VFXManager.spawn_hit_spark(world_pos, Color(2.4, 1.9, 0.38, 1.0), 2.1)
-		VFXManager.trigger_screen_shockwave(world_pos, 0.055, 0.40, Color(1.0, 0.88, 0.24, 1.0))
+		VFXManager.spawn_aura_pulse(world_pos, 240.0, Color(0.98, 0.82, 0.26, 0.82), Color(0.92, 0.30, 0.38, 0.72), 0.50)
+		VFXManager.spawn_hit_spark(world_pos, Color(0.98, 0.84, 0.34, 1.0), 1.50)
+		VFXManager.trigger_screen_shockwave(world_pos, 0.045, 0.36, Color(0.96, 0.82, 0.26, 1.0))
 		VFXManager.spawn_comic_pop(world_pos + Vector2(0.0, -86.0), "砍爆 0.01%!!", Color(1.0, 0.92, 0.28, 1.0), 36)
-		VFXManager.add_camera_trauma(0.36)
+		VFXManager.add_camera_trauma(0.32)
 		AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 
 	_bargain_chest = null
@@ -1076,8 +1095,8 @@ func _spawn_pantry_safe_zone_prop() -> void:
 	_prop_node = node
 	node.queue_redraw()
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(pos, 260.0, Color(0.24, 1.0, 0.68, 0.98), Color(1.0, 0.88, 0.28, 0.92), 0.55)
-		VFXManager.trigger_screen_flash(0.15, 0.09, Color(0.24, 1.0, 0.68, 1.0))
+		VFXManager.spawn_aura_pulse(pos, 220.0, Color(0.30, 0.88, 0.62, 0.76), Color(0.96, 0.82, 0.32, 0.68), 0.48)
+		VFXManager.trigger_screen_flash(0.05, 0.07, Color(0.32, 0.88, 0.62, 1.0))
 		VFXManager.spawn_comic_pop(pos + Vector2(0.0, -88.0), "☕ 茶水间摸鱼圈!", Color(0.32, 1.0, 0.72, 1.0), 32)
 		AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.5, 0.04)
 
@@ -1098,9 +1117,9 @@ func _step_pantry_safe_zone(dt: float) -> void:
 		if _run_state != null:
 			_run_state.gold += PANTRY_REWARD_GOLD
 		if is_inside_tree():
-			VFXManager.spawn_aura_pulse(zone_pos, 560.0, Color(0.24, 1.0, 0.72, 0.98), Color(1.0, 0.88, 0.28, 0.96), 0.60)
-			VFXManager.spawn_hit_spark(zone_pos, Color(1.9, 1.6, 0.35, 1.0), 1.9)
-			VFXManager.trigger_screen_shockwave(zone_pos, 0.060, 0.42, Color(0.28, 1.0, 0.74, 1.0))
+			VFXManager.spawn_aura_pulse(zone_pos, 480.0, Color(0.30, 0.88, 0.64, 0.78), Color(0.96, 0.82, 0.30, 0.70), 0.52)
+			VFXManager.spawn_hit_spark(zone_pos, Color(0.96, 0.82, 0.34, 1.0), 1.40)
+			VFXManager.trigger_screen_shockwave(zone_pos, 0.048, 0.38, Color(0.32, 0.88, 0.66, 1.0))
 			VFXManager.spawn_comic_pop(zone_pos + Vector2(0.0, -84.0), "摸鱼成功! 清弹幕 +%d金" % PANTRY_REWARD_GOLD, Color(0.32, 1.0, 0.74, 1.0), 34)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.8, 0.04)
 		_cleanup_active_event()
@@ -1178,8 +1197,8 @@ func _spawn_watermelon_challenge() -> void:
 	)
 	_last_watermelon_start_vfx_spawned = true
 	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(_player.global_position, 220.0, Color(0.26, 0.96, 0.46, 0.95), Color(1.0, 0.30, 0.36, 0.88), 0.48)
-		VFXManager.trigger_screen_flash(0.14, 0.08, Color(0.26, 0.98, 0.48, 1.0))
+		VFXManager.spawn_aura_pulse(_player.global_position, 200.0, Color(0.30, 0.86, 0.44, 0.78), Color(0.92, 0.32, 0.36, 0.68), 0.44)
+		VFXManager.trigger_screen_flash(0.05, 0.07, Color(0.30, 0.86, 0.46, 1.0))
 		AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.2, 0.04)
 
 func _find_nearest_watermelon() -> WatermelonTarget:
@@ -1227,11 +1246,11 @@ func _step_watermelon_challenge(_dt: float) -> void:
 					if d <= WATERMELON_FAIL_RIND_PUSH_RADIUS_PX + eb.get_hit_radius_px():
 						var push_dir: Vector2 = (diff / d) if d > 0.01 else Vector2.RIGHT
 						eb.apply_knockback(push_dir * 480.0)
-			VFXManager.spawn_aura_pulse(hit_pos, WATERMELON_FAIL_RIND_PUSH_RADIUS_PX, Color(0.28, 0.96, 0.44, 0.94), Color(1.0, 0.28, 0.34, 0.90), 0.42)
+			VFXManager.spawn_aura_pulse(hit_pos, WATERMELON_FAIL_RIND_PUSH_RADIUS_PX, Color(0.32, 0.86, 0.44, 0.78), Color(0.92, 0.30, 0.34, 0.72), 0.40)
 			VFXManager.spawn_comic_pop(hit_pos + Vector2(0.0, -98.0), "🍉 呸! 吐瓜皮弹飞! -15%当前血", Color(1.0, 0.44, 0.34, 1.0), 34)
-			VFXManager.spawn_hit_spark(hit_pos, Color(1.6, 2.2, 0.45, 1.0), 1.8)
-			VFXManager.trigger_screen_flash(0.20, 0.12, Color(1.0, 0.22, 0.28, 1.0))
-			VFXManager.add_camera_trauma(0.32)
+			VFXManager.spawn_hit_spark(hit_pos, Color(0.74, 0.94, 0.38, 1.0), 1.35)
+			VFXManager.trigger_screen_flash(0.08, 0.09, Color(0.94, 0.24, 0.28, 1.0))
+			VFXManager.add_camera_trauma(0.28)
 			AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 0.8, 0.04)
 		_cleanup_active_event()
 		_schedule_next_event()
@@ -1275,8 +1294,8 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 		)
 		_last_watermelon_win_vfx_spawned = true
 		if is_inside_tree():
-			VFXManager.spawn_aura_pulse(win_pos, 260.0, Color(1.0, 0.88, 0.24, 0.98), Color(0.28, 1.0, 0.58, 0.95), 0.56)
-			VFXManager.spawn_hit_spark(win_pos, Color(2.2, 1.9, 0.36, 1.0), 1.9)
+			VFXManager.spawn_aura_pulse(win_pos, 230.0, Color(0.96, 0.82, 0.26, 0.80), Color(0.32, 0.88, 0.56, 0.72), 0.50)
+			VFXManager.spawn_hit_spark(win_pos, Color(0.98, 0.84, 0.34, 1.0), 1.40)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 1.0, 0.04)
 		_cleanup_active_event()
 		_schedule_next_event()
@@ -1353,21 +1372,10 @@ func _spawn_melon_attack_vfx(target_pos: Vector2) -> void:
 	slash_node.position = target_pos
 	slash_node.z_index = 91
 	slash_node.draw.connect(func() -> void:
-		var outer_arc: PackedVector2Array = PackedVector2Array([
-			Vector2(-128.0, -96.0),
-			Vector2(-92.0, -118.0),
-			Vector2(138.0, 86.0),
-			Vector2(98.0, 114.0),
-		])
-		var inner_arc: PackedVector2Array = PackedVector2Array([
-			Vector2(-116.0, -92.0),
-			Vector2(-98.0, -104.0),
-			Vector2(124.0, 82.0),
-			Vector2(106.0, 98.0),
-		])
-		slash_node.draw_colored_polygon(outer_arc, Color(1.0, 0.14, 0.24, 0.86))
-		slash_node.draw_colored_polygon(inner_arc, Color(1.0, 0.94, 0.86, 0.98))
-		slash_node.draw_arc(Vector2.ZERO, 94.0, -PI * 0.78, PI * 0.26, 28, Color(1.0, 0.24, 0.32, 0.96), 8.0, true)
+		# 弯月形写实刀锋斩弧（替换原硬块多边形，避免生硬色块）
+		slash_node.draw_arc(Vector2.ZERO, 96.0, -PI * 0.76, PI * 0.24, 32, Color(0.86, 0.18, 0.24, 0.62), 12.0, true)
+		slash_node.draw_arc(Vector2.ZERO, 96.0, -PI * 0.74, PI * 0.22, 32, Color(0.98, 0.86, 0.78, 0.88), 4.0, true)
+		slash_node.draw_arc(Vector2.ZERO, 80.0, -PI * 0.68, PI * 0.16, 24, Color(0.94, 0.34, 0.30, 0.38), 3.0, true)
 	)
 	host.add_child(slash_node)
 	slash_node.queue_redraw()
@@ -1736,9 +1744,9 @@ func _on_boss_edge_draw(ctrl: Control) -> void:
 	if sz.x <= 1.0 or sz.y <= 1.0:
 		return
 	var is_red: bool = (_boss_phase == 2)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (5.0 if is_red else 2.0))
-	var col: Color = Color(1.0, 0.12, 0.24, 0.42 + 0.30 * pulse) if is_red else Color(1.0, 0.80, 0.16, 0.24 + 0.16 * pulse)
-	var thick: float = 14.0 if is_red else 8.0
+	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (4.0 if is_red else 1.8))
+	var col: Color = Color(0.92, 0.16, 0.24, 0.24 + 0.16 * pulse) if is_red else Color(0.94, 0.76, 0.22, 0.14 + 0.10 * pulse)
+	var thick: float = 8.0 if is_red else 5.0
 	ctrl.draw_rect(Rect2(Vector2.ZERO, Vector2(sz.x, thick)), col, true)
 	ctrl.draw_rect(Rect2(Vector2(0.0, sz.y - thick), Vector2(sz.x, thick)), col, true)
 	ctrl.draw_rect(Rect2(Vector2.ZERO, Vector2(thick, sz.y)), col, true)
@@ -1797,152 +1805,130 @@ func _pick_nearby_pos(min_r: float, max_r: float) -> Vector2:
 
 func _on_capture_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_capture_progress / CAPTURE_REQUIRED_SEC, 0.0, 1.0)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase)
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase)
 
-	node.draw_circle(Vector2.ZERO, CAPTURE_RADIUS_PX, Color(0.14, 0.88, 1.0, 0.12 + 0.08 * prog))
+	# 写实空投着陆区：柔和地面占领圈 + 中心战术空投箱贴图（移除冲天光柱）
+	node.draw_circle(Vector2.ZERO, CAPTURE_RADIUS_PX, Color(0.18, 0.62, 0.76, 0.08 + 0.06 * prog))
 	if prog > 0.01:
 		var segs: int = maxi(int(ceilf(prog * 36.0)), 3)
 		var fan: PackedVector2Array = PackedVector2Array([Vector2.ZERO])
 		for i: int in range(segs + 1):
 			var a: float = -PI * 0.5 + TAU * prog * (float(i) / float(segs))
 			fan.append(Vector2.from_angle(a) * (CAPTURE_RADIUS_PX - 4.0))
-		node.draw_colored_polygon(fan, Color(1.0, 0.86, 0.24, 0.30))
+		node.draw_colored_polygon(fan, Color(0.92, 0.78, 0.28, 0.18))
 
-	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX, 0.0, TAU, 52, Color(0.24, 0.96, 1.0, 0.92), 3.6, true)
-	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX * (0.78 + 0.06 * pulse), 0.0, TAU, 44, Color(1.0, 0.88, 0.26, 0.78), 2.2, true)
-	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-18.0, 0.0),
-		Vector2(18.0, 0.0),
-		Vector2(30.0, -145.0),
-		Vector2(-30.0, -145.0),
-	])
-	node.draw_colored_polygon(beam, Color(0.24, 0.96, 1.0, 0.14 + 0.08 * pulse))
+	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX, 0.0, TAU, 52, Color(0.38, 0.84, 0.94, 0.70), 2.6, true)
+	node.draw_arc(Vector2.ZERO, CAPTURE_RADIUS_PX - 5.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 40, Color(0.96, 0.82, 0.30, 0.88), 3.2, true)
+	# 接地阴影与中心战术补给箱
+	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.45))
+	node.draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.02, 0.04, 0.50))
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _tex_airdrop_crate != null:
+		node.draw_texture_rect(_tex_airdrop_crate, Rect2(-52.0, -64.0, 104.0, 104.0), false, Color.WHITE)
+	else:
+		node.draw_rect(Rect2(-24.0, -24.0, 48.0, 48.0), Color(0.32, 0.42, 0.28, 1.0), true)
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-56.0, -10.0), "📡 空投占领 %.0f%%" % (prog * 100.0), HORIZONTAL_ALIGNMENT_CENTER, 112.0, 15, Color(1.0, 0.94, 0.42, 0.98))
+	node.draw_string(font, Vector2(-64.0, 48.0), "📡 空投占领 %.0f%%" % (prog * 100.0), HORIZONTAL_ALIGNMENT_CENTER, 128.0, 15, Color(0.98, 0.90, 0.46, 0.96 + 0.04 * pulse))
 
 func _on_black_market_draw(node: Node2D) -> void:
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase)
-	var bob: float = sin(_prop_phase * 0.8) * 2.5
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase)
+	var bob: float = sin(_prop_phase * 0.8) * 1.4
 
-	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-20.0, 0.0),
-		Vector2(20.0, 0.0),
-		Vector2(34.0, -145.0),
-		Vector2(-34.0, -145.0),
-	])
-	node.draw_colored_polygon(beam, Color(0.76, 0.28, 1.0, 0.18 + 0.08 * pulse))
-	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
-	node.draw_arc(Vector2.ZERO, MARKET_INTERACT_RADIUS_PX * 0.62, 0.0, TAU, 36, Color(0.84, 0.34, 1.0, 0.85), 2.8, true)
+	# 写实黑市摊位（移除紫光柱与矩形色块）
+	node.draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.44))
+	node.draw_circle(Vector2.ZERO, 54.0, Color(0.02, 0.02, 0.04, 0.52))
+	node.draw_arc(Vector2.ZERO, MARKET_INTERACT_RADIUS_PX * 0.62, 0.0, TAU, 36, Color(0.84, 0.58, 0.96, 0.42 + 0.16 * pulse), 2.0, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	node.draw_rect(Rect2(-24.0, -44.0 + bob, 48.0, 64.0), Color(0.04, 0.02, 0.08, 1.0), true)
-	node.draw_rect(Rect2(-21.0, -41.0 + bob, 42.0, 58.0), Color(0.24, 0.10, 0.40, 1.0), true)
-	node.draw_rect(Rect2(-19.0, -39.0 + bob, 38.0, 9.0), Color(0.86, 0.30, 1.0, 1.0), true)
-	node.draw_rect(Rect2(-16.0, -26.0 + bob, 32.0, 30.0), Color(0.09, 0.04, 0.18, 1.0), true)
+	if _tex_black_market != null:
+		node.draw_texture_rect(_tex_black_market, Rect2(-64.0, -86.0 + bob, 128.0, 128.0), false, Color.WHITE)
+	else:
+		node.draw_rect(Rect2(-24.0, -44.0 + bob, 48.0, 64.0), Color(0.24, 0.16, 0.30, 1.0), true)
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-10.0, -4.0 + bob), "$", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 26, CyberUITheme.GOLD_NEON)
-	node.draw_string(font, Vector2(-40.0, -52.0 + bob), "🕶 黑市", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 14, Color(0.92, 0.64, 1.0, 1.0))
+	node.draw_string(font, Vector2(-46.0, 52.0), "🕶 移动黑市", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 14, Color(0.92, 0.78, 1.0, 0.96))
 
 func _on_gamble_altar_draw(node: Node2D) -> void:
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.3)
-	var bob: float = sin(_prop_phase * 0.9) * 3.5
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase * 1.2)
+	var bob: float = sin(_prop_phase * 0.9) * 1.4
 
-	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-24.0, 0.0),
-		Vector2(24.0, 0.0),
-		Vector2(40.0, -165.0),
-		Vector2(-40.0, -165.0),
-	])
-	node.draw_colored_polygon(beam, Color(1.0, 0.16, 0.36, 0.18 + 0.10 * pulse))
-	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
-	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.68, 0.0, TAU, 36, Color(1.0, 0.24, 0.42, 0.90), 3.0, true)
-	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.44, 0.0, TAU, 24, Color(1.0, 0.86, 0.24, 0.80), 2.0, true)
+	# 写实黑曜石黄铜天平祭坛（移除红光柱与矩形色块）
+	node.draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.44))
+	node.draw_circle(Vector2.ZERO, 52.0, Color(0.02, 0.01, 0.02, 0.54))
+	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.66, 0.0, TAU, 36, Color(0.92, 0.36, 0.42, 0.48 + 0.16 * pulse), 2.2, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	node.draw_rect(Rect2(-24.0, -34.0, 48.0, 50.0), Color(0.06, 0.02, 0.05, 1.0), true)
-	node.draw_rect(Rect2(-20.0, -30.0, 40.0, 42.0), Color(0.30, 0.06, 0.14, 1.0), true)
-	node.draw_rect(Rect2(-22.0, -34.0, 44.0, 8.0), Color(1.0, 0.82, 0.22, 0.96), true)
+	if _tex_gamble_altar != null:
+		node.draw_texture_rect(_tex_gamble_altar, Rect2(-60.0, -82.0 + bob, 120.0, 120.0), false, Color.WHITE)
+	else:
+		node.draw_rect(Rect2(-24.0, -34.0, 48.0, 50.0), Color(0.26, 0.10, 0.14, 1.0), true)
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-14.0, -40.0 + bob), "⚖", HORIZONTAL_ALIGNMENT_CENTER, 28.0, 26, CyberUITheme.GOLD_NEON)
-	node.draw_string(font, Vector2(-50.0, -68.0 + bob), "赌命祭坛", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 14, Color(1.0, 0.42, 0.56, 1.0))
+	node.draw_string(font, Vector2(-52.0, 50.0), "⚖ 赌命祭坛", HORIZONTAL_ALIGNMENT_CENTER, 104.0, 14, Color(0.98, 0.68, 0.68, 0.96))
 
 func _on_boss_inspection_draw(node: Node2D) -> void:
 	var is_red: bool = (_boss_phase == 2)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * (4.0 if is_red else 1.8))
-	var cone_col: Color = Color(1.0, 0.12, 0.22, 0.34 + 0.18 * pulse) if is_red else Color(1.0, 0.82, 0.18, 0.22 + 0.12 * pulse)
-	var ring_col: Color = Color(1.0, 0.16, 0.28, 0.98) if is_red else Color(1.0, 0.84, 0.22, 0.94)
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase * (3.6 if is_red else 1.6))
+	var cone_col: Color = Color(0.92, 0.18, 0.24, 0.18 + 0.08 * pulse) if is_red else Color(0.94, 0.78, 0.24, 0.12 + 0.06 * pulse)
+	var ring_col: Color = Color(0.96, 0.22, 0.30, 0.90) if is_red else Color(0.96, 0.80, 0.26, 0.86)
 
-	# 顶部高亮度探照灯锥体锁定主角
-	var sweep_x: float = 0.0 if is_red else sin(_prop_phase * 1.6) * 42.0
+	# 柔和监视探照灯锥体锁定主角（降低不透明度避免遮挡视线）
+	var sweep_x: float = 0.0 if is_red else sin(_prop_phase * 1.5) * 38.0
 	var cone: PackedVector2Array = PackedVector2Array([
-		Vector2(sweep_x - 22.0, -210.0),
-		Vector2(sweep_x + 22.0, -210.0),
-		Vector2(76.0, 24.0),
-		Vector2(-76.0, 24.0),
+		Vector2(sweep_x - 18.0, -206.0),
+		Vector2(sweep_x + 18.0, -206.0),
+		Vector2(66.0, 22.0),
+		Vector2(-66.0, 22.0),
 	])
 	node.draw_colored_polygon(cone, cone_col)
-	# 脚下双层监控锁定圆环 + 十字瞄准线
+	# 脚下精致监控锁定环
 	node.draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.48))
-	node.draw_arc(Vector2.ZERO, 58.0 + 6.0 * pulse, 0.0, TAU, 40, ring_col, 4.2, true)
-	node.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 32, Color.WHITE, 2.2, true)
+	node.draw_arc(Vector2.ZERO, 54.0 + 4.0 * pulse, 0.0, TAU, 40, ring_col, 3.0, true)
+	node.draw_arc(Vector2.ZERO, 32.0, 0.0, TAU, 32, Color(0.96, 0.96, 0.96, 0.65), 1.6, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if is_red:
-		node.draw_line(Vector2(-72.0, 16.0), Vector2(72.0, 16.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
-		node.draw_line(Vector2(0.0, -18.0), Vector2(0.0, 50.0), Color(1.0, 0.20, 0.30, 0.85), 2.5)
-	# 顶部悬浮漂浮物：倒计时结束前及红灯盯防期使用新素材1（皱眉盯梢人物透明抠图）替换原摄像头
-	var bob_y: float = sin(_prop_phase * 1.5) * 6.0
-	var cam_pos: Vector2 = Vector2(sweep_x, -214.0 + bob_y)
+		node.draw_line(Vector2(-62.0, 16.0), Vector2(62.0, 16.0), Color(0.96, 0.24, 0.30, 0.58), 1.8)
+		node.draw_line(Vector2(0.0, -14.0), Vector2(0.0, 46.0), Color(0.96, 0.24, 0.30, 0.58), 1.8)
+	# 顶部悬浮盯梢人物透明抠图
+	var bob_y: float = sin(_prop_phase * 1.4) * 5.0
+	var cam_pos: Vector2 = Vector2(sweep_x, -210.0 + bob_y)
 	var float_tex: Texture2D = _tex_boss_watch if _tex_boss_watch != null else _tex_boss_cam
 	if float_tex != null:
-		var draw_size: float = (122.0 + 10.0 * pulse) if is_red else (106.0 + 4.0 * pulse)
+		var draw_size: float = (118.0 + 6.0 * pulse) if is_red else (104.0 + 3.0 * pulse)
 		var half: float = draw_size * 0.5
-		# 人物背后轻微光晕圈，增强在深色战场上的辨识度
-		node.draw_circle(cam_pos, half * 0.92, Color(1.0, 0.14, 0.24, 0.34) if is_red else Color(1.0, 0.86, 0.22, 0.22))
-		node.draw_arc(cam_pos, half * 0.94, 0.0, TAU, 32, ring_col, 3.0 if is_red else 2.2, true)
-		var tint: Color = Color(1.12, 0.94, 0.94, 1.0) if is_red else Color.WHITE
+		node.draw_circle(cam_pos, half * 0.88, Color(0.08, 0.04, 0.06, 0.36))
+		node.draw_arc(cam_pos, half * 0.90, 0.0, TAU, 32, ring_col, 2.4 if is_red else 1.8, true)
+		var tint: Color = Color(1.06, 0.94, 0.94, 1.0) if is_red else Color.WHITE
 		node.draw_texture_rect(float_tex, Rect2(cam_pos + Vector2(-half, -half), Vector2(draw_size, draw_size)), false, tint)
 	else:
 		node.draw_circle(cam_pos, 22.0, ring_col)
 	var font: Font = ThemeDB.fallback_font
 	var tag: String = "🚨 红灯别动! %.1fs" % _boss_phase_timer if is_red else "👀 老板盯着你 %.1fs" % _boss_phase_timer
-	node.draw_string(font, Vector2(-92.0, -140.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 184.0, 19, ring_col)
+	node.draw_string(font, Vector2(-92.0, -140.0), tag, HORIZONTAL_ALIGNMENT_CENTER, 184.0, 18, ring_col)
 
 func _on_pantry_safe_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_pantry_progress / PANTRY_REQUIRED_SEC, 0.0, 1.0)
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 1.4)
-	var bob: float = sin(_prop_phase * 0.9) * 4.0
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase * 1.2)
+	var bob: float = sin(_prop_phase * 0.8) * 1.6
 
-	# 冲天翠绿/金色茶水间信标光柱
-	var beam: PackedVector2Array = PackedVector2Array([
-		Vector2(-38.0, 0.0),
-		Vector2(38.0, 0.0),
-		Vector2(66.0, -320.0),
-		Vector2(-66.0, -320.0),
-	])
-	node.draw_colored_polygon(beam, Color(0.22, 1.0, 0.66, 0.16 + 0.10 * pulse))
-
-	# 翠绿/暖金茶水间摸鱼安全区底色与进度扇形
-	node.draw_circle(Vector2.ZERO, PANTRY_RADIUS_PX, Color(0.10, 0.90, 0.60, 0.18 + 0.14 * prog))
+	# 写实茶水间摸鱼安全区（移除冲天绿光柱，保留柔和地面范围与中心木质咖啡台）
+	node.draw_circle(Vector2.ZERO, PANTRY_RADIUS_PX, Color(0.18, 0.74, 0.52, 0.10 + 0.08 * prog))
 	if prog > 0.01:
 		var segs: int = maxi(int(ceilf(prog * 44.0)), 3)
 		var fan: PackedVector2Array = PackedVector2Array([Vector2.ZERO])
 		for i: int in range(segs + 1):
 			var a: float = -PI * 0.5 + TAU * prog * (float(i) / float(segs))
 			fan.append(Vector2.from_angle(a) * (PANTRY_RADIUS_PX - 4.0))
-		node.draw_colored_polygon(fan, Color(0.28, 1.0, 0.68, 0.36))
+		node.draw_colored_polygon(fan, Color(0.32, 0.86, 0.62, 0.22))
 
-	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX, 0.0, TAU, 60, Color(0.24, 1.0, 0.68, 0.98), 4.8, true)
-	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX * (0.84 + 0.06 * pulse), 0.0, TAU, 48, Color(1.0, 0.90, 0.30, 0.90), 2.8, true)
-	# 外圈旋转虚线段
-	for seg_i: int in range(12):
-		var a0: float = _prop_phase * 0.35 + (TAU * float(seg_i) / 12.0)
-		node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX + 10.0, a0, a0 + 0.24, 6, Color(1.0, 0.92, 0.36, 0.85), 3.0, true)
-
-	# 中心悬浮茶水间咖啡杯图标（放大至 80×80）
+	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX, 0.0, TAU, 60, Color(0.34, 0.86, 0.62, 0.74), 3.0, true)
+	node.draw_arc(Vector2.ZERO, PANTRY_RADIUS_PX - 6.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 48, Color(0.96, 0.84, 0.34, 0.90), 3.4, true)
+	# 接地阴影与中心写实茶水间木桌
+	node.draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.45))
+	node.draw_circle(Vector2.ZERO, 48.0, Color(0.02, 0.03, 0.02, 0.48))
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _tex_pantry_coffee != null:
-		node.draw_texture_rect(_tex_pantry_coffee, Rect2(-40.0, -58.0 + bob, 80.0, 80.0), false, Color.WHITE)
+		node.draw_texture_rect(_tex_pantry_coffee, Rect2(-56.0, -76.0 + bob, 112.0, 112.0), false, Color.WHITE)
 	else:
-		node.draw_circle(Vector2(0.0, -18.0 + bob), 22.0, Color(0.24, 1.0, 0.68, 0.95))
+		node.draw_circle(Vector2(0.0, -18.0 + bob), 22.0, Color(0.32, 0.82, 0.58, 0.92))
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-108.0, 42.0), "☕ 茶水间摸鱼 %.1f/%.0fs（清弹幕+95金）" % [_pantry_progress, PANTRY_REQUIRED_SEC], HORIZONTAL_ALIGNMENT_CENTER, 216.0, 16, Color(0.90, 1.0, 0.72, 1.0))
+	node.draw_string(font, Vector2(-112.0, 52.0), "☕ 茶水间摸鱼 %.1f/%.0fs（清弹幕+95金）" % [_pantry_progress, PANTRY_REQUIRED_SEC], HORIZONTAL_ALIGNMENT_CENTER, 224.0, 15, Color(0.90, 0.98, 0.78, 0.96 + 0.04 * pulse))
 
 # ==============================================================================
 # 事件 I：万响鞭炮闹新春（5 串挂红鞭炮 -> 靠近引爆清弹幕轰敌 -> 全引爆 +45金/+10%永久攻）
@@ -1997,8 +1983,8 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 	var cleared: int = _clear_enemy_bullets_near(blast_pos, FIRECRACKER_BLAST_RADIUS_PX)
 	_firecracker_cleared_bullets_total += cleared
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(blast_pos, Color(2.45, 0.44, 0.20, 1.0), 1.85)
-		VFXManager.spawn_aura_pulse(blast_pos, FIRECRACKER_BLAST_RADIUS_PX, Color(2.40, 0.30, 0.20, 0.96), Color(2.45, 1.88, 0.28, 0.92), 0.44)
+		VFXManager.spawn_hit_spark(blast_pos, Color(0.98, 0.42, 0.22, 1.0), 1.45)
+		VFXManager.spawn_aura_pulse(blast_pos, FIRECRACKER_BLAST_RADIUS_PX, Color(0.94, 0.28, 0.20, 0.82), Color(0.96, 0.78, 0.26, 0.72), 0.44)
 		VFXManager.spawn_comic_pop(blast_pos + Vector2(0.0, -48.0), "🧨 噼里啪啦! (%d/%d)" % [_firecrackers_ignited, FIRECRACKER_STRING_COUNT], Color(1.0, 0.84, 0.26, 1.0), 28)
 		VFXManager.add_camera_trauma(0.24)
 		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.08, 0.4, 0.04)
@@ -2010,7 +1996,7 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 			_level_up_manager.grant_permanent_damage_bonus(FIRECRACKER_FINALE_ATK_BONUS)
 		_deal_event_aoe_damage(_player.global_position, &"evt_new_year_firecrackers", 420.0, 165.0, 480.0, 75.0)
 		if is_inside_tree():
-			VFXManager.spawn_aura_pulse(_player.global_position, 420.0, Color(2.45, 1.86, 0.28, 0.98), Color(2.40, 0.28, 0.22, 0.94), 0.56)
+			VFXManager.spawn_aura_pulse(_player.global_position, 400.0, Color(0.96, 0.80, 0.26, 0.84), Color(0.92, 0.26, 0.22, 0.74), 0.52)
 			VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -76.0), "🎆 万响齐鸣! +45G / +10%攻!", Color(1.0, 0.90, 0.30, 1.0), 34)
 			AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 		var total_cleared: int = _firecracker_cleared_bullets_total
@@ -2020,7 +2006,7 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 			"🎆 万响鞭炮全引爆！",
 			"累计震碎 %d 枚弹幕，赢取 +%d 金币与永久 +10%% 攻击力！" % [total_cleared, FIRECRACKER_FINALE_GOLD],
 			Color(1.0, 0.34, 0.22, 1.0),
-			null
+			_tex_ny_firecracker
 		)
 		event_completed.emit(
 			EventKind.NEW_YEAR_FIRECRACKERS,
@@ -2030,24 +2016,21 @@ func _ignite_firecracker_node(fc: Node2D) -> void:
 		_prop_node = _find_nearest_node(_firecracker_nodes)
 
 func _on_new_year_firecracker_draw(node: Node2D) -> void:
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 2.2)
-	var bob: float = sin(_prop_phase * 1.4 + node.position.x * 0.02) * 3.5
-	# 地面交互光圈
-	node.draw_circle(Vector2.ZERO, 38.0, Color(1.0, 0.22, 0.16, 0.22 + 0.10 * pulse))
-	node.draw_arc(Vector2.ZERO, 40.0 + pulse * 4.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.26, 0.94), 3.0, true)
-	# 挂绳与 5 节红金爆竹串
-	node.draw_line(Vector2(0.0, -42.0 + bob), Vector2(0.0, 14.0 + bob), Color(1.0, 0.84, 0.28, 0.96), 2.8)
-	for bi: int in range(4):
-		var by: float = -30.0 + float(bi) * 11.0 + bob
-		var side: float = -1.0 if (bi % 2 == 0) else 1.0
-		var rect: Rect2 = Rect2(side * 2.0 - 11.0 if side < 0.0 else 2.0, by, 14.0, 8.0)
-		node.draw_rect(rect.grow(1.4), Color(0.10, 0.02, 0.03, 0.96), true)
-		node.draw_rect(rect, Color(0.98, 0.14, 0.16, 1.0), true)
-		node.draw_rect(Rect2(rect.position.x, rect.position.y, 3.0, rect.size.y), Color(1.0, 0.84, 0.26, 1.0), true)
-	# 底部滋滋冒火星的引信火花
-	node.draw_circle(Vector2(0.0, 18.0 + bob), 5.5 + pulse * 3.0, Color(2.45, 2.02, 0.34, 1.0))
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase * 2.0)
+	var bob: float = sin(_prop_phase * 1.4 + node.position.x * 0.02) * 2.0
+	# 写实接地阴影与柔和交互细环
+	node.draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.45))
+	node.draw_circle(Vector2.ZERO, 36.0, Color(0.02, 0.01, 0.01, 0.48))
+	node.draw_arc(Vector2.ZERO, 40.0 + pulse * 2.5, 0.0, TAU, 28, Color(0.94, 0.72, 0.26, 0.52), 2.0, true)
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _tex_ny_firecracker != null:
+		node.draw_texture_rect(_tex_ny_firecracker, Rect2(-40.0, -44.0 + bob, 80.0, 80.0), false, Color.WHITE)
+	else:
+		node.draw_rect(Rect2(-12.0, -24.0 + bob, 24.0, 36.0), Color(0.88, 0.16, 0.16, 1.0), true)
+	# 引信处细腻小火星（无过曝）
+	node.draw_circle(Vector2(12.0, 18.0 + bob), 3.6 + pulse * 1.4, Color(1.0, 0.78, 0.26, 0.92))
 	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-50.0, -48.0 + bob), "【靠近引爆】", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 13, Color(1.0, 0.90, 0.42, 1.0))
+	node.draw_string(font, Vector2(-50.0, -48.0 + bob), "【靠近引爆】", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 13, Color(1.0, 0.90, 0.48, 0.96))
 
 # ==============================================================================
 # 事件 J：天降新春红包雨（14s 撒落发光大红包 -> 捡满 6 个再送 +50 压岁大奖）
@@ -2103,14 +2086,14 @@ func _step_new_year_red_envelopes(dt: float) -> void:
 				_run_state.ult_energy = minf(_run_state.ult_energy + RED_ENVELOPE_ULT_EACH, 100.0)
 			_player.heal(RED_ENVELOPE_HEAL_EACH)
 			if is_inside_tree():
-				VFXManager.spawn_hit_spark(pos, Color(2.40, 1.88, 0.30, 1.0), 1.15)
+				VFXManager.spawn_hit_spark(pos, Color(0.98, 0.82, 0.28, 1.0), 1.05)
 				VFXManager.spawn_comic_pop(pos + Vector2(0.0, -34.0), "🧧 +%dG / +8奥义" % RED_ENVELOPE_GOLD_EACH, Color(1.0, 0.88, 0.28, 1.0), 22)
 				AudioManager.play_sfx(&"sfx_xp_pickup", 0.08, 0.0, 0.04)
 			if _red_envelopes_collected >= RED_ENVELOPE_TARGET_COUNT:
 				if _run_state != null:
 					_run_state.gold += RED_ENVELOPE_JACKPOT_GOLD
 				if is_inside_tree():
-					VFXManager.spawn_aura_pulse(_player.global_position, 260.0, Color(2.45, 1.92, 0.30, 0.98), Color(2.35, 0.28, 0.22, 0.92), 0.50)
+					VFXManager.spawn_aura_pulse(_player.global_position, 240.0, Color(0.98, 0.82, 0.28, 0.84), Color(0.92, 0.26, 0.22, 0.72), 0.48)
 					VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -68.0), "🧧 压岁钱爆棚! +%dG!" % RED_ENVELOPE_JACKPOT_GOLD, Color(1.0, 0.92, 0.32, 1.0), 32)
 					AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.6, 0.04)
 				_cleanup_active_event()
@@ -2119,7 +2102,7 @@ func _step_new_year_red_envelopes(dt: float) -> void:
 					"🧧 压岁红包大满贯！",
 					"抢满 %d 个新春红包，额外爆出 +%d 压岁金币大奖！" % [RED_ENVELOPE_TARGET_COUNT, RED_ENVELOPE_JACKPOT_GOLD],
 					Color(1.0, 0.84, 0.22, 1.0),
-					null
+					_tex_ny_red_envelope
 				)
 				event_completed.emit(
 					EventKind.NEW_YEAR_RED_ENVELOPE_RAIN,
@@ -2137,29 +2120,23 @@ func _step_new_year_red_envelopes(dt: float) -> void:
 				"🧧 新春红包雨结算！",
 				"本轮共抢到 %d 个压岁红包，满载而归！" % got,
 				Color(1.0, 0.82, 0.24, 1.0),
-				null
+				_tex_ny_red_envelope
 			)
 			event_completed.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN, "🧧 新春红包雨结束！共抢到 %d 个压岁红包！" % got)
 		else:
 			event_expired.emit(EventKind.NEW_YEAR_RED_ENVELOPE_RAIN)
 
 func _on_new_year_red_envelope_draw(node: Node2D) -> void:
-	var pulse: float = 0.55 + 0.45 * sin(_prop_phase * 2.0 + node.position.y * 0.03)
-	var bob: float = sin(_prop_phase * 1.6 + node.position.x * 0.02) * 5.0
-	node.draw_circle(Vector2(0.0, bob), 28.0, Color(1.0, 0.78, 0.20, 0.24 + 0.10 * pulse))
-	node.draw_arc(Vector2(0.0, bob), 29.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.28, 0.90), 2.4, true)
-	var env_r: Rect2 = Rect2(-15.0, -21.0 + bob, 30.0, 42.0)
-	node.draw_rect(env_r.grow(1.8), Color(0.10, 0.02, 0.03, 0.96), true)
-	node.draw_rect(env_r, Color(0.94, 0.14, 0.16, 1.0), true)
-	# 金边封口与中心烫金福币
-	node.draw_polyline(PackedVector2Array([
-		Vector2(-15.0, -10.0 + bob),
-		Vector2(0.0, -2.0 + bob),
-		Vector2(15.0, -10.0 + bob),
-	]), Color(1.0, 0.84, 0.26, 0.98), 2.4, true)
-	node.draw_circle(Vector2(0.0, -2.0 + bob), 7.0, Color(1.0, 0.84, 0.24, 1.0))
-	var font: Font = ThemeDB.fallback_font
-	node.draw_string(font, Vector2(-12.0, 3.0 + bob), "福", HORIZONTAL_ALIGNMENT_CENTER, 24.0, 11, Color(0.68, 0.08, 0.10, 1.0))
+	var pulse: float = 0.5 + 0.5 * sin(_prop_phase * 2.0 + node.position.y * 0.03)
+	var bob: float = sin(_prop_phase * 1.5 + node.position.x * 0.02) * 3.5
+	node.draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
+	node.draw_circle(Vector2.ZERO, 24.0, Color(0.02, 0.01, 0.01, 0.42))
+	node.draw_arc(Vector2.ZERO, 26.0, 0.0, TAU, 24, Color(0.96, 0.80, 0.28, 0.46 + 0.18 * pulse), 1.8, true)
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _tex_ny_red_envelope != null:
+		node.draw_texture_rect(_tex_ny_red_envelope, Rect2(-32.0, -36.0 + bob, 64.0, 64.0), false, Color.WHITE)
+	else:
+		node.draw_rect(Rect2(-15.0, -21.0 + bob, 30.0, 42.0), Color(0.88, 0.14, 0.16, 1.0), true)
 
 func _find_nearest_node(nodes: Array[Node2D]) -> Node2D:
 	if _player == null or not is_instance_valid(_player):
