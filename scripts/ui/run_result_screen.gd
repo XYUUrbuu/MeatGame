@@ -112,7 +112,14 @@ func show_result(
 		title_label.text = "无尽加班力竭 · 载誉下线"
 	else:
 		title_label.text = "加班过劳 · 强制下线"
+	var modal_accent: Color = CyberUITheme.GOLD_NEON if (is_victory and boss_defeated) else (CyberUITheme.EMERALD_NEON if is_victory else CyberUITheme.CORAL_NEON)
+	CyberUITheme.apply_modal_panel(main_panel, modal_accent)
+	var dps_panel: Control = get_node_or_null(^"Root/Center/Panel/VBox/DpsPanel") as Control
+	if dps_panel != null:
+		CyberUITheme.apply_glass_panel(dps_panel, CyberUITheme.CYAN_NEON, 10)
 	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
+	title_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+	title_label.add_theme_constant_override(&"outline_size", 6)
 
 	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless)
 	endless_button.visible = can_enter_endless

@@ -50,6 +50,7 @@ var _evo_label: Label = null
 var _category_label: Label = null
 
 var _hover_blend: float = 0.0
+var _sheen_phase: float = 0.0
 var _intro_offset_y: float = 0.0
 var _intro_scale: float = 1.0
 var _intro_alpha: float = 1.0
@@ -106,6 +107,9 @@ func _process(delta: float) -> void:
 	var target_blend: float = 1.0 if is_selected else 0.0
 	var prev_blend: float = _hover_blend
 	_hover_blend = lerpf(_hover_blend, target_blend, clampf(1.0 - exp(-18.0 * dt), 0.0, 1.0))
+	if is_selected or (card_data != null and card_data.rarity >= 3):
+		_sheen_phase += dt
+		queue_redraw()
 
 	var lift_y: float = -HOVER_LIFT_PX * _hover_blend
 	var final_scale: float = _intro_scale * lerpf(1.0, HOVER_SCALE, _hover_blend)
@@ -422,6 +426,9 @@ func _draw() -> void:
 	var rim_alpha: float = lerpf(0.45, 1.0, _hover_blend)
 	var rim_draw: Color = Color(_rim_color.r, _rim_color.g, _rim_color.b, rim_alpha)
 	draw_polyline(inner_poly, rim_draw, lerpf(1.8, 3.0, _hover_blend), true)
+	if is_selected or (card_data != null and card_data.rarity >= 3):
+		var sheen_col: Color = Color(1.0, 0.94, 0.62, 0.24) if (card_data != null and card_data.rarity >= 3) else Color(1.0, 1.0, 1.0, 0.16)
+		CyberUITheme.draw_neon_sheen(self, Rect2(14.0, 44.0, w - 28.0, 144.0), _sheen_phase, sheen_col, 2.2)
 
 func _draw_keycap_badge() -> void:
 	var rect: Rect2 = Rect2((size.x - KEYCAP_SIZE.x) * 0.5, -(KEYCAP_SIZE.y + KEYCAP_GAP_Y), KEYCAP_SIZE.x, KEYCAP_SIZE.y)

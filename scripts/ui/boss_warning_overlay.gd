@@ -121,14 +121,16 @@ func _on_canvas_draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var text_center_x: float = sz.x * 0.5 - 380.0 + slide_x + shake.x
 
-	# Boss 头像特写框（左侧）
+	# Boss 头像特写框（左侧，带赛博霓虹角标括号与高危红金光晕）
 	if _boss_tex != null and _boss_tex.get_width() > 0 and _boss_tex.get_height() > 0:
-		var port_pos: Vector2 = Vector2(text_center_x - 124.0, cy - 56.0 + shake.y)
-		var port_rect: Rect2 = Rect2(port_pos, Vector2(112.0, 112.0))
-		_canvas.draw_rect(Rect2(port_pos + Vector2(5.0, 5.0), port_rect.size), Color(0.02, 0.01, 0.04, 0.90 * alpha), true)
-		_canvas.draw_rect(port_rect, Color(0.08, 0.02, 0.08, 0.96 * alpha), true)
+		var port_pos: Vector2 = Vector2(text_center_x - 138.0, cy - 64.0 + shake.y)
+		var port_rect: Rect2 = Rect2(port_pos, Vector2(128.0, 128.0))
+		_canvas.draw_rect(Rect2(port_pos + Vector2(6.0, 6.0), port_rect.size), Color(0.02, 0.01, 0.04, 0.92 * alpha), true)
+		_canvas.draw_rect(port_rect, Color(0.08, 0.02, 0.09, 0.96 * alpha), true)
+		_canvas.draw_circle(port_rect.get_center(), 54.0, Color(1.0, 0.20, 0.44, 0.22 * alpha))
 		_canvas.draw_texture_rect(_boss_tex, port_rect.grow(-6.0), false, Color(1.0, 1.0, 1.0, alpha))
-		_canvas.draw_rect(port_rect, Color(1.0, 0.86, 0.20, alpha), false, 3.5)
+		_canvas.draw_rect(port_rect, Color(1.0, 0.24, 0.46, alpha), false, 3.0)
+		CyberUITheme.draw_corner_brackets(_canvas, port_rect.grow(5.0), Color(1.0, 0.88, 0.22, alpha), 14.0, 3.0)
 
 	# 主警报文字（粗黑阴影 + 亮红白字）
 	var warn_txt: String = "⚠ WARNING // BOSS APPROACHING"

@@ -12,11 +12,12 @@ const HAZARD_GROUP: StringName = &"enemy_hazards"
 ## 渲染层级契约（GDD v2.1 第九章 9.4：敌方弹幕独占 100–120 最高可读性层）。
 const HAZARD_Z_INDEX: int = 110
 
-const _COLOR_OUTLINE: Color = Color(0.05, 0.05, 0.08, 1.0)
-const _COLOR_NORMAL_FILL: Color = Color(1.75, 0.16, 0.34, 1.0)
-const _COLOR_BOSS_FILL: Color = Color(1.90, 0.12, 1.55, 1.0)
-const _COLOR_BOSS_HALO: Color = Color(1.55, 0.45, 1.40, 0.58)
-const _COLOR_CORE: Color = Color(1.65, 1.65, 1.65, 1.0)
+const _COLOR_OUTLINE: Color = Color(0.04, 0.03, 0.07, 1.0)
+const _COLOR_NORMAL_GLOW: Color = Color(1.95, 0.18, 0.36, 0.42)
+const _COLOR_NORMAL_FILL: Color = Color(1.90, 0.14, 0.30, 1.0)
+const _COLOR_BOSS_FILL: Color = Color(2.05, 0.12, 1.65, 1.0)
+const _COLOR_BOSS_HALO: Color = Color(1.85, 0.24, 1.65, 0.68)
+const _COLOR_CORE: Color = Color(2.15, 2.15, 2.15, 1.0)
 
 ## 传递给擦弹与伤害判定的轻量威胁元数据（对应附录 A.1 的 HazardMeta）。
 class HazardMeta extends RefCounted:
@@ -180,8 +181,17 @@ func _sync_collision_shape() -> void:
 		(_collision_shape.shape as CircleShape2D).radius = radius
 
 func _draw() -> void:
+	# 弹幕可读性铁律：高饱和外光环 + 粗黑深炭描边 + 高纯红/品红弹体 + 极亮纯白内核（永远压过我方特效清晰可读）
+	if velocity.length_squared() > 100.0 and not is_contact_hazard:
+		var tail_dir: Vector2 = -velocity.normalized()
+		var tail_col: Color = Color(1.85, 0.18, 1.45, 0.45) if is_boss else Color(1.85, 0.18, 0.32, 0.42)
+		draw_line(Vector2.ZERO, tail_dir * (radius * 1.9), tail_col, maxf(radius * 0.72, 3.0), true)
 	if is_boss:
-		draw_arc(Vector2.ZERO, radius + 5.0, 0.0, TAU, 24, _COLOR_BOSS_HALO, 2.5, true)
-	draw_circle(Vector2.ZERO, radius + 2.0, _COLOR_OUTLINE)
+		draw_circle(Vector2.ZERO, radius + 6.5, Color(1.80, 0.18, 1.55, 0.22))
+		draw_arc(Vector2.ZERO, radius + 5.5, 0.0, TAU, 28, _COLOR_BOSS_HALO, 2.8, true)
+	else:
+		draw_circle(Vector2.ZERO, radius + 4.5, _COLOR_NORMAL_GLOW)
+		draw_arc(Vector2.ZERO, radius + 3.6, 0.0, TAU, 20, Color(2.05, 0.24, 0.40, 0.72), 1.8, true)
+	draw_circle(Vector2.ZERO, radius + 2.2, _COLOR_OUTLINE)
 	draw_circle(Vector2.ZERO, radius, _COLOR_BOSS_FILL if is_boss else _COLOR_NORMAL_FILL)
-	draw_circle(Vector2.ZERO, radius * 0.45, _COLOR_CORE)
+	draw_circle(Vector2.ZERO, radius * 0.50, _COLOR_CORE)

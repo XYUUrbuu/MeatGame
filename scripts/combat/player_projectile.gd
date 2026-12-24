@@ -14,7 +14,7 @@ const TRUCK_Z_INDEX: int = 20
 ## W04 大运卡车实图透明抠图路径（提取自 W04.png 大运车头 + 双 Doro）。
 const TRUCK_VFX_TEXTURE_PATH: String = "res://assets/art/vfx_w04_dayun_truck.png"
 
-const _MAX_TRAIL_POINTS: int = 6
+const _MAX_TRAIL_POINTS: int = 9
 
 static var _cached_truck_tex: Texture2D = null
 
@@ -218,6 +218,8 @@ func _resolve_hits(
 		hits += 1
 		if knockback_impulse > 0.0 and target.has_method(&"apply_knockback"):
 			target.call(&"apply_knockback", direction * knockback_impulse)
+		if mode == Mode.KEYCAP and is_inside_tree():
+			VFXManager.spawn_hit_spark(target.global_position, Color(accent_color.r, accent_color.g, accent_color.b, 0.90), 0.42)
 		DamagePipeline.process_damage(attack_context, target, _forced_crit_roll, _forced_super_crit_roll)
 		if pierce_remaining <= 0:
 			_recycle()

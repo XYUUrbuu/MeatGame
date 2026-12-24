@@ -51,8 +51,9 @@ const _Z_KILL_SHATTER: int = 76
 const _Z_SLASH_ARC: int = 88
 const _Z_HIT_SPARK: int = 92
 const _Z_GRAZE_RING: int = 94
-const _Z_CROSS_FLARE: int = 96
-const _Z_ULT_STORM: int = 102
+const _Z_CROSS_FLARE: int = 94
+const _Z_ULT_STORM: int = 92
+const _Z_LEVEL_UP_PILLAR: int = 90
 const _Z_DAMAGE_NUMBER: int = 140
 const _Z_COMIC_POP: int = 148
 const _SPEEDLINES_LAYER: int = 40
@@ -60,6 +61,7 @@ const _IMPACT_LAYER: int = 42
 const _KEY_AURA_PULSE: StringName = &"aura_pulse"
 const _KEY_CROSS_FLARE: StringName = &"impact_cross_flare"
 const _KEY_KILL_SHATTER: StringName = &"kill_shatter"
+const _KEY_LEVEL_UP_PILLAR: StringName = &"level_up_pillar"
 const _KEY_ULT_STORM: StringName = &"ult_slash_storm"
 const _KEY_ULT_LIGHTNING: StringName = &"ult_lightning_storm"
 const _KEY_ULT_LOTUS: StringName = &"ult_lotus_domain"
@@ -67,6 +69,7 @@ const _KEY_ULT_TIGER: StringName = &"ult_tiger_flurry"
 const _MAX_AURA_PULSES: int = 20
 const _MAX_CROSS_FLARES: int = 28
 const _MAX_KILL_SHATTERS: int = 36
+const _MAX_LEVEL_UP_PILLARS: int = 4
 const _MAX_ULT_STORMS: int = 4
 const _MAX_ULT_LIGHTNINGS: int = 4
 const _MAX_ULT_LOTUSES: int = 4
@@ -671,10 +674,19 @@ class _DimensionSlashStormNode extends Node2D:
 		if env_fade <= 0.01:
 			return
 
-		# 1. 中心八芒星觉醒爆发光轮
+		# 1. 中心八芒星觉醒爆发光轮 + 青白剑雨残影（适度半透明 0.35–0.62，保持敌弹清晰可读）
 		var star_r: float = lerpf(80.0, storm_radius * 0.52, 1.0 - pow(1.0 - t, 3.0))
-		draw_arc(Vector2.ZERO, star_r, 0.0, TAU, 64, Color(0.36, 1.85, 2.25, 0.85 * env_fade), lerpf(10.0, 1.8, t), true)
-		draw_arc(Vector2.ZERO, star_r * 0.72, t * 3.0, t * 3.0 + PI * 1.6, 48, Color(1.95, 1.55, 0.30, 0.90 * env_fade), lerpf(6.0, 1.2, t), true)
+		draw_circle(Vector2.ZERO, star_r * 0.85, Color(0.24, 1.55, 2.05, 0.14 * env_fade))
+		draw_arc(Vector2.ZERO, star_r, 0.0, TAU, 64, Color(0.36, 1.85, 2.25, 0.62 * env_fade), lerpf(9.0, 1.8, t), true)
+		draw_arc(Vector2.ZERO, star_r * 0.72, t * 3.0, t * 3.0 + PI * 1.6, 48, Color(1.95, 1.55, 0.30, 0.60 * env_fade), lerpf(5.5, 1.2, t), true)
+		# 青白残影剑雨斜落轨迹
+		for r_i: int in range(8):
+			var rx: float = lerpf(-storm_radius * 0.68, storm_radius * 0.68, float(r_i) / 7.0)
+			var ry: float = lerpf(-340.0, 220.0, clampf(t * 1.35 + float(r_i % 3) * 0.12, 0.0, 1.0))
+			var sword_tail: Vector2 = Vector2(rx - 44.0, ry - 92.0)
+			var sword_tip: Vector2 = Vector2(rx, ry)
+			draw_line(sword_tail, sword_tip, Color(0.45, 2.05, 2.45, 0.52 * env_fade), 4.0, true)
+			draw_line(sword_tail.lerp(sword_tip, 0.4), sword_tip, Color(1.95, 2.20, 2.35, 0.64 * env_fade), 1.8, true)
 
 		# 2. 14 道贯穿全屏的日漫空间斩裂光痕（错峰爆斩）
 		for sl: Dictionary in slashes:
@@ -690,10 +702,10 @@ class _DimensionSlashStormNode extends Node2D:
 			var a: Vector2 = c_pt - d * hl
 			var b: Vector2 = c_pt + d * hl
 			var pal: int = int(sl["palette"])
-			var edge_c: Color = Color(0.32, 1.82, 2.28, 0.92 * lf) if pal == 0 else (Color(1.92, 0.32, 0.96, 0.90 * lf) if pal == 1 else Color(1.95, 1.58, 0.28, 0.92 * lf))
-			draw_line(a, b, Color(0.04, 0.02, 0.09, 0.86 * lf), 13.0 * (1.0 - lt * 0.55), true)
-			draw_line(a, b, edge_c, 7.6 * (1.0 - lt * 0.52), true)
-			draw_line(c_pt - d * (hl * 0.92), c_pt + d * (hl * 0.92), Color(1.98, 2.15, 2.28, 0.98 * lf), 2.8 * (1.0 - lt * 0.45), true)
+			var edge_c: Color = Color(0.32, 1.82, 2.28, 0.62 * lf) if pal == 0 else (Color(1.92, 0.32, 0.96, 0.58 * lf) if pal == 1 else Color(1.95, 1.58, 0.28, 0.62 * lf))
+			draw_line(a, b, Color(0.04, 0.02, 0.09, 0.56 * lf), 12.0 * (1.0 - lt * 0.55), true)
+			draw_line(a, b, edge_c, 6.8 * (1.0 - lt * 0.52), true)
+			draw_line(c_pt - d * (hl * 0.92), c_pt + d * (hl * 0.92), Color(1.98, 2.15, 2.28, 0.65 * lf), 2.4 * (1.0 - lt * 0.45), true)
 
 ## 卷王阿强专属奥义《超频闪电连环轰击》青蓝高压电弧落雷池节点。
 class _LightningStormNode extends Node2D:
@@ -755,8 +767,10 @@ class _LightningStormNode extends Node2D:
 		if env_fade <= 0.01:
 			return
 		var ring_r: float = lerpf(64.0, storm_radius * 0.62, 1.0 - pow(1.0 - t, 3.0))
-		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(0.24, 1.95, 2.45, 0.88 * env_fade), lerpf(9.0, 1.8, t), true)
-		draw_arc(Vector2.ZERO, ring_r * 0.78, -t * 5.2, -t * 5.2 + PI * 1.45, 44, Color(0.62, 1.65, 2.55, 0.84 * env_fade), lerpf(4.5, 1.0, t), true)
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(0.24, 1.95, 2.45, 0.60 * env_fade), lerpf(8.5, 1.8, t), true)
+		draw_arc(Vector2.ZERO, ring_r * 0.78, -t * 5.2, -t * 5.2 + PI * 1.45, 44, Color(0.76, 0.42, 2.45, 0.58 * env_fade), lerpf(4.5, 1.0, t), true)
+		var prev_hit: Vector2 = Vector2.ZERO
+		var has_prev_hit: bool = false
 		for i: int in range(bolts.size()):
 			var dly: float = bolt_delays[i]
 			if age < dly:
@@ -764,12 +778,19 @@ class _LightningStormNode extends Node2D:
 			var lt: float = clampf((age - dly) / maxf(duration - dly, 0.14), 0.0, 1.0)
 			var lf: float = (1.0 - lt * lt) * op
 			var poly: PackedVector2Array = bolts[i]
-			draw_polyline(poly, Color(0.14, 0.85, 2.20, 0.56 * lf), 13.0 * (1.0 - lt * 0.55), true)
-			draw_polyline(poly, Color(0.45, 2.05, 2.55, 0.96 * lf), 6.2 * (1.0 - lt * 0.45), true)
-			draw_polyline(poly, Color(1.95, 2.25, 2.45, 0.98 * lf), 2.4 * (1.0 - lt * 0.40), true)
+			draw_polyline(poly, Color(0.56, 0.24, 2.25, 0.44 * lf), 11.0 * (1.0 - lt * 0.55), true)
+			draw_polyline(poly, Color(0.45, 2.05, 2.55, 0.64 * lf), 5.6 * (1.0 - lt * 0.45), true)
+			draw_polyline(poly, Color(1.95, 2.25, 2.45, 0.65 * lf), 2.2 * (1.0 - lt * 0.40), true)
 			if poly.size() > 0:
 				var hit_pt: Vector2 = poly[poly.size() - 1]
-				draw_arc(hit_pt, lerpf(16.0, 74.0, lt), 0.0, TAU, 24, Color(0.36, 2.05, 2.55, 0.86 * lf), 3.4 * (1.0 - lt * 0.5), true)
+				draw_arc(hit_pt, lerpf(16.0, 74.0, lt), 0.0, TAU, 24, Color(0.36, 2.05, 2.55, 0.58 * lf), 3.0 * (1.0 - lt * 0.5), true)
+				# 蓝紫连锁电网连线（落点间相互跃弧）
+				if has_prev_hit:
+					var mid_pt: Vector2 = prev_hit.lerp(hit_pt, 0.5) + Vector2(sin(age * 42.0 + float(i)) * 18.0, cos(age * 38.0 - float(i)) * 18.0)
+					draw_polyline(PackedVector2Array([prev_hit, mid_pt, hit_pt]), Color(0.72, 0.42, 2.45, 0.54 * lf), 3.6, true)
+					draw_polyline(PackedVector2Array([prev_hit, mid_pt, hit_pt]), Color(1.45, 2.10, 2.55, 0.62 * lf), 1.5, true)
+				prev_hit = hit_pt
+				has_prev_hit = true
 
 ## 赛博禅师专属奥义《电子佛光净土震荡》金色赛博莲台曼荼罗池节点。
 class _LotusDomainNode extends Node2D:
@@ -803,11 +824,12 @@ class _LotusDomainNode extends Node2D:
 		if fade <= 0.01:
 			return
 		var r: float = lerpf(84.0, domain_radius, eased)
-		draw_circle(Vector2.ZERO, r * 0.92, Color(1.45, 1.12, 0.22, 0.14 * fade))
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(2.20, 1.82, 0.36, 0.95 * fade), lerpf(12.0, 2.2, t), true)
-		draw_arc(Vector2.ZERO, r * 0.78, t * 2.4, t * 2.4 + TAU * 0.86, 56, Color(0.40, 2.15, 1.85, 0.85 * fade), lerpf(5.8, 1.2, t), true)
-		draw_arc(Vector2.ZERO, r * 0.54, -t * 3.0, -t * 3.0 + TAU * 0.80, 44, Color(2.15, 1.92, 0.56, 0.90 * fade), lerpf(4.4, 1.0, t), true)
-		# 12 瓣旋转金色赛博莲瓣（每瓣 3 顶点凸三角，Vulkan 安全）
+		draw_circle(Vector2.ZERO, r * 0.92, Color(1.45, 1.12, 0.22, 0.12 * fade))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(2.20, 1.82, 0.36, 0.64 * fade), lerpf(11.0, 2.2, t), true)
+		draw_arc(Vector2.ZERO, r * 1.08, -t * 1.8, -t * 1.8 + TAU * 0.92, 64, Color(0.40, 2.15, 1.85, 0.48 * fade), lerpf(4.0, 0.9, t), true)
+		draw_arc(Vector2.ZERO, r * 0.78, t * 2.4, t * 2.4 + TAU * 0.86, 56, Color(0.40, 2.15, 1.85, 0.58 * fade), lerpf(5.2, 1.2, t), true)
+		draw_arc(Vector2.ZERO, r * 0.54, -t * 3.0, -t * 3.0 + TAU * 0.80, 44, Color(2.15, 1.92, 0.56, 0.62 * fade), lerpf(4.0, 1.0, t), true)
+		# 12 瓣旋转金色赛博莲瓣 + 外圈清弹符文刻度节点
 		var petal_count: int = 12
 		var rot: float = t * 1.15
 		for k: int in range(petal_count):
@@ -817,8 +839,9 @@ class _LotusDomainNode extends Node2D:
 			var tip: Vector2 = dir * (r * 0.96)
 			var base_l: Vector2 = dir * (r * 0.44) + perp * (r * 0.11)
 			var base_r: Vector2 = dir * (r * 0.44) - perp * (r * 0.11)
-			draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), Color(2.05, 1.66, 0.34, 0.30 * fade))
-			draw_polyline(PackedVector2Array([tip, base_l, base_r, tip]), Color(2.25, 1.98, 0.62, 0.86 * fade), 2.4, true)
+			draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), Color(2.05, 1.66, 0.34, 0.24 * fade))
+			draw_polyline(PackedVector2Array([tip, base_l, base_r, tip]), Color(2.25, 1.98, 0.62, 0.60 * fade), 2.2, true)
+			draw_circle(dir * (r * 0.82), 5.0 * (1.0 - t * 0.4), Color(0.42, 2.25, 1.95, 0.62 * fade))
 
 ## 橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破池节点。
 class _TigerFlurryNode extends Node2D:
@@ -866,8 +889,9 @@ class _TigerFlurryNode extends Node2D:
 		if env_fade <= 0.01:
 			return
 		var ring_r: float = lerpf(70.0, flurry_radius * 0.64, 1.0 - pow(1.0 - t, 3.0))
-		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(2.35, 0.96, 0.22, 0.90 * env_fade), lerpf(10.0, 2.0, t), true)
-		draw_arc(Vector2.ZERO, ring_r * 0.72, t * 3.6, t * 3.6 + PI * 1.5, 44, Color(2.35, 1.72, 0.34, 0.92 * env_fade), lerpf(5.6, 1.2, t), true)
+		draw_circle(Vector2.ZERO, ring_r * 0.78, Color(2.15, 0.76, 0.16, 0.12 * env_fade))
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(2.35, 0.96, 0.22, 0.62 * env_fade), lerpf(9.5, 2.0, t), true)
+		draw_arc(Vector2.ZERO, ring_r * 0.72, t * 3.6, t * 3.6 + PI * 1.5, 44, Color(2.35, 1.72, 0.34, 0.64 * env_fade), lerpf(5.2, 1.2, t), true)
 		for cs: Dictionary in claw_sets:
 			var delay: float = float(cs["delay"])
 			if age < delay:
@@ -879,15 +903,66 @@ class _TigerFlurryNode extends Node2D:
 			var d: Vector2 = cs["dir"] as Vector2
 			var perp: Vector2 = Vector2(-d.y, d.x)
 			var hl: float = float(cs["half_len"]) * pop
-			# 每组绘制 3 条平行猛虎爪痕
-			for claw_i: int in range(-1, 2):
-				var lane: Vector2 = c_pt + perp * (float(claw_i) * 28.0)
-				var lane_hl: float = hl * (1.0 if claw_i == 0 else 0.82)
+			# 每组绘制 4 条橙金烈焰猛虎连爪轨迹 + 末端灼烧火星
+			for claw_i: int in range(-1, 3):
+				var lane_idx: float = float(claw_i) - 0.5
+				var lane: Vector2 = c_pt + perp * (lane_idx * 24.0)
+				var lane_hl: float = hl * (1.0 if absf(lane_idx) <= 0.6 else 0.80)
 				var a: Vector2 = lane - d * lane_hl
 				var b: Vector2 = lane + d * lane_hl
-				draw_line(a, b, Color(0.14, 0.03, 0.02, 0.84 * lf), 12.0 * (1.0 - lt * 0.5), true)
-				draw_line(a, b, Color(2.35, 0.78, 0.18, 0.94 * lf), 7.2 * (1.0 - lt * 0.45), true)
-				draw_line(lane - d * (lane_hl * 0.90), lane + d * (lane_hl * 0.90), Color(2.45, 2.18, 1.35, 0.98 * lf), 2.8 * (1.0 - lt * 0.40), true)
+				draw_line(a, b, Color(0.14, 0.03, 0.02, 0.54 * lf), 11.0 * (1.0 - lt * 0.5), true)
+				draw_line(a, b, Color(2.35, 0.78, 0.18, 0.64 * lf), 6.6 * (1.0 - lt * 0.45), true)
+				draw_line(lane - d * (lane_hl * 0.90), lane + d * (lane_hl * 0.90), Color(2.45, 2.18, 1.35, 0.65 * lf), 2.5 * (1.0 - lt * 0.40), true)
+				draw_circle(b, 5.5 * (1.0 - lt * 0.5), Color(2.45, 1.48, 0.28, 0.62 * lf))
+
+## 升级瞬间冲天金青光柱与扩散环脉冲（PROCESS_MODE_ALWAYS，选卡暂停期间平滑播完）。
+class _LevelUpPillarNode extends Node2D:
+	var age: float = 0.0
+	var duration: float = 0.72
+
+	func _init() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		z_index = _Z_LEVEL_UP_PILLAR
+
+	func activate(origin: Vector2) -> void:
+		global_position = origin
+		age = 0.0
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += clampf(dt, 0.0, 0.05)
+		if age >= duration:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var t: float = clampf(age / duration, 0.0, 1.0)
+		var eased: float = 1.0 - pow(1.0 - t, 3.0)
+		var fade: float = (1.0 - pow(t, 1.7)) * VFXManager.player_vfx_opacity
+		if fade <= 0.01:
+			return
+		# 冲天金青光柱（适度 Alpha 0.35–0.62，炫目不刺眼）
+		var beam_w: float = lerpf(86.0, 14.0, eased)
+		var beam_h: float = lerpf(260.0, 680.0, eased)
+		draw_rect(Rect2(-beam_w * 0.5, -beam_h, beam_w, beam_h + 24.0), Color(0.28, 1.85, 2.35, 0.26 * fade), true)
+		draw_rect(Rect2(-beam_w * 0.26, -beam_h, beam_w * 0.52, beam_h + 24.0), Color(2.20, 1.82, 0.38, 0.48 * fade), true)
+		draw_rect(Rect2(-beam_w * 0.10, -beam_h, beam_w * 0.20, beam_h + 24.0), Color(1.95, 2.05, 2.15, 0.62 * fade), true)
+		# 双层地面扩充升级光环
+		var r1: float = lerpf(28.0, 210.0, eased)
+		var r2: float = lerpf(16.0, 148.0, clampf(t * 1.25, 0.0, 1.0))
+		draw_arc(Vector2.ZERO, r1, 0.0, TAU, 48, Color(2.25, 1.86, 0.34, 0.62 * fade), lerpf(7.0, 1.4, t), true)
+		draw_arc(Vector2.ZERO, r2, 0.0, TAU, 40, Color(0.32, 2.05, 2.45, 0.58 * fade), lerpf(4.5, 1.0, t), true)
+		# 上升菱形粒子星光
+		for i: int in range(8):
+			var px: float = sin(float(i) * 1.9 + t * 3.0) * lerpf(26.0, 74.0, eased)
+			var py: float = -lerpf(18.0, 320.0, clampf(t + float(i % 4) * 0.14, 0.0, 1.0))
+			var sz: float = (8.0 - float(i % 3) * 1.5) * (1.0 - t * 0.5)
+			var pts: PackedVector2Array = PackedVector2Array([
+				Vector2(px, py - sz), Vector2(px + sz * 0.7, py), Vector2(px, py + sz), Vector2(px - sz * 0.7, py),
+			])
+			draw_colored_polygon(pts, Color(2.30, 1.98, 0.54, 0.62 * fade))
 
 class _FlashEntry extends RefCounted:
 	var material: ShaderMaterial = null
@@ -1343,6 +1418,15 @@ func spawn_ultimate_tiger_flurry(origin: Vector2, radius_px: float = 680.0) -> N
 	trigger_screen_flash(0.26, 0.13, Color(1.0, 0.88, 0.68, 1.0))
 	return node
 
+## 从对象池生成升级瞬间冲天金青光柱与脉冲环（在升级弹卡暂停期间仍可流畅播完）。
+func spawn_level_up_pillar(origin: Vector2) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_LEVEL_UP_PILLAR)
+	if node is _LevelUpPillarNode:
+		(node as _LevelUpPillarNode).activate(origin)
+	trigger_screen_flash(0.16, 0.12, Color(1.0, 0.94, 0.62, 1.0))
+	return node
+
 ## 清空活跃闪白、速度线与全部 VFX 池内活跃节点（用于场景复位或单元测试隔离）。
 func reset() -> void:
 	for key_var: Variant in _active_flashes.keys():
@@ -1389,6 +1473,7 @@ func reset() -> void:
 		_KEY_AURA_PULSE,
 		_KEY_CROSS_FLARE,
 		_KEY_KILL_SHATTER,
+		_KEY_LEVEL_UP_PILLAR,
 		_KEY_ULT_STORM,
 		_KEY_ULT_LIGHTNING,
 		_KEY_ULT_LOTUS,
@@ -1458,6 +1543,13 @@ func _ensure_pools_registered() -> void:
 		func() -> Node: return _KillShatterNode.new(),
 		_MAX_KILL_SHATTERS,
 		10,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_LEVEL_UP_PILLAR,
+		func() -> Node: return _LevelUpPillarNode.new(),
+		_MAX_LEVEL_UP_PILLARS,
+		2,
 		true
 	)
 	PoolManager.register_factory_pool(

@@ -1,6 +1,6 @@
 class_name UltimateCutinOverlay
 extends CanvasLayer
-## 觉醒奥义日漫斜切 Cut-in 全屏演出层（支持 res://assets/art/art_ult_cutin.png 零代码立绘替换）。
+## 觉醒奥义日漫斜切 Cut-in 全屏演出层（四角色专属 _ult.png 高清立绘 + 主题色霓虹斜切横幅 + 速度线爆发）。
 
 const ART_PATH_ULT_CUTIN: String = "res://assets/art/art_ult_cutin.png"
 const DEFAULT_DURATION_SEC: float = 0.95
@@ -16,13 +16,20 @@ signal cutin_finished()
 var _active: bool = false
 var _elapsed: float = 0.0
 var _duration: float = DEFAULT_DURATION_SEC
+var _accent_color: Color = Color(0.24, 0.96, 1.0, 1.0)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 92
 	root_control.visible = false
 	banner_canvas.draw.connect(_on_banner_draw)
-	portrait_rect.texture = PlaceholderArt.load_slot_or_fallback(null, ART_PATH_ULT_CUTIN, PlaceholderArt.get_player_portrait())
+	portrait_rect.texture = PlaceholderArt.get_character_ult_texture(int(RunConfig.selected_character))
+	if name_label != null:
+		name_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+		name_label.add_theme_constant_override(&"outline_size", 7)
+	if quote_label != null:
+		quote_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+		quote_label.add_theme_constant_override(&"outline_size", 6)
 
 func _process(delta: float) -> void:
 	if not _active:
@@ -31,7 +38,9 @@ func _process(delta: float) -> void:
 	var t: float = clampf(_elapsed / maxf(_duration, 0.05), 0.0, 1.0)
 	var slide_in: float = clampf(t / 0.18, 0.0, 1.0)
 	var ease_out: float = 1.0 - pow(1.0 - slide_in, 3.0)
-	portrait_rect.position.x = lerpf(-260.0, 140.0, ease_out)
+	portrait_rect.position.x = lerpf(-280.0, 128.0, ease_out)
+	var pop_s: float = lerpf(1.16, 1.0, ease_out)
+	portrait_rect.scale = Vector2(pop_s, pop_s)
 	quote_label.modulate.a = clampf(t / 0.22, 0.0, 1.0)
 	banner_canvas.queue_redraw()
 	if _elapsed >= _duration:
@@ -44,23 +53,24 @@ func play_cutin(
 	character_title: String = "林加班 · 社畜剑圣",
 	quote: String = "下班时间到——全部需求，一刀两断！",
 	duration_sec: float = DEFAULT_DURATION_SEC,
-	portrait_override: Texture2D = null
+	portrait_override: Texture2D = null,
+	accent_color: Color = Color(-1.0, -1.0, -1.0, 1.0)
 ) -> void:
 	_active = true
 	_elapsed = 0.0
 	_duration = maxf(duration_sec, 0.15)
+	if accent_color.r >= 0.0:
+		_accent_color = accent_color
+	else:
+		var cfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
+		_accent_color = cfg.get("accent", CyberUITheme.CYAN_NEON) as Color
 	name_label.text = character_title
+	name_label.add_theme_color_override(&"font_color", _accent_color.lightened(0.28))
 	quote_label.text = quote
 	if portrait_override != null:
 		portrait_rect.texture = portrait_override
-	elif RunConfig.selected_character == RunConfig.CharacterId.JU_FUFU:
-		portrait_rect.texture = PlaceholderArt.get_ju_fufu_ult_texture()
 	else:
-		portrait_rect.texture = PlaceholderArt.load_slot_or_fallback(
-			null,
-			ART_PATH_ULT_CUTIN,
-			PlaceholderArt.get_character_portrait(int(RunConfig.selected_character))
-		)
+		portrait_rect.texture = PlaceholderArt.get_character_ult_texture(int(RunConfig.selected_character))
 	root_control.visible = true
 	banner_canvas.queue_redraw()
 
@@ -79,24 +89,49 @@ func _on_banner_draw() -> void:
 	var sz: Vector2 = banner_canvas.size
 	if sz.x <= 1.0 or sz.y <= 1.0:
 		return
+	var u: float = clampf(_elapsed / maxf(_duration, 0.05), 0.0, 1.0)
+	var enter: float = clampf(u / 0.14, 0.0, 1.0)
 	var cy: float = sz.y * 0.5
-	var band_h: float = 210.0
-	var slant: float = 44.0
+	var band_h: float = 232.0 * enter
+	var slant: float = 48.0
+
+	# 暗夜柔暗角背景压暗战场聚焦演出
+	banner_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.06, 0.44 * enter), true)
+
 	var poly: PackedVector2Array = PackedVector2Array([
 		Vector2(0.0, cy - band_h * 0.5 + slant),
 		Vector2(sz.x, cy - band_h * 0.5 - slant),
 		Vector2(sz.x, cy + band_h * 0.5 - slant),
 		Vector2(0.0, cy + band_h * 0.5 + slant),
 	])
-	banner_canvas.draw_colored_polygon(poly, Color(0.04, 0.07, 0.14, 0.94))
-	# 高亮青金斜切边框
-	banner_canvas.draw_line(poly[0], poly[1], Color(0.24, 0.96, 1.0, 1.0), 6.0, true)
-	banner_canvas.draw_line(poly[3], poly[2], Color(1.0, 0.84, 0.26, 1.0), 6.0, true)
-	# 动态速度线装饰
-	var phase: float = _elapsed * 1400.0
-	for i: int in range(10):
-		var y_off: float = lerpf(-band_h * 0.42, band_h * 0.42, float(i) / 9.0)
-		var x_start: float = fposmod(phase + float(i) * 230.0, sz.x + 320.0) - 320.0
+	banner_canvas.draw_colored_polygon(poly, Color(0.04, 0.05, 0.12, 0.95))
+
+	# 角色主题色斜向发光内带
+	var glow_poly: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, cy - band_h * 0.34 + slant),
+		Vector2(sz.x * 0.65, cy - band_h * 0.34 - slant * 0.3),
+		Vector2(sz.x * 0.58, cy + band_h * 0.34 - slant * 0.15),
+		Vector2(0.0, cy + band_h * 0.34 + slant),
+	])
+	banner_canvas.draw_colored_polygon(glow_poly, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.16))
+
+	# 高亮主题色 + 琥珀金双层斜切霓虹边框
+	banner_canvas.draw_line(poly[0], poly[1], _accent_color, 7.0, true)
+	banner_canvas.draw_line(poly[0] + Vector2(0.0, 9.0), poly[1] + Vector2(0.0, 9.0), Color(1.0, 1.0, 1.0, 0.45), 2.0, true)
+	banner_canvas.draw_line(poly[3], poly[2], CyberUITheme.GOLD_NEON, 7.0, true)
+
+	# 左侧角色大招立绘背光爆发环
+	var port_center: Vector2 = Vector2(280.0, cy)
+	banner_canvas.draw_circle(port_center, 152.0 * enter, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.24))
+	banner_canvas.draw_arc(port_center, 144.0 * enter, _elapsed * 2.4, _elapsed * 2.4 + TAU * 0.72, 40, _accent_color, 4.0, true)
+
+	# 动态高速漫画速度线装饰
+	var phase: float = _elapsed * 1650.0
+	for i: int in range(14):
+		var y_off: float = lerpf(-band_h * 0.44, band_h * 0.44, float(i) / 13.0)
+		var x_start: float = fposmod(phase + float(i) * 195.0, sz.x + 360.0) - 360.0
+		var line_col: Color = _accent_color if (i % 3 != 0) else CyberUITheme.GOLD_NEON
+		line_col.a = 0.42
 		var p1: Vector2 = Vector2(x_start, cy + y_off)
-		var p2: Vector2 = Vector2(x_start + 260.0, cy + y_off - 12.0)
-		banner_canvas.draw_line(p1, p2, Color(0.32, 0.92, 1.0, 0.34), 2.5, true)
+		var p2: Vector2 = Vector2(x_start + 290.0, cy + y_off - 14.0)
+		banner_canvas.draw_line(p1, p2, line_col, 3.0 if (i % 2 == 0) else 1.8, true)

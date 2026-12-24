@@ -326,6 +326,60 @@ static func apply_pill_badge(
 		panel.add_theme_stylebox_override(&"panel", sb)
 	return sb
 
+## 暗夜玻璃态斜切面板（深邃暗夜半透明底 + 高亮霓虹斜切边框 + 轻微外发光，统一消除灰框感）。
+static func apply_glass_panel(
+	panel: Control,
+	accent: Color = CYAN_NEON,
+	corner_radius: int = 12
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.045, 0.056, 0.118, 0.88)
+	sb.border_color = Color(accent.r, accent.g, accent.b, 0.92)
+	sb.border_width_left = 3
+	sb.border_width_top = 2
+	sb.border_width_right = 2
+	sb.border_width_bottom = 4
+	sb.corner_radius_top_left = 4
+	sb.corner_radius_top_right = corner_radius
+	sb.corner_radius_bottom_right = 4
+	sb.corner_radius_bottom_left = corner_radius
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 10.0
+	sb.shadow_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.42)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 4.0)
+	if panel != null:
+		panel.add_theme_stylebox_override(&"panel", sb)
+	return sb
+
+## 绘制流光斜向扫光条（供选中态卡片、主按钮、进化槽与标题栏复用）。
+static func draw_neon_sheen(
+	canvas: CanvasItem,
+	rect: Rect2,
+	phase: float,
+	color: Color = Color(1.0, 0.98, 0.92, 0.22),
+	period: float = 2.4
+) -> void:
+	if canvas == null or rect.size.x <= 8.0 or rect.size.y <= 4.0:
+		return
+	var cycle: float = fmod(maxf(phase, 0.0), maxf(period, 0.4))
+	var active_span: float = period * 0.36
+	if cycle > active_span:
+		return
+	var u: float = cycle / active_span
+	var sweep_w: float = clampf(rect.size.x * 0.16, 22.0, 64.0)
+	var cx: float = lerpf(rect.position.x - sweep_w, rect.end.x + sweep_w * 1.4, u)
+	var skew: float = minf(rect.size.y * 0.34, 48.0)
+	var poly: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - sweep_w * 0.5, rect.position.y),
+		Vector2(cx + sweep_w * 0.5, rect.position.y),
+		Vector2(cx + sweep_w * 0.5 - skew, rect.end.y),
+		Vector2(cx - sweep_w * 0.5 - skew, rect.end.y),
+	])
+	canvas.draw_colored_polygon(poly, color)
+
 ## 在任意 Control 画布上绘制赛博四角角标括号（┌ ┐ └ ┘）。
 static func draw_corner_brackets(
 	canvas: CanvasItem,

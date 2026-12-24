@@ -1027,10 +1027,7 @@ func _apply_character_loadout() -> void:
 		PlaceholderArt.get_character_sprite(int(cid), 1),
 		PlaceholderArt.get_character_sprite(int(cid), 2)
 	)
-	if cid == RunConfig.CharacterId.JU_FUFU:
-		player.set_character_action_sprites(PlaceholderArt.get_ju_fufu_dash_texture(), true)
-	else:
-		player.set_character_action_sprites(null, false)
+	player.set_character_action_sprites(PlaceholderArt.get_character_dash_texture(int(cid)), true)
 	var base_hp: float = float(cfg.get("base_hp", 100.0))
 	player.max_hp = base_hp
 	player.current_hp = base_hp

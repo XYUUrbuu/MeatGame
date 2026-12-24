@@ -809,8 +809,11 @@ func _setup_visual_slot() -> void:
 	)
 	_base_sprite_offset = body_sprite.offset
 	if body_sprite.texture != null and body_sprite.texture.get_width() > 0:
+		var tex_w: int = body_sprite.texture.get_width()
 		var target_px: float = 96.0 if (enemy_data != null and enemy_data.is_elite) or hit_radius_px >= 30.0 else 64.0
-		_sprite_base_scale = clampf(target_px / float(body_sprite.texture.get_width()), 0.25, 1.5)
+		_sprite_base_scale = clampf(target_px / float(tex_w), 0.10, 1.5)
+		if _flash_material != null and tex_w >= 256:
+			_flash_material.set_shader_parameter(&"outline_width", 1.8)
 	body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	refresh_new_year_scarf()
 

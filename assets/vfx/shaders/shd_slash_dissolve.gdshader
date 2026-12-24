@@ -61,6 +61,16 @@ void fragment() {
 		float spark_cell = hash21(floor(vec2(along * 34.0 - progress * 14.0, r * 26.0)));
 		float sparks = smoothstep(0.935, 0.99, spark_cell) * head_mask * tail_mask * smoothstep(inner_r - 0.08, outer_r + 0.03, r);
 
+		// 双层发光新月斩残影（次层滞后半拍偏移，营造高速连斩残影层次感）
+		float echo_head = clamp((progress - 0.09) * 1.68, 0.0, 1.24);
+		float echo_tail = clamp((progress - 0.24) * 1.18, 0.0, 1.02);
+		float echo_head_mask = 1.0 - smoothstep(echo_head - 0.14, echo_head, along);
+		float echo_tail_mask = smoothstep(echo_tail, echo_tail + 0.34, along);
+		float echo_r_outer = outer_r - 0.11;
+		float echo_r_inner = echo_r_outer - thickness * 0.62;
+		float echo_band = smoothstep(echo_r_inner - 0.03, echo_r_inner + 0.05, r) * (1.0 - smoothstep(echo_r_outer - 0.025, echo_r_outer + 0.015, r));
+		float afterimage_arc = echo_band * echo_head_mask * echo_tail_mask * (0.65 + 0.35 * n);
+
 		float energy = radial_band * head_mask * tail_mask;
 		float dissolve_cutoff = smoothstep(0.08, 0.95, progress) * 0.76 + (1.0 - radial_pos) * 0.30;
 		float dissolved = smoothstep(dissolve_cutoff - 0.12, dissolve_cutoff + 0.08, n * 0.72 + streak_line * 0.28 + radial_pos * 0.44);
@@ -70,12 +80,14 @@ void fragment() {
 		float comic_ink = smoothstep(outer_r - 0.015, outer_r + 0.004, r) * (1.0 - smoothstep(outer_r + 0.004, outer_r + 0.024, r)) * head_mask * tail_mask;
 
 		vec3 col = mix(edge_color.rgb, mid_color.rgb, smoothstep(0.16, 0.64, radial_pos));
+		col = mix(col, edge_color.rgb * 0.95 + mid_color.rgb * 0.45, afterimage_arc * 0.48);
 		col = mix(col, core_color.rgb, clamp(blade_core * 1.15 + lightning_ribbon * 0.85, 0.0, 1.0));
 		col += spark_color.rgb * sparks * 1.25;
 		col = mix(col, vec3(0.04, 0.02, 0.09), comic_ink * 0.75);
 
 		float fade_out = 1.0 - smoothstep(0.78, 1.0, progress);
-		float alpha = clamp(max(max(energy * dissolved, blade_core * 0.98), max(lightning_ribbon * 0.92, max(sparks, comic_ink * 0.85))), 0.0, 1.0) * fade_out;
+		float main_a = max(max(energy * dissolved * 0.72, blade_core * 0.92), max(lightning_ribbon * 0.84, max(sparks, comic_ink * 0.82)));
+		float alpha = clamp(max(main_a, afterimage_arc * 0.46), 0.0, 0.92) * fade_out;
 		COLOR = vec4(col, alpha);
 	}
 }

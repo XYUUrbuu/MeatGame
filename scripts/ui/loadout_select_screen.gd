@@ -285,13 +285,16 @@ func _process(delta: float) -> void:
 	if bars_dirty and stat_bars_canvas != null:
 		stat_bars_canvas.queue_redraw()
 
-	# 4. 当前步的轻度呼吸动画重绘
+	# 4. 当前步的轻度呼吸动画重绘 + 聚焦主角立绘轻柔浮空呼吸动画
 	if _active_step == SelectStep.CHARACTER:
 		char_carousel_canvas.queue_redraw()
 		char_sheen_canvas.queue_redraw()
 		for cv: _CharCardView in _char_cards:
 			if cv.panel.visible and cv.bg_art_canvas != null:
 				cv.bg_art_canvas.queue_redraw()
+		if focus_sprite_rect != null and is_instance_valid(focus_sprite_rect):
+			var breath_y: float = sin(_phase * 2.4) * 5.0
+			focus_sprite_rect.position.y = breath_y
 	else:
 		stage_carousel_canvas.queue_redraw()
 		if _stage_confirm_sheen != null:
@@ -568,11 +571,14 @@ func finish_carousel_drag(velocity_px_per_sec: float = 0.0, instant_snap: bool =
 		_sync_preview_from_stage_scroll(true)
 		_layout_stage_cards()
 
-## 切换橘福福展台姿态预览（0=待机 / 1=奔跑 / 2=虎爪冲刺 / 3=奥义爆发）。
-func set_ju_fufu_preview_pose(pose_index: int) -> void:
+## 切换当前聚焦主角的展台 4 态立绘预览（0=待机 / 1=奔跑 / 2=冲刺 / 3=奥义爆发；全 4 名角色均支持）。
+func set_character_preview_pose(pose_index: int) -> void:
 	_ju_fufu_preview_pose = clampi(pose_index, 0, 3)
-	if _preview_character == RunConfig.CharacterId.JU_FUFU:
-		_refresh_character_panel()
+	_refresh_character_panel()
+
+## 切换橘福福展台姿态预览（保留既有公共方法名以兼容旧测试，同步支持全 4 名角色 4 态预览）。
+func set_ju_fufu_preview_pose(pose_index: int) -> void:
+	set_character_preview_pose(pose_index)
 
 func get_ju_fufu_preview_pose() -> int:
 	return _ju_fufu_preview_pose
@@ -1809,12 +1815,12 @@ func _refresh_character_panel() -> void:
 	var active_idx: int = _find_char_index(_preview_character)
 	for cv: _CharCardView in _char_cards:
 		var c_unlocked: bool = SaveManager.is_character_unlocked(cv.char_key)
-		if cv.char_id == RunConfig.CharacterId.JU_FUFU:
-			cv.art_rect.texture = _get_ju_fufu_pose_texture(_ju_fufu_preview_pose if cv.index == active_idx else 0)
-		else:
-			cv.art_rect.texture = PlaceholderArt.get_character_sprite(cv.char_id, 0)
+		var pose_idx: int = _ju_fufu_preview_pose if cv.index == active_idx else 0
+		cv.art_rect.texture = _get_character_pose_texture(cv.char_id, pose_idx)
 		if cv.index == active_idx:
 			focus_sprite_rect = cv.art_rect
+		else:
+			cv.art_rect.position.y = 0.0
 		if c_unlocked:
 			cv.badge_label.text = "已选" if RunConfig.selected_character == cv.char_id else "已解锁"
 			cv.badge_label.add_theme_color_override(&"font_color", cv.accent if RunConfig.selected_character == cv.char_id else Color(0.72, 0.78, 0.88, 0.55))
@@ -1822,12 +1828,10 @@ func _refresh_character_panel() -> void:
 			cv.badge_label.text = "%d G" % cv.unlock_cost
 			cv.badge_label.add_theme_color_override(&"font_color", Color(0.98, 0.84, 0.44, 0.92))
 
-	if _preview_character == RunConfig.CharacterId.JU_FUFU:
+	if pose_anchor != null:
 		pose_anchor.visible = true
 		for i: int in range(_pose_preview_buttons.size()):
 			_apply_minimal_ghost_button(_pose_preview_buttons[i], _focus_accent, i == _ju_fufu_preview_pose, 12)
-	else:
-		pose_anchor.visible = false
 
 	role_label.text = String(cfg.get("title", ""))
 	role_label.add_theme_color_override(&"font_color", _focus_accent)
@@ -2419,16 +2423,19 @@ func _find_stage_index(sid: RunConfig.StageId) -> int:
 			return sv.index
 	return 0
 
-func _get_ju_fufu_pose_texture(pose_index: int) -> Texture2D:
+func _get_character_pose_texture(cid: RunConfig.CharacterId, pose_index: int) -> Texture2D:
 	match pose_index:
 		1:
-			return PlaceholderArt.get_character_sprite(RunConfig.CharacterId.JU_FUFU, 2)
+			return PlaceholderArt.get_character_sprite(int(cid), 2)
 		2:
-			return PlaceholderArt.get_ju_fufu_dash_texture()
+			return PlaceholderArt.get_character_dash_texture(int(cid))
 		3:
-			return PlaceholderArt.get_ju_fufu_ult_texture()
+			return PlaceholderArt.get_character_ult_texture(int(cid))
 		_:
-			return PlaceholderArt.get_character_sprite(RunConfig.CharacterId.JU_FUFU, 0)
+			return PlaceholderArt.get_character_sprite(int(cid), 0)
+
+func _get_ju_fufu_pose_texture(pose_index: int) -> Texture2D:
+	return _get_character_pose_texture(RunConfig.CharacterId.JU_FUFU, pose_index)
 
 func _character_editorial_code(cid: RunConfig.CharacterId) -> String:
 	match cid:

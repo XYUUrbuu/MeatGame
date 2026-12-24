@@ -115,6 +115,11 @@ var _auto_skill_cd_chips: Array[Dictionary] = []
 var _auto_skill_cd_visible_count: int = 0
 
 var _hp_ratio: float = 1.0
+var _hp_trail: float = 1.0
+var _shield_ratio: float = 0.0
+var _hp_hit_flash: float = 0.0
+var _portrait_accent: Color = CyberUITheme.CYAN_NEON
+var _portrait_box_style: StyleBoxFlat = null
 var _dash_ratio: float = 1.0
 var _dash_segments: int = 1
 var _ult_ratio: float = 0.0
@@ -127,6 +132,7 @@ func _ready() -> void:
 	layer = 30
 	portrait_texture.texture = PlaceholderArt.get_player_portrait()
 	portrait_name_label.text = "林加班"
+	_style_arcade_hud_frames()
 	bars_canvas.draw.connect(_on_bars_canvas_draw)
 	orb_icon_canvas.draw.connect(_on_orb_icon_draw)
 	coin_icon_canvas.draw.connect(_on_coin_icon_draw)
@@ -136,6 +142,8 @@ func _ready() -> void:
 		speed_button.pressed.connect(_on_speed_pressed)
 	if not TimeManager.speed_multiplier_changed.is_connected(_on_speed_multiplier_changed):
 		TimeManager.speed_multiplier_changed.connect(_on_speed_multiplier_changed)
+	if not EventBus.player_damaged.is_connected(_on_player_damaged_hud):
+		EventBus.player_damaged.connect(_on_player_damaged_hud)
 	refresh_speed_button()
 	bars_canvas.queue_redraw()
 	orb_icon_canvas.queue_redraw()
@@ -152,11 +160,27 @@ func _exit_tree() -> void:
 		SaveManager.achievement_unlocked.disconnect(_on_achievement_unlocked)
 	if TimeManager.speed_multiplier_changed.is_connected(_on_speed_multiplier_changed):
 		TimeManager.speed_multiplier_changed.disconnect(_on_speed_multiplier_changed)
+	if EventBus.player_damaged.is_connected(_on_player_damaged_hud):
+		EventBus.player_damaged.disconnect(_on_player_damaged_hud)
 
 func _process(delta: float) -> void:
 	var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
 	dt = clampf(dt, 0.0, 0.05)
 	_hud_pulse += dt * 6.5
+	if _hp_hit_flash > 0.0:
+		_hp_hit_flash = maxf(_hp_hit_flash - dt * 3.8, 0.0)
+	if _hp_trail > _hp_ratio:
+		_hp_trail = maxf(_hp_trail - dt * 0.55, _hp_ratio)
+	else:
+		_hp_trail = _hp_ratio
+	if _portrait_box_style != null:
+		if _hp_hit_flash > 0.02:
+			_portrait_box_style.border_color = _portrait_accent.lerp(Color(1.0, 0.22, 0.34, 1.0), _hp_hit_flash)
+		elif _ult_ratio >= 0.999:
+			var gp: float = 0.55 + 0.45 * sin(_hud_pulse * 1.4)
+			_portrait_box_style.border_color = _portrait_accent.lerp(CyberUITheme.GOLD_NEON, gp)
+		else:
+			_portrait_box_style.border_color = _portrait_accent
 	if _banner_timer > 0.0 and _banner_panel != null:
 		_banner_timer = maxf(_banner_timer - dt, 0.0)
 		var alpha: float = clampf(_banner_timer / 0.45, 0.0, 1.0) if _banner_timer < 0.45 else 1.0
@@ -242,12 +266,53 @@ func get_fever_label_text() -> String:
 func get_boss_stagger_text() -> String:
 	return _boss_stagger_label.text if _boss_stagger_label != null else ""
 
-## 更新左上角当前出战角色的头像与名称（兼容多角色切换）。
+## 更新左上角当前出战角色的头像、名称与霓虹主题边框颜色（兼容多角色切换）。
 func set_character_identity(portrait: Texture2D, display_name: String) -> void:
 	if portrait_texture != null and portrait != null:
 		portrait_texture.texture = portrait
 	if portrait_name_label != null and not display_name.is_empty():
 		portrait_name_label.text = display_name
+	var cfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
+	_portrait_accent = cfg.get("accent", CyberUITheme.CYAN_NEON) as Color
+	if _portrait_box_style != null:
+		_portrait_box_style.border_color = _portrait_accent
+
+func _style_arcade_hud_frames() -> void:
+	var portrait_box: Panel = get_node_or_null(^"Root/TopLeft/MainRow/PortraitBox") as Panel
+	if portrait_box != null:
+		var psb: StyleBoxFlat = StyleBoxFlat.new()
+		psb.bg_color = Color(0.05, 0.06, 0.13, 0.94)
+		psb.border_color = _portrait_accent
+		psb.border_width_left = 3
+		psb.border_width_top = 3
+		psb.border_width_right = 3
+		psb.border_width_bottom = 5
+		psb.corner_radius_top_left = 4
+		psb.corner_radius_top_right = 14
+		psb.corner_radius_bottom_right = 4
+		psb.corner_radius_bottom_left = 14
+		psb.shadow_color = Color(0.02, 0.02, 0.05, 0.85)
+		psb.shadow_size = 4
+		psb.shadow_offset = Vector2(3.0, 3.0)
+		_portrait_box_style = psb
+		portrait_box.add_theme_stylebox_override(&"panel", psb)
+	var dash_slot: Panel = get_node_or_null(^"Root/TopLeft/MainRow/DashWrap/DashSlot") as Panel
+	if dash_slot != null:
+		var dsb: StyleBoxFlat = StyleBoxFlat.new()
+		dsb.bg_color = Color(0.05, 0.07, 0.14, 0.94)
+		dsb.border_color = Color(0.28, 0.90, 1.0, 0.92)
+		dsb.set_border_width_all(2)
+		dsb.border_width_bottom = 4
+		dsb.corner_radius_top_left = 4
+		dsb.corner_radius_top_right = 10
+		dsb.corner_radius_bottom_right = 4
+		dsb.corner_radius_bottom_left = 10
+		dash_slot.add_theme_stylebox_override(&"panel", dsb)
+
+func _on_player_damaged_hud(_amount: float, _remaining_hp: float, _source_id: StringName) -> void:
+	_hp_hit_flash = 1.0
+	if bars_canvas != null:
+		bars_canvas.queue_redraw()
 
 ## 设置当前存活的终局 Boss（支持一关 DDL 裁决机与二关 AI 降本增效核心；传 null 隐藏 Boss 血条）。
 func set_active_boss(boss: EnemyBase) -> void:
@@ -304,11 +369,11 @@ func refresh_build_icons() -> void:
 			var evolved: bool = bool(entry.get("evolved", false))
 			var rarity: int = 3 if evolved else (2 if lv >= wpn.max_level else 1)
 			var icon_tex: Texture2D = PlaceholderArt.resolve_item_icon(wpn.id, rarity, wpn.icon)
-			var badge: String = _to_roman(lv)
+			var badge: String = ("★" + _to_roman(lv)) if evolved else _to_roman(lv)
 			var w_title: String = wpn.display_name if not wpn.display_name.is_empty() else String(wpn.id)
 			var evo_tag: String = " [已超进化]" if evolved else (" [满级可超进化]" if lv >= wpn.max_level else "")
 			var tip: String = "%s  Lv.%d%s" % [w_title, lv, evo_tag]
-			item_strip.add_child(_create_icon_tile(icon_tex, badge, rarity, 36, tip))
+			item_strip.add_child(_create_icon_tile(icon_tex, badge, rarity, 36, tip, evolved))
 			_weapon_slot_count += 1
 
 	if _level_up_manager != null:
@@ -329,7 +394,11 @@ func refresh_status() -> void:
 	if _player != null and is_instance_valid(_player):
 		var max_hp: float = maxf(_player.max_hp, 1.0)
 		_hp_ratio = clampf(_player.current_hp / max_hp, 0.0, 1.0)
-		hp_label.text = "%d/%d" % [int(ceilf(_player.current_hp)), int(roundf(max_hp))]
+		_shield_ratio = clampf(_player.temp_shield_hp / max_hp, 0.0, 0.70)
+		if _player.temp_shield_hp > 0.5:
+			hp_label.text = "%d/%d (+%d)" % [int(ceilf(_player.current_hp)), int(roundf(max_hp)), int(roundf(_player.temp_shield_hp))]
+		else:
+			hp_label.text = "%d/%d" % [int(ceilf(_player.current_hp)), int(roundf(max_hp))]
 
 		_dash_segments = maxi(_player.max_dash_charges, 1)
 		var eff_cd: float = maxf(_player.get_effective_dash_cooldown(), 0.01)
@@ -383,7 +452,7 @@ func get_displayed_weapon_count() -> int:
 func get_displayed_passive_count() -> int:
 	return _passive_slot_count
 
-func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, tile_size: int, tooltip_text: String = "") -> Control:
+func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, tile_size: int, tooltip_text: String = "", is_evolved: bool = false) -> Control:
 	var frame: PanelContainer = PanelContainer.new()
 	frame.custom_minimum_size = Vector2(float(tile_size), float(tile_size))
 	frame.mouse_filter = Control.MOUSE_FILTER_PASS if not tooltip_text.is_empty() else Control.MOUSE_FILTER_IGNORE
@@ -391,10 +460,16 @@ func _create_icon_tile(icon_tex: Texture2D, badge_text: String, rarity: int, til
 		frame.mouse_entered.connect(func() -> void: _show_tooltip(tooltip_text, frame.global_position + Vector2(0.0, float(tile_size) + 8.0)))
 		frame.mouse_exited.connect(_hide_tooltip)
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.12, 0.17, 0.94)
-	style.border_color = _RARITY_BORDERS[clampi(rarity, 0, _RARITY_BORDERS.size() - 1)]
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(4)
+	style.bg_color = Color(0.14, 0.11, 0.06, 0.96) if is_evolved else Color(0.07, 0.09, 0.16, 0.95)
+	style.border_color = Color(1.0, 0.88, 0.24, 1.0) if is_evolved else _RARITY_BORDERS[clampi(rarity, 0, _RARITY_BORDERS.size() - 1)]
+	style.set_border_width_all(3 if is_evolved else 2)
+	style.corner_radius_top_left = 3
+	style.corner_radius_top_right = 7
+	style.corner_radius_bottom_right = 3
+	style.corner_radius_bottom_left = 7
+	if is_evolved:
+		style.shadow_color = Color(1.0, 0.82, 0.20, 0.65)
+		style.shadow_size = 5
 	frame.add_theme_stylebox_override(&"panel", style)
 
 	var inner: Control = Control.new()
@@ -433,16 +508,46 @@ func _to_roman(level: int) -> String:
 
 func _on_bars_canvas_draw() -> void:
 	var w: float = bars_canvas.size.x
-	# 1. 顶部粗亮绿 HP 血条
+	# 1. 顶部赛博霓虹渐变 HP 血条 + 白色扣血残影 + 受击红闪 + 粉青护盾叠层
 	var hp_rect: Rect2 = Rect2(0.0, 2.0, w, 30.0)
-	_draw_bar(hp_rect, _hp_ratio, Color(0.18, 0.21, 0.25, 0.94), Color(0.58, 0.91, 0.21, 1.0), Color(0.75, 0.98, 0.42, 0.65), 3.0)
+	bars_canvas.draw_rect(hp_rect, Color(0.08, 0.10, 0.16, 0.94), true)
+	var hp_inner_w: float = maxf(hp_rect.size.x - 4.0, 0.0)
+	if _hp_trail > _hp_ratio + 0.004:
+		var trail_w: float = hp_inner_w * clampf(_hp_trail, 0.0, 1.0)
+		bars_canvas.draw_rect(Rect2(hp_rect.position.x + 2.0, hp_rect.position.y + 2.0, trail_w, hp_rect.size.y - 4.0), Color(1.0, 0.92, 0.90, 0.84), true)
+	var hp_base_col: Color = Color(0.24, 0.94, 0.56, 1.0) if _hp_ratio > 0.35 else Color(1.0, 0.30, 0.36, 1.0)
+	var hp_hi_col: Color = Color(0.56, 1.0, 0.82, 0.68) if _hp_ratio > 0.35 else Color(1.0, 0.68, 0.56, 0.68)
+	if _hp_hit_flash > 0.02:
+		hp_base_col = hp_base_col.lerp(Color(1.0, 0.24, 0.34, 1.0), _hp_hit_flash)
+		hp_hi_col = hp_hi_col.lerp(Color(1.0, 0.95, 0.95, 0.92), _hp_hit_flash)
+	_draw_bar(hp_rect, _hp_ratio, Color(0.0, 0.0, 0.0, 0.0), hp_base_col, hp_hi_col, 3.0)
+	if _hp_ratio > 0.05:
+		var fill_sub: Rect2 = Rect2(hp_rect.position.x + 2.0, hp_rect.position.y + 2.0, hp_inner_w * _hp_ratio, hp_rect.size.y - 4.0)
+		CyberUITheme.draw_neon_sheen(bars_canvas, fill_sub, _hud_pulse * 0.35, Color(1.0, 1.0, 1.0, 0.20), 2.8)
+	# 临时护盾能量条（亮青粉玻璃覆盖于血条下缘/右侧）
+	if _shield_ratio > 0.005:
+		var sh_w: float = hp_inner_w * clampf(_shield_ratio, 0.0, 1.0)
+		var sh_rect: Rect2 = Rect2(hp_rect.position.x + 2.0, hp_rect.position.y + 2.0, sh_w, 6.0)
+		bars_canvas.draw_rect(sh_rect, Color(0.36, 0.94, 1.0, 0.92), true)
+		bars_canvas.draw_rect(Rect2(hp_rect.position.x + 2.0, hp_rect.end.y - 7.0, sh_w, 4.0), Color(1.0, 0.42, 0.84, 0.88), true)
+	if _hp_hit_flash > 0.02:
+		bars_canvas.draw_rect(hp_rect, Color(1.0, 0.26, 0.36, _hp_hit_flash), false, 3.5)
 
-	# 2. 中间黄色分段冲刺充能 / 奥义能量条
+	# 2. 中间黄色分段冲刺充能 / 奥义能量条（满能时金色脉冲边框呼吸）
 	var energy_rect: Rect2 = Rect2(0.0, 39.0, w - 6.0, 15.0)
-	_draw_bar(energy_rect, _dash_ratio, Color(0.19, 0.17, 0.11, 0.94), Color(1.0, 0.88, 0.22, 1.0), Color(1.0, 0.96, 0.60, 0.65), 2.5)
+	var ult_full: bool = _ult_ratio >= 0.999
+	var energy_fill: Color = Color(1.0, 0.88, 0.22, 1.0)
+	if ult_full:
+		var pulse_g: float = 0.5 + 0.5 * sin(_hud_pulse * 1.6)
+		energy_fill = energy_fill.lerp(Color(1.0, 0.98, 0.62, 1.0), pulse_g * 0.65)
+	_draw_bar(energy_rect, _dash_ratio, Color(0.14, 0.12, 0.08, 0.94), energy_fill, Color(1.0, 0.96, 0.68, 0.72), 2.5)
 	if _ult_ratio > 0.005:
 		var ult_w: float = (energy_rect.size.x - 4.0) * _ult_ratio
-		bars_canvas.draw_rect(Rect2(energy_rect.position.x + 2.0, energy_rect.end.y - 5.0, ult_w, 3.0), Color(1.0, 0.48, 0.12, 0.98), true)
+		var ult_col: Color = Color(1.0, 0.92, 0.24, 1.0) if ult_full else Color(1.0, 0.48, 0.14, 0.98)
+		bars_canvas.draw_rect(Rect2(energy_rect.position.x + 2.0, energy_rect.end.y - 5.5, ult_w, 3.5), ult_col, true)
+	if ult_full:
+		var glow_a: float = 0.55 + 0.45 * sin(_hud_pulse * 1.8)
+		bars_canvas.draw_rect(energy_rect.grow(1.5), Color(1.0, 0.88, 0.24, glow_a), false, 2.8)
 	var tick_count: int = maxi(_dash_segments * 5, 5)
 	for i: int in range(1, tick_count):
 		var tx: float = energy_rect.position.x + (energy_rect.size.x * float(i) / float(tick_count))
@@ -456,7 +561,7 @@ func _on_bars_canvas_draw() -> void:
 
 	# 3. 底部霓虹紫色 XP 经验条
 	var xp_rect: Rect2 = Rect2(0.0, 60.0, w - 12.0, 14.0)
-	_draw_bar(xp_rect, _xp_ratio, Color(0.15, 0.11, 0.20, 0.94), Color(0.75, 0.28, 1.0, 1.0), Color(0.89, 0.58, 1.0, 0.60), 2.5)
+	_draw_bar(xp_rect, _xp_ratio, Color(0.10, 0.07, 0.17, 0.94), Color(0.75, 0.28, 1.0, 1.0), Color(0.92, 0.64, 1.0, 0.66), 2.5)
 
 func _draw_bar(
 	rect: Rect2,

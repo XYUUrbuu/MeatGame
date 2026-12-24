@@ -2,27 +2,59 @@ class_name PlaceholderArtEnemiesExt
 extends RefCounted
 ## 高清赛璐璐敌人贴图扩展（弹幕喷子炮台 128×128、404 自爆弹窗 128×128、精英怪 KPI 监工 160×160、终局 Boss 220×220）。
 
-static var _turret_enemy_tex: ImageTexture = null
-static var _popup_bomber_tex: ImageTexture = null
-static var _elite_kpi_tex: ImageTexture = null
+static var _turret_enemy_tex: Texture2D = null
+static var _popup_bomber_tex: Texture2D = null
+static var _elite_kpi_tex: Texture2D = null
 static var _elite_penguin_tex: Texture2D = null
 static var _boss_ddl_tex: ImageTexture = null
-static var _boss_ai_core_tex: ImageTexture = null
-static var _ppt_spinner_tex: ImageTexture = null
-static var _laser_drone_tex: ImageTexture = null
-static var _vortex_leech_tex: ImageTexture = null
+static var _boss_ai_core_tex: Texture2D = null
+static var _boss_ai_core_attack_tex: Texture2D = null
+static var _ppt_spinner_tex: Texture2D = null
+static var _laser_drone_tex: Texture2D = null
+static var _vortex_leech_tex: Texture2D = null
 static var _boss_nailong_idle_tex: Texture2D = null
 static var _boss_nailong_attack_tex: Texture2D = null
 static var _boss_nian_tex: Texture2D = null
+static var _boss_nian_attack_tex: Texture2D = null
 
+const ENEMY_TURRET_PATH: String = "res://assets/art/spr_enemy_danmaku_turret.png"
+const ENEMY_POPUP_PATH: String = "res://assets/art/spr_enemy_popup_bomber.png"
+const ENEMY_PPT_SPINNER_PATH: String = "res://assets/art/spr_enemy_ppt_spinner.png"
+const ENEMY_LASER_DRONE_PATH: String = "res://assets/art/spr_enemy_laser_drone.png"
+const ENEMY_VORTEX_LEECH_PATH: String = "res://assets/art/spr_enemy_vortex_leech.png"
+const ENEMY_ELITE_KPI_PATH: String = "res://assets/art/spr_enemy_elite_kpi.png"
+const ELITE_PENGUIN_PATH: String = "res://assets/art/spr_enemy_elite_penguin.png"
+const ELITE_PENGUIN_LEGACY_PATH: String = "res://assets/art/spr_elite_penguin.png"
 const BOSS_NAILONG_IDLE_PATH: String = "res://assets/art/spr_boss_nailong_idle.png"
 const BOSS_NAILONG_ATTACK_PATH: String = "res://assets/art/spr_boss_nailong_attack.png"
+const BOSS_AI_CORE_PATH: String = "res://assets/art/spr_enemy_boss_ai_core.png"
+const BOSS_AI_CORE_ATTACK_PATH: String = "res://assets/art/spr_enemy_boss_ai_core_attack.png"
 const BOSS_NIAN_PATH: String = "res://assets/art/spr_enemy_boss_nian.png"
-const ELITE_PENGUIN_PATH: String = "res://assets/art/spr_elite_penguin.png"
+const BOSS_NIAN_ATTACK_PATH: String = "res://assets/art/spr_enemy_boss_nian_attack.png"
 
-## 获取弹幕喷子炮台高清贴图（机械三脚重炮 + 双环暗紫装甲 + 荧光红炮口与发光准星）。
-static func get_turret_enemy_texture() -> ImageTexture:
+static func _try_load_external_png(res_path: String) -> Texture2D:
+	if res_path.is_empty():
+		return null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is Texture2D:
+			var loaded: Texture2D = res as Texture2D
+			if loaded.get_width() > 0 and loaded.get_height() > 0:
+				return loaded
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_p):
+		var disk_img: Image = Image.load_from_file(abs_p)
+		if disk_img != null and not disk_img.is_empty() and disk_img.get_width() > 0:
+			return ImageTexture.create_from_image(disk_img)
+	return null
+
+## 获取弹幕喷子炮台高清贴图（优先加载 spr_enemy_danmaku_turret.png 256×256，缺失时回退程序绘制）。
+static func get_turret_enemy_texture() -> Texture2D:
 	if _turret_enemy_tex != null:
+		return _turret_enemy_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_TURRET_PATH)
+	if ext != null:
+		_turret_enemy_tex = ext
 		return _turret_enemy_tex
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -55,9 +87,13 @@ static func get_turret_enemy_texture() -> ImageTexture:
 	_turret_enemy_tex = ImageTexture.create_from_image(img)
 	return _turret_enemy_tex
 
-## 获取 404 自爆弹窗高清贴图（复古操作系统报错窗 + 亮红标题栏 × + 居中感叹号警报）。
-static func get_popup_bomber_texture() -> ImageTexture:
+## 获取 404 自爆弹窗高清贴图（优先加载 spr_enemy_popup_bomber.png 256×256，缺失时回退程序绘制）。
+static func get_popup_bomber_texture() -> Texture2D:
 	if _popup_bomber_tex != null:
+		return _popup_bomber_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_POPUP_PATH)
+	if ext != null:
+		_popup_bomber_tex = ext
 		return _popup_bomber_tex
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -85,9 +121,13 @@ static func get_popup_bomber_texture() -> ImageTexture:
 	_popup_bomber_tex = ImageTexture.create_from_image(img)
 	return _popup_bomber_tex
 
-## 获取精英怪 KPI 监工高清贴图（160×160 重装暗紫西装机甲 + 红金警示肩甲 + 发光红镜片）。
-static func get_elite_kpi_texture() -> ImageTexture:
+## 获取精英怪 KPI 监工高清贴图（优先加载 spr_enemy_elite_kpi.png 320×320，缺失时回退程序绘制）。
+static func get_elite_kpi_texture() -> Texture2D:
 	if _elite_kpi_tex != null:
+		return _elite_kpi_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_ELITE_KPI_PATH)
+	if ext != null:
+		_elite_kpi_tex = ext
 		return _elite_kpi_tex
 	var img: Image = Image.create(160, 160, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -197,9 +237,13 @@ static func get_boss_ddl_texture() -> ImageTexture:
 	_boss_ddl_tex = ImageTexture.create_from_image(img)
 	return _boss_ddl_tex
 
-## 获取第二关终局 Boss《AI 降本增效核心》高清贴图（220×220 青紫悬浮赛博棱镜核心 + 机械光环 + 扫描红眼）。
-static func get_boss_ai_core_texture() -> ImageTexture:
+## 获取第二关终局 Boss《AI 降本增效核心》常态高清贴图（优先加载 spr_enemy_boss_ai_core.png 512×512）。
+static func get_boss_ai_core_texture() -> Texture2D:
 	if _boss_ai_core_tex != null:
+		return _boss_ai_core_tex
+	var ext: Texture2D = _try_load_external_png(BOSS_AI_CORE_PATH)
+	if ext != null:
+		_boss_ai_core_tex = ext
 		return _boss_ai_core_tex
 	var img: Image = Image.create(220, 220, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -252,9 +296,21 @@ static func get_boss_ai_core_texture() -> ImageTexture:
 	_boss_ai_core_tex = ImageTexture.create_from_image(img)
 	return _boss_ai_core_tex
 
-## 获取《PPT 画饼师》高清贴图（128×128 漂浮西装怪 + 荧光绿激光墨镜 + 头顶饼图光环 + 手托 3D 霓虹大饼）。
-static func get_ppt_spinner_texture() -> ImageTexture:
+## 获取第二关终局 Boss《AI 降本增效核心》超频暴走攻击态高清贴图（512×512，缺失时安全回退常态贴图）。
+static func get_boss_ai_core_attack_texture() -> Texture2D:
+	if _boss_ai_core_attack_tex != null:
+		return _boss_ai_core_attack_tex
+	var ext: Texture2D = _try_load_external_png(BOSS_AI_CORE_ATTACK_PATH)
+	_boss_ai_core_attack_tex = ext if ext != null else get_boss_ai_core_texture()
+	return _boss_ai_core_attack_tex
+
+## 获取《PPT 画饼师》高清贴图（优先加载 spr_enemy_ppt_spinner.png 256×256，缺失时回退程序绘制）。
+static func get_ppt_spinner_texture() -> Texture2D:
 	if _ppt_spinner_tex != null:
+		return _ppt_spinner_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_PPT_SPINNER_PATH)
+	if ext != null:
+		_ppt_spinner_tex = ext
 		return _ppt_spinner_tex
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -323,9 +379,13 @@ static func get_ppt_spinner_texture() -> ImageTexture:
 	_ppt_spinner_tex = ImageTexture.create_from_image(img)
 	return _ppt_spinner_tex
 
-## 获取《需求激光扫描仪》高清贴图（128×128 棱角赛博浮游无人机 + 双侧旋转翼 + 中央品红/电青高能棱镜眼）。
-static func get_laser_drone_texture() -> ImageTexture:
+## 获取《需求激光扫描仪》高清贴图（优先加载 spr_enemy_laser_drone.png 256×256，缺失时回退程序绘制）。
+static func get_laser_drone_texture() -> Texture2D:
 	if _laser_drone_tex != null:
+		return _laser_drone_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_LASER_DRONE_PATH)
+	if ext != null:
+		_laser_drone_tex = ext
 		return _laser_drone_tex
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -373,9 +433,13 @@ static func get_laser_drone_texture() -> ImageTexture:
 	_laser_drone_tex = ImageTexture.create_from_image(img)
 	return _laser_drone_tex
 
-## 获取《内卷漩涡怪》高清贴图（128×128 紫黑赛博涡轮核心 + 发光数据触手 + 紫红脉冲能量环）。
-static func get_vortex_leech_texture() -> ImageTexture:
+## 获取《内卷漩涡怪》高清贴图（优先加载 spr_enemy_vortex_leech.png 256×256，缺失时回退程序绘制）。
+static func get_vortex_leech_texture() -> Texture2D:
 	if _vortex_leech_tex != null:
+		return _vortex_leech_tex
+	var ext: Texture2D = _try_load_external_png(ENEMY_VORTEX_LEECH_PATH)
+	if ext != null:
+		_vortex_leech_tex = ext
 		return _vortex_leech_tex
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -417,23 +481,16 @@ static func get_vortex_leech_texture() -> ImageTexture:
 	_vortex_leech_tex = ImageTexture.create_from_image(img)
 	return _vortex_leech_tex
 
-## 获取新热梗精英怪《高雅企鹅 · 视察官》立绘（优先热加载 spr_elite_penguin.png；缺失时回退 160×160 程序化黑礼帽+墨镜+领带+黑伞细剑企鹅）。
+## 获取新热梗精英怪《高雅企鹅 · 视察官》立绘（优先加载 spr_enemy_elite_penguin.png 320×320，兼容旧路径）。
 static func get_elite_penguin_texture() -> Texture2D:
 	if _elite_penguin_tex != null:
 		return _elite_penguin_tex
-	if ResourceLoader.exists(ELITE_PENGUIN_PATH):
-		var res: Resource = ResourceLoader.load(ELITE_PENGUIN_PATH)
-		if res is Texture2D:
-			var loaded: Texture2D = res as Texture2D
-			if loaded.get_width() > 0 and loaded.get_height() > 0:
-				_elite_penguin_tex = loaded
-				return _elite_penguin_tex
-	var abs_p: String = ProjectSettings.globalize_path(ELITE_PENGUIN_PATH)
-	if FileAccess.file_exists(abs_p):
-		var disk_img: Image = Image.load_from_file(abs_p)
-		if disk_img != null and not disk_img.is_empty() and disk_img.get_width() > 0:
-			_elite_penguin_tex = ImageTexture.create_from_image(disk_img)
-			return _elite_penguin_tex
+	var ext: Texture2D = _try_load_external_png(ELITE_PENGUIN_PATH)
+	if ext == null:
+		ext = _try_load_external_png(ELITE_PENGUIN_LEGACY_PATH)
+	if ext != null:
+		_elite_penguin_tex = ext
+		return _elite_penguin_tex
 
 	var img: Image = Image.create(160, 160, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -614,6 +671,14 @@ static func get_boss_nian_texture() -> Texture2D:
 
 	_boss_nian_tex = ImageTexture.create_from_image(img)
 	return _boss_nian_tex
+
+## 获取新春主题 Boss《年兽机甲 · 岁末裁决者》喷火狂暴二态高清立绘（512×512，缺失时安全回退常态立绘）。
+static func get_boss_nian_attack_texture() -> Texture2D:
+	if _boss_nian_attack_tex != null:
+		return _boss_nian_attack_tex
+	var ext: Texture2D = _try_load_external_png(BOSS_NIAN_ATTACK_PATH)
+	_boss_nian_attack_tex = ext if ext != null else get_boss_nian_texture()
+	return _boss_nian_attack_tex
 
 static func _load_cutout_or_fallback(res_path: String, attack_pose: bool) -> Texture2D:
 	if ResourceLoader.exists(res_path):

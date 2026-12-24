@@ -170,27 +170,39 @@ func try_cast_ultimate() -> bool:
 	VFXManager.flash_speedlines(CUTIN_DURATION_SEC, 0.85)
 
 	if _cutin_overlay != null:
+		var ult_tex: Texture2D = PlaceholderArt.get_character_ult_texture(int(_casting_character))
 		if _casting_character == RunConfig.CharacterId.JU_FUFU:
 			_cutin_overlay.play_cutin(
 				"橘福福 · 烈焰虎爪狂舞",
 				"烈焰虎爪——把所有需求全都拍碎点燃喵！！",
 				CUTIN_DURATION_SEC,
-				PlaceholderArt.get_ju_fufu_ult_texture()
+				ult_tex,
+				Color(1.0, 0.56, 0.16, 1.0)
 			)
 		elif _casting_character == RunConfig.CharacterId.JUAN_AQIANG:
 			_cutin_overlay.play_cutin(
 				"卷王阿强 · 超频闪电连环轰击",
 				"极限超频——十万伏特连环雷击清屏！！",
-				CUTIN_DURATION_SEC
+				CUTIN_DURATION_SEC,
+				ult_tex,
+				Color(1.0, 0.22, 0.48, 1.0)
 			)
 		elif _casting_character == RunConfig.CharacterId.CYBER_MONK:
 			_cutin_overlay.play_cutin(
 				"赛博禅师 · 电子佛光净土震荡",
 				"功德无量——佛光净屏，渡尽一切弹幕！",
-				CUTIN_DURATION_SEC
+				CUTIN_DURATION_SEC,
+				ult_tex,
+				Color(1.0, 0.84, 0.22, 1.0)
 			)
 		else:
-			_cutin_overlay.play_cutin("林加班 · 社畜剑圣", "下班时间到——全部需求，一刀两断！", CUTIN_DURATION_SEC)
+			_cutin_overlay.play_cutin(
+				"林加班 · 社畜剑圣",
+				"下班时间到——全部需求，一刀两断！",
+				CUTIN_DURATION_SEC,
+				ult_tex,
+				Color(0.22, 0.94, 1.0, 1.0)
+			)
 	else:
 		_on_cutin_finished()
 	return true

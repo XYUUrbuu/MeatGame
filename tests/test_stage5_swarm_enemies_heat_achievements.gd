@@ -116,9 +116,12 @@ func _test_three_new_enemies_and_codex() -> String:
 	]
 	for idx: int in range(textures.size()):
 		var tex: Texture2D = textures[idx]
-		if tex == null or tex.get_width() != 128 or tex.get_height() != 128:
-			return "第 %d 张新怪贴图尺寸不是 128×128" % idx
+		if tex == null or tex.get_width() < 128 or tex.get_height() < 128:
+			return "第 %d 张新怪贴图尺寸应 >= 128×128" % idx
 		var img: Image = tex.get_image()
+		if img != null and img.is_compressed():
+			img = img.duplicate() as Image
+			img.decompress()
 		var opaque_px: int = _count_opaque_pixels(img)
 		if opaque_px < 1000:
 			return "第 %d 张新怪贴图几乎全透明 (opaque=%d)" % [idx, opaque_px]

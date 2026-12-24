@@ -795,6 +795,8 @@ func _open_next_draft() -> void:
 	var target_level: int = int(_pending_level_ups.pop_front())
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
+	if _player != null and is_instance_valid(_player) and is_inside_tree():
+		VFXManager.spawn_level_up_pillar(_player.global_position)
 	_is_draft_open = true
 	_current_choices = generate_draft_choices(DRAFT_CHOICE_COUNT)
 	draft_opened.emit(target_level, _current_choices.duplicate())

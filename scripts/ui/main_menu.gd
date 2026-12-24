@@ -158,6 +158,16 @@ func _apply_cyber_styles() -> void:
 		CyberUITheme.apply_secondary_button(achievements_button, CyberUITheme.EMERALD_NEON)
 	CyberUITheme.apply_secondary_button(prev_char_button, CyberUITheme.CYAN_NEON)
 	CyberUITheme.apply_secondary_button(next_char_button, CyberUITheme.CYAN_NEON)
+	var career_bar: Control = get_node_or_null(^"CareerBar") as Control
+	if career_bar != null:
+		CyberUITheme.apply_glass_panel(career_bar, CyberUITheme.GOLD_NEON, 14)
+	var nameplate_card: Control = get_node_or_null(^"MainSplit/RightColumn/NameplateCard") as Control
+	if nameplate_card != null:
+		CyberUITheme.apply_glass_panel(nameplate_card, CyberUITheme.CYAN_NEON, 14)
+	for lbl: Label in [char_title_label, char_name_label, stage_info_label, career_summary_label]:
+		if lbl != null:
+			lbl.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+			lbl.add_theme_constant_override(&"outline_size", 5)
 
 func _wire_start_button_slide() -> void:
 	start_button.mouse_entered.connect(func() -> void:
@@ -440,6 +450,11 @@ func _refresh_character_showcase() -> void:
 	var cid: RunConfig.CharacterId = RunConfig.selected_character
 	var cfg: Dictionary = RunConfig.get_character_config(cid)
 	_active_accent = cfg.get("accent", CyberUITheme.CYAN_NEON) as Color
+	if _bg_shader_mat != null:
+		_bg_shader_mat.set_shader_parameter(&"accent_cyan", _active_accent)
+	var nameplate_card: Control = get_node_or_null(^"MainSplit/RightColumn/NameplateCard") as Control
+	if nameplate_card != null:
+		CyberUITheme.apply_glass_panel(nameplate_card, _active_accent, 14)
 
 	if mascot_rect != null:
 		mascot_rect.texture = PlaceholderArt.get_character_sprite(int(cid), 0)
@@ -627,6 +642,11 @@ func _on_holo_draw() -> void:
 			ray_col,
 			2.4
 		)
+
+	# 1.5 主题色柔和背光光晕（随选中主角主题色实时呼吸联动）
+	var halo_pulse: float = 0.86 + 0.14 * sin(_bg_phase * 2.2)
+	holo_canvas.draw_circle(center, 186.0 * halo_pulse, Color(_active_accent.r, _active_accent.g, _active_accent.b, 0.14))
+	holo_canvas.draw_circle(center, 128.0 * halo_pulse, Color(_active_accent.r, _active_accent.g, _active_accent.b, 0.18))
 
 	# 2. 中央全息多边形魔法阵背环
 	var hex_r: float = 162.0

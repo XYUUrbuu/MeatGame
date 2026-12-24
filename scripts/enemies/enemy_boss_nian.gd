@@ -82,6 +82,9 @@ var hazards_container: Node2D = null
 var state: BehaviorState = BehaviorState.CHASE
 var phase: int = 1
 
+var _idle_tex: Texture2D = null
+var _attack_tex: Texture2D = null
+var _attack_pose_active: bool = false
 var _ability_timer: float = 1.25
 var _state_timer: float = 0.0
 var _pattern_cursor: int = 0
@@ -107,16 +110,33 @@ func _init() -> void:
 	is_boss_enemy = true
 
 func _ready() -> void:
+	_idle_tex = PlaceholderArtEnemiesExt.get_boss_nian_texture()
+	_attack_tex = PlaceholderArtEnemiesExt.get_boss_nian_attack_texture()
 	super._ready()
 	_rng.randomize()
 	z_index = ENEMY_Z_INDEX + 8
-	if body_sprite != null and body_sprite.texture != null and body_sprite.texture.get_width() > 0:
-		_sprite_base_scale = clampf(184.0 / float(body_sprite.texture.get_width()), 0.25, 1.5)
+	if body_sprite != null and _idle_tex != null and _idle_tex.get_width() > 0:
+		body_sprite.texture = _idle_tex
+		_sprite_base_scale = clampf(184.0 / float(_idle_tex.get_width()), 0.15, 1.5)
 		body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"outline_color", Color(2.35, 0.38, 0.22, 1.0))
-		_flash_material.set_shader_parameter(&"outline_width", 3.8)
+		_flash_material.set_shader_parameter(&"outline_width", 3.4)
+	_set_attack_pose(false)
 	_ensure_boss_badge()
+
+## 查询当前是否处于年兽机甲喷火狂暴二态立绘（供自动化测试与视觉同步校验）。
+func is_attack_sprite_active() -> bool:
+	return _attack_pose_active
+
+func _set_attack_pose(active: bool) -> void:
+	_attack_pose_active = active
+	if body_sprite == null:
+		return
+	var target_tex: Texture2D = _attack_tex if active else _idle_tex
+	if target_tex != null and target_tex.get_width() > 0 and body_sprite.texture != target_tex:
+		body_sprite.texture = target_tex
+		_sprite_base_scale = clampf(184.0 / float(target_tex.get_width()), 0.15, 1.5)
 
 func set_hazards_container(container: Node2D) -> void:
 	hazards_container = container
@@ -242,12 +262,14 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 
 	match state:
 		BehaviorState.CHASE:
+			_set_attack_pose(false)
 			ai_velocity = ai_velocity.move_toward(dir_to_target * move_speed + separation * 0.25, move_speed * 4.2 * dt)
 			_ability_timer = maxf(_ability_timer - dt, 0.0)
 			if _ability_timer <= 0.00001:
 				_start_next_attack(dir_to_target)
 
 		BehaviorState.FIREWORK_WINDUP:
+			_set_attack_pose(true)
 			ai_velocity = Vector2.ZERO
 			_state_timer = maxf(_state_timer - dt, 0.0)
 			queue_redraw()
@@ -303,6 +325,7 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 	var idx: int = _pattern_cursor % 3
 	_pattern_cursor += 1
 	ai_velocity = Vector2.ZERO
+	_set_attack_pose(true)
 	trigger_squash(Vector2(1.22, 0.80))
 
 	match idx:
@@ -325,6 +348,7 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 
 func _finish_attack() -> void:
 	state = BehaviorState.CHASE
+	_set_attack_pose(false)
 	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
 	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
 	queue_redraw()

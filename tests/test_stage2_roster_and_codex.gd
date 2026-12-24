@@ -54,12 +54,12 @@ func _cleanup_tmp_file() -> void:
 		DirAccess.remove_absolute(abs_p)
 
 func _test_roster_and_loadouts() -> String:
-	# 1. 校验 3 名角色三向 128×128 精灵与头像贴图
+	# 1. 校验 3 名角色三向高清精灵（>= 128×128，现已升级 512×512）与头像贴图
 	for cid: int in [RunConfig.CharacterId.LIN_JIABAN, RunConfig.CharacterId.JUAN_AQIANG, RunConfig.CharacterId.CYBER_MONK]:
 		for facing: int in [0, 1, 2]:
 			var spr: Texture2D = PlaceholderArt.get_character_sprite(cid, facing)
-			if spr == null or spr.get_width() != 128 or spr.get_height() != 128:
-				return "角色 %d 朝向 %d 精灵贴图应为 128×128" % [cid, facing]
+			if spr == null or spr.get_width() < 128 or spr.get_height() < 128:
+				return "角色 %d 朝向 %d 精灵贴图尺寸应 >= 128×128" % [cid, facing]
 		var port: Texture2D = PlaceholderArt.get_character_portrait(cid)
 		if port == null or port.get_width() < 64:
 			return "角色 %d 头像贴图无效" % cid
@@ -146,9 +146,9 @@ func _test_unlocks_and_persistence() -> String:
 	return ""
 
 func _test_stage2_and_ai_core_phase2() -> String:
-	var tex: ImageTexture = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
-	if tex == null or tex.get_width() != 220 or tex.get_height() != 220:
-		return "AI 核心 Boss 贴图应为 220×220"
+	var tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
+	if tex == null or tex.get_width() < 220 or tex.get_height() < 220:
+		return "AI 核心 Boss 贴图应 >= 220×220"
 
 	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D

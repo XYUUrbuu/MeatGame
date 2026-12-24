@@ -30,24 +30,24 @@ func _run_case(label: String, fn: Callable) -> void:
 		Log.error("TestVisualPolish", "[FAIL] %s -> %s" % [label, err])
 
 func _test_highres_sprites() -> String:
-	var p_down: ImageTexture = PlaceholderArt.get_player_texture(0)
-	var p_up: ImageTexture = PlaceholderArt.get_player_texture(1)
-	var p_side: ImageTexture = PlaceholderArt.get_player_texture(2)
+	var p_down: Texture2D = PlaceholderArt.get_player_texture(0)
+	var p_up: Texture2D = PlaceholderArt.get_player_texture(1)
+	var p_side: Texture2D = PlaceholderArt.get_player_texture(2)
 	var portrait: Texture2D = PlaceholderArt.get_player_portrait()
-	if p_down.get_width() != 128 or p_up.get_width() != 128 or p_side.get_width() != 128:
-		return "主角 Q 版贴图尺寸应为 128×128"
+	if p_down.get_width() < 128 or p_up.get_width() < 128 or p_side.get_width() < 128:
+		return "主角 Q 版贴图尺寸应 >= 128×128"
 	if portrait == null or portrait.get_width() < 64:
 		return "主角头像贴图异常"
-	if PlaceholderArt.get_slime_texture().get_width() != 128:
-		return "史莱姆贴图应升级为 128×128"
-	if PlaceholderArt.get_keyboard_warrior_texture().get_width() != 128:
-		return "键盘侠贴图应升级为 128×128"
-	if PlaceholderArtEnemiesExt.get_turret_enemy_texture().get_width() != 128:
-		return "炮台贴图应升级为 128×128"
-	if PlaceholderArtEnemiesExt.get_popup_bomber_texture().get_width() != 128:
-		return "自爆弹窗贴图应升级为 128×128"
-	if PlaceholderArtEnemiesExt.get_elite_kpi_texture().get_width() != 160:
-		return "精英怪 KPI 监工贴图应升级为 160×160"
+	if PlaceholderArt.get_slime_texture().get_width() < 128:
+		return "史莱姆贴图应 >= 128×128"
+	if PlaceholderArt.get_keyboard_warrior_texture().get_width() < 128:
+		return "键盘侠贴图应 >= 128×128"
+	if PlaceholderArtEnemiesExt.get_turret_enemy_texture().get_width() < 128:
+		return "炮台贴图应 >= 128×128"
+	if PlaceholderArtEnemiesExt.get_popup_bomber_texture().get_width() < 128:
+		return "自爆弹窗贴图应 >= 128×128"
+	if PlaceholderArtEnemiesExt.get_elite_kpi_texture().get_width() < 160:
+		return "精英怪 KPI 监工贴图应 >= 160×160"
 	return ""
 
 func _test_battlefield_decals() -> String:

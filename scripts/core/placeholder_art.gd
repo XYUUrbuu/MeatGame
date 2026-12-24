@@ -11,11 +11,26 @@ const HIT_FLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_hit_flash
 const OUTLINE_WIDTH_PX: float = 2.5
 ## 角色与怪物统一深炭色外描边。
 const OUTLINE_COLOR: Color = Color(0.08, 0.09, 0.13, 1.0)
-## 橘福福高清无白边多态立绘槽位（512×512 透明底 PNG：待机 / 奔跑 / 虎爪冲刺 / 奥义爆发）。
+## 四大主角高清无白边多态立绘槽位（512×512 透明底 PNG：待机 / 奔跑 / 冲刺攻击 / 奥义爆发）。
+const CHAR_LIN_JIABAN_ART_PATH: String = "res://assets/art/spr_char_lin_jiaban.png"
+const CHAR_LIN_JIABAN_RUN_ART_PATH: String = "res://assets/art/spr_char_lin_jiaban_run.png"
+const CHAR_LIN_JIABAN_DASH_ART_PATH: String = "res://assets/art/spr_char_lin_jiaban_dash.png"
+const CHAR_LIN_JIABAN_ULT_ART_PATH: String = "res://assets/art/spr_char_lin_jiaban_ult.png"
+const CHAR_JUAN_AQIANG_ART_PATH: String = "res://assets/art/spr_char_juan_aqiang.png"
+const CHAR_JUAN_AQIANG_RUN_ART_PATH: String = "res://assets/art/spr_char_juan_aqiang_run.png"
+const CHAR_JUAN_AQIANG_DASH_ART_PATH: String = "res://assets/art/spr_char_juan_aqiang_dash.png"
+const CHAR_JUAN_AQIANG_ULT_ART_PATH: String = "res://assets/art/spr_char_juan_aqiang_ult.png"
+const CHAR_CYBER_MONK_ART_PATH: String = "res://assets/art/spr_char_cyber_monk.png"
+const CHAR_CYBER_MONK_RUN_ART_PATH: String = "res://assets/art/spr_char_cyber_monk_run.png"
+const CHAR_CYBER_MONK_DASH_ART_PATH: String = "res://assets/art/spr_char_cyber_monk_dash.png"
+const CHAR_CYBER_MONK_ULT_ART_PATH: String = "res://assets/art/spr_char_cyber_monk_ult.png"
 const CHAR_JU_FUFU_ART_PATH: String = "res://assets/art/spr_char_ju_fufu.png"
 const CHAR_JU_FUFU_RUN_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_run.png"
 const CHAR_JU_FUFU_DASH_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_dash.png"
 const CHAR_JU_FUFU_ULT_ART_PATH: String = "res://assets/art/spr_char_ju_fufu_ult.png"
+## 基础普通怪高清透明贴图槽位（256×256 RGBA）。
+const ENEMY_SLIME_ART_PATH: String = "res://assets/art/spr_enemy_slime.png"
+const ENEMY_KEYBOARD_ART_PATH: String = "res://assets/art/spr_enemy_keyboard_warrior.png"
 ## 唯一统一的武器/技能/遗物/强化卡梗图投放目录。
 const CARDS_DROP_IN_DIR: String = "res://assets/art/cards/"
 ## 独立小图标优先查找目录（未投放时自动复用 CARDS_DROP_IN_DIR 中的梗图）。
@@ -27,15 +42,15 @@ const REUSED_ICON_SIZE_PX: int = 64
 
 static var _player_cache: Dictionary = {}
 static var _char_sprite_cache: Dictionary = {}
+static var _char_dash_cache: Dictionary = {}
+static var _char_ult_cache: Dictionary = {}
 static var _char_portrait_cache: Dictionary = {}
-static var _ju_fufu_dash_tex: Texture2D = null
-static var _ju_fufu_ult_tex: Texture2D = null
 static var _weapon_cache: Dictionary = {}
-static var _slime_tex: ImageTexture = null
-static var _keyboard_tex: ImageTexture = null
+static var _slime_tex: Texture2D = null
+static var _keyboard_tex: Texture2D = null
 static var _spark_tex: ImageTexture = null
 static var _unit_white_tex: ImageTexture = null
-static var _portrait_tex: ImageTexture = null
+static var _portrait_tex: Texture2D = null
 static var _card_art_cache: Dictionary = {}
 static var _item_icon_cache: Dictionary = {}
 static var _drop_in_tex_cache: Dictionary = {}
@@ -105,15 +120,21 @@ static func load_slot_or_fallback(
 			return loaded as Texture2D
 	return fallback
 
-## 获取主角 4 向占位精灵（0=DOWN, 1=UP, 2=SIDE 朝右镜像用），保留林加班原有 Q 版造型。
-static func get_player_texture(facing_index: int) -> ImageTexture:
+## 获取林加班 4 向精灵（0=DOWN, 1=UP, 2=SIDE 朝右镜像用；优先加载 512×512 高清立绘，缺失时回退程序占位）。
+static func get_player_texture(facing_index: int) -> Texture2D:
 	if _player_cache.has(facing_index):
-		return _player_cache[facing_index] as ImageTexture
-	var tex: ImageTexture = _build_player_texture(facing_index)
+		return _player_cache[facing_index] as Texture2D
+	var tex: Texture2D = null
+	if facing_index == 2:
+		tex = _load_texture_any(CHAR_LIN_JIABAN_RUN_ART_PATH)
+	if tex == null:
+		tex = _load_texture_any(CHAR_LIN_JIABAN_ART_PATH)
+	if tex == null:
+		tex = _build_player_texture(facing_index)
 	_player_cache[facing_index] = tex
 	return tex
 
-## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取高清 Q 版角色精灵（兼容 CompressedTexture2D 与程序 ImageTexture）。
+## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取全 4 名角色高清 Q 版精灵（统一优先加载 512×512 PNG）。
 static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture2D:
 	if char_id == RunConfig.CharacterId.LIN_JIABAN:
 		return get_player_texture(facing_index)
@@ -122,9 +143,19 @@ static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture
 		return _char_sprite_cache[key] as Texture2D
 	var tex: Texture2D = null
 	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
-		tex = _build_juan_aqiang_texture(facing_index)
+		if facing_index == 2:
+			tex = _load_texture_any(CHAR_JUAN_AQIANG_RUN_ART_PATH)
+		if tex == null:
+			tex = _load_texture_any(CHAR_JUAN_AQIANG_ART_PATH)
+		if tex == null:
+			tex = _build_juan_aqiang_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
-		tex = _build_cyber_monk_texture(facing_index)
+		if facing_index == 2:
+			tex = _load_texture_any(CHAR_CYBER_MONK_RUN_ART_PATH)
+		if tex == null:
+			tex = _load_texture_any(CHAR_CYBER_MONK_ART_PATH)
+		if tex == null:
+			tex = _build_cyber_monk_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
 		if facing_index == 2:
 			tex = _load_texture_any(CHAR_JU_FUFU_RUN_ART_PATH)
@@ -137,35 +168,61 @@ static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture
 	_char_sprite_cache[key] = tex
 	return tex
 
-## 获取橘福福冲刺 / 机械虎爪攻击态高清立绘（512×512，缺失时安全回退待机立绘）。
-static func get_ju_fufu_dash_texture() -> Texture2D:
-	if _ju_fufu_dash_tex != null:
-		return _ju_fufu_dash_tex
-	var tex: Texture2D = _load_texture_any(CHAR_JU_FUFU_DASH_ART_PATH)
+## 按角色 ID 获取冲刺攻击态高清立绘（全 4 名主角统一 512×512，缺失时安全回退待机立绘）。
+static func get_character_dash_texture(char_id: int) -> Texture2D:
+	if _char_dash_cache.has(char_id):
+		return _char_dash_cache[char_id] as Texture2D
+	var path: String = CHAR_LIN_JIABAN_DASH_ART_PATH
+	match char_id:
+		RunConfig.CharacterId.JUAN_AQIANG:
+			path = CHAR_JUAN_AQIANG_DASH_ART_PATH
+		RunConfig.CharacterId.CYBER_MONK:
+			path = CHAR_CYBER_MONK_DASH_ART_PATH
+		RunConfig.CharacterId.JU_FUFU:
+			path = CHAR_JU_FUFU_DASH_ART_PATH
+		_:
+			path = CHAR_LIN_JIABAN_DASH_ART_PATH
+	var tex: Texture2D = _load_texture_any(path)
 	if tex == null:
-		tex = get_character_sprite(RunConfig.CharacterId.JU_FUFU, 0)
-	_ju_fufu_dash_tex = tex
-	return _ju_fufu_dash_tex
+		tex = get_character_sprite(char_id, 0)
+	_char_dash_cache[char_id] = tex
+	return tex
 
-## 获取橘福福奥义爆发 / 胜利态高清立绘（512×512，缺失时安全回退待机立绘）。
-static func get_ju_fufu_ult_texture() -> Texture2D:
-	if _ju_fufu_ult_tex != null:
-		return _ju_fufu_ult_tex
-	var tex: Texture2D = _load_texture_any(CHAR_JU_FUFU_ULT_ART_PATH)
+## 按角色 ID 获取觉醒奥义 Cut-in 专属高清立绘（全 4 名主角统一 512×512，缺失时安全回退待机立绘）。
+static func get_character_ult_texture(char_id: int) -> Texture2D:
+	if _char_ult_cache.has(char_id):
+		return _char_ult_cache[char_id] as Texture2D
+	var path: String = CHAR_LIN_JIABAN_ULT_ART_PATH
+	match char_id:
+		RunConfig.CharacterId.JUAN_AQIANG:
+			path = CHAR_JUAN_AQIANG_ULT_ART_PATH
+		RunConfig.CharacterId.CYBER_MONK:
+			path = CHAR_CYBER_MONK_ULT_ART_PATH
+		RunConfig.CharacterId.JU_FUFU:
+			path = CHAR_JU_FUFU_ULT_ART_PATH
+		_:
+			path = CHAR_LIN_JIABAN_ULT_ART_PATH
+	var tex: Texture2D = _load_texture_any(path)
 	if tex == null:
-		tex = get_character_sprite(RunConfig.CharacterId.JU_FUFU, 0)
-	_ju_fufu_ult_tex = tex
-	return _ju_fufu_ult_tex
+		tex = get_character_sprite(char_id, 0)
+	_char_ult_cache[char_id] = tex
+	return tex
+
+## 获取橘福福冲刺 / 机械虎爪攻击态高清立绘（保留旧公开接口向后兼容）。
+static func get_ju_fufu_dash_texture() -> Texture2D:
+	return get_character_dash_texture(RunConfig.CharacterId.JU_FUFU)
+
+## 获取橘福福奥义爆发 / 胜利态高清立绘（保留旧公开接口向后兼容）。
+static func get_ju_fufu_ult_texture() -> Texture2D:
+	return get_character_ult_texture(RunConfig.CharacterId.JU_FUFU)
 
 ## 按角色 ID 获取左上角 HUD / 选人卡专用高清正方形头像贴图（128×128，兼容 CompressedTexture2D 解压与居中不裁头缩放）。
 static func get_character_portrait(char_id: int) -> Texture2D:
-	if char_id == RunConfig.CharacterId.LIN_JIABAN:
-		return get_player_portrait()
 	if _char_portrait_cache.has(char_id):
 		return _char_portrait_cache[char_id] as Texture2D
 	var base: Texture2D = get_character_sprite(char_id, 0)
 	if base == null:
-		return get_player_portrait()
+		return _build_player_portrait()
 	var src_raw: Image = base.get_image()
 	if src_raw == null or src_raw.is_empty():
 		_char_portrait_cache[char_id] = base
@@ -177,11 +234,14 @@ static func get_character_portrait(char_id: int) -> Texture2D:
 		src.convert(Image.FORMAT_RGBA8)
 
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bg_col: Color = Color(0.08, 0.16, 0.18, 1.0)
-	var ring_col: Color = Color(0.28, 0.96, 0.80, 0.30)
+	var bg_col: Color = Color(0.06, 0.13, 0.22, 1.0)
+	var ring_col: Color = Color(0.24, 0.90, 1.0, 0.34)
 	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
-		bg_col = Color(0.14, 0.08, 0.14, 1.0)
-		ring_col = Color(1.0, 0.28, 0.44, 0.30)
+		bg_col = Color(0.16, 0.06, 0.14, 1.0)
+		ring_col = Color(1.0, 0.28, 0.44, 0.34)
+	elif char_id == RunConfig.CharacterId.CYBER_MONK:
+		bg_col = Color(0.08, 0.16, 0.16, 1.0)
+		ring_col = Color(0.28, 0.96, 0.80, 0.34)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
 		bg_col = Color(0.20, 0.14, 0.06, 1.0)
 		ring_col = Color(1.0, 0.80, 0.22, 0.36)
@@ -191,7 +251,7 @@ static func get_character_portrait(char_id: int) -> Texture2D:
 	var sw: int = src.get_width()
 	var sh: int = src.get_height()
 	if sw > 140 or sh > 140:
-		# 高清全身立绘（如 512×512 橘福福）：取上半身正方形特写并 Lanczos 缩至 124×124，确保虎耳与全脸完整不裁头
+		# 高清全身立绘（512×512）：取上半身正方形特写并 Lanczos 缩至 124×124，确保头饰与全脸完整不裁头
 		var crop_side: int = maxi(int(roundf(float(mini(sw, sh)) * 0.72)), 1)
 		var crop_x: int = clampi((sw - crop_side) / 2, 0, maxi(sw - crop_side, 0))
 		var crop_y: int = clampi(int(roundf(float(sh) * 0.01)), 0, maxi(sh - crop_side, 0))
@@ -224,18 +284,22 @@ static func get_weapon_texture(weapon_id: StringName) -> ImageTexture:
 	_weapon_cache[key] = tex
 	return tex
 
-## 获取摸鱼史莱姆占位贴图（荧光青蓝半透明感果冻 + 高光 + 内嵌橙色小鱼 + 瞌睡眼）。
-static func get_slime_texture() -> ImageTexture:
+## 获取摸鱼史莱姆高清贴图（优先加载 spr_enemy_slime.png 256×256，缺失时回退程序占位）。
+static func get_slime_texture() -> Texture2D:
 	if _slime_tex != null:
 		return _slime_tex
-	_slime_tex = _build_slime_texture()
+	_slime_tex = _load_texture_any(ENEMY_SLIME_ART_PATH)
+	if _slime_tex == null:
+		_slime_tex = _build_slime_texture()
 	return _slime_tex
 
-## 获取暴走键盘侠占位贴图（机械蜘蛛脚 + 倾斜发光机械键帽底座 + 愤怒灯目）。
-static func get_keyboard_warrior_texture() -> ImageTexture:
+## 获取暴走键盘侠高清贴图（优先加载 spr_enemy_keyboard_warrior.png 256×256，缺失时回退程序占位）。
+static func get_keyboard_warrior_texture() -> Texture2D:
 	if _keyboard_tex != null:
 		return _keyboard_tex
-	_keyboard_tex = _build_keyboard_warrior_texture()
+	_keyboard_tex = _load_texture_any(ENEMY_KEYBOARD_ART_PATH)
+	if _keyboard_tex == null:
+		_keyboard_tex = _build_keyboard_warrior_texture()
 	return _keyboard_tex
 
 ## 获取细长渐变受击火花粒子贴图。
@@ -265,10 +329,10 @@ static func get_unit_white_texture() -> ImageTexture:
 	_unit_white_tex = ImageTexture.create_from_image(img)
 	return _unit_white_tex
 
-## 获取左上角 HUD 方形主角头像（支持 res://assets/art/art_char_player_avatar.png 零代码替换）。
+## 获取左上角 HUD 方形主角头像（支持 res://assets/art/art_char_player_avatar.png 零代码替换，默认使用林加班高清立绘裁剪）。
 static func get_player_portrait() -> Texture2D:
 	if _portrait_tex == null:
-		_portrait_tex = _build_player_portrait()
+		_portrait_tex = get_character_portrait(RunConfig.CharacterId.LIN_JIABAN)
 	return load_slot_or_fallback(null, "res://assets/art/art_char_player_avatar.png", _portrait_tex)
 
 ## 清空外部梗图与复用图标缓存（在运行时替换投放图或单元测试后调用）。
@@ -1342,7 +1406,7 @@ static func prewarm_common_textures() -> int:
 	_common_textures_prewarmed = true
 	var loaded_count: int = 0
 
-	# 1. 预热 4 名角色的多朝向精灵与头像（含橘福福 4 态 512×512 PNG）
+	# 1. 预热 4 名角色的四态高清立绘（待机 / 奔跑 / 冲刺 / 奥义）与头像
 	for cid: int in [
 		RunConfig.CharacterId.LIN_JIABAN,
 		RunConfig.CharacterId.JUAN_AQIANG,
@@ -1352,14 +1416,14 @@ static func prewarm_common_textures() -> int:
 		for facing: int in range(3):
 			if get_character_sprite(cid, facing) != null:
 				loaded_count += 1
+		if get_character_dash_texture(cid) != null:
+			loaded_count += 1
+		if get_character_ult_texture(cid) != null:
+			loaded_count += 1
 		if get_character_portrait(cid) != null:
 			loaded_count += 1
-	if get_ju_fufu_dash_texture() != null:
-		loaded_count += 1
-	if get_ju_fufu_ult_texture() != null:
-		loaded_count += 1
 
-	# 2. 预热基础敌人、精英与终局 Boss 精灵（含奶龙与年兽 512×512 PNG）
+	# 2. 预热基础敌人、精英与终局 Boss 双形态精灵（含奶龙、AI 核心与年兽 512×512 PNG）
 	if get_slime_texture() != null:
 		loaded_count += 1
 	if get_keyboard_warrior_texture() != null:
@@ -1382,11 +1446,15 @@ static func prewarm_common_textures() -> int:
 		loaded_count += 1
 	if PlaceholderArtEnemiesExt.get_boss_ai_core_texture() != null:
 		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_ai_core_attack_texture() != null:
+		loaded_count += 1
 	if PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture() != null:
 		loaded_count += 1
 	if PlaceholderArtEnemiesExt.get_boss_nailong_attack_texture() != null:
 		loaded_count += 1
 	if PlaceholderArtEnemiesExt.get_boss_nian_texture() != null:
+		loaded_count += 1
+	if PlaceholderArtEnemiesExt.get_boss_nian_attack_texture() != null:
 		loaded_count += 1
 
 	# 3. 预热三张地图 8 座高清立绘建筑/战略锚点 PNG

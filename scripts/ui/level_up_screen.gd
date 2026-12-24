@@ -34,6 +34,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 80
 	visible = false
+	if header_label != null:
+		header_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+		header_label.add_theme_constant_override(&"outline_size", 7)
+	if hint_label != null:
+		hint_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
+		hint_label.add_theme_constant_override(&"outline_size", 4)
 	_build_card_slots()
 	_ensure_reroll_button()
 
@@ -108,8 +114,10 @@ func show_draft(target_level: int, choices: Array[LevelUpManager.DraftCard], pen
 	if target_level > 0:
 		if RunConfig.is_weapon_pure_mode():
 			header_label.text = "⚔ 纯粹武器流 · Lv.%d%s" % [target_level, queue_suffix]
+			header_label.add_theme_color_override(&"font_color", CyberUITheme.GOLD_NEON)
 		else:
 			header_label.text = "LEVEL UP · Lv.%d%s" % [target_level, queue_suffix]
+			header_label.add_theme_color_override(&"font_color", CyberUITheme.CYAN_NEON.lightened(0.20))
 	else:
 		header_label.text = "LEVEL UP%s" % queue_suffix
 	if hint_label != null:

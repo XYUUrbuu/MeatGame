@@ -5,7 +5,7 @@ extends EnemyBase
 ## 视觉优先热加载 `res://assets/art/spr_elite_penguin.png`（透明 Q 版立绘）；
 ## 缺失时优雅回退至 PlaceholderArtEnemiesExt 程序化高雅企鹅（黑礼帽、墨镜反光、领带、黑伞细剑）。
 
-const ART_PATH_ELITE_PENGUIN: String = "res://assets/art/spr_elite_penguin.png"
+const ART_PATH_ELITE_PENGUIN: String = "res://assets/art/spr_enemy_elite_penguin.png"
 const ABILITY_COOLDOWN_SEC: float = 2.50
 const LUNGE_WINDUP_SEC: float = 0.65
 const LUNGE_DURATION_SEC: float = 0.38
