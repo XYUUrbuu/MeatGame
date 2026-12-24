@@ -320,12 +320,13 @@ func _test_polish_fixes() -> String:
 			hz.damage = 10.0
 			hz.global_position = fcs[bi].global_position + Vector2(20.0, 0.0)
 			props.add_child(hz)
-	var last_summary: String = ""
-	ev_dir.event_completed.connect(func(_k: ArenaEventDirector.EventKind, s: String) -> void: last_summary = s)
+	var captured_summary: Array[String] = [""]
+	ev_dir.event_completed.connect(func(_k: ArenaEventDirector.EventKind, s: String) -> void: captured_summary[0] = s)
 	for fc: Node2D in fcs:
 		if is_instance_valid(fc):
 			player.global_position = fc.global_position
 			ev_dir.step_events(0.05)
+	var last_summary: String = captured_summary[0]
 	var total_cleared: int = ev_dir.get_firecracker_cleared_bullets_total()
 	var banner_title: String = ev_dir.get_last_slide_banner_title()
 	arena.free()
