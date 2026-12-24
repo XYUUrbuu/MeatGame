@@ -1586,13 +1586,14 @@ func _on_chest_rewards_claimed(_rewards: Array[Dictionary]) -> void:
 		combat_hud.refresh_build_icons()
 		combat_hud.refresh_status()
 
-func _on_arena_event_started(_kind: ArenaEventDirector.EventKind, title: String, _duration_sec: float) -> void:
+func _on_arena_event_started(_kind: ArenaEventDirector.EventKind, _title: String, _duration_sec: float) -> void:
+	# 事件开始播报已统一由 ArenaEventDirector 右侧滑入横幅与顶部 _event_panel 承担，不再重复弹出顶部居中 banner
 	if combat_hud != null:
-		combat_hud.show_banner(title, Color(1.0, 0.84, 0.24, 1.0))
+		combat_hud.refresh_status()
 
-func _on_arena_event_completed(_kind: ArenaEventDirector.EventKind, summary: String) -> void:
+func _on_arena_event_completed(_kind: ArenaEventDirector.EventKind, _summary: String) -> void:
+	# 事件结算播报已统一由 ArenaEventDirector 右侧滑入横幅展示，此处仅立即同步 HUD 状态与金币/免单券
 	if combat_hud != null:
-		combat_hud.show_banner(summary, Color(0.32, 0.98, 0.68, 1.0))
 		combat_hud.refresh_status()
 
 func _on_black_market_interact() -> void:
