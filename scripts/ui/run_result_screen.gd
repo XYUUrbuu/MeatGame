@@ -1,14 +1,14 @@
 class_name RunResultScreen
 extends CanvasLayer
-## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，展示构筑、本局输出战报与无尽加班入口）。
+## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，极简暗夜卡片布局，详细战报与 AI 锐评按需展开）。
 
 const PAUSE_REASON: StringName = &"run_result"
 
 const _DPS_BAR_COLORS: Array[Color] = [
-	CyberUITheme.CYAN_NEON,
-	CyberUITheme.MAGENTA_PRIMARY,
-	CyberUITheme.GOLD_NEON,
-	CyberUITheme.EMERALD_NEON,
+	Color(0.32, 0.82, 0.96, 1.0),
+	Color(0.94, 0.36, 0.56, 1.0),
+	Color(0.96, 0.78, 0.28, 1.0),
+	Color(0.32, 0.88, 0.62, 1.0),
 ]
 
 signal restart_requested()
@@ -20,6 +20,7 @@ signal endless_requested()
 @onready var title_label: Label = $Root/Center/Panel/VBox/TitleLabel
 @onready var subtitle_label: Label = $Root/Center/Panel/VBox/SubtitleLabel
 @onready var stats_label: RichTextLabel = $Root/Center/Panel/VBox/StatsLabel
+@onready var dps_panel: PanelContainer = $Root/Center/Panel/VBox/DpsPanel
 @onready var dps_rows_box: VBoxContainer = $Root/Center/Panel/VBox/DpsPanel/DpsVBox/DpsRowsBox
 @onready var endless_button: Button = $Root/Center/Panel/VBox/Buttons/EndlessButton
 @onready var restart_button: Button = $Root/Center/Panel/VBox/Buttons/RestartButton
@@ -30,7 +31,15 @@ var _pause_handle: int = -1
 var _last_is_victory: bool = false
 var _last_recorded_summary: Dictionary = {}
 var _displayed_dps_rows: int = 0
+var _details_expanded: bool = false
 var _last_review_telemetry: Dictionary = {}
+
+var _kpi_time_value: Label = null
+var _kpi_kills_value: Label = null
+var _kpi_level_value: Label = null
+var _kpi_gold_value: Label = null
+var _details_toggle_button: Button = null
+var _gemini_review_panel: PanelContainer = null
 var _ai_review_rtl: RichTextLabel = null
 var _ai_status_label: Label = null
 var _ai_reroll_button: Button = null
@@ -39,11 +48,16 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 95
 	root_control.visible = false
-	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.CYAN_NEON)
-	CyberUITheme.apply_primary_button(endless_button, Color(0.68, 0.16, 0.86, 1.0), CyberUITheme.GOLD_NEON)
-	CyberUITheme.apply_primary_button(restart_button, CyberUITheme.MAGENTA_PRIMARY, CyberUITheme.CYAN_NEON)
-	CyberUITheme.apply_secondary_button(main_menu_button, CyberUITheme.CYAN_NEON)
+	_apply_clean_modal_style(Color(0.96, 0.34, 0.44, 1.0))
+	_apply_clean_card_style(dps_panel)
+	_apply_clean_button_style(endless_button, Color(0.84, 0.62, 0.16, 1.0), true)
+	_apply_clean_button_style(restart_button, Color(0.88, 0.24, 0.38, 1.0), true)
+	_apply_clean_button_style(main_menu_button, Color(0.14, 0.16, 0.23, 1.0), false)
+	_build_kpi_strip()
+	_build_details_toggle()
 	_build_gemini_review_panel()
+	_set_details_expanded(false)
+
 	if not GeminiDirector.run_review_completed.is_connected(_on_gemini_review_completed):
 		GeminiDirector.run_review_completed.connect(_on_gemini_review_completed)
 	if not endless_button.pressed.is_connected(_on_endless_pressed):
@@ -104,37 +118,33 @@ func show_result(
 	var elapsed_i: int = int(floorf(run_state.elapsed_sec)) if run_state != null else 0
 	var mins: int = elapsed_i / 60
 	var secs: int = elapsed_i % 60
+
 	if is_victory and boss_defeated:
-		title_label.text = "终局 Boss 已击破 · 准点下班！"
+		title_label.text = "Boss 已击破"
 	elif is_victory:
-		title_label.text = "今日需求已交付 · 试玩通关！"
+		title_label.text = "挑战通关"
 	elif already_in_endless:
-		title_label.text = "无尽加班力竭 · 载誉下线"
+		title_label.text = "无尽止步"
 	else:
-		title_label.text = "加班过劳 · 强制下线"
-	var modal_accent: Color = CyberUITheme.GOLD_NEON if (is_victory and boss_defeated) else (CyberUITheme.EMERALD_NEON if is_victory else CyberUITheme.CORAL_NEON)
-	CyberUITheme.apply_modal_panel(main_panel, modal_accent)
-	var dps_panel: Control = get_node_or_null(^"Root/Center/Panel/VBox/DpsPanel") as Control
-	if dps_panel != null:
-		CyberUITheme.apply_glass_panel(dps_panel, CyberUITheme.CYAN_NEON, 10)
-	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
-	title_label.add_theme_color_override(&"font_outline_color", CyberUITheme.INK_BLACK)
-	title_label.add_theme_constant_override(&"outline_size", 6)
+		title_label.text = "挑战失败"
+
+	var accent_col: Color = Color(0.96, 0.78, 0.26, 1.0) if (is_victory and boss_defeated) else (Color(0.28, 0.90, 0.62, 1.0) if is_victory else Color(0.96, 0.36, 0.44, 1.0))
+	_apply_clean_modal_style(accent_col)
+	_apply_clean_button_style(restart_button, Color(0.18, 0.68, 0.48, 1.0) if is_victory else Color(0.86, 0.24, 0.36, 1.0), true)
+	title_label.add_theme_color_override(&"font_color", accent_col)
 
 	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless)
 	endless_button.visible = can_enter_endless
 	if can_enter_endless:
-		subtitle_label.text = "成功斩杀【%s】— 可选择「自愿加班」挑战无尽模式，或直接再来一局" % boss_title
+		subtitle_label.text = "击败 %s · 可继续挑战无尽模式" % boss_title
 	elif is_victory:
-		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
+		subtitle_label.text = "已通关 %s" % wave_title
 	elif already_in_endless:
-		subtitle_label.text = "止步【%s】— 按 Enter 立刻开启新一轮加班" % wave_title
+		subtitle_label.text = "止步 %s" % wave_title
 	else:
-		subtitle_label.text = "止步【%s】（关卡进度 %.0f%%）— 按 Enter 立刻重开" % [wave_title, clampf(stage_progress_pct, 0.0, 100.0)]
+		subtitle_label.text = "止步 %s · 进度 %.0f%%" % [wave_title, clampf(stage_progress_pct, 0.0, 100.0)]
 
 	var graze_cnt: int = int(run_state.telemetry.get("graze_count", 0)) if run_state != null else 0
-	var dash_cnt: int = int(run_state.telemetry.get("dash_count", 0)) if run_state != null else 0
-	var graze_pct: float = (float(graze_cnt) / float(maxi(dash_cnt, 1))) * 100.0 if dash_cnt > 0 else 0.0
 	var lv: int = run_state.level if run_state != null else 1
 	var total_run_gold: int = run_state.gold if run_state != null else 0
 	var base_credit_gold: int = gold_to_credit if gold_to_credit >= 0 else total_run_gold
@@ -145,49 +155,35 @@ func show_result(
 	var stage_key: String = RunConfig.get_stage_key(RunConfig.selected_stage)
 	_last_recorded_summary = SaveManager.record_run_result(credit_gold, kill_count, elapsed_sec, boss_defeated, stage_key)
 	var total_balance: int = int(_last_recorded_summary.get("total_gold", SaveManager.total_gold))
-	var unlock_note: String = ""
-	if bool(_last_recorded_summary.get("unlocked_stage2", false)):
-		unlock_note += "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]"
+
+	if _kpi_time_value != null:
+		_kpi_time_value.text = "%02d:%02d" % [mins, secs]
+	if _kpi_kills_value != null:
+		_kpi_kills_value.text = "%d" % kill_count if elite_kills <= 0 else "%d (精英 %d)" % [kill_count, elite_kills]
+	if _kpi_level_value != null:
+		_kpi_level_value.text = "Lv.%d" % lv
+	if _kpi_gold_value != null:
+		_kpi_gold_value.text = "+%d" % credit_gold
+
+	var lines: Array[String] = []
+	var gold_line: String = "[center][color=#9aa8bf]本局带出金币：+%d（当前总余额 %d）[/color]" % [credit_gold, total_balance]
 	if heat_level > 0:
-		unlock_note += "\n[color=#ff6482]🔥 加班热度 Lv.%d（结算金币 ×%.2f，额外 +%d）[/color]" % [
-			heat_level,
-			heat_gold_mult,
-			maxi(credit_gold - base_credit_gold, 0),
-		]
+		gold_line += "  [color=#ff7b90]· 热度 Lv.%d (×%.2f)[/color]" % [heat_level, heat_gold_mult]
+	gold_line += "[/center]"
+	lines.append(gold_line)
 
-	var wpn_parts: Array[String] = []
-	if run_state != null:
-		for entry: Dictionary in run_state.weapons:
-			var w: WeaponData = entry.get("data", null) as WeaponData
-			if w != null:
-				var w_name: String = w.display_name if not w.display_name.is_empty() else String(w.id)
-				wpn_parts.append("%s Lv.%d" % [w_name, int(entry.get("level", 1))])
-	var relic_parts: Array[String] = []
-	if run_state != null:
-		for entry: Dictionary in run_state.relics:
-			var r: RelicData = entry.get("data", null) as RelicData
-			if r != null:
-				var r_name: String = r.display_name if not r.display_name.is_empty() else String(r.id)
-				relic_parts.append("%s ×%d" % [r_name, int(entry.get("stacks", 1))])
+	if bool(_last_recorded_summary.get("unlocked_stage2", false)):
+		lines.append("[center][color=#4ce699]已解锁新关卡：第二关 · 霓虹服务器机房[/color][/center]")
 
-	var wpn_line: String = "、".join(wpn_parts) if not wpn_parts.is_empty() else "无"
-	var relic_line: String = "、".join(relic_parts) if not relic_parts.is_empty() else "无"
-	var boss_line: String = "[color=#ffd859]已击破！[/color]" if boss_defeated else ("[color=#d28cff]无尽加班中[/color]" if already_in_endless else ("[color=#ff6482]进度 %.0f%%[/color]" % clampf(stage_progress_pct, 0.0, 100.0)))
 	var death_recap_line: String = _build_death_recap_bbcode(is_victory, run_state)
+	if not death_recap_line.is_empty():
+		lines.append(death_recap_line)
 
-	stats_label.text = (
-		"[color=#9ab0d4]存活时间：[/color][color=#ffffff]%02d:%02d[/color]    "
-		+ "[color=#9ab0d4]达到等级：[/color][color=#ffd859]Lv.%d[/color]    "
-		+ "[color=#9ab0d4]终局 Boss：[/color]%s\n"
-		+ "[color=#9ab0d4]击杀总数：[/color][color=#4dff88]%d[/color]（含精英 [color=#ff6482]%d[/color]）    "
-		+ "[color=#9ab0d4]极限擦弹：[/color][color=#52f0ff]%d 次[/color]（%.1f%%）\n"
-		+ "[color=#ffd859]本局带出金币：+%d（当前总余额 %d）[/color]%s%s\n"
-		+ "[color=#9ab0d4]最终武器：[/color]%s\n"
-		+ "[color=#9ab0d4]持有遗物：[/color]%s"
-	) % [mins, secs, lv, boss_line, kill_count, elite_kills, graze_cnt, graze_pct, credit_gold, total_balance, unlock_note, death_recap_line, wpn_line, relic_line]
+	stats_label.text = "\n".join(lines)
 
 	_render_dps_report(run_state)
 	_trigger_gemini_run_review(is_victory, boss_defeated, run_state, kill_count, graze_cnt, heat_level, stage_cfg)
+	_set_details_expanded(false)
 
 	root_control.visible = true
 	if can_enter_endless:
@@ -206,6 +202,169 @@ func trigger_restart() -> void:
 func trigger_endless() -> void:
 	_on_endless_pressed()
 
+func _apply_clean_modal_style(top_accent: Color) -> void:
+	if main_panel == null:
+		return
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.063, 0.098, 0.96)
+	sb.border_color = Color(top_accent.r, top_accent.g, top_accent.b, 0.85)
+	sb.border_width_left = 1
+	sb.border_width_top = 3
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 32.0
+	sb.content_margin_top = 26.0
+	sb.content_margin_right = 32.0
+	sb.content_margin_bottom = 24.0
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.56)
+	sb.shadow_size = 24
+	sb.shadow_offset = Vector2(0.0, 12.0)
+	main_panel.add_theme_stylebox_override(&"panel", sb)
+
+func _apply_clean_card_style(panel: PanelContainer) -> void:
+	if panel == null:
+		return
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.082, 0.094, 0.142, 0.92)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.08)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 16.0
+	sb.content_margin_right = 16.0
+	sb.content_margin_top = 12.0
+	sb.content_margin_bottom = 12.0
+	panel.add_theme_stylebox_override(&"panel", sb)
+
+func _apply_clean_button_style(btn: Button, bg: Color, is_primary: bool) -> void:
+	if btn == null:
+		return
+	var normal: StyleBoxFlat = StyleBoxFlat.new()
+	normal.bg_color = bg
+	normal.border_color = Color(1.0, 1.0, 1.0, 0.14) if not is_primary else Color(bg.r, bg.g, bg.b, 0.0)
+	normal.set_border_width_all(1 if not is_primary else 0)
+	normal.set_corner_radius_all(10)
+	normal.content_margin_left = 20.0
+	normal.content_margin_right = 20.0
+	normal.content_margin_top = 10.0
+	normal.content_margin_bottom = 10.0
+
+	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	hover.bg_color = bg.lightened(0.12)
+	if not is_primary:
+		hover.border_color = Color(1.0, 1.0, 1.0, 0.26)
+
+	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = bg.darkened(0.12)
+
+	btn.add_theme_stylebox_override(&"normal", normal)
+	btn.add_theme_stylebox_override(&"hover", hover)
+	btn.add_theme_stylebox_override(&"pressed", pressed)
+	btn.add_theme_stylebox_override(&"focus", hover)
+	btn.add_theme_color_override(&"font_color", Color(0.98, 0.99, 1.0, 1.0))
+	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
+	btn.add_theme_color_override(&"font_pressed_color", Color(0.92, 0.95, 1.0, 1.0))
+	btn.add_theme_constant_override(&"outline_size", 0)
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+func _build_kpi_strip() -> void:
+	var vbox: VBoxContainer = stats_label.get_parent() as VBoxContainer
+	if vbox == null:
+		return
+	var grid: HBoxContainer = HBoxContainer.new()
+	grid.name = "KpiStrip"
+	grid.add_theme_constant_override(&"separation", 10)
+	vbox.add_child(grid)
+	vbox.move_child(grid, stats_label.get_index())
+
+	_kpi_time_value = _create_kpi_tile(grid, "存活时间", Color(0.95, 0.97, 1.0, 1.0))
+	_kpi_kills_value = _create_kpi_tile(grid, "击杀", Color(0.42, 0.92, 0.68, 1.0))
+	_kpi_level_value = _create_kpi_tile(grid, "等级", Color(0.54, 0.86, 1.0, 1.0))
+	_kpi_gold_value = _create_kpi_tile(grid, "金币", Color(0.98, 0.82, 0.34, 1.0))
+
+func _create_kpi_tile(parent: HBoxContainer, caption: String, val_color: Color) -> Label:
+	var tile: PanelContainer = PanelContainer.new()
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.082, 0.094, 0.142, 0.90)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.07)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 10.0
+	tile.add_theme_stylebox_override(&"panel", sb)
+	parent.add_child(tile)
+
+	var col: VBoxContainer = VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 4)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	tile.add_child(col)
+
+	var cap_lbl: Label = Label.new()
+	cap_lbl.text = caption
+	cap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap_lbl.add_theme_font_size_override(&"font_size", 12)
+	cap_lbl.add_theme_color_override(&"font_color", Color(0.55, 0.62, 0.74, 0.92))
+	col.add_child(cap_lbl)
+
+	var val_lbl: Label = Label.new()
+	val_lbl.text = "--"
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val_lbl.add_theme_font_size_override(&"font_size", 20)
+	val_lbl.add_theme_color_override(&"font_color", val_color)
+	col.add_child(val_lbl)
+	return val_lbl
+
+func _build_details_toggle() -> void:
+	var vbox: VBoxContainer = stats_label.get_parent() as VBoxContainer
+	if vbox == null or dps_panel == null:
+		return
+	var wrap: HBoxContainer = HBoxContainer.new()
+	wrap.name = "DetailsToggleRow"
+	wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(wrap)
+	vbox.move_child(wrap, dps_panel.get_index())
+
+	_details_toggle_button = Button.new()
+	_details_toggle_button.text = "展开详细战报 ▾"
+	_details_toggle_button.custom_minimum_size = Vector2(148.0, 30.0)
+	_details_toggle_button.add_theme_font_size_override(&"font_size", 13)
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(1.0, 1.0, 1.0, 0.04)
+	sb.border_color = Color(1.0, 1.0, 1.0, 0.10)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(15)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	var sb_hover: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
+	sb_hover.bg_color = Color(1.0, 1.0, 1.0, 0.10)
+	_details_toggle_button.add_theme_stylebox_override(&"normal", sb)
+	_details_toggle_button.add_theme_stylebox_override(&"hover", sb_hover)
+	_details_toggle_button.add_theme_stylebox_override(&"pressed", sb_hover)
+	_details_toggle_button.add_theme_stylebox_override(&"focus", sb_hover)
+	_details_toggle_button.add_theme_color_override(&"font_color", Color(0.70, 0.78, 0.90, 0.92))
+	_details_toggle_button.add_theme_color_override(&"font_hover_color", Color.WHITE)
+	_details_toggle_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_details_toggle_button.pressed.connect(_on_details_toggle_pressed)
+	wrap.add_child(_details_toggle_button)
+
+func _on_details_toggle_pressed() -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	_set_details_expanded(not _details_expanded)
+
+func _set_details_expanded(expanded: bool) -> void:
+	_details_expanded = expanded
+	if dps_panel != null:
+		dps_panel.visible = expanded
+	if _gemini_review_panel != null:
+		_gemini_review_panel.visible = expanded
+	if _details_toggle_button != null:
+		_details_toggle_button.text = "收起详细战报 ▴" if expanded else "展开详细战报 ▾"
+
 func _render_dps_report(run_state: RunState) -> void:
 	for child: Node in dps_rows_box.get_children():
 		child.queue_free()
@@ -214,9 +373,9 @@ func _render_dps_report(run_state: RunState) -> void:
 	var top_rows: Array[Dictionary] = run_state.get_top_damage_sources(4) if run_state != null else []
 	if top_rows.is_empty():
 		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "本局暂无有效伤害记录"
-		empty_lbl.add_theme_font_size_override(&"font_size", 14)
-		empty_lbl.add_theme_color_override(&"font_color", Color(0.62, 0.70, 0.84, 0.85))
+		empty_lbl.text = "暂无伤害记录"
+		empty_lbl.add_theme_font_size_override(&"font_size", 13)
+		empty_lbl.add_theme_color_override(&"font_color", Color(0.56, 0.63, 0.74, 0.85))
 		dps_rows_box.add_child(empty_lbl)
 		return
 
@@ -230,39 +389,39 @@ func _render_dps_report(run_state: RunState) -> void:
 		var bar_col: Color = _DPS_BAR_COLORS[i % _DPS_BAR_COLORS.size()]
 
 		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override(&"separation", 12)
+		row.add_theme_constant_override(&"separation", 10)
 
 		var name_lbl: Label = Label.new()
-		name_lbl.custom_minimum_size = Vector2(180.0, 22.0)
+		name_lbl.custom_minimum_size = Vector2(160.0, 20.0)
 		name_lbl.text = "%d. %s" % [i + 1, _resolve_source_display_name(sid)]
-		name_lbl.add_theme_font_size_override(&"font_size", 14)
-		name_lbl.add_theme_color_override(&"font_color", Color(0.92, 0.96, 1.0, 1.0))
+		name_lbl.add_theme_font_size_override(&"font_size", 13)
+		name_lbl.add_theme_color_override(&"font_color", Color(0.88, 0.92, 0.98, 1.0))
 		row.add_child(name_lbl)
 
 		var bar: ProgressBar = ProgressBar.new()
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.custom_minimum_size = Vector2(220.0, 16.0)
+		bar.custom_minimum_size = Vector2(140.0, 8.0)
 		bar.min_value = 0.0
 		bar.max_value = 100.0
 		bar.value = bar_ratio * 100.0
 		bar.show_percentage = false
 		var bg_sb: StyleBoxFlat = StyleBoxFlat.new()
-		bg_sb.bg_color = Color(0.10, 0.13, 0.22, 0.96)
-		bg_sb.set_corner_radius_all(6)
+		bg_sb.bg_color = Color(1.0, 1.0, 1.0, 0.07)
+		bg_sb.set_corner_radius_all(4)
 		var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
 		fill_sb.bg_color = bar_col
-		fill_sb.set_corner_radius_all(6)
+		fill_sb.set_corner_radius_all(4)
 		bar.add_theme_stylebox_override(&"background", bg_sb)
 		bar.add_theme_stylebox_override(&"fill", fill_sb)
 		row.add_child(bar)
 
 		var val_lbl: Label = Label.new()
-		val_lbl.custom_minimum_size = Vector2(148.0, 22.0)
+		val_lbl.custom_minimum_size = Vector2(124.0, 20.0)
 		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		val_lbl.text = "%d  (%.1f%%)" % [int(roundf(dmg)), share_pct]
-		val_lbl.add_theme_font_size_override(&"font_size", 14)
-		val_lbl.add_theme_color_override(&"font_color", bar_col.lightened(0.22))
+		val_lbl.text = "%d (%.1f%%)" % [int(roundf(dmg)), share_pct]
+		val_lbl.add_theme_font_size_override(&"font_size", 13)
+		val_lbl.add_theme_color_override(&"font_color", Color(0.76, 0.83, 0.93, 0.96))
 		row.add_child(val_lbl)
 
 		dps_rows_box.add_child(row)
@@ -276,18 +435,9 @@ func _build_death_recap_bbcode(is_victory: bool, run_state: RunState) -> String:
 		return ""
 	var fatal_sid: StringName = fatal.get("source_id", &"unknown") as StringName
 	var fatal_amt: int = int(roundf(float(fatal.get("amount", 0.0))))
-	var recent_parts: Array[String] = []
-	var total_entries: int = run_state.recent_damage_log.size()
-	var start_idx: int = maxi(total_entries - 3, 0)
-	for i: int in range(start_idx, total_entries):
-		var hit: Dictionary = run_state.recent_damage_log[i]
-		var h_sid: StringName = hit.get("source_id", &"unknown") as StringName
-		var h_amt: int = int(roundf(float(hit.get("amount", 0.0))))
-		recent_parts.append("%s(-%d)" % [_resolve_source_display_name(h_sid), h_amt])
-	return "\n[color=#ff5c7c]💀 致死元凶：【%s】-%d HP  |  近3击：%s[/color]" % [
+	return "[center][color=#ff6f84]致死元凶：%s (-%d HP)[/color][/center]" % [
 		_resolve_source_display_name(fatal_sid),
 		fatal_amt,
-		" → ".join(recent_parts),
 	]
 
 ## 返回结算面板当前统计富文本（供致死复盘等自动化测试断言）。
@@ -305,45 +455,37 @@ func _build_gemini_review_panel() -> void:
 		return
 	var panel: PanelContainer = PanelContainer.new()
 	panel.name = "GeminiReviewPanel"
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.04, 0.12, 0.94)
-	sb.border_color = Color(0.84, 0.34, 1.0, 0.78)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 16.0
-	sb.content_margin_right = 16.0
-	sb.content_margin_top = 10.0
-	sb.content_margin_bottom = 10.0
-	panel.add_theme_stylebox_override(&"panel", sb)
+	_apply_clean_card_style(panel)
 	vbox.add_child(panel)
 	vbox.move_child(panel, btns.get_index())
+	_gemini_review_panel = panel
 
 	var rvbox: VBoxContainer = VBoxContainer.new()
 	rvbox.add_theme_constant_override(&"separation", 6)
 	panel.add_child(rvbox)
 
 	var head: HBoxContainer = HBoxContainer.new()
-	head.add_theme_constant_override(&"separation", 10)
+	head.add_theme_constant_override(&"separation", 8)
 	rvbox.add_child(head)
 
 	var h_title: Label = Label.new()
-	h_title.text = "🤖 GEMINI AI 毒舌绩效评审"
-	h_title.add_theme_font_size_override(&"font_size", 15)
-	h_title.add_theme_color_override(&"font_color", Color(0.88, 0.56, 1.0, 1.0))
+	h_title.text = "AI 绩效评审"
+	h_title.add_theme_font_size_override(&"font_size", 13)
+	h_title.add_theme_color_override(&"font_color", Color(0.68, 0.76, 0.88, 0.95))
 	head.add_child(h_title)
 
 	_ai_status_label = Label.new()
 	_ai_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ai_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ai_status_label.add_theme_font_size_override(&"font_size", 12)
-	_ai_status_label.add_theme_color_override(&"font_color", Color(0.58, 0.78, 0.96, 0.92))
+	_ai_status_label.add_theme_color_override(&"font_color", Color(0.52, 0.60, 0.72, 0.90))
 	head.add_child(_ai_status_label)
 
 	_ai_reroll_button = Button.new()
-	_ai_reroll_button.custom_minimum_size = Vector2(118.0, 26.0)
-	_ai_reroll_button.text = "🔄 换个角度锐评"
+	_ai_reroll_button.custom_minimum_size = Vector2(68.0, 24.0)
+	_ai_reroll_button.text = "换一条"
 	_ai_reroll_button.add_theme_font_size_override(&"font_size", 12)
-	CyberUITheme.apply_secondary_button(_ai_reroll_button, CyberUITheme.VIOLET_NEON)
+	_apply_clean_button_style(_ai_reroll_button, Color(0.14, 0.16, 0.24, 1.0), false)
 	_ai_reroll_button.pressed.connect(_on_ai_reroll_pressed)
 	head.add_child(_ai_reroll_button)
 
@@ -351,8 +493,7 @@ func _build_gemini_review_panel() -> void:
 	_ai_review_rtl.bbcode_enabled = true
 	_ai_review_rtl.scroll_active = false
 	_ai_review_rtl.fit_content = true
-	_ai_review_rtl.custom_minimum_size = Vector2(0.0, 74.0)
-	_ai_review_rtl.add_theme_font_size_override(&"normal_font_size", 14)
+	_ai_review_rtl.add_theme_font_size_override(&"normal_font_size", 13)
 	rvbox.add_child(_ai_review_rtl)
 
 func _trigger_gemini_run_review(
@@ -393,8 +534,8 @@ func _trigger_gemini_run_review(
 		"active_contract": String(RunConfig.active_gemini_contract.get("contract_name", "")),
 	}
 	if _ai_status_label != null:
-		_ai_status_label.text = "⚡ Gemini 审阅战报中..."
-	_ai_review_rtl.text = "[color=#7fd8ff]⚡ 正在连接 Gemini AI 毒舌评审官审阅你的本局表现...[/color]"
+		_ai_status_label.text = "生成中..."
+	_ai_review_rtl.text = "[color=#7b8ba6]正在生成本局评审...[/color]"
 	GeminiDirector.request_run_review(_last_review_telemetry)
 
 func _on_ai_reroll_pressed() -> void:
@@ -402,24 +543,24 @@ func _on_ai_reroll_pressed() -> void:
 		return
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 	if _ai_status_label != null:
-		_ai_status_label.text = "⚡ 正在换个角度锐评..."
+		_ai_status_label.text = "生成中..."
 	GeminiDirector.request_run_review(_last_review_telemetry)
 
-func _on_gemini_review_completed(review: Dictionary, from_ai: bool, status_note: String) -> void:
+func _on_gemini_review_completed(review: Dictionary, _from_ai: bool, status_note: String) -> void:
 	if _ai_review_rtl == null:
 		return
 	var grade: String = String(review.get("grade", "A"))
 	var meme_title: String = String(review.get("meme_title", "《赛博打工人》"))
 	var roast: String = String(review.get("roast_comment", ""))
 	var advice: String = String(review.get("build_advice", ""))
-	var grade_col: String = "#ffd859" if (grade.begins_with("S")) else ("#4dff88" if grade == "A" else "#ff5c7c")
+	var grade_col: String = "#ffd86b" if (grade.begins_with("S")) else ("#4ce699" if grade == "A" else "#ff6f84")
 	_ai_review_rtl.text = (
-		"[color=%s][b]【绩效评级：%s】[/b][/color]  [color=#ffffff][b]%s[/b][/color]\n"
-		+ "[color=#dce8ff]%s[/color]\n"
-		+ "[color=#52f0ff]💡 构筑建议：%s[/color]"
+		"[color=%s][b]绩效评级：%s[/b][/color]  [color=#f2f6ff]%s[/color]\n"
+		+ "[color=#c5d1e6]%s[/color]\n"
+		+ "[color=#7cccf5]构筑建议：%s[/color]"
 	) % [grade_col, grade, meme_title, roast, advice]
 	if _ai_status_label != null:
-		_ai_status_label.text = ("⚡ " if from_ai else "ℹ ") + status_note
+		_ai_status_label.text = status_note
 
 func _resolve_source_display_name(sid: StringName) -> String:
 	match sid:

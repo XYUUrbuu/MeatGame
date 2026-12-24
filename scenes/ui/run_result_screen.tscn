@@ -3,32 +3,35 @@
 [ext_resource type="Script" path="res://scripts/ui/run_result_screen.gd" id="1_result"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_result_panel"]
-content_margin_left = 34.0
-content_margin_top = 24.0
-content_margin_right = 34.0
-content_margin_bottom = 24.0
-bg_color = Color(0.06, 0.07, 0.13, 0.97)
-border_width_left = 3
+content_margin_left = 32.0
+content_margin_top = 28.0
+content_margin_right = 32.0
+content_margin_bottom = 26.0
+bg_color = Color(0.055, 0.063, 0.098, 0.96)
+border_width_left = 1
 border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.28, 0.90, 1.0, 0.94)
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.12)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 24
+shadow_offset = Vector2(0, 12)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dps_panel"]
-content_margin_left = 18.0
+content_margin_left = 16.0
 content_margin_top = 12.0
-content_margin_right = 18.0
+content_margin_right = 16.0
 content_margin_bottom = 12.0
-bg_color = Color(0.04, 0.05, 0.10, 0.92)
-border_width_left = 2
+bg_color = Color(0.078, 0.09, 0.138, 0.9)
+border_width_left = 1
 border_width_top = 1
 border_width_right = 1
-border_width_bottom = 2
-border_color = Color(0.56, 0.38, 0.96, 0.65)
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.08)
 corner_radius_top_left = 10
 corner_radius_top_right = 10
 corner_radius_bottom_right = 10
@@ -55,7 +58,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.03, 0.06, 0.80)
+color = Color(0.02, 0.025, 0.045, 0.78)
 
 [node name="Center" type="CenterContainer" parent="Root"]
 layout_mode = 1
@@ -66,7 +69,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
-custom_minimum_size = Vector2(840, 560)
+custom_minimum_size = Vector2(620, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_result_panel")
 
@@ -76,28 +79,30 @@ theme_override_constants/separation = 14
 
 [node name="TitleLabel" type="Label" parent="Root/Center/Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_outline_color = Color(0.02, 0.03, 0.05, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 34
-text = "加班过劳 · 强制下线"
+theme_override_colors/font_color = Color(1, 0.38, 0.46, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.45)
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 30
+text = "挑战失败"
 horizontal_alignment = 1
 
 [node name="SubtitleLabel" type="Label" parent="Root/Center/Panel/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.84, 0.96, 0.92)
-theme_override_font_sizes/font_size = 16
-text = "按 Enter 或点击按钮立刻再来一局"
+theme_override_colors/font_color = Color(0.56, 0.63, 0.74, 0.94)
+theme_override_font_sizes/font_size = 14
+text = ""
 horizontal_alignment = 1
 
 [node name="StatsLabel" type="RichTextLabel" parent="Root/Center/Panel/VBox"]
-custom_minimum_size = Vector2(0, 170)
 layout_mode = 2
-size_flags_vertical = 3
 bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 17
+fit_content = true
+scroll_active = false
+theme_override_font_sizes/normal_font_size = 14
 text = ""
 
 [node name="DpsPanel" type="PanelContainer" parent="Root/Center/Panel/VBox"]
+visible = false
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_dps_panel")
 
@@ -107,9 +112,9 @@ theme_override_constants/separation = 8
 
 [node name="DpsHeaderLabel" type="Label" parent="Root/Center/Panel/VBox/DpsPanel/DpsVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.56, 0.92, 1, 1)
-theme_override_font_sizes/font_size = 15
-text = "📊 本局输出战报（伤害占比 TOP 4）"
+theme_override_colors/font_color = Color(0.68, 0.76, 0.88, 0.95)
+theme_override_font_sizes/font_size = 13
+text = "输出占比 TOP 4"
 
 [node name="DpsRowsBox" type="VBoxContainer" parent="Root/Center/Panel/VBox/DpsPanel/DpsVBox"]
 layout_mode = 2
@@ -117,24 +122,24 @@ theme_override_constants/separation = 6
 
 [node name="Buttons" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="EndlessButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
 visible = false
-custom_minimum_size = Vector2(280, 54)
+custom_minimum_size = Vector2(180, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
-text = "🔥 自愿加班 · 进入无尽模式"
+theme_override_font_sizes/font_size = 16
+text = "进入无尽模式"
 
 [node name="RestartButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(220, 54)
+custom_minimum_size = Vector2(196, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "再来一局 (Enter)"
 
 [node name="MainMenuButton" type="Button" parent="Root/Center/Panel/VBox/Buttons"]
-custom_minimum_size = Vector2(180, 54)
+custom_minimum_size = Vector2(138, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "返回主菜单"
