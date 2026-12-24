@@ -91,9 +91,19 @@ const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/vfx_evt_melon_half.png",
 	"res://assets/art/vfx_evt_melon_win.png",
 	"res://assets/art/vfx_evt_melon_attack.png",
-	"res://assets/art/vfx_evt_bargain_chest.svg",
+	"res://assets/art/vfx_evt_bargain_chest.png",
 	"res://assets/art/vfx_evt_boss_cam.svg",
-	"res://assets/art/vfx_evt_pantry_coffee.svg",
+	"res://assets/art/vfx_evt_pantry_coffee.png",
+	"res://assets/art/vfx_evt_ny_firecracker.png",
+	"res://assets/art/vfx_evt_ny_red_envelope.png",
+	"res://assets/art/evt_black_market_booth.png",
+	"res://assets/art/evt_gamble_altar.png",
+	"res://assets/art/evt_airdrop_crate.png",
+	"res://assets/art/prop_vending_machine.png",
+	"res://assets/art/prop_cyber_chest.png",
+	"res://assets/art/bld_s1_coffee_bomb.png",
+	"res://assets/art/bld_s1_bounce_pad.png",
+	"res://assets/art/bld_s2_fiber_portal.png",
 ]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
