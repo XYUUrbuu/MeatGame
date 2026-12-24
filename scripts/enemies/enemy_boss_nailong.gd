@@ -109,7 +109,7 @@ func _ready() -> void:
 	z_index = ENEMY_Z_INDEX + 8
 	if body_sprite != null and _idle_tex != null and _idle_tex.get_width() > 0:
 		body_sprite.texture = _idle_tex
-		_sprite_base_scale = clampf(168.0 / float(_idle_tex.get_width()), 0.15, 1.5)
+		_sprite_base_scale = clampf(204.0 / float(_idle_tex.get_width()), 0.15, 1.5)
 		body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"outline_color", Color(1.95, 1.28, 0.16, 1.0))
@@ -234,7 +234,7 @@ func _set_attack_pose(active: bool) -> void:
 	var target_tex: Texture2D = _attack_tex if active else _idle_tex
 	if target_tex != null and target_tex.get_width() > 0 and body_sprite.texture != target_tex:
 		body_sprite.texture = target_tex
-		_sprite_base_scale = clampf(168.0 / float(target_tex.get_width()), 0.15, 1.5)
+		_sprite_base_scale = clampf(204.0 / float(target_tex.get_width()), 0.15, 1.5)
 
 func _update_behavior(dt: float, separation: Vector2) -> void:
 	_pulse_phase += dt * (11.5 if phase >= 2 else 7.5)
