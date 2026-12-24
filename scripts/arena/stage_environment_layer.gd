@@ -9,9 +9,11 @@ extends Node2D
 
 const LAYER_Z_INDEX: int = -70
 const AMBIENT_MOTE_COUNT: int = 52
+const _REDRAW_INTERVAL_SEC: float = 0.066
 
 var arena_half_px: float = 1400.0
 var _phase: float = 0.0
+var _redraw_accum: float = 0.0
 var _motes: Array[Vector4] = [] # (x, y, radius, seed)
 
 func _ready() -> void:
@@ -21,6 +23,7 @@ func _ready() -> void:
 
 func reset_visuals() -> void:
 	_phase = 0.0
+	_redraw_accum = 0.0
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -30,7 +33,10 @@ func _process(delta: float) -> void:
 	if combat_delta <= 0.0:
 		return
 	_phase += combat_delta
-	queue_redraw()
+	_redraw_accum += combat_delta
+	if _redraw_accum >= _REDRAW_INTERVAL_SEC:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 func _init_motes() -> void:
 	_motes.clear()

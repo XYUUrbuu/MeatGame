@@ -245,14 +245,6 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 		"accent": Color(0.84, 0.36, 1.0, 1.0),
 		"category": "challenge",
 	},
-	{
-		"id": "boss_rush_clear",
-		"title": "年终述职 S 级",
-		"desc": "通关《年终述职 · Boss Rush》三王车轮战",
-		"reward_gold": 150,
-		"accent": Color(1.0, 0.88, 0.28, 1.0),
-		"category": "challenge",
-	},
 ]
 
 signal data_changed()
@@ -265,8 +257,6 @@ var runs_played: int = 0
 var boss_kills: int = 0
 var best_elapsed_sec: float = 0.0
 var total_kills: int = 0
-var boss_rush_clears: int = 0
-var best_boss_rush_sec: float = 0.0
 
 var unlocked_characters: Array[String] = []
 var unlocked_stages: Array[String] = []
@@ -409,8 +399,6 @@ func record_run_result(
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
-		"boss_rush_clears": boss_rush_clears,
-		"best_boss_rush_sec": best_boss_rush_sec,
 		"unlocked_stage2": unlocked_stage2_now,
 		"unlocked_stage3": unlocked_stage3_now,
 	}
@@ -552,18 +540,6 @@ func record_hupowang_kill(count: int = 1, persist: bool = false) -> int:
 		save_now()
 	return hupowang_kills
 
-## 记录《年终述职 · Boss Rush》三王连战通关成绩与最快竞速时间；刷新个人纪录返回 true。
-func record_boss_rush_clear(clear_sec: float) -> bool:
-	var sec: float = maxf(clear_sec, 0.1)
-	boss_rush_clears += 1
-	var is_new_best: bool = (best_boss_rush_sec <= 0.0) or (sec < best_boss_rush_sec)
-	if is_new_best:
-		best_boss_rush_sec = sec
-	unlock_achievement("boss_rush_clear")
-	save_now()
-	data_changed.emit()
-	return is_new_best
-
 ## 汇总当前局外天赋赋予进局主角与构筑系统的属性加成快照。
 func get_player_stat_bonuses() -> Dictionary:
 	var hp_lv: int = get_upgrade_level("hp")
@@ -660,8 +636,11 @@ func load_save() -> bool:
 	boss_kills = maxi(int(data.get("boss_kills", 0)), 0)
 	best_elapsed_sec = maxf(float(data.get("best_elapsed_sec", 0.0)), 0.0)
 	total_kills = maxi(int(data.get("total_kills", 0)), 0)
-	boss_rush_clears = maxi(int(data.get("boss_rush_clears", 0)), 0)
-	best_boss_rush_sec = maxf(float(data.get("best_boss_rush_sec", 0.0)), 0.0)
+	# 旧存档兼容：若包含已废弃的 BOSS_RUSH 模式配置，安全归一化回 NORMAL（普通模式）
+	if data.has("selected_mode"):
+		RunConfig.set_mode(RunConfig.sanitize_mode_value(data.get("selected_mode")))
+	elif data.has("gameplay_mode"):
+		RunConfig.set_gameplay_mode(RunConfig.sanitize_gameplay_mode_value(data.get("gameplay_mode")))
 
 	var saved_upgrades: Variant = data.get("upgrades", {})
 	if saved_upgrades is Dictionary:
@@ -675,6 +654,7 @@ func load_save() -> bool:
 	_load_string_array(data.get("discovered_weapons", []), discovered_weapons, [])
 	_load_string_array(data.get("discovered_relics", []), discovered_relics, [])
 	_load_string_array(data.get("unlocked_achievements", []), unlocked_achievements, [])
+	unlocked_achievements.erase("boss_rush_clear")
 	hupowang_kills = maxi(int(data.get("hupowang_kills", 0)), 0)
 	enemy_kills_by_id.clear()
 	var saved_kills: Variant = data.get("enemy_kills_by_id", {})
@@ -708,8 +688,6 @@ func save_now() -> bool:
 		"boss_kills": boss_kills,
 		"best_elapsed_sec": best_elapsed_sec,
 		"total_kills": total_kills,
-		"boss_rush_clears": boss_rush_clears,
-		"best_boss_rush_sec": best_boss_rush_sec,
 		"unlocked_characters": unlocked_characters.duplicate(),
 		"unlocked_stages": unlocked_stages.duplicate(),
 		"discovered_weapons": discovered_weapons.duplicate(),
@@ -745,8 +723,6 @@ func _reset_memory_only() -> void:
 	boss_kills = 0
 	best_elapsed_sec = 0.0
 	total_kills = 0
-	boss_rush_clears = 0
-	best_boss_rush_sec = 0.0
 	unlocked_characters = [RunConfig.CHAR_KEY_LIN]
 	unlocked_stages = [RunConfig.STAGE_KEY_OFFICE, RunConfig.STAGE_KEY_NEW_YEAR]
 	discovered_weapons = []

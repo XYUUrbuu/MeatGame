@@ -48,17 +48,10 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 static func get_rival_cutout_texture() -> Texture2D:
 	if _cached_rival_tex != null:
 		return _cached_rival_tex
-	if ResourceLoader.exists(RIVAL_CUTOUT_PATH):
-		var loaded: Resource = ResourceLoader.load(RIVAL_CUTOUT_PATH)
-		if loaded is Texture2D:
-			_cached_rival_tex = loaded as Texture2D
-			return _cached_rival_tex
-	var abs_p: String = ProjectSettings.globalize_path(RIVAL_CUTOUT_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_rival_tex = ImageTexture.create_from_image(img)
-			return _cached_rival_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(RIVAL_CUTOUT_PATH)
+	if prewarmed != null:
+		_cached_rival_tex = prewarmed
+		return _cached_rival_tex
 	_cached_rival_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
 	return _cached_rival_tex
 

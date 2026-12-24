@@ -6,9 +6,9 @@
 script = ExtResource("1_wpn")
 id = &"W03_EVO"
 archetype = 2
-base_damage = 30.0
+base_damage = 38.0
 base_cooldown = 1.18
-range_px = 230.0
+range_px = 250.0
 max_level = 5
 tags = Array[StringName]([&"summon", &"meme", &"sustain"])
 evolution_key_relic_id = &""

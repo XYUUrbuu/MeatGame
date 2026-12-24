@@ -167,7 +167,6 @@ var _mode_duration_box: HBoxContainer = null
 var _mode_duration_note_label: Label = null
 var _mode_normal_button: Button = null
 var _mode_weapon_pure_button: Button = null
-var _mode_boss_rush_button: Button = null
 var _mode_back_button: Button = null
 var _mode_next_button: Button = null
 var _duration_card_widgets: Dictionary = {}
@@ -584,7 +583,7 @@ func get_pose_preview_button_count() -> int:
 func get_gemini_forge_modal() -> GeminiForgeModal:
 	return _gemini_forge_modal
 
-## 选中对局节奏模式（极速 3 分钟 / 标准 10 分钟 / 纯粹武器流 / 年终述职 Boss Rush），供 UI 与自动化测试共用。
+## 选中对局节奏模式（极速 3 分钟 / 标准 10 分钟 / 纯粹武器流），供 UI 与自动化测试共用。
 func select_mode(mode: RunConfig.StageMode) -> void:
 	_on_mode_selected(mode)
 
@@ -602,9 +601,6 @@ func get_mode_next_button() -> Button:
 
 func get_normal_mode_button() -> Button:
 	return _mode_normal_button
-
-func get_boss_rush_mode_button() -> Button:
-	return _mode_boss_rush_button
 
 func get_weapon_pure_mode_button() -> Button:
 	return _mode_weapon_pure_button
@@ -974,7 +970,7 @@ func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 	_decorate_duration_card(mode_quick_button, RunConfig.RunDuration.MIN_3, "⚡ 3 分钟极速", "03:00 爽快冲刺 · 迅速发育迎战终局 Boss", Color(0.24, 0.92, 1.0, 1.0))
 	_decorate_duration_card(mode_standard_button, RunConfig.RunDuration.MIN_10, "🔥 10 分钟标准", "10:00 深度构筑 · 满编超进化与多轮黑市事件", Color(0.74, 0.50, 1.0, 1.0))
 
-	# 选项二：玩法模式（普通模式 / 纯粹武器模式 / BOSS 模式）
+	# 选项二：玩法模式（普通模式 / 纯粹武器模式）
 	var gm_sec_vb: VBoxContainer = VBoxContainer.new()
 	gm_sec_vb.add_theme_constant_override(&"separation", 10)
 	root_vb.add_child(gm_sec_vb)
@@ -1001,12 +997,6 @@ func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 	_mode_weapon_pure_button.pressed.connect(_on_gameplay_mode_selected.bind(RunConfig.GameplayMode.WEAPON_PURE))
 	gm_hbox.add_child(_mode_weapon_pure_button)
 
-	_mode_boss_rush_button = Button.new()
-	_mode_boss_rush_button.name = "ModeBossRushButton"
-	_mode_boss_rush_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_boss_rush_button.pressed.connect(_on_gameplay_mode_selected.bind(RunConfig.GameplayMode.BOSS_RUSH))
-	gm_hbox.add_child(_mode_boss_rush_button)
-
 	_decorate_gameplay_card(
 		_mode_normal_button,
 		RunConfig.GameplayMode.NORMAL,
@@ -1020,16 +1010,8 @@ func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 		RunConfig.GameplayMode.WEAPON_PURE,
 		"⚔ 纯粹武器模式",
 		"武器被动 · 高率 R21",
-		"主打武器升阶与被动强化（绝技限 1 槽），R21 子弹+1 爆率大增且上限 ×4 层！",
+		"主打武器升阶与被动强化（绝技限 1 槽），每抽保底 ≥2 武器且 R21 最多 3 抽必出！",
 		Color(0.24, 0.96, 0.62, 1.0)
-	)
-	_decorate_gameplay_card(
-		_mode_boss_rush_button,
-		RunConfig.GameplayMode.BOSS_RUSH,
-		"👑 BOSS 模式",
-		"三图三王车轮战",
-		"开局 Lv.3 武器 + 5 连抽 + 120G，跨三图连战 暴走奶龙 / AI核心 / 年兽机甲！",
-		Color(1.0, 0.80, 0.24, 1.0)
 	)
 
 	# 底部操作栏：返回选图 + 下一步 · 加班热度
@@ -1926,11 +1908,7 @@ func _refresh_stage_panel() -> void:
 			_apply_primary_cta_style(_stage_confirm_button, Color(0.98, 0.82, 0.36, 1.0), can_buy)
 
 	# 刷新小窗 2 的最终出击按钮样式
-	if RunConfig.is_boss_rush_mode():
-		launch_button.text = "👑 迎 战 三 王 述 职"
-		launch_button.disabled = false
-		_apply_primary_cta_style(launch_button, Color(1.0, 0.82, 0.26, 1.0), true)
-	elif RunConfig.is_weapon_pure_mode():
+	if RunConfig.is_weapon_pure_mode():
 		launch_button.text = "⚔ 武器流空降出击"
 		launch_button.disabled = false
 		_apply_primary_cta_style(launch_button, Color(0.28, 0.96, 0.66, 1.0), true)
@@ -1948,7 +1926,6 @@ func _refresh_stage_panel() -> void:
 func _refresh_mode_segments() -> void:
 	var gmode: RunConfig.GameplayMode = RunConfig.get_gameplay_mode()
 	var is_10m: bool = RunConfig.is_10m_duration()
-	var is_boss_rush: bool = (gmode == RunConfig.GameplayMode.BOSS_RUSH)
 
 	if _mode_modal_context_label != null:
 		var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
@@ -1959,15 +1936,11 @@ func _refresh_mode_segments() -> void:
 		]
 
 	if _mode_duration_note_label != null:
-		if is_boss_rush:
-			_mode_duration_note_label.text = "👑 BOSS 模式采用三王车轮战计时，不受 3/10 分钟倒计时限制"
-			_mode_duration_note_label.add_theme_color_override(&"font_color", Color(1.0, 0.84, 0.36, 0.96))
-		else:
-			_mode_duration_note_label.text = "当前时长：%s · 适用于普通模式与纯粹武器模式" % RunConfig.get_duration_short_label()
-			_mode_duration_note_label.add_theme_color_override(&"font_color", Color(0.76, 0.86, 0.98, 0.88))
+		_mode_duration_note_label.text = "当前时长：%s · 适用于普通模式与纯粹武器模式" % RunConfig.get_duration_short_label()
+		_mode_duration_note_label.add_theme_color_override(&"font_color", Color(0.76, 0.86, 0.98, 0.88))
 
 	if _mode_duration_box != null:
-		_mode_duration_box.modulate.a = 0.48 if is_boss_rush else 1.0
+		_mode_duration_box.modulate.a = 1.0
 
 	for dur_k: Variant in _duration_card_widgets.keys():
 		var d_int: int = int(dur_k)
@@ -1979,15 +1952,15 @@ func _refresh_mode_segments() -> void:
 		var pill_l: Label = info.get("pill", null) as Label
 		var accent: Color = info.get("accent", Color(0.24, 0.92, 1.0, 1.0)) as Color
 		var active: bool = (d_int == int(RunConfig.RunDuration.MIN_10)) == is_10m
-		_apply_tactical_card_button_style(btn, accent, active and not is_boss_rush, 12)
+		_apply_tactical_card_button_style(btn, accent, active, 12)
 		if stripe != null:
-			stripe.color = accent if (active and not is_boss_rush) else Color(accent.r, accent.g, accent.b, 0.46)
+			stripe.color = accent if active else Color(accent.r, accent.g, accent.b, 0.46)
 		if t_lbl != null:
 			t_lbl.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if active else Color(0.88, 0.93, 1.0, 0.90))
 		if s_lbl != null:
 			s_lbl.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.35) if active else Color(0.72, 0.80, 0.92, 0.86))
 		if pill_l != null:
-			pill_l.visible = active and not is_boss_rush
+			pill_l.visible = active
 			pill_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25))
 
 	var next_accent: Color = Color(0.32, 0.84, 1.0, 1.0)
@@ -2041,7 +2014,7 @@ func _refresh_heat_chips() -> void:
 	if _heat_modal_recap_label != null:
 		var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
-		var mode_part: String = "BOSS 模式 · 三王车轮战" if RunConfig.is_boss_rush_mode() else ("%s · %s" % [RunConfig.get_duration_short_label(), RunConfig.get_gameplay_mode_short_label()])
+		var mode_part: String = "%s · %s" % [RunConfig.get_duration_short_label(), RunConfig.get_gameplay_mode_short_label()]
 		_heat_modal_recap_label.text = "已选配置：%s  ·  %s  ·  %s" % [
 			String(ccfg.get("name", "林加班")),
 			_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
@@ -2115,17 +2088,6 @@ func _refresh_brief_summary() -> void:
 	var suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
 	if RunConfig.has_gemini_contract():
 		suffix += "  ·  %s" % String(RunConfig.active_gemini_contract.get("contract_name", "AI契约")).left(8)
-	if RunConfig.is_boss_rush_mode():
-		var best_str: String = ""
-		if SaveManager.best_boss_rush_sec > 0.0:
-			var b_sec: int = int(roundf(SaveManager.best_boss_rush_sec))
-			best_str = "  ·  最快纪录 %02d:%02d" % [b_sec / 60, b_sec % 60]
-		brief_hint_label.text = "%s  ·  BOSS 模式（三王车轮战）%s%s" % [
-			String(ccfg.get("name", "林加班")),
-			best_str,
-			suffix,
-		]
-		return
 	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s" % [
 		String(ccfg.get("name", "林加班")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
@@ -2265,17 +2227,16 @@ func _on_stage_confirm_pressed() -> void:
 	open_mode_popup()
 
 func _on_stage_primary_pressed() -> void:
-	if not RunConfig.is_boss_rush_mode():
-		var skey: String = RunConfig.get_stage_key(_preview_stage)
-		if not SaveManager.is_stage_unlocked(skey):
-			var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
-			var cost: int = int(scfg.get("unlock_cost", 0))
-			if SaveManager.try_unlock_stage(skey, cost):
-				RunConfig.selected_stage = _preview_stage
-				AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
-				refresh_view()
-			return
-		RunConfig.selected_stage = _preview_stage
+	var skey: String = RunConfig.get_stage_key(_preview_stage)
+	if not SaveManager.is_stage_unlocked(skey):
+		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+		var cost: int = int(scfg.get("unlock_cost", 0))
+		if SaveManager.try_unlock_stage(skey, cost):
+			RunConfig.selected_stage = _preview_stage
+			AudioManager.play_sfx(&"sfx_level_up", 0.05, 0.0, 0.03)
+			refresh_view()
+		return
+	RunConfig.selected_stage = _preview_stage
 	_ensure_valid_selection()
 	AudioManager.play_sfx(&"sfx_level_up", 0.04, 0.0, 0.03)
 	_set_popup_stage(PopupStage.NONE, false)

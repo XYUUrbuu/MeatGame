@@ -110,8 +110,6 @@ func show_draft(target_level: int, choices: Array[LevelUpManager.DraftCard], pen
 			header_label.text = "⚔ 纯粹武器流 · Lv.%d%s" % [target_level, queue_suffix]
 		else:
 			header_label.text = "LEVEL UP · Lv.%d%s" % [target_level, queue_suffix]
-	elif RunConfig.is_boss_rush_mode():
-		header_label.text = "👑 年终述职 · 战前速成构筑%s" % queue_suffix
 	else:
 		header_label.text = "LEVEL UP%s" % queue_suffix
 	if hint_label != null:

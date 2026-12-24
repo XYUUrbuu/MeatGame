@@ -97,7 +97,7 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 17200.0
+	max_hp = 21500.0
 	move_speed = 96.0
 	contact_damage = 44.0
 	hit_radius_px = 56.0

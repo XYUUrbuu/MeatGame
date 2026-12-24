@@ -1,6 +1,6 @@
 class_name EnemyBossNailong
 extends EnemyBase
-## 第一关终局 Boss & Boss Rush 终审王：《暴走奶龙 · 摸鱼大帝》
+## 第一关终局 Boss：《暴走奶龙 · 摸鱼大帝》
 ##
 ## 特色双形态立绘切换：
 ## - 常态/追击：使用 BOSS1.png 无白边抠图（spr_boss_nailong_idle.png）；
@@ -92,7 +92,7 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 20500.0
+	max_hp = 13800.0
 	move_speed = 98.0
 	contact_damage = 46.0
 	hit_radius_px = 56.0

@@ -75,8 +75,10 @@ var external_speed_multiplier: float = 1.0
 var exp_reward_multiplier: float = 1.0
 ## 加班热度词缀赋予的弹幕速度倍率（默认 1.0，连轴冲刺时为 1.15）。
 var projectile_speed_multiplier: float = 1.0
-## 加班热度词缀赋予的 Boss/精英技能冷却倍率（默认 1.0，终局狂暴时为 0.80）。
+## 加班热度词缀赋予的 Boss/精英技能冷却倍率（普通远程怪开局 0–30s 为 1.45 降频，终局狂暴 Boss 为 0.80）。
 var ability_cooldown_multiplier: float = 1.0
+## 远程弹幕 / 技能伤害倍率（开局 0–45s 为 0.60 保护脆皮，中后期平滑成长）。
+var ranged_damage_multiplier: float = 1.0
 ## 当前主逻辑移动速度向量（不含击退速度）。
 var ai_velocity: Vector2 = Vector2.ZERO
 ## 当前残余击退速度向量。
@@ -299,13 +301,15 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 			var vuln_eff: float = minf(_vulnerable_mult, BOSS_VULN_CAP) if is_boss_enemy else _vulnerable_mult
 			eff_amount *= vuln_eff
 
-	# Boss 三重防秒杀防线（登场 2s 霸体减伤 -> 单击 3.5% 软上限 -> 1s 窗口 8.5% 爆发阻尼）
+	# Boss 防秒杀防线（登场 1.2s 霸体减伤 -> 单击 6% 软上限 [大招 ULT_* 已受 9% 单重上限保护故豁免二次折减] -> 1s 窗口 15% 爆发阻尼）
 	if is_boss_enemy and not bypass_boss_armor:
+		var is_ult_dmg: bool = ctx != null and UltimateController.is_ultimate_source_id(ctx.source_id)
 		if _boss_entrance_armor_timer > _EPSILON:
 			eff_amount *= BOSS_ENTRANCE_DMG_MULT
-		var single_cap: float = maxf(max_hp * BOSS_SINGLE_HIT_SOFT_CAP_RATIO, 25.0)
-		if eff_amount > single_cap:
-			eff_amount = single_cap + (eff_amount - single_cap) * BOSS_SINGLE_HIT_OVERFLOW_MULT
+		if not is_ult_dmg:
+			var single_cap: float = maxf(max_hp * BOSS_SINGLE_HIT_SOFT_CAP_RATIO, 25.0)
+			if eff_amount > single_cap:
+				eff_amount = single_cap + (eff_amount - single_cap) * BOSS_SINGLE_HIT_OVERFLOW_MULT
 		var window_cap: float = maxf(max_hp * BOSS_WINDOW_DPS_CAP_RATIO, 60.0)
 		if _boss_window_damage + eff_amount > window_cap:
 			var head_room: float = maxf(window_cap - _boss_window_damage, 0.0)
@@ -383,6 +387,7 @@ func reset_for_pool(data: EnemyData = null) -> void:
 	exp_reward_multiplier = 1.0
 	projectile_speed_multiplier = 1.0
 	ability_cooldown_multiplier = 1.0
+	ranged_damage_multiplier = 1.0
 	ai_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	_taunt_target_pos = Vector2.INF

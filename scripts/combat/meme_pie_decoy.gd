@@ -19,17 +19,10 @@ signal detonated(world_pos: Vector2, hit_count: int, total_damage: float)
 static func get_pie_vfx_texture() -> Texture2D:
 	if _cached_pie_tex != null:
 		return _cached_pie_tex
-	if ResourceLoader.exists(PIE_VFX_PATH):
-		var loaded: Resource = ResourceLoader.load(PIE_VFX_PATH)
-		if loaded is Texture2D:
-			_cached_pie_tex = loaded as Texture2D
-			return _cached_pie_tex
-	var abs_p: String = ProjectSettings.globalize_path(PIE_VFX_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_pie_tex = ImageTexture.create_from_image(img)
-			return _cached_pie_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(PIE_VFX_PATH)
+	if prewarmed != null:
+		_cached_pie_tex = prewarmed
+		return _cached_pie_tex
 	_cached_pie_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
 	return _cached_pie_tex
 

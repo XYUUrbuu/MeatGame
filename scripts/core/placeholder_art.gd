@@ -76,6 +76,9 @@ const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/vfx_evt_melon_half.png",
 	"res://assets/art/vfx_evt_melon_win.png",
 	"res://assets/art/vfx_evt_melon_attack.png",
+	"res://assets/art/vfx_evt_bargain_chest.svg",
+	"res://assets/art/vfx_evt_boss_cam.svg",
+	"res://assets/art/vfx_evt_pantry_coffee.svg",
 ]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
@@ -1400,11 +1403,17 @@ static func prewarm_common_textures() -> int:
 		if StageInteractiveProp.get_prop_texture(pk) != null:
 			loaded_count += 1
 
-	# 4. 预热全部常用透明抠图特效 PNG
+	# 4. 预热全部常用透明抠图与事件特效纹理
 	for p: String in PREWARM_VFX_ART_PATHS:
 		var tex: Texture2D = _load_texture_any(p)
 		if tex != null:
 			_prewarmed_vfx_textures[p] = tex
+			loaded_count += 1
+
+	# 5. 预热选卡/触发时展示的梗图特效贴图与武器卡面（消除首次 4 选 1 与绝技触发同步 PNG 解码尖峰）
+	loaded_count += MemeShowcaseVFX.prewarm_all_showcase_textures()
+	for w_id: StringName in [&"W01", &"W02", &"W03", &"W04", &"W05", &"W01_EVO", &"W03_EVO", &"W05_EVO"]:
+		if find_drop_in_card_texture(w_id) != null:
 			loaded_count += 1
 
 	return loaded_count

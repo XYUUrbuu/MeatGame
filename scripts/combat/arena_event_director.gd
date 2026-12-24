@@ -207,16 +207,7 @@ func _ready() -> void:
 	_tex_melon_attack = _load_event_texture(_TEX_MELON_ATTACK_PATH)
 
 static func _load_event_texture(res_path: String) -> Texture2D:
-	if ResourceLoader.exists(res_path):
-		var loaded: Resource = ResourceLoader.load(res_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
-	var abs_p: String = ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_p) and (res_path.ends_with(".png") or res_path.ends_with(".webp") or res_path.ends_with(".jpg")):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
+	return PlaceholderArt.get_prewarmed_vfx_texture(res_path)
 
 func setup(
 	p_player: PlayerController,
@@ -607,7 +598,7 @@ func interact_gamble_altar() -> bool:
 	return true
 
 func _should_trigger_scheduled_market() -> bool:
-	if _run_state == null or RunConfig.is_boss_rush_mode() or not RunConfig.is_10m_duration():
+	if _run_state == null or not RunConfig.is_10m_duration():
 		return false
 	if _next_market_milestone_idx >= STANDARD_10M_MARKET_MILESTONES.size():
 		return false

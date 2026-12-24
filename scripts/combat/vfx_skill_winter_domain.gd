@@ -37,17 +37,10 @@ class _SnowKingActorLayer extends Node2D:
 static func get_snow_king_cutout_texture() -> Texture2D:
 	if _cached_snow_king_tex != null:
 		return _cached_snow_king_tex
-	if ResourceLoader.exists(SNOW_KING_PATH):
-		var loaded: Resource = ResourceLoader.load(SNOW_KING_PATH)
-		if loaded is Texture2D:
-			_cached_snow_king_tex = loaded as Texture2D
-			return _cached_snow_king_tex
-	var abs_p: String = ProjectSettings.globalize_path(SNOW_KING_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_snow_king_tex = ImageTexture.create_from_image(img)
-			return _cached_snow_king_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(SNOW_KING_PATH)
+	if prewarmed != null:
+		_cached_snow_king_tex = prewarmed
+		return _cached_snow_king_tex
 	_cached_snow_king_tex = PlaceholderArt.resolve_card_art(&"S16_WINTER_IS_COMING", 2, null, null)
 	return _cached_snow_king_tex
 

@@ -33,13 +33,19 @@ const ENDLESS_GOLD_STEP_PER_MIN: float = 0.20
 const EARLY_STAGE_CAP_20S: int = 28
 const EARLY_STAGE_CAP_45S: int = 45
 const EARLY_STAGE_SOFT_WINDOW_SEC: float = 45.0
+const EARLY_STAGE_SHOOTER_THROTTLE_SEC: float = 30.0
 const EARLY_STAGE_CONTACT_DMG_MULT: float = 0.65
+const EARLY_STAGE_RANGED_DMG_MULT: float = 0.60
+const EARLY_STAGE_RANGED_CD_MULT: float = 1.45
+const EARLY_BULLET_CAP_30S: int = 20
+const EARLY_BULLET_CAP_60S: int = 45
+const EARLY_SHOOTER_MAX_LIVE_30S: int = 3
+const EARLY_SHOOTER_WEIGHT_MULT_30S: float = 0.32
 const ENEMY_POOL_MAX_PER_KIND: int = 96
-const BOSS_RUSH_INTERMISSION_SEC: float = 12.0
-const BOSS_RUSH_ESCORT_INTERVAL_SEC: float = 4.2
-const BOSS_RUSH_MAX_ESCORTS: int = 22
 
 static var _registered_enemy_pool_keys: Array[StringName] = []
+static var _active_combat_elapsed_sec: float = -1.0
+static var _active_endless_flag: bool = false
 
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
@@ -64,10 +70,6 @@ signal boss_defeated(boss: EnemyBase)
 signal run_timer_completed()
 signal endless_started()
 signal endless_tier_changed(minute_index: int, scale_mult: float)
-signal boss_rush_round_started(round_index: int, total_rounds: int, boss_name: String)
-signal boss_rush_intermission_started(completed_round: int, total_rounds: int, duration_sec: float)
-signal boss_rush_reinforcement_spawned(round_index: int, label: String)
-signal boss_rush_enrage_triggered(round_index: int, boss_name: String)
 
 ## 是否启用自动波次刷怪（支持灰盒场按 V 随时开关）。
 @export var enabled: bool = true
@@ -104,16 +106,6 @@ var _endless_active: bool = false
 var _endless_elapsed_sec: float = 0.0
 var _endless_minute_tier: int = 0
 var _endless_elite_timer: float = ENDLESS_ELITE_INTERVAL_SEC
-var _boss_rush_active: bool = false
-var _boss_rush_round: int = 0
-var _boss_rush_intermission_timer: float = 0.0
-var _boss_rush_escort_timer: float = BOSS_RUSH_ESCORT_INTERVAL_SEC
-var _boss_rush_round_elapsed_sec: float = 0.0
-var _boss_rush_round_enraged: bool = false
-var _boss_rush_p2_reinforcement_done: bool = false
-var _boss_rush_speed_kills: int = 0
-var _boss_rush_last_round_speed_kill: bool = false
-var _boss_rush_round_times: Array[float] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -125,6 +117,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
 		EventBus.enemy_killed.disconnect(_on_enemy_killed)
+	_active_combat_elapsed_sec = -1.0
+	_active_endless_flag = false
 
 func _process(delta: float) -> void:
 	if not enabled or _player == null or _run_state == null or _enemies_container == null:
@@ -149,6 +143,7 @@ func setup(
 	_run_state = p_run_state
 	_enemies_container = p_enemies_container
 	_hazards_container = p_hazards_container
+	_sync_static_combat_clock()
 	configure_stage_duration(RunConfig.get_boss_spawn_sec())
 
 ## 按指定 Boss 降临总时长（秒）按比例生成 4 个阶段波次与精英刷新节点。
@@ -181,16 +176,50 @@ func reset() -> void:
 	_endless_elapsed_sec = 0.0
 	_endless_minute_tier = 0
 	_endless_elite_timer = ENDLESS_ELITE_INTERVAL_SEC
-	_boss_rush_active = false
-	_boss_rush_round = 0
-	_boss_rush_intermission_timer = 0.0
-	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
-	_boss_rush_round_elapsed_sec = 0.0
-	_boss_rush_round_enraged = false
-	_boss_rush_p2_reinforcement_done = false
-	_boss_rush_speed_kills = 0
-	_boss_rush_last_round_speed_kill = false
-	_boss_rush_round_times.clear()
+	_sync_static_combat_clock()
+
+## 同步静态实战时间窗，供普通远程敌人在 0–60s 内执行同屏敌弹软封顶检查。
+func _sync_static_combat_clock() -> void:
+	_active_endless_flag = _endless_active
+	_active_combat_elapsed_sec = _run_state.elapsed_sec if _run_state != null else -1.0
+
+## 返回指定对局时间对应的普通敌方弹幕同屏软封顶（0–30s ≤20 颗，30–60s ≤45 颗，60s+/无尽返回 -1 表示不限）。
+static func get_ordinary_enemy_bullet_cap(elapsed_sec: float = -2.0) -> int:
+	if _active_endless_flag:
+		return -1
+	var t: float = _active_combat_elapsed_sec if elapsed_sec < -1.5 else elapsed_sec
+	if t < 0.0:
+		return -1
+	if t < EARLY_STAGE_SHOOTER_THROTTLE_SEC:
+		return EARLY_BULLET_CAP_30S
+	if t < 60.0:
+		return EARLY_BULLET_CAP_60S
+	return -1
+
+## 统计指定容器中当前存活且可见的非 Boss、非接触类普通敌方弹幕数量。
+static func count_active_ordinary_enemy_bullets(container: Node) -> int:
+	if container == null or not is_instance_valid(container):
+		return 0
+	var count: int = 0
+	for child: Node in container.get_children():
+		if child is HazardBase and (child as CanvasItem).visible:
+			var h: HazardBase = child as HazardBase
+			if not h.is_boss and not h.is_contact_hazard:
+				count += 1
+	return count
+
+## 判断当前帧是否允许普通远程怪再发射 1 颗敌方弹幕（严格遵守 0–30s ≤20 / 30–60s ≤45 软封顶）。
+static func can_spawn_ordinary_enemy_bullet(container: Node) -> bool:
+	var cap: int = get_ordinary_enemy_bullet_cap()
+	if cap < 0:
+		return true
+	return count_active_ordinary_enemy_bullets(container) < cap
+
+## 判断指定 EnemyData 是否属于前期需要控频控占比的远程射手单位。
+static func is_ranged_shooter_data(data: EnemyData) -> bool:
+	if data == null:
+		return false
+	return data.id == &"danmaku_turret" or data.id == &"ppt_spinner" or data.id == &"laser_drone"
 
 ## 返回考虑加班热度加成后的同屏最大敌人数上限配置。
 func get_effective_max_live_enemies() -> int:
@@ -200,7 +229,7 @@ func get_effective_max_live_enemies() -> int:
 ## 返回叠加开局 0–45 秒软封顶后的实时同屏敌人数上限（0–20s ≤28，20–45s ≤45，45s 后平滑恢复完整上限）。
 func get_runtime_max_live_enemies() -> int:
 	var base_cap: int = get_effective_max_live_enemies()
-	if _endless_active or _boss_rush_active or _run_state == null:
+	if _endless_active or _run_state == null:
 		return base_cap
 	var elapsed: float = _run_state.elapsed_sec
 	if elapsed < 20.0:
@@ -225,13 +254,6 @@ func get_current_wave_index() -> int:
 	return _current_wave_index
 
 func get_current_wave_title() -> String:
-	if _boss_rush_active:
-		var total_r: int = RunConfig.BOSS_RUSH_TOTAL_ROUNDS
-		if _boss_rush_intermission_timer > 0.0:
-			var next_r: int = mini(_boss_rush_round + 1, total_r)
-			return "👑 年终述职 · 中场休整（下轮 %d/%d）" % [next_r, total_r]
-		var cur_r: int = clampi(_boss_rush_round, 1, total_r)
-		return "👑 年终述职 · 第 %d/%d 轮（%s）" % [cur_r, total_r, _get_boss_rush_name_for_round(cur_r)]
 	if _endless_active:
 		return "∞ 无尽加班 · 第 %d 分钟（倍率 x%.2f）" % [get_endless_minute(), get_endless_hp_multiplier()]
 	if _boss_spawned_flag and not _boss_defeated_flag:
@@ -244,94 +266,16 @@ func get_current_wave_title() -> String:
 
 ## 返回当前关卡进度（0.0 ~ 1.0），用于顶部关卡进度条渲染。
 func get_stage_progress() -> float:
-	if _boss_rush_active:
-		if _boss_defeated_flag:
-			return 1.0
-		var cleared: int = maxi(_boss_rush_round - 1, 0)
-		return clampf(float(cleared) / float(maxi(RunConfig.BOSS_RUSH_TOTAL_ROUNDS, 1)), 0.0, 1.0)
 	if _endless_active or _boss_spawned_flag or _boss_warning_active or _boss_defeated_flag:
 		return 1.0
 	if _run_state == null:
 		return 0.0
 	return clampf(_run_state.elapsed_sec / maxf(run_victory_sec, 1.0), 0.0, 1.0)
 
-## 启动《年终述职 · Boss Rush（三王车轮战）》：连续迎战暴走奶龙 → AI 降本核心 → 年兽机甲（三图三王不重复）。
-func start_boss_rush() -> void:
-	_boss_rush_active = true
-	_boss_rush_round = 1
-	_boss_rush_intermission_timer = 0.0
-	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
-	_boss_rush_round_elapsed_sec = 0.0
-	_boss_rush_round_enraged = false
-	_boss_rush_p2_reinforcement_done = false
-	_boss_rush_speed_kills = 0
-	_boss_rush_last_round_speed_kill = false
-	_boss_rush_round_times.clear()
-	_endless_active = false
-	_boss_warning_active = false
-	_boss_warning_timer = 0.0
-	_boss_spawned_flag = false
-	_boss_defeated_flag = false
-	_victory_emitted = false
-	_active_boss = null
-
-func is_boss_rush_mode() -> bool:
-	return _boss_rush_active
-
-func get_boss_rush_round() -> int:
-	return _boss_rush_round
-
-func get_boss_rush_total_rounds() -> int:
-	return RunConfig.BOSS_RUSH_TOTAL_ROUNDS
-
-func is_boss_rush_intermission() -> bool:
-	return _boss_rush_active and _boss_rush_intermission_timer > 0.0
-
-func get_boss_rush_intermission_remaining() -> float:
-	return maxf(_boss_rush_intermission_timer, 0.0)
-
-func get_boss_rush_round_elapsed_sec() -> float:
-	return _boss_rush_round_elapsed_sec
-
-func get_boss_rush_par_remaining_sec() -> float:
-	return maxf(RunConfig.BOSS_RUSH_PAR_TIME_SEC - _boss_rush_round_elapsed_sec, 0.0)
-
-func is_boss_rush_round_enraged() -> bool:
-	return _boss_rush_active and _boss_rush_round_enraged
-
-func get_boss_rush_speed_kills() -> int:
-	return _boss_rush_speed_kills
-
-func was_last_boss_rush_round_speed_kill() -> bool:
-	return _boss_rush_last_round_speed_kill
-
-func get_boss_rush_round_times() -> Array[float]:
-	return _boss_rush_round_times.duplicate()
-
-func get_boss_rush_audit_title() -> String:
-	var spec: Dictionary = RunConfig.get_boss_rush_round_spec(maxi(_boss_rush_round, 1))
-	return String(spec.get("audit_name", ""))
-
-## 跳过当前 Boss Rush 休整或预警倒计时并立刻召唤本轮/下轮 Boss（供测试与快捷键 K 联动）。
-func advance_boss_rush_intermission_now() -> EnemyBase:
-	if not _boss_rush_active:
-		return force_spawn_boss()
-	if is_boss_active():
-		return _active_boss
-	if _boss_rush_intermission_timer > 0.0:
-		_boss_rush_intermission_timer = 0.0
-		_boss_rush_round = mini(_boss_rush_round + 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
-	if _boss_rush_round <= 0:
-		_boss_rush_round = 1
-	_boss_warning_active = false
-	_boss_warning_timer = 0.0
-	_boss_spawned_flag = true
-	_boss_defeated_flag = false
-	return _spawn_boss_now()
-
 ## 启动无尽加班模式：解除 Boss 胜利停刷状态，持续刷怪并每 60 秒提升怪物血量、预算与金币倍率。
 func start_endless_mode() -> void:
 	_endless_active = true
+	_sync_static_combat_clock()
 	_boss_defeated_flag = false
 	_boss_spawned_flag = false
 	_boss_warning_active = false
@@ -370,10 +314,8 @@ func get_endless_gold_multiplier() -> float:
 		return 1.0
 	return ENDLESS_BASE_GOLD_MULT + ENDLESS_GOLD_STEP_PER_MIN * float(maxi(_endless_minute_tier - 1, 0))
 
-## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.00 -> 7.00 加速陡升，无尽模式每分钟二次叠加，Boss Rush 按轮次阶梯提升）。
+## 返回当前敌军综合威胁倍率（常规阶段按关卡进度 1.00 -> 7.00 加速陡升，无尽模式每分钟二次叠加）。
 func get_enemy_threat_multiplier() -> float:
-	if _boss_rush_active:
-		return 1.0 + 0.55 * float(maxi(_boss_rush_round - 1, 0))
 	if _endless_active:
 		return get_endless_hp_multiplier()
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
@@ -415,12 +357,20 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 			"xp": 1.0 + 0.40 * p,
 		}
 	var early_dmg_mult: float = 1.0
-	if not _boss_rush_active and _run_state != null and _run_state.elapsed_sec < EARLY_STAGE_SOFT_WINDOW_SEC:
-		early_dmg_mult = EARLY_STAGE_CONTACT_DMG_MULT
+	var early_ranged_dmg_mult: float = 1.0
+	var early_ranged_cd_mult: float = 1.0
+	if _run_state != null:
+		if _run_state.elapsed_sec < EARLY_STAGE_SOFT_WINDOW_SEC:
+			early_dmg_mult = EARLY_STAGE_CONTACT_DMG_MULT
+			early_ranged_dmg_mult = EARLY_STAGE_RANGED_DMG_MULT
+		if _run_state.elapsed_sec < EARLY_STAGE_SHOOTER_THROTTLE_SEC:
+			early_ranged_cd_mult = EARLY_STAGE_RANGED_CD_MULT
 	return {
 		"hp": (1.0 + 1.40 * p + 4.60 * pow(p, 2.2)) * heat_hp,
 		"speed": (1.0 + 0.30 * p) * heat_spd,
 		"damage": (1.0 + 0.90 * p) * heat_dmg * early_dmg_mult,
+		"ranged_damage": (1.0 + 0.55 * p) * heat_dmg * early_ranged_dmg_mult,
+		"ranged_cd_mult": early_ranged_cd_mult,
 		"xp": 1.0 + 0.40 * p,
 	}
 
@@ -455,12 +405,10 @@ func get_live_enemy_count() -> int:
 			count += 1
 	return count
 
-## 立即召唤当前关卡对应的终局 Boss（Boss Rush 模式下跳过休整/预警直接召唤当前/下轮 Boss；供热键 K 或自动化测试使用）。
+## 立即召唤当前关卡对应的终局 Boss（供热键 K 或自动化测试使用）。
 func force_spawn_boss() -> EnemyBase:
 	if is_boss_active():
 		return _active_boss
-	if _boss_rush_active:
-		return advance_boss_rush_intermission_now()
 	_boss_warning_active = false
 	_boss_warning_timer = 0.0
 	_boss_spawned_flag = true
@@ -519,8 +467,7 @@ func step_director(combat_delta: float) -> int:
 	if not enabled or combat_delta <= 0.0 or _run_state == null or _player == null or _enemies_container == null:
 		return 0
 
-	if _boss_rush_active:
-		return _step_boss_rush_director(combat_delta)
+	_sync_static_combat_clock()
 
 	if _endless_active:
 		return _step_endless_director(combat_delta)
@@ -683,16 +630,7 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 	if is_boss:
 		var boss_hp_mult: float = float(heat.get("boss_hp_mult", 1.0))
 		var boss_cd_mult: float = float(heat.get("boss_cooldown_mult", 1.0))
-		if _boss_rush_active:
-			var spec: Dictionary = RunConfig.get_boss_rush_round_spec(maxi(_boss_rush_round, 1))
-			boss_hp_mult *= float(spec.get("hp_mult", 1.55))
-			boss_cd_mult *= float(spec.get("cd_mult", 0.84))
-			enemy.projectile_speed_multiplier *= float(spec.get("proj_speed_mult", 1.10))
-			enemy.move_speed *= float(spec.get("move_speed_mult", 1.08))
-			enemy.contact_damage *= float(spec.get("dmg_mult", 1.15))
-			if enemy.contact_hazard != null:
-				enemy.contact_hazard.damage = enemy.contact_damage
-		elif run_victory_sec >= 480.0:
+		if run_victory_sec >= 480.0:
 			boss_hp_mult *= STANDARD_10M_BOSS_HP_MULT
 		if not is_equal_approx(boss_hp_mult, 1.0):
 			enemy.max_hp = maxf(enemy.max_hp * boss_hp_mult, 1.0)
@@ -700,25 +638,16 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 		enemy.ability_cooldown_multiplier = clampf(boss_cd_mult, 0.35, 1.5)
 	else:
 		var is_elite: bool = (data != null and data.is_elite) or (enemy is EnemyEliteKPI) or (enemy is EnemyElitePenguin)
-		if _boss_rush_active:
-			var r_spec: Dictionary = RunConfig.get_boss_rush_round_spec(maxi(_boss_rush_round, 1))
-			var e_hp_mult: float = float(r_spec.get("escort_hp_mult", 1.35)) * float(heat.get("enemy_hp_mult", 1.0))
-			if is_elite:
-				e_hp_mult = maxf(e_hp_mult * 0.85, 1.15)
-			enemy.apply_difficulty_scaling(
-				e_hp_mult,
-				float(r_spec.get("move_speed_mult", 1.08)) * float(heat.get("enemy_speed_mult", 1.0)),
-				float(r_spec.get("dmg_mult", 1.15)) * float(heat.get("enemy_damage_mult", 1.0)),
-				1.35
-			)
-		else:
-			var sc: Dictionary = get_enemy_scaling_for(is_elite)
-			enemy.apply_difficulty_scaling(
-				float(sc.get("hp", 1.0)),
-				float(sc.get("speed", 1.0)),
-				float(sc.get("damage", 1.0)),
-				float(sc.get("xp", 1.0))
-			)
+		var sc: Dictionary = get_enemy_scaling_for(is_elite)
+		enemy.apply_difficulty_scaling(
+			float(sc.get("hp", 1.0)),
+			float(sc.get("speed", 1.0)),
+			float(sc.get("damage", 1.0)),
+			float(sc.get("xp", 1.0))
+		)
+		if not is_elite:
+			enemy.ranged_damage_multiplier = maxf(float(sc.get("ranged_damage", float(sc.get("damage", 1.0)))), 0.1)
+			enemy.ability_cooldown_multiplier = clampf(float(sc.get("ranged_cd_mult", 1.0)), 0.5, 2.5)
 	_total_spawned_count += 1
 	return enemy
 
@@ -748,19 +677,22 @@ func _spawn_opening_burst(cap: int) -> int:
 		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
 		var data: EnemyData = _DATA_WARRIOR if (i % 4 == 3) else _DATA_SLIME
 		if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
-			if i % 3 == 0:
-				data = _DATA_POPUP
-			elif i % 3 == 1:
+			# 第二关开局以 404 弹窗与近战为主，严格控制前 30s 远程射手数量避免开局弹幕糊脸
+			if i == 2:
 				data = _DATA_TURRET
-			else:
+			elif i == 6:
 				data = _DATA_LASER
+			elif i % 3 == 0:
+				data = _DATA_WARRIOR
+			else:
+				data = _DATA_POPUP
 		elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
-			if i % 3 == 0:
-				data = _DATA_SLIME
+			if i == 5:
+				data = _DATA_PPT
 			elif i % 3 == 1:
 				data = _DATA_WARRIOR
 			else:
-				data = _DATA_PPT
+				data = _DATA_SLIME
 		if spawn_enemy_data(data, pos) != null:
 			spawned += 1
 	return spawned
@@ -867,141 +799,9 @@ func spawn_elite_penguin(explicit_pos: Vector2 = Vector2(INF, INF)) -> EnemyElit
 		return spawned as EnemyElitePenguin
 	return null
 
-func _get_boss_rush_data_for_round(round_idx: int) -> EnemyData:
-	match round_idx:
-		2:
-			return _DATA_BOSS_AI_CORE
-		3:
-			return _DATA_BOSS_NIAN
-		_:
-			return _DATA_BOSS_NAILONG
-
-func _get_boss_rush_name_for_round(round_idx: int) -> String:
-	match round_idx:
-		2:
-			return EnemyBossAICore.BOSS_DISPLAY_NAME
-		3:
-			return EnemyBossNian.BOSS_DISPLAY_NAME
-		_:
-			return EnemyBossNailong.BOSS_DISPLAY_NAME
-
-func _step_boss_rush_director(combat_delta: float) -> int:
-	if _boss_defeated_flag and _boss_rush_round >= RunConfig.BOSS_RUSH_TOTAL_ROUNDS:
-		return 0
-	if _boss_rush_intermission_timer > 0.0:
-		_boss_rush_intermission_timer -= combat_delta
-		if _boss_rush_intermission_timer <= 0.0:
-			_boss_rush_intermission_timer = 0.0
-			_boss_rush_round = mini(_boss_rush_round + 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
-			_boss_warning_active = true
-			_boss_warning_timer = BOSS_WARNING_DURATION_SEC
-			_boss_spawned_flag = false
-			_boss_defeated_flag = false
-			boss_warning_started.emit(_get_boss_rush_name_for_round(_boss_rush_round))
-		return 0
-
-	if not _boss_spawned_flag:
-		if _boss_rush_round <= 0:
-			_boss_rush_round = 1
-		if not _boss_warning_active:
-			_boss_warning_active = true
-			_boss_warning_timer = BOSS_WARNING_DURATION_SEC
-			boss_warning_started.emit(_get_boss_rush_name_for_round(_boss_rush_round))
-			return 0
-		_boss_warning_timer -= combat_delta
-		if _boss_warning_timer <= 0.0:
-			_boss_warning_active = false
-			_boss_spawned_flag = true
-			var boss: EnemyBase = _spawn_boss_now()
-			return 1 if boss != null else 0
-		return 0
-
-	_tick_soft_relocate(combat_delta)
-	_boss_rush_round_elapsed_sec += combat_delta
-
-	# 1. 半血 P2 触发每轮专属精英监考官援军（拉满高潮压迫感）
-	if is_boss_active() and not _boss_rush_p2_reinforcement_done:
-		var boss_p2: bool = (_active_boss.current_hp / maxf(_active_boss.max_hp, 1.0)) <= 0.50
-		if not boss_p2 and _active_boss.has_method(&"get_phase"):
-			boss_p2 = int(_active_boss.call(&"get_phase")) >= 2
-		if boss_p2:
-			_boss_rush_p2_reinforcement_done = true
-			_spawn_boss_rush_p2_reinforcement()
-
-	# 2. 超过 90 秒考核时限 -> Boss 全面红温狂暴（移速+25%、弹速+20%、技能冷却再减20%）
-	if is_boss_active() and not _boss_rush_round_enraged and _boss_rush_round_elapsed_sec >= RunConfig.BOSS_RUSH_PAR_TIME_SEC:
-		_boss_rush_round_enraged = true
-		_active_boss.move_speed *= 1.25
-		_active_boss.projectile_speed_multiplier *= 1.20
-		_active_boss.ability_cooldown_multiplier = clampf(_active_boss.ability_cooldown_multiplier * 0.80, 0.32, 1.5)
-		boss_rush_enrage_triggered.emit(_boss_rush_round, _get_boss_rush_name_for_round(_boss_rush_round))
-
-	# 3. 主题护卫怪群刷新（按轮次匹配特色敌兵，提供连杀/充能与走位压力）
-	_boss_rush_escort_timer -= combat_delta
-	if _boss_rush_escort_timer > 0.0:
-		return 0
-	_boss_rush_escort_timer = BOSS_RUSH_ESCORT_INTERVAL_SEC
-	var live_non_boss: int = maxi(get_live_enemy_count() - (1 if is_boss_active() else 0), 0)
-	var desired_batch: int = 3 + mini(_boss_rush_round, 2)
-	var can_spawn: int = mini(desired_batch, maxi(BOSS_RUSH_MAX_ESCORTS - live_non_boss, 0))
-	if can_spawn <= 0:
-		return 0
-	var spawned: int = 0
-	for i: int in range(can_spawn):
-		var escort_data: EnemyData = _DATA_WARRIOR if (i % 2 == 0) else _DATA_PPT
-		if _boss_rush_round == 2:
-			escort_data = _DATA_LASER if (i % 3 == 0) else (_DATA_POPUP if (i % 3 == 1) else _DATA_TURRET)
-		elif _boss_rush_round >= 3:
-			escort_data = _DATA_VORTEX if (i % 3 == 0) else (_DATA_PPT if (i % 3 == 1) else _DATA_WARRIOR)
-		if spawn_enemy_data(escort_data) != null:
-			spawned += 1
-	return spawned
-
-func _spawn_boss_rush_p2_reinforcement() -> void:
-	match _boss_rush_round:
-		1:
-			var e1: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
-			if e1 != null:
-				elite_spawned.emit(e1, _run_state.elapsed_sec if _run_state != null else 0.0)
-				boss_rush_reinforcement_spawned.emit(1, "一审加压：精英 KPI 监工空降督战！")
-		2:
-			var e2: EnemyBase = spawn_enemy_data(_DATA_ELITE_PENGUIN)
-			if e2 != null:
-				elite_spawned.emit(e2, _run_state.elapsed_sec if _run_state != null else 0.0)
-				boss_rush_reinforcement_spawned.emit(2, "二审夹击：高雅企鹅 · 视察官进场！")
-		_:
-			var e3a: EnemyBase = spawn_enemy_data(_DATA_ELITE_KPI)
-			var e3b: EnemyBase = spawn_enemy_data(_DATA_ELITE_PENGUIN)
-			if e3a != null:
-				elite_spawned.emit(e3a, _run_state.elapsed_sec if _run_state != null else 0.0)
-			if e3b != null:
-				elite_spawned.emit(e3b, _run_state.elapsed_sec if _run_state != null else 0.0)
-			boss_rush_reinforcement_spawned.emit(3, "终审总考：KPI 监工 + 高雅企鹅双精英联手压阵！")
-
-## 清除当前场上全部非 Boss 存活小怪/精英（Boss Rush 击破单轮 Boss 进入中场休整时调用，保障安全备战）。
-func clear_non_boss_enemies() -> int:
-	if _enemies_container == null or not is_instance_valid(_enemies_container):
-		return 0
-	var cleared: int = 0
-	var snapshot: Array[Node] = _enemies_container.get_children()
-	for child: Node in snapshot:
-		if not (child is EnemyBase):
-			continue
-		var eb: EnemyBase = child as EnemyBase
-		if eb == _active_boss or eb.is_boss_enemy:
-			continue
-		cleared += 1
-		if PoolManager.is_managed_node(eb):
-			PoolManager.release_node(eb)
-		else:
-			eb.queue_free()
-	return cleared
-
 func _spawn_boss_now() -> EnemyBase:
 	var target_boss_data: EnemyData = _DATA_BOSS_NAILONG
-	if _boss_rush_active:
-		target_boss_data = _get_boss_rush_data_for_round(maxi(_boss_rush_round, 1))
-	elif RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
 		target_boss_data = _DATA_BOSS_AI_CORE
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
 		target_boss_data = _DATA_BOSS_NIAN
@@ -1025,13 +825,6 @@ func _spawn_boss_now() -> EnemyBase:
 		var b4: EnemyBossNian = spawned as EnemyBossNian
 		if not b4.summon_requested.is_connected(_on_boss_summon_requested):
 			b4.summon_requested.connect(_on_boss_summon_requested)
-	if _boss_rush_active:
-		_boss_rush_round_elapsed_sec = 0.0
-		_boss_rush_round_enraged = false
-		_boss_rush_p2_reinforcement_done = false
-		_boss_rush_escort_timer = 2.6
-		var cur_r: int = clampi(_boss_rush_round, 1, RunConfig.BOSS_RUSH_TOTAL_ROUNDS)
-		boss_rush_round_started.emit(cur_r, RunConfig.BOSS_RUSH_TOTAL_ROUNDS, _get_boss_rush_name_for_round(cur_r))
 	boss_spawned.emit(spawned)
 	return spawned
 
@@ -1058,23 +851,6 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -
 	if enemy == _active_boss and not _boss_defeated_flag:
 		var defeated_boss: EnemyBase = _active_boss
 		_active_boss = null
-		if _boss_rush_active:
-			_boss_rush_round_times.append(_boss_rush_round_elapsed_sec)
-			_boss_rush_last_round_speed_kill = (_boss_rush_round_elapsed_sec <= RunConfig.BOSS_RUSH_PAR_TIME_SEC)
-			if _boss_rush_last_round_speed_kill:
-				_boss_rush_speed_kills += 1
-			if _boss_rush_round < RunConfig.BOSS_RUSH_TOTAL_ROUNDS:
-				_boss_spawned_flag = false
-				_boss_defeated_flag = false
-				_boss_rush_intermission_timer = BOSS_RUSH_INTERMISSION_SEC
-				clear_non_boss_enemies()
-				boss_defeated.emit(defeated_boss)
-				boss_rush_intermission_started.emit(
-					_boss_rush_round,
-					RunConfig.BOSS_RUSH_TOTAL_ROUNDS,
-					BOSS_RUSH_INTERMISSION_SEC
-				)
-				return
 		_boss_defeated_flag = true
 		boss_defeated.emit(defeated_boss)
 		if not _victory_emitted:
@@ -1092,12 +868,12 @@ func _build_scaled_waves(total_sec: float) -> void:
 	var pace_boost: float = 1.25 if total_sec <= 240.0 else 1.0
 
 	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
-		# 第二关《霓虹服务器机房》专属科技生态：前期即投入 404 弹窗、激光无人机与弹幕炮台
+		# 第二关《霓虹服务器机房》专属科技生态：前期以 404 弹窗为主，温和引入炮台与激光无人机（避免开局弹幕秒杀脆皮）
 		var s2_w0: WaveData = WaveData.new()
 		s2_w0.start_sec = 0.0
 		s2_w0.end_sec = t1
 		s2_w0.budget_per_sec = 4.6 * pace_boost
-		s2_w0.enemy_weights = {_DATA_POPUP: 42.0, _DATA_TURRET: 34.0, _DATA_LASER: 24.0}
+		s2_w0.enemy_weights = {_DATA_POPUP: 56.0, _DATA_WARRIOR: 18.0, _DATA_TURRET: 16.0, _DATA_LASER: 10.0}
 		_waves.append(s2_w0)
 		_wave_titles.append("Wave 1 · 机房入侵警报")
 
@@ -1245,18 +1021,45 @@ func _resolve_wave_index(elapsed: float) -> int:
 			return i
 	return _waves.size() - 1 if not _waves.is_empty() else -1
 
+func _count_live_ranged_shooters() -> int:
+	if _enemies_container == null or not is_instance_valid(_enemies_container):
+		return 0
+	var count: int = 0
+	for child: Node in _enemies_container.get_children():
+		if child is EnemyBase and (child as EnemyBase).is_alive():
+			if child is EnemyDanmakuTurret or child is EnemyPptSpinner or child is EnemyLaserDrone:
+				count += 1
+	return count
+
 func _pick_weighted_enemy(weights: Dictionary) -> EnemyData:
+	var early_throttle: bool = (
+		not _endless_active
+		and _run_state != null
+		and _run_state.elapsed_sec < EARLY_STAGE_SHOOTER_THROTTLE_SEC
+	)
+	var shooter_cap_hit: bool = early_throttle and _count_live_ranged_shooters() >= EARLY_SHOOTER_MAX_LIVE_30S
 	var total: float = 0.0
+	var adjusted: Dictionary = {}
 	for k: Variant in weights.keys():
 		if k is EnemyData:
-			total += maxf(float(weights[k]), 0.0)
+			var ed: EnemyData = k as EnemyData
+			var w: float = maxf(float(weights[k]), 0.0)
+			if early_throttle and is_ranged_shooter_data(ed):
+				w = 0.0 if shooter_cap_hit else (w * EARLY_SHOOTER_WEIGHT_MULT_30S)
+			adjusted[ed] = w
+			total += w
+	if total <= 0.0:
+		for k2: Variant in weights.keys():
+			if k2 is EnemyData:
+				var w2: float = maxf(float(weights[k2]), 0.0)
+				adjusted[k2 as EnemyData] = w2
+				total += w2
 	if total <= 0.0:
 		return null
 	var roll: float = _rng.randf_range(0.0, total)
 	var acc: float = 0.0
-	for k: Variant in weights.keys():
-		if k is EnemyData:
-			acc += maxf(float(weights[k]), 0.0)
-			if roll <= acc:
-				return k as EnemyData
+	for k3: Variant in adjusted.keys():
+		acc += float(adjusted[k3])
+		if roll <= acc:
+			return k3 as EnemyData
 	return null

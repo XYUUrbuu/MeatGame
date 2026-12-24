@@ -12,6 +12,8 @@ const SKILL_ID_MUTE_DOMAIN: StringName = &"S02"
 ## 默认主动技能资源路径。
 const PATH_SKILL_S01: String = "res://data/skills/res_skill_s01_coffee.tres"
 const PATH_SKILL_S02: String = "res://data/skills/res_skill_s02_mute_domain.tres"
+const _SKILL_S01_RES: SkillData = preload("res://data/skills/res_skill_s01_coffee.tres")
+const _SKILL_S02_RES: SkillData = preload("res://data/skills/res_skill_s02_mute_domain.tres")
 
 ## S01【紧急加班咖啡】数值参数（CD 18s / 持续 6s 定义于 .tres）。
 const COFFEE_HEAL_RATIO: float = 0.10
@@ -130,12 +132,10 @@ func setup(
 ## 从 res://data/skills/ 加载默认主动战术技能 S01（Q）与 S02（E）。
 func load_default_skills() -> void:
 	_slots.clear()
-	var s01: Resource = ResourceLoader.load(PATH_SKILL_S01)
-	if s01 is SkillData:
-		set_skill(0, s01 as SkillData, &"skill_1", "Q", "加班咖啡", Color(1.0, 0.82, 0.24, 1.0), 3)
-	var s02: Resource = ResourceLoader.load(PATH_SKILL_S02)
-	if s02 is SkillData:
-		set_skill(1, s02 as SkillData, &"skill_2", "E", "静音结界", Color(0.42, 0.88, 1.0, 1.0), 2)
+	if _SKILL_S01_RES != null:
+		set_skill(0, _SKILL_S01_RES, &"skill_1", "Q", "加班咖啡", Color(1.0, 0.82, 0.24, 1.0), 3)
+	if _SKILL_S02_RES != null:
+		set_skill(1, _SKILL_S02_RES, &"skill_2", "E", "静音结界", Color(0.42, 0.88, 1.0, 1.0), 2)
 	skills_changed.emit()
 
 ## 为指定槽位配置 SkillData 与快捷键显示元数据。

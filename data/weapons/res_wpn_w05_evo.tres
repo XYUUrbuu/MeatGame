@@ -13,5 +13,5 @@ max_level = 5
 tags = Array[StringName]([&"ranged", &"chain", &"aoe", &"meme"])
 evolution_key_relic_id = &""
 display_name = "全员已读 · 赛博群轰炸"
-description_bbcode = "【超进化】发射高频红色「@所有人 / 99+」气泡弹体，在 [color=#4dff88]340px[/color] 内高速连锁弹射至多 [color=#ffd84d]9[/color] 次（每次弹射伤害 [color=#4dff88]+12%[/color] 并施加 [color=#4dff88]2.5s +15%[/color] 焦虑易伤）。\n弹射轨迹在地面编织持续 [color=#7eeeff]2.6s[/color] 的高亮红线「赛博钉钉网」，到期全网统一引爆，重创网内及线上 [color=#4dff88]56px[/color] 宽带内的全部敌人！"
+description_bbcode = "【超进化】发射高频红色「@所有人 / 99+」气泡弹体，在 [color=#4dff88]340px[/color] 内高速连锁弹射至多 [color=#ffd84d]9[/color] 次（每次弹射伤害 [color=#4dff88]+8%[/color] 并施加 [color=#4dff88]2.5s +15%[/color] 焦虑易伤）。\n弹射轨迹在地面编织持续 [color=#7eeeff]2.6s[/color] 的高亮红线「赛博钉钉网」，到期全网统一引爆，重创网内及线上 [color=#4dff88]56px[/color] 宽带内的全部敌人！"
 evolution_preview = "已完成终极形态超进化：9 连弹射构建 2.6s 赛博钉钉网，到期全网引爆轰炸并触发清脆连击跳字。"

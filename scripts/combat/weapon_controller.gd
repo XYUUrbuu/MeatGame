@@ -65,7 +65,7 @@ const _KEYCAP_COLORS: Array[Color] = [
 const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.18, 1.38, 1.62, 1.90]
 const _LEVEL_COOLDOWN_MULTIPLIERS: Array[float] = [1.0, 0.94, 0.88, 0.82, 0.76]
 const _W05_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 7]
-const _W05_COOLDOWNS: Array[float] = [1.85, 1.70, 1.55, 1.40, 1.25]
+const _W05_COOLDOWNS: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.45]
 const _W05_EVO_BOUNCE_COUNT: int = 9
 const MUYU_VFX_PATH: String = "res://assets/art/vfx_w03_muyu.png"
 
@@ -167,17 +167,10 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 static func get_muyu_vfx_texture() -> Texture2D:
 	if _cached_muyu_tex != null:
 		return _cached_muyu_tex
-	if ResourceLoader.exists(MUYU_VFX_PATH):
-		var loaded: Resource = ResourceLoader.load(MUYU_VFX_PATH)
-		if loaded is Texture2D:
-			_cached_muyu_tex = loaded as Texture2D
-			return _cached_muyu_tex
-	var abs_p: String = ProjectSettings.globalize_path(MUYU_VFX_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_muyu_tex = ImageTexture.create_from_image(img)
-			return _cached_muyu_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(MUYU_VFX_PATH)
+	if prewarmed != null:
+		_cached_muyu_tex = prewarmed
+		return _cached_muyu_tex
 	_cached_muyu_tex = PlaceholderArt.resolve_card_art(WEAPON_ID_MUYU, 1, null, null)
 	return _cached_muyu_tex
 

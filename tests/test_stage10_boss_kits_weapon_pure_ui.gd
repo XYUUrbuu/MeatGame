@@ -243,11 +243,11 @@ func _test_tactical_mode_and_heat_ui() -> String:
 		confirm_btn.pressed.emit()
 	var mode_popup_open: bool = ls.get_popup_stage() == LoadoutSelectScreen.PopupStage.MODE_SELECT
 
-	# 在模式小窗中测试：选项一（3分钟/10分钟）+ 选项二（普通/纯粹武器/BOSS）独立组合
+	# 在模式小窗中测试：选项一（3分钟/10分钟）+ 选项二（普通模式 / 纯粹武器模式）独立组合，且已无 BOSS 模式按钮
 	var normal_btn: Button = ls.get_normal_mode_button()
 	var wp_btn: Button = ls.get_weapon_pure_mode_button()
-	var br_btn: Button = ls.get_boss_rush_mode_button()
-	var has_all_mode_btns: bool = (normal_btn != null and wp_btn != null and br_btn != null)
+	var no_br_btn: bool = not ls.has_method(&"get_boss_rush_mode_button")
+	var has_all_mode_btns: bool = (normal_btn != null and wp_btn != null and no_br_btn)
 	var combo_ok: bool = false
 	if has_all_mode_btns:
 		ls.mode_standard_button.pressed.emit()
@@ -255,12 +255,10 @@ func _test_tactical_mode_and_heat_ui() -> String:
 		var wp_10m_ok: bool = RunConfig.is_weapon_pure_mode() and RunConfig.is_10m_duration() and is_equal_approx(RunConfig.get_boss_spawn_sec(), 600.0)
 		ls.mode_quick_button.pressed.emit()
 		var wp_3m_ok: bool = RunConfig.is_weapon_pure_mode() and (not RunConfig.is_10m_duration()) and is_equal_approx(RunConfig.get_boss_spawn_sec(), 180.0)
-		br_btn.pressed.emit()
-		var br_ok: bool = RunConfig.is_boss_rush_mode()
 		normal_btn.pressed.emit()
 		var norm_ok: bool = (RunConfig.get_gameplay_mode() == RunConfig.GameplayMode.NORMAL) and RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M
 		wp_btn.pressed.emit()
-		combo_ok = wp_10m_ok and wp_3m_ok and br_ok and norm_ok
+		combo_ok = wp_10m_ok and wp_3m_ok and norm_ok
 
 	# Step 2：点击下一步 -> 弹出「加班热度小窗」
 	var mode_next_btn: Button = ls.get_mode_next_button()

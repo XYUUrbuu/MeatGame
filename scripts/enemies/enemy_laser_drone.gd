@@ -9,7 +9,7 @@ const BEAM_DURATION_SEC: float = 0.35
 const BEAM_COOLDOWN_SEC: float = 1.95
 const BEAM_LENGTH_PX: float = 560.0
 const BEAM_WIDTH_PX: float = 22.0
-const BEAM_DAMAGE: float = 23.0
+const BEAM_DAMAGE: float = 16.0
 
 enum BehaviorState {
 	APPROACH = 0,
@@ -109,7 +109,7 @@ func _check_beam_hit() -> void:
 	var closest: Vector2 = Geometry2D.get_closest_point_to_segment(player.global_position, global_position, beam_end)
 	var hit_half_w: float = BEAM_WIDTH_PX * 0.5 + 10.0
 	if closest.distance_to(player.global_position) <= hit_half_w:
-		var dmg: float = maxf(BEAM_DAMAGE * (contact_damage / 8.0), BEAM_DAMAGE)
+		var dmg: float = maxf(BEAM_DAMAGE * ranged_damage_multiplier, 1.0)
 		if player.take_damage(dmg, &"enemy_laser_drone"):
 			_beam_hit_applied = true
 

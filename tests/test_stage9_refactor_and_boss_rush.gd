@@ -37,7 +37,6 @@ func _ready() -> void:
 	_run_case("Draft_Lock_Banish_And_AutoSkill_Cap", _test_draft_lock_banish_and_cap)
 	_run_case("Synergy_Tier2_Procs_And_ControlSlacker", _test_synergy_tier2_and_control_slacker)
 	_run_case("Expanded_Achievements_HUD_CD_And_Loadout_Entry", _test_achievements_hud_and_loadout)
-	_run_case("BossRush_Full_3Boss_Gauntlet_And_Record", _test_boss_rush_full_gauntlet)
 	_run_case("Balance_RarityPyramid_And_BossAntiMelt", _test_balance_rarity_and_boss_anti_melt)
 	_run_case("Relic_R07_Card_Art_And_Cutout_VFX_1_5s", _test_r07_card_and_cutout_vfx)
 	_run_case("All_NonGenerated_Skills_And_Relics_Have_VFX", _test_all_meme_vfx_coverage)
@@ -173,7 +172,7 @@ func _test_draft_lock_banish_and_cap() -> String:
 	var screen: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
 	lvl.set_rng_seed(90909)
 
-	lvl.queue_bonus_drafts(1)
+	lvl.add_xp(LevelUpManager.get_required_xp(1))
 	var choices_0: Array[LevelUpManager.DraftCard] = lvl.get_current_choices()
 	if choices_0.size() < 2 or not screen.is_open():
 		arena.free()
@@ -302,126 +301,21 @@ func _test_achievements_hud_and_loadout() -> String:
 
 	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
 	add_child(loadout)
-	var has_br_btn: bool = loadout.get_boss_rush_mode_button() != null
-	loadout.select_mode(RunConfig.StageMode.BOSS_RUSH)
-	var is_br_selected: bool = RunConfig.is_boss_rush_mode()
+	var has_normal_btn: bool = loadout.get_normal_mode_button() != null
+	var has_wp_btn: bool = loadout.get_weapon_pure_mode_button() != null
+	var no_boss_rush_btn: bool = not loadout.has_method(&"get_boss_rush_mode_button")
+	loadout.select_mode(RunConfig.StageMode.WEAPON_PURE)
+	var is_wp_selected: bool = RunConfig.is_weapon_pure_mode()
 	var mode_label: String = RunConfig.get_mode_label()
 	loadout.free()
 
 	if ach_count < 20:
-		return "成就目录数量未扩展至 ≥20 (实际 %d)" % ach_count
+		return "成就目录数量未保持 ≥20 (实际 %d)" % ach_count
 	if cd_pills < 2:
 		return "CombatHUD 左上角自动绝技冷却胶囊条未显示 (count=%d)" % cd_pills
-	if not has_br_btn or not is_br_selected or not mode_label.contains("Boss Rush"):
-		return "LoadoutSelectScreen Boss Rush 模式入口异常 (btn=%s, selected=%s, label=%s)" % [
-			str(has_br_btn), str(is_br_selected), mode_label
-		]
-	return ""
-
-func _test_boss_rush_full_gauntlet() -> String:
-	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
-	RunConfig.set_mode(RunConfig.StageMode.BOSS_RUSH)
-	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
-	add_child(arena)
-	var player: PlayerController = arena.get_node("Player") as PlayerController
-	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
-	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
-	var lvl: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
-	var draft_ui: LevelUpScreen = arena.get_node("LevelUpScreen") as LevelUpScreen
-	var result_ui: RunResultScreen = arena.get_node("RunResultScreen") as RunResultScreen
-	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
-	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
-	var run_state: RunState = arena.call(&"get_run_state") as RunState
-
-	var started_br: bool = wd.is_boss_rush_mode()
-	var start_wpn_lv3: bool = wc.get_weapon_level(&"W01") >= RunConfig.BOSS_RUSH_START_WEAPON_LEVEL
-	var start_ult_ok: bool = run_state.ult_energy >= 49.0
-	var start_gold_ok: bool = run_state.gold >= RunConfig.BOSS_RUSH_START_GOLD
-	var ev_disabled: bool = not ev_dir.enabled
-	var opening_draft_open: bool = draft_ui.is_open()
-	var drafts_completed: int = 0
-	var guard: int = 0
-	while lvl.is_draft_open() and guard < 16:
-		guard += 1
-		if lvl.apply_choice(0) != null:
-			drafts_completed += 1
-	var unpaused_after_drafts: bool = TimeManager.combat_scale > 0.99
-
-	# 第 1 轮：暴走奶龙（1.25x HP + 写字楼主场 + P2 召唤 KPI 监工 + 90s 内速杀送免单券与中场黑市）
-	run_state.elapsed_sec = 42.5
-	var b1: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r1_hp_ok: bool = (b1 is EnemyBossNailong) and b1.max_hp >= 20500.0 * 1.20 and wd.get_boss_rush_round() == 1
-	var r1_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
-	b1.current_hp = b1.max_hp * 0.40
-	wd.step_director(0.25)
-	var r1_p2_elite_spawned: bool = wd.get_live_enemy_count() >= 2
-	player.current_hp = player.max_hp * 0.40
-	var hp_before_inter: float = player.current_hp
-	var gold_before_inter: int = run_state.gold
-	var kill_ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 999999.0, 0.0, 1.5, false)
-	DamagePipeline.process_damage(kill_ctx, b1, 1.0, 1.0)
-	var r1_intermission_ok: bool = (
-		not result_ui.is_open()
-		and wd.is_boss_rush_intermission()
-		and wd.was_last_boss_rush_round_speed_kill()
-		and run_state.black_market_free_vouchers >= 1
-		and arena.call(&"get_boss_rush_intermission_market_node") != null
-		and player.current_hp > hp_before_inter
-		and run_state.gold >= gold_before_inter + RunConfig.BOSS_RUSH_INTERMISSION_GOLD + RunConfig.BOSS_RUSH_SPEED_KILL_BONUS_GOLD
-	)
-	hud.refresh_status()
-	var inter_hud_title: String = hud.get_stage_title_text()
-
-	# 第 2 轮：AI 降本增效核心（1.55x HP + 自动切入二关机房主题 + 90s 超期狂暴验证）
-	run_state.elapsed_sec = 98.0
-	var b2: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r2_hp_ok: bool = (b2 is EnemyBossAICore) and b2.max_hp >= 16800.0 * 1.50 and wd.get_boss_rush_round() == 2
-	var r2_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM
-	var b2_speed_before_enrage: float = b2.move_speed
-	wd.step_director(RunConfig.BOSS_RUSH_PAR_TIME_SEC + 1.0)
-	var r2_enrage_ok: bool = wd.is_boss_rush_round_enraged() and b2.move_speed > b2_speed_before_enrage * 1.15
-	DamagePipeline.process_damage(kill_ctx, b2, 1.0, 1.0)
-	var r2_intermission_ok: bool = (not result_ui.is_open()) and wd.is_boss_rush_intermission()
-
-	# 第 3 轮：年兽机甲 · 岁末裁决者（1.85x HP + 切入第三关赛博春节不夜城 + 终局绩效评定与纪录持久化）
-	run_state.elapsed_sec = 165.0
-	var b3: EnemyBase = wd.advance_boss_rush_intermission_now()
-	var r3_hp_ok: bool = (b3 is EnemyBossNian) and b3.max_hp >= 17200.0 * 1.80 and wd.get_boss_rush_round() == 3
-	var r3_stage_ok: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
-	DamagePipeline.process_damage(kill_ctx, b3, 1.0, 1.0)
-
-	var victory_open: bool = result_ui.is_open() and result_ui.was_victory()
-	var endless_hidden_in_br: bool = not result_ui.endless_button.visible
-	var stats_has_grade: bool = result_ui.get_stats_text().contains("年终述职绩效")
-	var clears_cnt: int = SaveManager.boss_rush_clears
-	var best_sec: float = SaveManager.best_boss_rush_sec
-	var br_ach: bool = SaveManager.is_achievement_unlocked("boss_rush_clear")
-	var nailong_ach: bool = SaveManager.is_achievement_unlocked("boss_nailong_slayer")
-	var nian_ach: bool = SaveManager.is_achievement_unlocked("boss_nian_slayer")
-	arena.free()
-	var stage_restored: bool = RunConfig.selected_stage == RunConfig.StageId.STAGE1_CYBER_OFFICE
-
-	if not started_br or not start_wpn_lv3 or not start_ult_ok or not start_gold_ok or not ev_disabled or not opening_draft_open:
-		return "Boss Rush 初始化异常 (br=%s, lv3=%s, ult=%s, gold=%s, ev_off=%s, draft_open=%s)" % [
-			str(started_br), str(start_wpn_lv3), str(start_ult_ok), str(start_gold_ok), str(ev_disabled), str(opening_draft_open)
-		]
-	if drafts_completed != RunConfig.BOSS_RUSH_START_DRAFTS or not unpaused_after_drafts:
-		return "开局 5 连抽构筑未完整结算 (done=%d, unpaused=%s)" % [drafts_completed, str(unpaused_after_drafts)]
-	if not r1_hp_ok or not r1_stage_ok or not r1_p2_elite_spawned or not r1_intermission_ok or not inter_hud_title.contains("年终述职"):
-		return "第 1 轮暴走奶龙 / P2 援军 / 中场黑市异常 (hp=%s, stg=%s, elite=%s, inter=%s, hud=%s)" % [
-			str(r1_hp_ok), str(r1_stage_ok), str(r1_p2_elite_spawned), str(r1_intermission_ok), inter_hud_title
-		]
-	if not r2_hp_ok or not r2_stage_ok or not r2_enrage_ok or not r2_intermission_ok:
-		return "第 2 轮强化 AI 核心 / 机房切图 / 90s 狂暴异常 (hp=%s, stg=%s, enrage=%s, inter2=%s)" % [
-			str(r2_hp_ok), str(r2_stage_ok), str(r2_enrage_ok), str(r2_intermission_ok)
-		]
-	if not r3_hp_ok or not r3_stage_ok or not victory_open or not endless_hidden_in_br or not stats_has_grade:
-		return "第 3 轮年兽机甲 / 春节不夜城切图 / 绩效结算异常 (hp=%s, stg=%s, vic=%s, no_endless=%s, grade=%s)" % [
-			str(r3_hp_ok), str(r3_stage_ok), str(victory_open), str(endless_hidden_in_br), str(stats_has_grade)
-		]
-	if clears_cnt < 1 or best_sec < 160.0 or not br_ach or not nailong_ach or not nian_ach or not stage_restored:
-		return "Boss Rush 纪录/成就/关卡恢复异常 (clears=%d, best=%.1f, br_ach=%s, nailong_ach=%s, nian_ach=%s, restored=%s)" % [
-			clears_cnt, best_sec, str(br_ach), str(nailong_ach), str(nian_ach), str(stage_restored)
+	if not has_normal_btn or not has_wp_btn or not no_boss_rush_btn or not is_wp_selected or not mode_label.contains("纯粹武器"):
+		return "LoadoutSelectScreen 模式入口异常 (norm=%s, wp=%s, no_br=%s, sel=%s, label=%s)" % [
+			str(has_normal_btn), str(has_wp_btn), str(no_boss_rush_btn), str(is_wp_selected), mode_label
 		]
 	return ""
 
@@ -470,14 +364,14 @@ func _test_balance_rarity_and_boss_anti_melt() -> String:
 	var entrance_loss_ratio: float = (hp0 - boss.current_hp) / maxf(boss.max_hp, 1.0)
 	var entrance_mitigated: bool = boss.is_alive() and entrance_loss_ratio < 0.08
 
-	# 解除登场霸体后同帧连续灌入 6 发 1200 爆发（合计 7200 原始伤害）-> 放宽后的 15% 窗口 + 0.35 溢出应打出可观压制（>3000）同时防止瞬间融化（<5200）
+	# 解除登场霸体后同帧连续灌入 6 发 1200 爆发（合计 7200 原始伤害）-> 放宽后的 15% 窗口 + 0.35 溢出应打出可观压制（>2400）同时防止瞬间融化（<4500）
 	boss.set_boss_entrance_armor_timer(0.0)
 	var hp_mid: float = boss.current_hp
 	for _i: int in range(6):
 		var hit_c: AttackContext = DamagePipeline.create_primary_context(&"S10_DRAGON_DANMAKU_CARP", 1200.0, 0.0, 1.5, false)
 		DamagePipeline.process_damage(hit_c, boss, 1.0, 1.0)
 	var window_loss: float = hp_mid - boss.current_hp
-	var window_mitigated: bool = boss.is_alive() and window_loss > 3000.0 and window_loss < 5200.0 and boss.current_hp > boss.max_hp * 0.65
+	var window_mitigated: bool = boss.is_alive() and window_loss > 2400.0 and window_loss < 4500.0 and boss.current_hp > boss.max_hp * 0.65
 	arena.free()
 
 	if not constants_ok or not base_hp_ok or not entrance_on or not vuln_capped or not entrance_mitigated or not window_mitigated:

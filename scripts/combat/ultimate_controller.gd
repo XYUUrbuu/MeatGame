@@ -6,7 +6,7 @@ extends Node
 ## 2. 卷王阿强（ULT_JUAN_AQIANG）：超频闪电连环轰击 + 4s 移速(+30%)/攻速(+35%) 爆发光环；
 ## 3. 赛博禅师（ULT_CYBER_MONK）：金色赛博佛光领域震荡 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
 ## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
-## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤8% Max HP）。
+## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤9% Max HP，且豁免 Boss 单击 6% 二次折减）。
 
 const MAX_ULT_ENERGY: float = 100.0
 const CUTIN_DURATION_SEC: float = 0.95
@@ -24,7 +24,7 @@ const KILL_ENERGY_NORMAL_QUICK: float = 0.90
 const KILL_ENERGY_ELITE: float = 8.0
 const ULT_COOLDOWN_SEC: float = 22.0
 const POST_CAST_LOCKOUT_SEC: float = 2.0
-const BOSS_ULT_MAX_HP_RATIO: float = 0.08
+const BOSS_ULT_MAX_HP_RATIO: float = 0.09
 
 ## 4 名角色专属机制参数（总强度均衡）。
 const LIN_STAGGER_DAMAGE: float = 115.0

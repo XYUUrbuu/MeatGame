@@ -7,7 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"boss_nian"
 is_elite = true
-max_hp = 17200.0
+max_hp = 21500.0
 move_speed = 96.0
 contact_damage = 44.0
 exp_value = 240

@@ -82,9 +82,9 @@ func _spawn_tanky_slime(container: Node, pos: Vector2, hp: float = 1200.0, is_bo
 	return eb
 
 func _test_w05_and_evo() -> String:
-	# 1. 校验 Lv.1~5 弹射次数 3/4/5/6/7 与冷却 1.85 -> 1.25
+	# 1. 校验 Lv.1~5 弹射次数 3/4/5/6/7 与冷却 2.05 -> 1.45
 	var expected_bounces: Array[int] = [3, 4, 5, 6, 7]
-	var expected_cds: Array[float] = [1.85, 1.70, 1.55, 1.40, 1.25]
+	var expected_cds: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.45]
 	for lv: int in range(1, 6):
 		var b: int = WeaponController.get_ding_chain_bounce_count(lv, false)
 		var cd: float = WeaponController.get_ding_chain_base_cooldown(lv)
@@ -151,10 +151,10 @@ func _test_w05_and_evo() -> String:
 		await _dispose_node(arena)
 		return "W05 Lv.1 预期 4 次命中（首发 + 3 弹射），实际 %d" % hit_damages.size()
 	for i: int in range(1, hit_damages.size()):
-		if hit_damages[i] <= hit_damages[i - 1] * 1.08:
+		if hit_damages[i] <= hit_damages[i - 1] * 1.05:
 			wc.ding_chain_spawned.disconnect(on_chain)
 			await _dispose_node(arena)
-			return "W05 弹射伤害未按 +12%% 递增: %s" % str(hit_damages)
+			return "W05 弹射伤害未按 +8%% 递增: %s" % str(hit_damages)
 	if slimes[0].get_vulnerability_multiplier() < 1.14 or slimes[0].get_vulnerability_remaining() <= 0.0:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)

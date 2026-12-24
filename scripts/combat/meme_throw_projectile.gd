@@ -36,17 +36,10 @@ var _trail_offsets: Array[Vector2] = []
 static func get_actor_texture() -> Texture2D:
 	if _actor_tex_cache != null:
 		return _actor_tex_cache
-	if ResourceLoader.exists(ACTOR_TEXTURE_PATH):
-		var res: Resource = ResourceLoader.load(ACTOR_TEXTURE_PATH)
-		if res is Texture2D:
-			_actor_tex_cache = res as Texture2D
-			return _actor_tex_cache
-	var abs_p: String = ProjectSettings.globalize_path(ACTOR_TEXTURE_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.load_from_file(abs_p)
-		if img != null and not img.is_empty():
-			_actor_tex_cache = ImageTexture.create_from_image(img)
-			return _actor_tex_cache
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(ACTOR_TEXTURE_PATH)
+	if prewarmed != null:
+		_actor_tex_cache = prewarmed
+		return _actor_tex_cache
 	return PlaceholderArt.get_card_art(SOURCE_ID, 2)
 
 func configure(

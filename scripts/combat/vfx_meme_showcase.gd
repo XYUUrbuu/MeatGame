@@ -79,6 +79,14 @@ static func get_supported_ids() -> Array[StringName]:
 		&"S06_MEETING_PULL", &"S22_CRAZY_THURSDAY",
 	]
 
+## 一次性预热全部已支持实拍/梗图展示特效贴图（竞技场初始化时调用，杜绝战斗内同步 PNG 解码尖峰）。
+static func prewarm_all_showcase_textures() -> int:
+	var count: int = 0
+	for sid: StringName in get_supported_ids():
+		if resolve_showcase_texture(sid) != null:
+			count += 1
+	return count
+
 ## 清空贴图静态缓存（供资源热更新与单元测试隔离）。
 static func clear_texture_cache() -> void:
 	_tex_cache.clear()
@@ -101,16 +109,7 @@ static func resolve_showcase_texture(p_id: StringName) -> Texture2D:
 	return tex
 
 static func _load_texture_direct(res_path: String) -> Texture2D:
-	if ResourceLoader.exists(res_path):
-		var loaded: Resource = ResourceLoader.load(res_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
-	var abs_p: String = ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
+	return PlaceholderArt.get_prewarmed_vfx_texture(res_path)
 
 static func _get_spec(p_id: StringName) -> Dictionary:
 	match p_id:

@@ -90,9 +90,7 @@ func show_result(
 	boss_defeated: bool = false,
 	stage_progress_pct: float = 0.0,
 	already_in_endless: bool = false,
-	gold_to_credit: int = -1,
-	boss_rush_new_record: bool = false,
-	boss_rush_report: Dictionary = {}
+	gold_to_credit: int = -1
 ) -> void:
 	if _is_open:
 		return
@@ -103,35 +101,25 @@ func show_result(
 
 	var stage_cfg: Dictionary = RunConfig.get_stage_config(RunConfig.selected_stage)
 	var boss_title: String = String(stage_cfg.get("boss_name", EnemyBossDDL.BOSS_DISPLAY_NAME))
-	var is_boss_rush: bool = RunConfig.is_boss_rush_mode()
 	var elapsed_i: int = int(floorf(run_state.elapsed_sec)) if run_state != null else 0
 	var mins: int = elapsed_i / 60
 	var secs: int = elapsed_i % 60
-	if is_boss_rush and is_victory and boss_defeated:
-		var br_title: String = String(boss_rush_report.get("title", "👑 年终述职 S 级通过 · 三王全破！"))
-		title_label.text = br_title
-	elif is_victory and boss_defeated:
+	if is_victory and boss_defeated:
 		title_label.text = "终局 Boss 已击破 · 准点下班！"
 	elif is_victory:
 		title_label.text = "今日需求已交付 · 试玩通关！"
-	elif is_boss_rush:
-		title_label.text = "述职答辩未通过 · 强制休整"
 	elif already_in_endless:
 		title_label.text = "无尽加班力竭 · 载誉下线"
 	else:
 		title_label.text = "加班过劳 · 强制下线"
 	title_label.add_theme_color_override(&"font_color", Color(0.32, 0.98, 0.66, 1.0) if is_victory else Color(1.0, 0.34, 0.42, 1.0))
 
-	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless) and (not is_boss_rush)
+	var can_enter_endless: bool = is_victory and boss_defeated and (not already_in_endless)
 	endless_button.visible = can_enter_endless
-	if is_boss_rush and is_victory and boss_defeated:
-		subtitle_label.text = "三王车轮战完美通关（暴走奶龙 → AI 核心 → 年兽机甲）· 用时 %02d:%02d" % [mins, secs]
-	elif can_enter_endless:
+	if can_enter_endless:
 		subtitle_label.text = "成功斩杀【%s】— 可选择「自愿加班」挑战无尽模式，或直接再来一局" % boss_title
 	elif is_victory:
 		subtitle_label.text = "已撑过当前阶段波次（%s）" % wave_title
-	elif is_boss_rush:
-		subtitle_label.text = "止步【%s】— 按 Enter 重新挑战三王车轮战" % wave_title
 	elif already_in_endless:
 		subtitle_label.text = "止步【%s】— 按 Enter 立刻开启新一轮加班" % wave_title
 	else:
@@ -153,29 +141,6 @@ func show_result(
 	var unlock_note: String = ""
 	if bool(_last_recorded_summary.get("unlocked_stage2", false)):
 		unlock_note += "\n[color=#4dff88]🎉 已自动解锁新关卡：第二关 · 霓虹服务器机房！[/color]"
-	if bool(_last_recorded_summary.get("unlocked_stage3", false)):
-		unlock_note += "\n[color=#4dff88]🌴 已自动解锁新关卡：第三关 · 奶龙热带雨林秘境！[/color]"
-	if is_boss_rush and is_victory and boss_defeated:
-		var br_grade: String = String(boss_rush_report.get("grade", "S"))
-		var br_col: String = String(boss_rush_report.get("color", "#ffd859"))
-		var br_bonus: int = int(boss_rush_report.get("bonus_gold", RunConfig.BOSS_RUSH_CLEAR_BONUS_GOLD))
-		var br_sk: int = int(boss_rush_report.get("speed_kills", 0))
-		var br_hits: int = int(boss_rush_report.get("hits_taken", 0))
-		var r_times: Array = boss_rush_report.get("round_times", []) as Array
-		var r_parts: Array[String] = []
-		for ri: int in range(r_times.size()):
-			r_parts.append("R%d %.1fs" % [ri + 1, float(r_times[ri])])
-		var r_str: String = ("  |  " + " · ".join(r_parts)) if not r_parts.is_empty() else ""
-		unlock_note += "\n[color=%s]👑 年终述职绩效【%s】· 速杀 %d/3 · 受击 %d 次 · 年终奖 +%d 金币%s[/color]" % [
-			br_col,
-			br_grade,
-			br_sk,
-			br_hits,
-			br_bonus,
-			r_str,
-		]
-		if boss_rush_new_record:
-			unlock_note += "\n[color=#4dff88]✨ 刷新最快年终述职纪录：%02d:%02d！[/color]" % [mins, secs]
 	if heat_level > 0:
 		unlock_note += "\n[color=#ff6482]🔥 加班热度 Lv.%d（结算金币 ×%.2f，额外 +%d）[/color]" % [
 			heat_level,

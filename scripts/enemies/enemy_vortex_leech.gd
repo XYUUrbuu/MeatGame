@@ -8,7 +8,7 @@ const VORTEX_DURATION_SEC: float = 1.60
 const VORTEX_PULL_RADIUS_PX: float = 245.0
 const VORTEX_PULL_STRENGTH_PX: float = 88.0
 const PULSE_RADIUS_PX: float = 155.0
-const PULSE_DAMAGE: float = 22.0
+const PULSE_DAMAGE: float = 16.0
 const VORTEX_COOLDOWN_SEC: float = 2.05
 
 enum BehaviorState {
@@ -101,7 +101,7 @@ func _detonate_vortex_pulse() -> void:
 	if _target is PlayerController and is_instance_valid(_target):
 		var player: PlayerController = _target as PlayerController
 		if player.global_position.distance_to(global_position) <= PULSE_RADIUS_PX + 10.0:
-			var dmg: float = maxf(PULSE_DAMAGE * (contact_damage / 11.0), PULSE_DAMAGE)
+			var dmg: float = maxf(PULSE_DAMAGE * ranged_damage_multiplier, 1.0)
 			player.take_damage(dmg, &"enemy_vortex_pulse")
 
 func _update_visuals(_dt: float) -> void:

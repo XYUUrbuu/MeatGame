@@ -25,16 +25,7 @@ var _pulse_phase: float = 0.0
 var _hit_flash_timer: float = 0.0
 
 static func _load_tex_safe(res_path: String) -> Texture2D:
-	if ResourceLoader.exists(res_path):
-		var loaded: Resource = ResourceLoader.load(res_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
-	var abs_p: String = ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
+	return PlaceholderArt.get_prewarmed_vfx_texture(res_path)
 
 static func get_whole_texture() -> Texture2D:
 	if _cached_whole_tex == null:

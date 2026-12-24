@@ -76,17 +76,10 @@ func _physics_process(delta: float) -> void:
 static func get_truck_vfx_texture() -> Texture2D:
 	if _cached_truck_tex != null:
 		return _cached_truck_tex
-	if ResourceLoader.exists(TRUCK_VFX_TEXTURE_PATH):
-		var loaded: Resource = ResourceLoader.load(TRUCK_VFX_TEXTURE_PATH)
-		if loaded is Texture2D:
-			_cached_truck_tex = loaded as Texture2D
-			return _cached_truck_tex
-	var abs_p: String = ProjectSettings.globalize_path(TRUCK_VFX_TEXTURE_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_truck_tex = ImageTexture.create_from_image(img)
-			return _cached_truck_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(TRUCK_VFX_TEXTURE_PATH)
+	if prewarmed != null:
+		_cached_truck_tex = prewarmed
+		return _cached_truck_tex
 	_cached_truck_tex = PlaceholderArt.resolve_card_art(&"W04", 1, null, null)
 	return _cached_truck_tex
 

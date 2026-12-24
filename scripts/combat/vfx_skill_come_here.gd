@@ -27,17 +27,10 @@ signal detonated(world_pos: Vector2, pulled_count: int, blast_hits: int)
 static func get_actor_vfx_texture() -> Texture2D:
 	if _cached_actor_tex != null:
 		return _cached_actor_tex
-	if ResourceLoader.exists(ACTOR_VFX_PATH):
-		var loaded: Resource = ResourceLoader.load(ACTOR_VFX_PATH)
-		if loaded is Texture2D:
-			_cached_actor_tex = loaded as Texture2D
-			return _cached_actor_tex
-	var abs_p: String = ProjectSettings.globalize_path(ACTOR_VFX_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_actor_tex = ImageTexture.create_from_image(img)
-			return _cached_actor_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(ACTOR_VFX_PATH)
+	if prewarmed != null:
+		_cached_actor_tex = prewarmed
+		return _cached_actor_tex
 	_cached_actor_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
 	return _cached_actor_tex
 

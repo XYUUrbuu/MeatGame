@@ -24,17 +24,10 @@ static var _cached_runner_tex: Texture2D = null
 static func get_runner_vfx_texture() -> Texture2D:
 	if _cached_runner_tex != null:
 		return _cached_runner_tex
-	if ResourceLoader.exists(RUNNER_VFX_PATH):
-		var loaded: Resource = ResourceLoader.load(RUNNER_VFX_PATH)
-		if loaded is Texture2D:
-			_cached_runner_tex = loaded as Texture2D
-			return _cached_runner_tex
-	var abs_p: String = ProjectSettings.globalize_path(RUNNER_VFX_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_runner_tex = ImageTexture.create_from_image(img)
-			return _cached_runner_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(RUNNER_VFX_PATH)
+	if prewarmed != null:
+		_cached_runner_tex = prewarmed
+		return _cached_runner_tex
 	_cached_runner_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
 	return _cached_runner_tex
 

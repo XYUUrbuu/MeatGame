@@ -20,17 +20,10 @@ var _is_super_crit: bool = false
 static func get_cat_cutout_texture() -> Texture2D:
 	if _cached_cat_tex != null:
 		return _cached_cat_tex
-	if ResourceLoader.exists(CAT_CUTOUT_PATH):
-		var loaded: Resource = ResourceLoader.load(CAT_CUTOUT_PATH)
-		if loaded is Texture2D:
-			_cached_cat_tex = loaded as Texture2D
-			return _cached_cat_tex
-	var abs_path: String = ProjectSettings.globalize_path(CAT_CUTOUT_PATH)
-	if FileAccess.file_exists(abs_path):
-		var img: Image = Image.new()
-		if img.load(abs_path) == OK and not img.is_empty():
-			_cached_cat_tex = ImageTexture.create_from_image(img)
-			return _cached_cat_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(CAT_CUTOUT_PATH)
+	if prewarmed != null:
+		_cached_cat_tex = prewarmed
+		return _cached_cat_tex
 	_cached_cat_tex = PlaceholderArt.resolve_card_art(&"R19", 1, null, null)
 	return _cached_cat_tex
 

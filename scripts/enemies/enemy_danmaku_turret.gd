@@ -9,7 +9,7 @@ const WINDUP_DURATION_SEC: float = 0.45
 const FIRE_COOLDOWN_SEC: float = 2.10
 const BULLET_SPEED_PX: float = 295.0
 const BULLET_RADIUS_PX: float = 9.0
-const BULLET_DAMAGE: float = 18.0
+const BULLET_DAMAGE: float = 11.0
 const BULLET_LIFETIME_SEC: float = 6.5
 const SPREAD_STEP_RAD: float = 0.24
 
@@ -80,7 +80,7 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 			if _state_timer <= 0.00001:
 				_fire_spread_volley()
 				state = BehaviorState.COOLDOWN
-				_state_timer = FIRE_COOLDOWN_SEC
+				_state_timer = FIRE_COOLDOWN_SEC * ability_cooldown_multiplier
 				trigger_squash(Vector2(0.84, 1.18))
 				queue_redraw()
 
@@ -109,7 +109,10 @@ func _fire_spread_volley() -> void:
 	)
 	var base_angle: float = locked_aim_dir.angle()
 	var offsets: Array[float] = [-SPREAD_STEP_RAD, 0.0, SPREAD_STEP_RAD]
+	var bullet_dmg: float = maxf(BULLET_DAMAGE * ranged_damage_multiplier, 1.0)
 	for offset_rad: float in offsets:
+		if not WaveDirector.can_spawn_ordinary_enemy_bullet(container):
+			break
 		var node: Node = PoolManager.acquire(PoolManager.KEY_ENEMY_HAZARD, container)
 		if not (node is HazardBase):
 			continue
@@ -118,7 +121,7 @@ func _fire_spread_volley() -> void:
 		hazard.visible = true
 		hazard.is_contact_hazard = false
 		hazard.global_position = global_position + shot_dir * (hit_radius_px + 8.0)
-		hazard.configure(false, BULLET_DAMAGE, &"enemy_danmaku_turret", shot_dir * (BULLET_SPEED_PX * projectile_speed_multiplier), BULLET_RADIUS_PX, BULLET_LIFETIME_SEC)
+		hazard.configure(false, bullet_dmg, &"enemy_danmaku_turret", shot_dir * (BULLET_SPEED_PX * projectile_speed_multiplier), BULLET_RADIUS_PX, BULLET_LIFETIME_SEC)
 		_shots_fired_total += 1
 
 func _resolve_hazards_container() -> Node:

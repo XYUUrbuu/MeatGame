@@ -210,7 +210,7 @@ func _test_dash_buffer_and_feedback() -> void:
 
 func _test_weapons_and_vfx() -> void:
 	_expect_eq(_W01_DATA.id, &"W01", "W01 资源 ID 应为 W01")
-	_expect_approx(_W01_DATA.base_damage, 28.0, 0.001, "W01 基础伤害应为 28")
+	_expect_approx(_W01_DATA.base_damage, 34.0, 0.001, "W01 基础伤害应为 34")
 	_expect_approx(_W01_DATA.base_cooldown, 0.90, 0.001, "W01 基础冷却应为 0.90s")
 	_expect_approx(_W01_DATA.range_px, 140.0, 0.001, "W01 范围应为 140px")
 	_expect_eq(_W02_DATA.id, &"W02", "W02 资源 ID 应为 W02")
@@ -249,9 +249,9 @@ func _test_weapons_and_vfx() -> void:
 	EventBus.weapon_cast.connect(on_cast)
 	weapons.crit_sword_wave_spawned.connect(on_wave)
 
-	# W01 普通斩击：命中近处史莱姆扣 28、远处不受伤、触发 0.07s 受击闪白与局部顿帧（不改全局 Engine.time_scale）
+	# W01 普通斩击：命中近处史莱姆扣 34、远处不受伤、触发 0.07s 受击闪白与局部顿帧（不改全局 Engine.time_scale）
 	_expect(weapons.fire_weapon_now(&"W01", 0.99, 0.99, [slime_near, slime_far], true), "W01 普通挥斩应成功")
-	_expect_approx(slime_near.current_hp, 172.0, 0.01, "W01 普通斩击应扣血 28（200 -> 172）")
+	_expect_approx(slime_near.current_hp, 166.0, 0.01, "W01 普通斩击应扣血 34（200 -> 166）")
 	_expect_approx(slime_far.current_hp, 200.0, 0.01, "W01 超出 140px 的目标不应被直接挥斩命中")
 	_expect_eq(spawned_waves.size(), 0, "W01 未暴击时不应派生穿透剑气")
 	_expect_eq(cast_ids.size(), 1, "W01 释放应发射 EventBus.weapon_cast")
@@ -275,7 +275,7 @@ func _test_weapons_and_vfx() -> void:
 	player.graze_system.focus_buff_remaining = GrazeSystem.FOCUS_BUFF_DURATION_SEC
 	_expect(weapons.fire_weapon_now(&"W01", 0.45, 0.99, [slime_near, slime_far], true), "携带擦弹专注 Buff 挥斩应成功")
 	_expect_approx(player.graze_system.get_active_focus_crit_bonus(), 0.0, 0.001, "挥斩后应消费掉【擦弹专注】Buff")
-	_expect_approx(slime_near.current_hp, 130.0, 0.01, "W01 暴击应扣血 42（172 -> 130）")
+	_expect_approx(slime_near.current_hp, 115.0, 0.01, "W01 暴击应扣血 51（166 -> 115）")
 	_expect_eq(spawned_waves.size(), 1, "W01 暴击必须额外发射 1 道穿透剑气")
 
 	if spawned_waves.size() == 1:
@@ -286,8 +286,8 @@ func _test_weapons_and_vfx() -> void:
 		for _s: int in range(25):
 			wave_hits += wave.step_projectile(0.02, [slime_near, slime_far], true)
 		_expect_eq(wave_hits, 2, "暴击剑气必须穿透并依次命中前后两只史莱姆")
-		_expect_approx(slime_near.current_hp, 109.0, 0.01, "近处史莱姆应再受 21 点剑气派生伤害")
-		_expect_approx(slime_far.current_hp, 179.0, 0.01, "远处史莱姆应受 21 点剑气穿透伤害")
+		_expect_approx(slime_near.current_hp, 89.5, 0.01, "近处史莱姆应再受 25.5 点剑气派生伤害")
+		_expect_approx(slime_far.current_hp, 174.5, 0.01, "远处史莱姆应受 25.5 点剑气穿透伤害")
 
 	# W02 发射池化 RGB 键帽弹道，命中扣除 11 点并回收回对象池
 	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
@@ -307,7 +307,7 @@ func _test_weapons_and_vfx() -> void:
 			if smg_hits > 0:
 				break
 		_expect_eq(smg_hits, 1, "W02 键帽应准确命中目标")
-		_expect_approx(slime_near.current_hp, 98.0, 0.01, "W02 普通命中应扣血 11（109 -> 98）")
+		_expect_approx(slime_near.current_hp, 78.5, 0.01, "W02 普通命中应扣血 11（89.5 -> 78.5）")
 		_expect_eq(PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE), 0, "非穿透键帽命中后必须立即回收到 PoolManager")
 
 	EventBus.weapon_cast.disconnect(on_cast)

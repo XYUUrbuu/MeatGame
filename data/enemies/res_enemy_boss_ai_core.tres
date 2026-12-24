@@ -7,7 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"boss_ai_core"
 is_elite = true
-max_hp = 16800.0
+max_hp = 17200.0
 move_speed = 90.0
 contact_damage = 44.0
 exp_value = 220

@@ -8,10 +8,12 @@ extends CanvasLayer
 const FRAME_LAYER_INDEX: int = 18
 const PARALLAX_MAX_X: float = 26.0
 const PARALLAX_MAX_Y: float = 18.0
+const _REDRAW_INTERVAL_SEC: float = 0.042
 
 var _player: Node2D = null
 var _canvas: Control = null
 var _phase: float = 0.0
+var _redraw_accum: float = 0.0
 var _parallax_offset: Vector2 = Vector2.ZERO
 var _last_stage: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
 
@@ -36,6 +38,7 @@ func setup(p_player: Node2D) -> void:
 func refresh_stage() -> void:
 	_last_stage = RunConfig.sanitize_selected_stage()
 	_parallax_offset = Vector2.ZERO
+	_redraw_accum = 0.0
 	if _canvas != null:
 		_canvas.queue_redraw()
 
@@ -76,7 +79,10 @@ func step_frame(combat_delta: float) -> void:
 		_parallax_offset = _parallax_offset.lerp(Vector2(target_px, target_py), w)
 
 	if _canvas != null:
-		_canvas.queue_redraw()
+		_redraw_accum += dt
+		if _redraw_accum >= _REDRAW_INTERVAL_SEC:
+			_redraw_accum = 0.0
+			_canvas.queue_redraw()
 
 func _on_canvas_draw() -> void:
 	if _canvas == null:

@@ -1,6 +1,6 @@
 class_name EnemyBossAICore
 extends EnemyBase
-## 第二关终局 Boss & Boss Rush 二审王：《AI 降本增效核心》
+## 第二关终局 Boss：《AI 降本增效核心》
 ##
 ## 两阶段（<=50% HP 进入 P2 过载）三大独特超算机制：
 ## - 招式 A（全图防火墙网格封锁）：以主角为中心展开横纵交错的霓虹激光走廊网格（留出清晰安全方格），0.90s 扫瞄预警后瞬爆；
@@ -83,7 +83,7 @@ var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
-	max_hp = 16800.0
+	max_hp = 17200.0
 	move_speed = 90.0
 	contact_damage = 44.0
 	hit_radius_px = 54.0

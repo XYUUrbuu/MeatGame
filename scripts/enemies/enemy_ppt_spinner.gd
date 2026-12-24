@@ -9,7 +9,7 @@ const WINDUP_DURATION_SEC: float = 0.45
 const FIRE_COOLDOWN_SEC: float = 2.15
 const BOOMERANG_SPEED_PX: float = 340.0
 const BOOMERANG_OUTBOUND_PX: float = 380.0
-const BOOMERANG_DAMAGE: float = 17.5
+const BOOMERANG_DAMAGE: float = 12.0
 
 enum BehaviorState {
 	REPOSITION = 0,
@@ -99,11 +99,11 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 
 func _throw_pie_boomerang() -> void:
 	var container: Node = _resolve_hazards_container()
-	if container == null:
+	if container == null or not WaveDirector.can_spawn_ordinary_enemy_bullet(container):
 		return
 	var boomerang: PptBoomerangHazard = PptBoomerangHazard.new()
 	container.add_child(boomerang)
-	var dmg: float = maxf(BOOMERANG_DAMAGE * (contact_damage / 9.0), BOOMERANG_DAMAGE)
+	var dmg: float = maxf(BOOMERANG_DAMAGE * ranged_damage_multiplier, 1.0)
 	boomerang.configure_boomerang(
 		global_position + locked_aim_dir * (hit_radius_px + 10.0),
 		locked_aim_dir,

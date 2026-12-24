@@ -55,8 +55,7 @@ func _ready() -> void:
 		contact_hazard.damage = 0.0
 		contact_hazard.monitorable = false
 		contact_hazard.monitoring = false
-	if ResourceLoader.exists(_CHEST_TEX_PATH):
-		_chest_tex = load(_CHEST_TEX_PATH) as Texture2D
+	_chest_tex = PlaceholderArt.get_prewarmed_vfx_texture(_CHEST_TEX_PATH)
 	z_index = ENEMY_Z_INDEX + 4
 	queue_redraw()
 

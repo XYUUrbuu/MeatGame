@@ -239,18 +239,23 @@ func setup(
 	_emit_xp_changed()
 	build_changed.emit()
 
-## 从 res://data/ 加载默认测试期武器池与遗物池。
+static var _cached_default_weapons: Array[WeaponData] = []
+static var _cached_default_relics: Array[RelicData] = []
+
+## 从 res://data/ 加载默认测试期武器池与遗物池（静态缓存，全会话仅首次读取磁盘一次）。
 func load_default_pools() -> void:
-	_weapon_pool.clear()
-	_relic_pool.clear()
-	for path: String in DEFAULT_WEAPON_PATHS:
-		var res: Resource = ResourceLoader.load(path)
-		if res is WeaponData:
-			_weapon_pool.append(res as WeaponData)
-	for path: String in DEFAULT_RELIC_PATHS:
-		var res: Resource = ResourceLoader.load(path)
-		if res is RelicData:
-			_relic_pool.append(res as RelicData)
+	if _cached_default_weapons.is_empty():
+		for path: String in DEFAULT_WEAPON_PATHS:
+			var res: Resource = ResourceLoader.load(path)
+			if res is WeaponData:
+				_cached_default_weapons.append(res as WeaponData)
+	if _cached_default_relics.is_empty():
+		for path: String in DEFAULT_RELIC_PATHS:
+			var res: Resource = ResourceLoader.load(path)
+			if res is RelicData:
+				_cached_default_relics.append(res as RelicData)
+	_weapon_pool = _cached_default_weapons.duplicate()
+	_relic_pool = _cached_default_relics.duplicate()
 
 ## 显式注入自定义武器与遗物候选池（便于单元测试或扩展阶段替换）。
 func set_card_pools(weapons: Array[WeaponData], relics: Array[RelicData]) -> void:
@@ -659,16 +664,6 @@ func get_owned_auto_skill_count() -> int:
 ## 查询纯粹武器模式下 R21 连续未出现的保底计数（满 2 次则下一次必出）。
 func get_weapon_pure_r21_miss_streak() -> int:
 	return _weapon_pure_r21_miss_streak
-
-## 连续压入 count 次战前速成构筑 4 选 1 队列（供 Boss Rush 开局快速成型使用）。
-func queue_bonus_drafts(count: int) -> void:
-	var n: int = maxi(count, 0)
-	if n <= 0:
-		return
-	for _i: int in range(n):
-		_pending_level_ups.append(0)
-	if not _is_draft_open and not _pending_level_ups.is_empty():
-		_open_next_draft()
 
 ## 强制激活场上全部活跃经验球高速飞向主角，返回被磁吸的数量。
 func magnetize_all_orbs() -> int:

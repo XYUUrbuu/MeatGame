@@ -7,13 +7,13 @@
 script = ExtResource("1_wpn")
 id = &"W03"
 archetype = 2
-base_damage = 24.0
+base_damage = 32.0
 base_cooldown = 1.4
-range_px = 170.0
+range_px = 195.0
 max_level = 5
 tags = Array[StringName]([&"martial", &"aura"])
 evolution_key_relic_id = &"R03"
 evolved_weapon_data = ExtResource("2_evo")
 display_name = "物理超度木鱼"
-description_bbcode = "周期敲击释放半径 [color=#4dff88]170px[/color] 的青金功德光环脉冲，对周围全部敌人造成 [color=#4dff88]24[/color] 点范围伤害与轻微击退，并弹跳“功德+1”。"
+description_bbcode = "周期敲击释放半径 [color=#4dff88]195px[/color] 的青金功德光环脉冲，对周围全部敌人造成 [color=#4dff88]32[/color] 点范围伤害与轻微击退，并弹跳“功德+1”。"
 evolution_preview = "Lv.5 配合【功德+1 (R03)】超进化为「赛博功德钟 · 物理大超度」，每第 3 敲触发清弹回血大钟震！"

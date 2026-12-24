@@ -324,9 +324,9 @@ func _populate_enemies() -> void:
 		{
 			"id": &"boss_ddl",
 			"name": "终极甲方 · DDL 裁决机",
-			"role": "Boss Rush 首领",
+			"role": "隐藏考核 Boss",
 			"tex": PlaceholderArtEnemiesExt.get_boss_ddl_texture(),
-			"bio": "年终述职一审大 Boss：正弦波浪 KPI 弹幕墙、截稿倒计时收缩逃生牢笼、以及预判封路的「改！」批注印章连环轰炸。",
+			"bio": "经典初代甲方大 Boss：正弦波浪 KPI 弹幕墙、截稿倒计时收缩逃生牢笼、以及预判封路的「改！」批注印章连环轰炸。",
 			"accent": Color(1.0, 0.22, 0.62, 1.0),
 		},
 	]

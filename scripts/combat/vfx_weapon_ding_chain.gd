@@ -12,7 +12,7 @@ const POPUP_RANGE_PX: float = 480.0
 const POPUP_RANGE_EVO_PX: float = 560.0
 const POPUP_DURATION_SEC: float = 0.60
 const POPUP_STAGGER_SEC: float = 0.055
-const BOUNCE_DAMAGE_GROWTH: float = 0.12
+const BOUNCE_DAMAGE_GROWTH: float = 0.08
 const VULN_MULTIPLIER: float = 1.15
 const VULN_DURATION_SEC: float = 2.5
 const WEB_DURATION_SEC: float = 2.6
@@ -60,17 +60,10 @@ var _use_override_enemies: bool = false
 static func get_ding_vfx_texture() -> Texture2D:
 	if _cached_ding_tex != null:
 		return _cached_ding_tex
-	if ResourceLoader.exists(DING_VFX_PATH):
-		var loaded: Resource = ResourceLoader.load(DING_VFX_PATH)
-		if loaded is Texture2D:
-			_cached_ding_tex = loaded as Texture2D
-			return _cached_ding_tex
-	var abs_p: String = ProjectSettings.globalize_path(DING_VFX_PATH)
-	if FileAccess.file_exists(abs_p):
-		var img: Image = Image.new()
-		if img.load(abs_p) == OK and not img.is_empty():
-			_cached_ding_tex = ImageTexture.create_from_image(img)
-			return _cached_ding_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(DING_VFX_PATH)
+	if prewarmed != null:
+		_cached_ding_tex = prewarmed
+		return _cached_ding_tex
 	return null
 
 func configure(

@@ -1,13 +1,18 @@
 extends Node
-## 阶段十二深度手感与数值重构验收套件（4 组核心用例）：
-## 1. 四角色差异化专属大招（独立 ULT_* ID 计入 RunState.damage_by_source、各自机制效果、22s CD、2s 锁定与 Boss ≤8% 上限）；
+## 阶段十二深度手感、平衡性与模式重构验收套件（4 组核心用例）：
+## 1. 四角色差异化专属大招 + Boss 9% 单重上限 + 豁免 Boss 单击 6% 二次折减校验；
 ## 2. 纯粹武器模式（WEAPON_PURE）每次 4 选 1 保底 ≥2 张武器/超武卡 + R21 连续 2 次未出第 3 次硬保底 + 武器升级 12% 回血与 140px 清弹补偿；
-## 3. 普通模式开局 0–45 秒刷怪软封顶（0–20s ≤28 / 20–45s ≤45 / 45s+ 恢复 150）与 0.65× 接触伤害过渡系数 + 纹理与对象池初始化预热；
-## 4. Boss Rush 三图三王不重复配置与 Boss 防秒杀新阻尼参数校验。
+## 3. 开局 0–45s 刷怪软封顶 + 前 30s 远程射手降频/限占比/弹幕数量软封顶（0–30s ≤20、30–60s ≤45）+ 前 45s 接触/弹幕双衰减 + 武器梯队与贴图预热；
+## 4. Boss Rush 彻底移除 + 旧配置/旧存档安全归一化回 NORMAL + 三关 Boss 血量严格递增（13800 → 17200 → 21500）。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
+const _LOADOUT_SCENE: PackedScene = preload("res://scenes/ui/loadout_select_screen.tscn")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _SLIME_DATA: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
+const _TURRET_DATA: EnemyData = preload("res://data/enemies/res_enemy_danmaku_turret.tres")
+const _W01_DATA: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
+const _W03_DATA: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
+const _W05_DATA: WeaponData = preload("res://data/weapons/res_wpn_w05_ding_chain.tres")
 const _TMP_SAVE_PATH: String = "user://test_stage12_modes_ultimates_tmp.json"
 const _LOG_MODULE: String = "TestStage12"
 
@@ -15,15 +20,15 @@ var _passed: int = 0
 var _failed: int = 0
 
 func _ready() -> void:
-	Log.info(_LOG_MODULE, "========== 开始执行 Stage 12（三大模式重构 / 四角色专属大招 / 预热防卡顿）验收 ==========")
+	Log.info(_LOG_MODULE, "========== 开始执行 Stage 12（去 Boss Rush / Boss 血量阶梯 / 弹幕控制 / 四角色大招豁免 / 预热防卡顿）验收 ==========")
 	var prev_path: String = SaveManager.get_save_path()
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("Four_Character_Unique_Ultimates_And_Boss_Cap", _test_four_character_ultimates)
+	await _run_case("Four_Character_Unique_Ultimates_And_SingleCap_Exempt", _test_four_character_ultimates)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
-	await _run_case("Early_0_45s_Curve_And_Asset_Pool_Prewarm", _test_early_curve_and_prewarm)
-	await _run_case("Boss_Rush_Three_Maps_Three_Kings_And_Damping_Values", _test_boss_rush_specs_and_damping)
+	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
+	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
 
 	_reset_globals()
 	var abs_p: String = ProjectSettings.globalize_path(_TMP_SAVE_PATH)
@@ -70,6 +75,9 @@ func _dispose_node(node: Node) -> void:
 	await get_tree().process_frame
 
 func _test_four_character_ultimates() -> String:
+	if not is_equal_approx(UltimateController.BOSS_ULT_MAX_HP_RATIO, 0.09):
+		return "BOSS_ULT_MAX_HP_RATIO 应为 0.09，实际 %.3f" % UltimateController.BOSS_ULT_MAX_HP_RATIO
+
 	var cases: Array[Dictionary] = [
 		{"cid": RunConfig.CharacterId.LIN_JIABAN, "ult_id": &"ULT_LIN_JIABAN", "char_key": &"lin_jiaban"},
 		{"cid": RunConfig.CharacterId.JUAN_AQIANG, "ult_id": &"ULT_JUAN_AQIANG", "char_key": &"juan_aqiang"},
@@ -97,7 +105,7 @@ func _test_four_character_ultimates() -> String:
 		wd.enabled = false
 		wc.bonus_damage_multiplier = 40.0
 
-		# 放 1 只 Boss（用于检验 ≤8% 伤害上限、破韧与易伤）与 1 只高血量普通史莱姆
+		# 放 1 只 Boss（用于检验 ≤9% 单重上限 + 豁免 6% single_cap 二次折减、破韧与易伤）与 1 只高血量普通史莱姆
 		var boss: EnemyBase = wd.force_spawn_boss()
 		boss.global_position = player.global_position + Vector2(220.0, 0.0)
 		boss.set_boss_entrance_armor_timer(0.0)
@@ -146,11 +154,15 @@ func _test_four_character_ultimates() -> String:
 		if cid == RunConfig.CharacterId.LIN_JIABAN:
 			if boss.stagger_current <= boss_stagger_before + 100.0 and not boss.is_stagger_broken():
 				specific_err = "林加班大招未施加高额破韧失衡 (before=%.1f, after=%.1f)" % [boss_stagger_before, boss.stagger_current]
+			elif boss_loss_ratio < 0.082:
+				specific_err = "林加班大招疑似被 Boss 单击 6%% 二次折减压低，实伤占比应接近 9%% (ratio=%.3f)" % boss_loss_ratio
 		elif cid == RunConfig.CharacterId.JUAN_AQIANG:
 			if player.vent_speed_multiplier < 1.25 or wc.get_temp_attack_speed_cooldown_multiplier() > 0.80:
 				specific_err = "卷王阿强大招未施加 4s 移速/攻速爆发 (spd_m=%.2f, atk_cd_m=%.2f)" % [
 					player.vent_speed_multiplier, wc.get_temp_attack_speed_cooldown_multiplier()
 				]
+			elif boss_loss_ratio < 0.082:
+				specific_err = "卷王阿强大招疑似被 Boss 二次折减压低 (ratio=%.3f)" % boss_loss_ratio
 		elif cid == RunConfig.CharacterId.CYBER_MONK:
 			var expected_heal: float = player.max_hp * UltimateController.MONK_HEAL_RATIO
 			if impact_cleared[0] < 2:
@@ -159,6 +171,8 @@ func _test_four_character_ultimates() -> String:
 				specific_err = "赛博禅师大招未回复 15%% 生命并赋予护盾 (heal=%.1f/%.1f, shield=%.1f)" % [
 					player.current_hp - hp_before, expected_heal, player.get_temp_shield_hp()
 				]
+			elif boss_loss_ratio < 0.082:
+				specific_err = "赛博禅师大招疑似被 Boss 单击 6%% 二次折减压低 (ratio=%.3f)" % boss_loss_ratio
 		elif cid == RunConfig.CharacterId.JU_FUFU:
 			if slime.get_vulnerability_multiplier() < 1.30 or slime.get_vulnerability_remaining() < 4.5:
 				specific_err = "橘福福大招未赋予 5s 易伤标记 (mult=%.2f, rem=%.1f)" % [
@@ -166,6 +180,8 @@ func _test_four_character_ultimates() -> String:
 				]
 			elif boss.get_vulnerability_multiplier() > EnemyBase.BOSS_VULN_CAP + 0.01:
 				specific_err = "橘福福大招对 Boss 易伤超出上限 (mult=%.2f)" % boss.get_vulnerability_multiplier()
+			elif boss_loss_ratio < 0.082:
+				specific_err = "橘福福大招疑似被 Boss 二次折减压低 (ratio=%.3f)" % boss_loss_ratio
 
 		await _dispose_node(arena)
 
@@ -177,8 +193,8 @@ func _test_four_character_ultimates() -> String:
 			return "角色 %s 专属大招伤害来源 ID 未独立写入 damage_by_source (dmg=%.1f, lin_leaked=%s)" % [
 				String(want_ult_id), recorded_dmg, str(lin_leaked)
 			]
-		if boss_loss_ratio > UltimateController.BOSS_ULT_MAX_HP_RATIO + 0.02:
-			return "角色 %s 大招对 Boss 伤害超出上限保护 (ratio=%.3f)" % [String(want_ult_id), boss_loss_ratio]
+		if boss_loss_ratio > UltimateController.BOSS_ULT_MAX_HP_RATIO + 0.01:
+			return "角色 %s 大招对 Boss 伤害超出 9%% 上限保护 (ratio=%.3f)" % [String(want_ult_id), boss_loss_ratio]
 		if not specific_err.is_empty():
 			return specific_err
 	return ""
@@ -196,7 +212,6 @@ func _test_weapon_pure_pity_and_sustain() -> String:
 	wd.enabled = false
 	lum.set_rng_seed(987654)
 
-	# 1. 验证连续 24 轮 4 选 1 抽卡：每轮均强制保底 ≥2 张武器/超武卡，且 R21 绝不连续 3 次缺席
 	var max_r21_gap: int = 0
 	var cur_r21_gap: int = 0
 	var min_wpn_cards: int = 99
@@ -216,7 +231,6 @@ func _test_weapon_pure_pity_and_sustain() -> String:
 			cur_r21_gap += 1
 			max_r21_gap = maxi(max_r21_gap, cur_r21_gap)
 
-	# 2. 验证纯粹武器模式下升级武器附带 12% Max HP 回血 + 清除 140px 内普通敌方弹幕（260px 外保留）
 	var near_bullet: HazardBase = HazardBase.new()
 	near_bullet.configure(false, 10.0, &"wp_near", Vector2.ZERO, 10.0, 10.0)
 	near_bullet.global_position = player.global_position + Vector2(100.0, 0.0)
@@ -255,64 +269,150 @@ func _test_weapon_pure_pity_and_sustain() -> String:
 		]
 	return ""
 
-func _test_early_curve_and_prewarm() -> String:
+func _test_early_danmaku_balance_and_prewarm() -> String:
+	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	var rs: RunState = arena.call(&"get_run_state") as RunState
+	var hazards_box: Node2D = arena.get_node("HazardsContainer") as Node2D
 	wd.enabled = false
 
-	# 1. 验证开局 0–45s 软封顶曲线（0–20s ≤28，20–45s ≤45，45s+ 恢复完整上限 150）
+	# 1. 验证开局 0–45s 同屏敌人数软封顶与接触伤害 0.65×
 	rs.elapsed_sec = 8.0
+	wd._sync_static_combat_clock()
 	var cap_8s: int = wd.get_runtime_max_live_enemies()
 	var e_early: EnemyBase = wd.spawn_enemy_data(_SLIME_DATA, Vector2(260.0, 0.0))
 	var dmg_early: float = e_early.contact_damage if e_early != null else 0.0
 
-	rs.elapsed_sec = 32.0
-	var cap_32s: int = wd.get_runtime_max_live_enemies()
+	# 2. 验证前 30s 远程炮台射击冷却 ×1.45、前 45s 弹幕伤害 ×0.60 且同屏敌弹软封顶 ≤20 颗
+	var early_turrets: Array[EnemyDanmakuTurret] = []
+	for ti: int in range(10):
+		var t_node: EnemyDanmakuTurret = wd.spawn_enemy_data(_TURRET_DATA, Vector2(-300.0 + float(ti) * 40.0, 180.0)) as EnemyDanmakuTurret
+		if t_node != null:
+			early_turrets.append(t_node)
+	var early_cd_mult: float = early_turrets[0].ability_cooldown_multiplier if not early_turrets.is_empty() else 0.0
+	var early_ranged_mult: float = early_turrets[0].ranged_damage_multiplier if not early_turrets.is_empty() else 0.0
+	for t_node: EnemyDanmakuTurret in early_turrets:
+		t_node._fire_spread_volley()
+	var bullets_30s: int = WaveDirector.count_active_ordinary_enemy_bullets(hazards_box)
+	var first_early_bullet_dmg: float = 0.0
+	for h_child: Node in hazards_box.get_children():
+		if h_child is HazardBase and (h_child as CanvasItem).visible and not (h_child as HazardBase).is_boss:
+			first_early_bullet_dmg = (h_child as HazardBase).damage
+			break
 
+	# 3. 推进到 38s 验证 30–60s 同屏敌弹软封顶 ≤45 颗
+	rs.elapsed_sec = 38.0
+	wd._sync_static_combat_clock()
+	var cap_38s: int = wd.get_runtime_max_live_enemies()
+	for _volley: int in range(2):
+		for t_node: EnemyDanmakuTurret in early_turrets:
+			t_node._fire_spread_volley()
+	var bullets_60s: int = WaveDirector.count_active_ordinary_enemy_bullets(hazards_box)
+
+	# 4. 推进到 52s 验证 45s+ 接触伤害与完整上限恢复
 	rs.elapsed_sec = 52.0
+	wd._sync_static_combat_clock()
 	var cap_52s: int = wd.get_runtime_max_live_enemies()
 	var e_late: EnemyBase = wd.spawn_enemy_data(_SLIME_DATA, Vector2(-260.0, 0.0))
 	var dmg_late: float = e_late.contact_damage if e_late != null else 0.0
 
-	# 2. 验证高频透明抠图纹理与常规敌人对象池已在竞技场初始化时完成预热
+	# 5. 验证武器梯队再平衡与高频纹理/对象池预热
+	var weapon_tier_ok: bool = (
+		is_equal_approx(_W01_DATA.base_damage, 34.0)
+		and is_equal_approx(_W03_DATA.base_damage, 32.0)
+		and is_equal_approx(_W03_DATA.range_px, 195.0)
+		and is_equal_approx(_W05_DATA.base_cooldown, 2.05)
+		and is_equal_approx(WeaponDingChainEntity.BOUNCE_DAMAGE_GROWTH, 0.08)
+	)
 	var prewarmed_ok: bool = bool(arena.call(&"is_assets_prewarmed")) and PlaceholderArt.is_common_textures_prewarmed()
 	var slime_pool_ready: bool = PoolManager.has_pool(WaveDirector.get_enemy_pool_key(&"slime"))
-	var warrior_pool_ready: bool = PoolManager.has_pool(WaveDirector.get_enemy_pool_key(&"keyboard_warrior"))
 	var vfx_tex_ok: bool = PlaceholderArt.get_prewarmed_vfx_texture("res://assets/art/vfx_s17_daipai.png") != null
 	await _dispose_node(arena)
 
-	if cap_8s > 28 or cap_32s > 45 or cap_52s != WaveDirector.DEFAULT_MAX_LIVE_ENEMIES:
-		return "开局 0–45s 同屏敌人软封顶曲线异常 (8s=%d, 32s=%d, 52s=%d)" % [cap_8s, cap_32s, cap_52s]
+	if cap_8s > 28 or cap_38s > 45 or cap_52s != WaveDirector.DEFAULT_MAX_LIVE_ENEMIES:
+		return "开局 0–45s 同屏敌人软封顶曲线异常 (8s=%d, 38s=%d, 52s=%d)" % [cap_8s, cap_38s, cap_52s]
 	if dmg_early <= 0.0 or dmg_late <= 0.0 or dmg_early >= dmg_late * 0.72:
 		return "开局前 45s 普通怪 0.65× 接触伤害过渡系数未生效 (early=%.2f, late=%.2f)" % [dmg_early, dmg_late]
-	if not prewarmed_ok or not slime_pool_ready or not warrior_pool_ready or not vfx_tex_ok:
-		return "竞技场初始化纹理与敌人对象池预热未就绪 (tex=%s, slime=%s, warrior=%s, vfx=%s)" % [
-			str(prewarmed_ok), str(slime_pool_ready), str(warrior_pool_ready), str(vfx_tex_ok)
+	if early_cd_mult < 1.44 or early_ranged_mult > 0.68 or first_early_bullet_dmg <= 0.0 or first_early_bullet_dmg > 8.0:
+		return "开局前 30–45s 远程射手冷却或弹幕伤害衰减异常 (cd_m=%.2f, ranged_m=%.2f, bullet_dmg=%.2f)" % [
+			early_cd_mult, early_ranged_mult, first_early_bullet_dmg
+		]
+	if bullets_30s > 20 or bullets_30s < 18 or bullets_60s > 45 or bullets_60s <= 20:
+		return "前 0–60s 同屏普通敌弹软封顶异常 (0-30s=%d/20, 30-60s=%d/45)" % [bullets_30s, bullets_60s]
+	if not weapon_tier_ok:
+		return "W01/W03/W05 武器梯队平衡数值异常"
+	if not prewarmed_ok or not slime_pool_ready or not vfx_tex_ok:
+		return "竞技场初始化纹理与敌人对象池预热未就绪 (tex=%s, slime=%s, vfx=%s)" % [
+			str(prewarmed_ok), str(slime_pool_ready), str(vfx_tex_ok)
 		]
 	return ""
 
-func _test_boss_rush_specs_and_damping() -> String:
-	var s1: Dictionary = RunConfig.get_boss_rush_round_spec(1)
-	var s2: Dictionary = RunConfig.get_boss_rush_round_spec(2)
-	var s3: Dictionary = RunConfig.get_boss_rush_round_spec(3)
-	var stg_ok: bool = (
-		int(s1["stage_id"]) == int(RunConfig.StageId.STAGE1_CYBER_OFFICE)
-		and int(s2["stage_id"]) == int(RunConfig.StageId.STAGE2_SERVER_ROOM)
-		and int(s3["stage_id"]) == int(RunConfig.StageId.STAGE3_NEW_YEAR_CITY)
+func _test_boss_rush_removed_and_boss_hp_ladder() -> String:
+	# 1. 验证 Boss Rush 模式与入口已彻底移除，且旧枚举值 2 / "BOSS_RUSH" 安全回退 NORMAL
+	var no_br_enum: bool = not RunConfig.StageMode.has("BOSS_RUSH") and not RunConfig.GameplayMode.has("BOSS_RUSH")
+	var san_int: bool = RunConfig.sanitize_mode_value(2) == RunConfig.StageMode.QUICK_3M
+	var san_str: bool = RunConfig.sanitize_mode_value("BOSS_RUSH") == RunConfig.StageMode.QUICK_3M
+	var san_gm: bool = RunConfig.sanitize_gameplay_mode_value(2) == RunConfig.GameplayMode.NORMAL
+	var has_br_ach: bool = false
+	for item: Dictionary in SaveManager.ACHIEVEMENT_CATALOG:
+		if String(item.get("id", "")) == "boss_rush_clear":
+			has_br_ach = true
+			break
+
+	# 写入含废弃 BOSS_RUSH 字段的旧存档，验证 load_save 不崩溃、不污染且安全归一化回 NORMAL
+	var legacy_payload: Dictionary = {
+		"version": 1,
+		"total_gold": 320,
+		"selected_mode": "BOSS_RUSH",
+		"boss_rush_clears": 4,
+		"best_boss_rush_sec": 142.5,
+		"unlocked_achievements": ["kill_150_run", "boss_rush_clear"],
+	}
+	var f: FileAccess = FileAccess.open(_TMP_SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return "无法创建旧存档测试文件"
+	f.store_string(JSON.stringify(legacy_payload, "\t"))
+	f.close()
+	RunConfig.set_mode(RunConfig.StageMode.WEAPON_PURE)
+	var loaded_ok: bool = SaveManager.load_save()
+	var fallback_normal: bool = (
+		RunConfig.get_gameplay_mode() == RunConfig.GameplayMode.NORMAL
+		and RunConfig.selected_mode == RunConfig.StageMode.QUICK_3M
+		and SaveManager.total_gold == 320
+		and SaveManager.is_achievement_unlocked("kill_150_run")
+		and not SaveManager.is_achievement_unlocked("boss_rush_clear")
 	)
-	var hp_ok: bool = (
-		is_equal_approx(float(s1["hp_mult"]), 1.25)
-		and is_equal_approx(float(s2["hp_mult"]), 1.55)
-		and is_equal_approx(float(s3["hp_mult"]), 1.85)
+
+	var ls: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
+	add_child(ls)
+	var ui_no_br: bool = not ls.has_method(&"get_boss_rush_mode_button") and ls.get_normal_mode_button() != null and ls.get_weapon_pure_mode_button() != null
+	await _dispose_node(ls)
+
+	# 2. 验证三大关卡 Boss 基础血量严格递增（13800 → 17200 → 21500）
+	var d_nailong: EnemyData = load("res://data/enemies/res_enemy_boss_nailong.tres") as EnemyData
+	var d_ai: EnemyData = load("res://data/enemies/res_enemy_boss_ai_core.tres") as EnemyData
+	var d_nian: EnemyData = load("res://data/enemies/res_enemy_boss_nian.tres") as EnemyData
+	var hp1: float = d_nailong.max_hp if d_nailong != null else 0.0
+	var hp2: float = d_ai.max_hp if d_ai != null else 0.0
+	var hp3: float = d_nian.max_hp if d_nian != null else 0.0
+	var ladder_ok: bool = (
+		is_equal_approx(hp1, 13800.0)
+		and is_equal_approx(hp2, 17200.0)
+		and is_equal_approx(hp3, 21500.0)
+		and hp1 < hp2
+		and hp2 < hp3
 	)
-	var damp_ok: bool = (
-		is_equal_approx(EnemyBase.BOSS_ENTRANCE_ARMOR_SEC, 1.2)
-		and is_equal_approx(EnemyBase.BOSS_SINGLE_HIT_SOFT_CAP_RATIO, 0.06)
-		and is_equal_approx(EnemyBase.BOSS_WINDOW_DPS_CAP_RATIO, 0.15)
-		and is_equal_approx(EnemyBase.BOSS_WINDOW_OVERFLOW_MULT, 0.35)
-	)
-	if not stg_ok or not hp_ok or not damp_ok:
-		return "Boss Rush 三图三王配置或 Boss 阻尼参数异常 (stg=%s, hp=%s, damp=%s)" % [str(stg_ok), str(hp_ok), str(damp_ok)]
+
+	if not no_br_enum or not san_int or not san_str or not san_gm or has_br_ach or not ui_no_br:
+		return "Boss Rush 清理或旧值归一化校验失败 (no_enum=%s, san=%s/%s/%s, br_ach=%s, ui=%s)" % [
+			str(no_br_enum), str(san_int), str(san_str), str(san_gm), str(has_br_ach), str(ui_no_br)
+		]
+	if not loaded_ok or not fallback_normal:
+		return "含废弃 BOSS_RUSH 字段的旧存档加载未安全回退 NORMAL (loaded=%s, fallback=%s, mode=%d)" % [
+			str(loaded_ok), str(fallback_normal), int(RunConfig.selected_mode)
+		]
+	if not ladder_ok:
+		return "三大关卡 Boss 基础血量阶梯未呈严格递增 13800→17200→21500 (actual=%.1f, %.1f, %.1f)" % [hp1, hp2, hp3]
 	return ""
