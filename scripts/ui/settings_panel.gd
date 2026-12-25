@@ -5,6 +5,7 @@ extends CanvasLayer
 signal closed()
 
 @onready var root_control: Control = $Root
+@onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var bgm_slider: HSlider = $Root/Center/Panel/VBox/BgmRow/BgmSlider
 @onready var bgm_value_label: Label = $Root/Center/Panel/VBox/BgmRow/BgmValue
 @onready var sfx_slider: HSlider = $Root/Center/Panel/VBox/SfxRow/SfxSlider
@@ -38,6 +39,7 @@ func _ready() -> void:
 	mute_toggle.toggled.connect(_on_mute_toggled)
 	fullscreen_toggle.toggled.connect(_on_fullscreen_toggled)
 	close_button.pressed.connect(hide_settings)
+	_style_settings_ui()
 	_build_gemini_settings_section()
 	if not GeminiDirector.config_changed.is_connected(_sync_gemini_ui):
 		GeminiDirector.config_changed.connect(_sync_gemini_ui)
@@ -94,7 +96,7 @@ func _sync_from_save() -> void:
 		shake_slider.value = shake_pct
 		shake_value_label.text = "%d%%" % int(shake_pct)
 	mute_toggle.button_pressed = SaveManager.muted
-	mute_toggle.text = "已静音" if SaveManager.muted else "已开启"
+	mute_toggle.text = "已静音" if SaveManager.muted else "声音正常"
 	fullscreen_toggle.button_pressed = SaveManager.fullscreen
 	fullscreen_toggle.text = "全屏" if SaveManager.fullscreen else "窗口化"
 	_sync_gemini_ui()
@@ -137,22 +139,26 @@ func _build_gemini_settings_section() -> void:
 
 	_gemini_key_input = LineEdit.new()
 	_gemini_key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gemini_key_input.custom_minimum_size = Vector2(0.0, 36.0)
 	_gemini_key_input.secret = true
 	_gemini_key_input.placeholder_text = "输入 GEMINI_API_KEY（仅存本地 user://）"
 	_gemini_key_input.add_theme_font_size_override(&"font_size", 14)
+	_style_line_edit(_gemini_key_input)
 	key_row.add_child(_gemini_key_input)
 
 	var save_btn: Button = Button.new()
-	save_btn.custom_minimum_size = Vector2(70.0, 34.0)
+	save_btn.custom_minimum_size = Vector2(74.0, 36.0)
 	save_btn.text = "保存"
 	save_btn.add_theme_font_size_override(&"font_size", 14)
+	CyberUITheme.apply_secondary_button(save_btn, CyberUITheme.EMERALD_NEON)
 	save_btn.pressed.connect(_on_gemini_save_key_pressed)
 	key_row.add_child(save_btn)
 
 	var clear_btn: Button = Button.new()
-	clear_btn.custom_minimum_size = Vector2(64.0, 34.0)
+	clear_btn.custom_minimum_size = Vector2(68.0, 36.0)
 	clear_btn.text = "清除"
 	clear_btn.add_theme_font_size_override(&"font_size", 14)
+	CyberUITheme.apply_secondary_button(clear_btn, CyberUITheme.CORAL_NEON)
 	clear_btn.pressed.connect(_on_gemini_clear_key_pressed)
 	key_row.add_child(clear_btn)
 
@@ -168,15 +174,18 @@ func _build_gemini_settings_section() -> void:
 
 	_gemini_model_option = OptionButton.new()
 	_gemini_model_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gemini_model_option.custom_minimum_size = Vector2(0.0, 36.0)
 	for m_name: String in GeminiDirector.AVAILABLE_MODELS:
 		_gemini_model_option.add_item(m_name)
+	_style_option_button(_gemini_model_option)
 	_gemini_model_option.item_selected.connect(_on_gemini_model_selected)
 	model_row.add_child(_gemini_model_option)
 
 	_gemini_test_button = Button.new()
-	_gemini_test_button.custom_minimum_size = Vector2(116.0, 34.0)
+	_gemini_test_button.custom_minimum_size = Vector2(126.0, 36.0)
 	_gemini_test_button.text = "🔗 测试连通性"
 	_gemini_test_button.add_theme_font_size_override(&"font_size", 13)
+	CyberUITheme.apply_secondary_button(_gemini_test_button, CyberUITheme.CYAN_NEON)
 	_gemini_test_button.pressed.connect(_on_gemini_test_pressed)
 	model_row.add_child(_gemini_test_button)
 
@@ -266,12 +275,76 @@ func _on_shake_intensity_changed(value: float) -> void:
 	SaveManager.set_camera_shake_intensity(value / 100.0, true)
 
 func _on_mute_toggled(toggled_on: bool) -> void:
-	mute_toggle.text = "已静音" if toggled_on else "已开启"
+	mute_toggle.text = "已静音" if toggled_on else "声音正常"
 	if _syncing_ui:
 		return
 	SaveManager.set_muted(toggled_on, true)
 	if not toggled_on:
 		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+
+func _style_settings_ui() -> void:
+	if main_panel != null:
+		CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.CYAN_NEON)
+	if close_button != null:
+		CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
+	var sliders: Array[HSlider] = [bgm_slider, sfx_slider, vfx_slider, shake_slider]
+	for sl: HSlider in sliders:
+		if sl == null:
+			continue
+		var track: StyleBoxFlat = StyleBoxFlat.new()
+		track.bg_color = Color(0.11, 0.14, 0.24, 0.96)
+		track.border_color = Color(0.28, 0.62, 0.86, 0.55)
+		track.set_border_width_all(1)
+		track.set_corner_radius_all(4)
+		track.content_margin_top = 4.0
+		track.content_margin_bottom = 4.0
+		var fill: StyleBoxFlat = StyleBoxFlat.new()
+		fill.bg_color = CyberUITheme.CYAN_NEON
+		fill.set_corner_radius_all(4)
+		var fill_hi: StyleBoxFlat = StyleBoxFlat.new()
+		fill_hi.bg_color = CyberUITheme.GOLD_NEON
+		fill_hi.set_corner_radius_all(4)
+		sl.add_theme_stylebox_override(&"slider", track)
+		sl.add_theme_stylebox_override(&"grabber_area", fill)
+		sl.add_theme_stylebox_override(&"grabber_area_highlight", fill_hi)
+
+func _style_line_edit(le: LineEdit) -> void:
+	var normal: StyleBoxFlat = StyleBoxFlat.new()
+	normal.bg_color = Color(0.08, 0.10, 0.18, 0.96)
+	normal.border_color = Color(0.28, 0.68, 0.90, 0.68)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(8)
+	normal.content_margin_left = 10.0
+	normal.content_margin_right = 10.0
+	normal.content_margin_top = 4.0
+	normal.content_margin_bottom = 4.0
+	var focused: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	focused.border_color = CyberUITheme.CYAN_NEON
+	focused.bg_color = Color(0.10, 0.13, 0.24, 0.98)
+	le.add_theme_stylebox_override(&"normal", normal)
+	le.add_theme_stylebox_override(&"focus", focused)
+	le.add_theme_color_override(&"font_color", Color(0.95, 0.98, 1.0, 1.0))
+	le.add_theme_color_override(&"font_placeholder_color", Color(0.56, 0.64, 0.78, 0.80))
+
+func _style_option_button(opt: OptionButton) -> void:
+	var normal: StyleBoxFlat = StyleBoxFlat.new()
+	normal.bg_color = Color(0.08, 0.10, 0.18, 0.96)
+	normal.border_color = Color(0.28, 0.68, 0.90, 0.72)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(8)
+	normal.content_margin_left = 10.0
+	normal.content_margin_right = 10.0
+	normal.content_margin_top = 4.0
+	normal.content_margin_bottom = 4.0
+	var hover: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.12, 0.15, 0.27, 0.98)
+	hover.border_color = CyberUITheme.CYAN_NEON
+	opt.add_theme_stylebox_override(&"normal", normal)
+	opt.add_theme_stylebox_override(&"hover", hover)
+	opt.add_theme_stylebox_override(&"pressed", hover)
+	opt.add_theme_stylebox_override(&"focus", hover)
+	opt.add_theme_color_override(&"font_color", Color(0.94, 0.97, 1.0, 1.0))
+	opt.add_theme_color_override(&"font_hover_color", CyberUITheme.GOLD_NEON)
 
 func _on_fullscreen_toggled(toggled_on: bool) -> void:
 	fullscreen_toggle.text = "全屏" if toggled_on else "窗口化"

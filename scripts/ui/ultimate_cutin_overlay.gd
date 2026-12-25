@@ -32,16 +32,16 @@ func _ready() -> void:
 		quote_label.add_theme_constant_override(&"outline_size", 6)
 
 func _process(delta: float) -> void:
-	if not _active:
+	if not _active or TimeManager.is_paused():
 		return
 	_elapsed += delta
-	var t: float = clampf(_elapsed / maxf(_duration, 0.05), 0.0, 1.0)
-	var slide_in: float = clampf(t / 0.18, 0.0, 1.0)
+	var slide_in: float = clampf(_elapsed / 0.16, 0.0, 1.0)
 	var ease_out: float = 1.0 - pow(1.0 - slide_in, 3.0)
-	portrait_rect.position.x = lerpf(-280.0, 128.0, ease_out)
-	var pop_s: float = lerpf(1.16, 1.0, ease_out)
+	portrait_rect.position.x = lerpf(-340.0, 72.0, ease_out)
+	var pop_s: float = lerpf(1.14, 1.0, ease_out)
 	portrait_rect.scale = Vector2(pop_s, pop_s)
-	quote_label.modulate.a = clampf(t / 0.22, 0.0, 1.0)
+	quote_label.modulate.a = clampf(_elapsed / 0.18, 0.0, 1.0)
+	name_label.modulate.a = clampf(_elapsed / 0.14, 0.0, 1.0)
 	banner_canvas.queue_redraw()
 	if _elapsed >= _duration:
 		finish_immediately()
@@ -89,14 +89,13 @@ func _on_banner_draw() -> void:
 	var sz: Vector2 = banner_canvas.size
 	if sz.x <= 1.0 or sz.y <= 1.0:
 		return
-	var u: float = clampf(_elapsed / maxf(_duration, 0.05), 0.0, 1.0)
-	var enter: float = clampf(u / 0.14, 0.0, 1.0)
+	var enter: float = clampf(_elapsed / 0.14, 0.0, 1.0)
 	var cy: float = sz.y * 0.5
-	var band_h: float = 232.0 * enter
-	var slant: float = 48.0
+	var band_h: float = 256.0 * enter
+	var slant: float = 42.0
 
 	# 暗夜柔暗角背景压暗战场聚焦演出
-	banner_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.06, 0.44 * enter), true)
+	banner_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.02, 0.02, 0.06, 0.48 * enter), true)
 
 	var poly: PackedVector2Array = PackedVector2Array([
 		Vector2(0.0, cy - band_h * 0.5 + slant),
@@ -104,26 +103,28 @@ func _on_banner_draw() -> void:
 		Vector2(sz.x, cy + band_h * 0.5 - slant),
 		Vector2(0.0, cy + band_h * 0.5 + slant),
 	])
-	banner_canvas.draw_colored_polygon(poly, Color(0.04, 0.05, 0.12, 0.95))
+	banner_canvas.draw_colored_polygon(poly, Color(0.04, 0.05, 0.12, 0.96))
 
 	# 角色主题色斜向发光内带
 	var glow_poly: PackedVector2Array = PackedVector2Array([
 		Vector2(0.0, cy - band_h * 0.34 + slant),
-		Vector2(sz.x * 0.65, cy - band_h * 0.34 - slant * 0.3),
-		Vector2(sz.x * 0.58, cy + band_h * 0.34 - slant * 0.15),
+		Vector2(sz.x * 0.72, cy - band_h * 0.34 - slant * 0.38),
+		Vector2(sz.x * 0.64, cy + band_h * 0.34 - slant * 0.22),
 		Vector2(0.0, cy + band_h * 0.34 + slant),
 	])
-	banner_canvas.draw_colored_polygon(glow_poly, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.16))
+	banner_canvas.draw_colored_polygon(glow_poly, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.18))
 
 	# 高亮主题色 + 琥珀金双层斜切霓虹边框
 	banner_canvas.draw_line(poly[0], poly[1], _accent_color, 7.0, true)
 	banner_canvas.draw_line(poly[0] + Vector2(0.0, 9.0), poly[1] + Vector2(0.0, 9.0), Color(1.0, 1.0, 1.0, 0.45), 2.0, true)
 	banner_canvas.draw_line(poly[3], poly[2], CyberUITheme.GOLD_NEON, 7.0, true)
 
-	# 左侧角色大招立绘背光爆发环
-	var port_center: Vector2 = Vector2(280.0, cy)
-	banner_canvas.draw_circle(port_center, 152.0 * enter, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.24))
-	banner_canvas.draw_arc(port_center, 144.0 * enter, _elapsed * 2.4, _elapsed * 2.4 + TAU * 0.72, 40, _accent_color, 4.0, true)
+	# 左侧角色大招立绘背光爆发环（精准同心对齐 PortraitRect 中心）
+	var port_center: Vector2 = portrait_rect.position + portrait_rect.size * 0.5 if portrait_rect != null else Vector2(242.0, cy)
+	banner_canvas.draw_circle(port_center, 174.0 * enter, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.24))
+	banner_canvas.draw_circle(port_center, 128.0 * enter, Color(1.0, 1.0, 1.0, 0.10))
+	banner_canvas.draw_arc(port_center, 164.0 * enter, _elapsed * 2.4, _elapsed * 2.4 + TAU * 0.76, 48, _accent_color, 4.5, true)
+	banner_canvas.draw_arc(port_center, 182.0 * enter, -_elapsed * 1.8, -_elapsed * 1.8 + TAU * 0.55, 40, CyberUITheme.GOLD_NEON, 2.5, true)
 
 	# 动态高速漫画速度线装饰
 	var phase: float = _elapsed * 1650.0

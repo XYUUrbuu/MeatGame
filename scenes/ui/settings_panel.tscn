@@ -50,7 +50,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
-custom_minimum_size = Vector2(560, 460)
+custom_minimum_size = Vector2(600, 480)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_settings_panel")
 
@@ -191,7 +191,7 @@ text = "一键静音"
 [node name="MuteToggle" type="CheckButton" parent="Root/Center/Panel/VBox/MuteRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "已开启"
+text = "声音正常"
 
 [node name="FullscreenRow" type="HBoxContainer" parent="Root/Center/Panel/VBox"]
 layout_mode = 2

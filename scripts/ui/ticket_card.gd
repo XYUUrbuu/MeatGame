@@ -245,21 +245,21 @@ func _build_children() -> void:
 	_title_label.add_theme_constant_override(&"outline_size", 6)
 	add_child(_title_label)
 
-	# 4. RichTextLabel BBCode 效果描述区
+	# 4. RichTextLabel BBCode 效果描述区（留足纵向余量并自适应字号，杜绝长描述底部裁切）
 	_desc_label = RichTextLabel.new()
 	_desc_label.name = "DescriptionLabel"
-	_desc_label.position = Vector2(22.0, 266.0)
-	_desc_label.size = Vector2(CARD_WIDTH - 44.0, 162.0)
+	_desc_label.position = Vector2(20.0, 258.0)
+	_desc_label.size = Vector2(CARD_WIDTH - 40.0, 178.0)
 	_desc_label.bbcode_enabled = true
 	_desc_label.scroll_active = false
 	_desc_label.fit_content = false
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_desc_label.add_theme_font_size_override(&"normal_font_size", 17)
+	_desc_label.add_theme_font_size_override(&"normal_font_size", 15)
 	_desc_label.add_theme_color_override(&"default_color", Color(0.96, 0.98, 1.0, 1.0))
 	_desc_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.05, 0.09, 1.0))
-	_desc_label.add_theme_constant_override(&"outline_size", 5)
-	_desc_label.add_theme_constant_override(&"line_separation", 5)
+	_desc_label.add_theme_constant_override(&"outline_size", 4)
+	_desc_label.add_theme_constant_override(&"line_separation", 3)
 	add_child(_desc_label)
 
 	# 5. 双侧票据半圆缺口下方的“质变效果”区
@@ -314,7 +314,10 @@ func _refresh_visuals() -> void:
 	_badge_label.text = card_data.badge_text
 	_art_rect.texture = card_data.card_art
 	_title_label.text = card_data.display_name
+	_desc_label.add_theme_font_size_override(&"normal_font_size", 15)
 	_desc_label.text = card_data.description_bbcode
+	if _desc_label.get_content_height() > int(_desc_label.size.y) - 2:
+		_desc_label.add_theme_font_size_override(&"normal_font_size", 14)
 	_evo_label.text = "质变效果：%s" % card_data.evolution_preview if not card_data.evolution_preview.is_empty() else ""
 	_category_label.text = card_data.category_label
 	queue_redraw()

@@ -7,6 +7,7 @@ extends CanvasLayer
 ## - 契约 3【全额梭哈】：清空当前本局金币（需 >=20 金币）→ 永久武器冷却 -12% + 回血 50%。
 
 const PAUSE_REASON: StringName = &"gamble_altar"
+const ANTI_MISCLICK_SEC: float = 0.35
 const MIN_GOLD_FOR_ALL_IN: int = 20
 
 signal pact_chosen(pact_id: StringName, summary: String)
@@ -27,6 +28,7 @@ var _btn_all_in: Button = null
 var _btn_cancel: Button = null
 
 var _is_open: bool = false
+var _input_guard_remaining: float = 0.0
 var _pause_handle: int = -1
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -54,6 +56,11 @@ func setup(
 	_run_state = p_run_state
 	_spawn_chest_cb = p_spawn_chest_cb
 
+func _process(delta: float) -> void:
+	if _is_open and _input_guard_remaining > 0.0:
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		_input_guard_remaining = maxf(_input_guard_remaining - clampf(dt, 0.0, 0.05), 0.0)
+
 func _input(event: InputEvent) -> void:
 	if not _is_open:
 		return
@@ -63,6 +70,9 @@ func _input(event: InputEvent) -> void:
 			if k.physical_keycode == KEY_ESCAPE:
 				close_altar()
 				get_viewport().set_input_as_handled()
+			elif _input_guard_remaining > 0.001:
+				if k.physical_keycode == KEY_1 or k.physical_keycode == KEY_2 or k.physical_keycode == KEY_3:
+					get_viewport().set_input_as_handled()
 			elif k.physical_keycode == KEY_1:
 				choose_pact(0)
 				get_viewport().set_input_as_handled()
@@ -80,6 +90,7 @@ func open_altar() -> void:
 	if _is_open:
 		return
 	_is_open = true
+	_input_guard_remaining = ANTI_MISCLICK_SEC
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
 	_refresh_ui()

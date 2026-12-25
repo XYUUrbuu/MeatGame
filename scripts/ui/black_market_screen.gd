@@ -112,7 +112,7 @@ func buy_high_rarity_relic() -> bool:
 		return false
 	var candidates: Array[RelicData] = []
 	for r: RelicData in _level_up_manager.get_relic_pool():
-		if r == null:
+		if r == null or r.id == &"S15_NAH_ID_WIN" or r.id == &"S23_CANT_OUTRUN_ME":
 			continue
 		if r.rarity >= 1 and _level_up_manager.get_relic_stacks(r.id) < maxi(r.max_stacks, 1):
 			candidates.append(r)
@@ -151,7 +151,7 @@ func _refresh_buttons() -> void:
 	var has_relic_cand: bool = false
 	if _level_up_manager != null:
 		for r: RelicData in _level_up_manager.get_relic_pool():
-			if r != null and r.rarity >= 1 and _level_up_manager.get_relic_stacks(r.id) < maxi(r.max_stacks, 1):
+			if r != null and r.id != &"S15_NAH_ID_WIN" and r.id != &"S23_CANT_OUTRUN_ME" and r.rarity >= 1 and _level_up_manager.get_relic_stacks(r.id) < maxi(r.max_stacks, 1):
 				has_relic_cand = true
 				break
 	var can_relic: bool = (vouchers > 0 or cur_gold >= COST_HIGH_RELIC) and has_relic_cand

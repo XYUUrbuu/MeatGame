@@ -7,6 +7,7 @@ extends CanvasLayer
 ## - 1.1 秒高速图标滚动 + 递增音调点击声 + 逐格定格爆闪，按 Space/Enter 或按钮可跳过并全部领取。
 
 const PAUSE_REASON: StringName = &"chest_open"
+const ANTI_MISCLICK_SEC: float = 0.30
 const SPIN_DURATION_SEC: float = 1.10
 const GOLD_REWARD_MIN: int = 35
 const GOLD_REWARD_MAX: int = 60
@@ -36,6 +37,7 @@ var _weapon_controller: WeaponController = null
 var _level_up_manager: LevelUpManager = null
 var _run_state: RunState = null
 var _is_open: bool = false
+var _input_guard_remaining: float = 0.0
 var _pause_handle: int = -1
 var _spinning: bool = false
 var _spin_elapsed: float = 0.0
@@ -85,9 +87,13 @@ func get_rolled_rewards() -> Array[Dictionary]:
 	return _rolled_rewards.duplicate(true)
 
 func _process(delta: float) -> void:
-	if not _is_open or not _spinning:
+	if not _is_open:
 		return
 	var dt: float = minf(delta, 0.05)
+	if _input_guard_remaining > 0.0:
+		_input_guard_remaining = maxf(_input_guard_remaining - dt, 0.0)
+	if not _spinning:
+		return
 	_spin_elapsed += dt
 	_tick_accum += dt
 
@@ -122,6 +128,9 @@ func _input(event: InputEvent) -> void:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo:
 			if k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER or k.physical_keycode == KEY_SPACE:
+				if _input_guard_remaining > 0.001:
+					get_viewport().set_input_as_handled()
+					return
 				_on_action_pressed()
 				get_viewport().set_input_as_handled()
 
@@ -130,6 +139,7 @@ func open_chest(forced_count: int = 0) -> Array[Dictionary]:
 	if _is_open:
 		return _rolled_rewards.duplicate(true)
 	_is_open = true
+	_input_guard_remaining = ANTI_MISCLICK_SEC
 	_rewards_applied = false
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)
@@ -299,6 +309,8 @@ func _roll_rewards(count: int) -> Array[Dictionary]:
 		var high_relics: Array[RelicData] = []
 		for r: RelicData in relic_pool:
 			if r == null:
+				continue
+			if r.id == &"S15_NAH_ID_WIN" or r.id == &"S23_CANT_OUTRUN_ME":
 				continue
 			var cur_s: int = int(simulated_relic_stacks.get(r.id, 0))
 			if cur_s < maxi(r.max_stacks, 1) and (r.rarity >= 1 or r.id == &"S03_DEATH_DEFY" or r.id == &"S04_HUPOWANG"):

@@ -65,6 +65,8 @@ func cancel() -> void:
 		_canvas.queue_redraw()
 
 func _process(delta: float) -> void:
+	if TimeManager.is_paused():
+		return
 	var dt: float = minf(delta, 0.05)
 	var dirty: bool = false
 	if _playing:
@@ -93,53 +95,57 @@ func _on_canvas_draw() -> void:
 	if not _playing:
 		return
 
-	var u: float = clampf(_elapsed / _duration, 0.0, 1.0)
-	var enter_t: float = clampf(u / 0.16, 0.0, 1.0)
-	var exit_t: float = clampf((u - 0.80) / 0.20, 0.0, 1.0)
+	var enter_t: float = clampf(_elapsed / minf(0.14, _duration * 0.25), 0.0, 1.0)
+	var rem_sec: float = maxf(_duration - _elapsed, 0.0)
+	var exit_span: float = minf(0.18, _duration * 0.25)
+	var exit_t: float = clampf(1.0 - (rem_sec / maxf(exit_span, 0.01)), 0.0, 1.0)
 	var alpha: float = enter_t * (1.0 - exit_t)
 
-	var band_h: float = 192.0 * (1.0 - exit_t * 0.65)
-	var cy: float = sz.y * 0.44
+	var band_h: float = 196.0 * (1.0 - exit_t * 0.65)
+	var cy: float = sz.y * 0.46
 	var top_y: float = cy - band_h * 0.5
-	var slide_x: float = lerpf(-sz.x * 0.32, 0.0, enter_t) + lerpf(0.0, sz.x * 0.38, exit_t)
+	var slide_x: float = lerpf(-sz.x * 0.24, 0.0, enter_t) + lerpf(0.0, sz.x * 0.34, exit_t)
 
-	# 2. 深红赛博漫画主底带 + 速度线
+	# 2. 深红赛博漫画主底带 + 速度线（提高不透明度保证战场高可读性）
 	var main_rect: Rect2 = Rect2(0.0, top_y, sz.x, band_h)
-	_canvas.draw_rect(main_rect, Color(0.16, 0.02, 0.07, 0.88 * alpha), true)
+	_canvas.draw_rect(main_rect, Color(0.14, 0.02, 0.06, 0.94 * alpha), true)
 	for i: int in range(10):
 		var ly: float = top_y + 28.0 + float(i) * (band_h - 56.0) / 9.0
 		var lx: float = fmod(_elapsed * (900.0 + float(i % 3) * 280.0) + float(i) * 190.0, sz.x + 260.0) - 260.0
-		_canvas.draw_line(Vector2(lx, ly), Vector2(lx + 180.0, ly), Color(1.0, 0.20, 0.46, 0.28 * alpha), 2.5)
+		_canvas.draw_line(Vector2(lx, ly), Vector2(lx + 180.0, ly), Color(1.0, 0.22, 0.48, 0.34 * alpha), 2.5)
 
 	# 3. 上下两条反向高速滚动黑黄警戒胶带
 	var tape_h: float = 22.0
 	_draw_hazard_tape(Rect2(0.0, top_y, sz.x, tape_h), _elapsed * 320.0, alpha)
 	_draw_hazard_tape(Rect2(0.0, top_y + band_h - tape_h, sz.x, tape_h), -_elapsed * 320.0, alpha)
 
-	# 4. 中央震动大字 WARNING // BOSS APPROACHING + Boss 名牌与高清头像特写
-	var shake: Vector2 = Vector2(sin(_elapsed * 78.0) * 5.0, cos(_elapsed * 94.0) * 3.0) * (1.0 - exit_t)
+	# 4. 中央居中震动大字 WARNING // BOSS APPROACHING + Boss 名牌与高清头像特写
+	var shake: Vector2 = Vector2(sin(_elapsed * 78.0) * 4.5, cos(_elapsed * 94.0) * 2.5) * (1.0 - exit_t)
 	var font: Font = ThemeDB.fallback_font
-	var text_center_x: float = sz.x * 0.5 - 380.0 + slide_x + shake.x
+	var has_port: bool = _boss_tex != null and _boss_tex.get_width() > 0 and _boss_tex.get_height() > 0
+	var total_block_w: float = 890.0 if has_port else 720.0
+	var block_left: float = (sz.x - total_block_w) * 0.5 + slide_x + shake.x
+	var text_center_x: float = block_left + (152.0 if has_port else 0.0)
 
 	# Boss 头像特写框（左侧，带赛博霓虹角标括号与高危红金光晕）
-	if _boss_tex != null and _boss_tex.get_width() > 0 and _boss_tex.get_height() > 0:
-		var port_pos: Vector2 = Vector2(text_center_x - 138.0, cy - 64.0 + shake.y)
+	if has_port:
+		var port_pos: Vector2 = Vector2(block_left, cy - 64.0 + shake.y)
 		var port_rect: Rect2 = Rect2(port_pos, Vector2(128.0, 128.0))
-		_canvas.draw_rect(Rect2(port_pos + Vector2(6.0, 6.0), port_rect.size), Color(0.02, 0.01, 0.04, 0.92 * alpha), true)
-		_canvas.draw_rect(port_rect, Color(0.08, 0.02, 0.09, 0.96 * alpha), true)
-		_canvas.draw_circle(port_rect.get_center(), 54.0, Color(1.0, 0.20, 0.44, 0.22 * alpha))
+		_canvas.draw_rect(Rect2(port_pos + Vector2(6.0, 6.0), port_rect.size), Color(0.02, 0.01, 0.04, 0.94 * alpha), true)
+		_canvas.draw_rect(port_rect, Color(0.08, 0.02, 0.09, 0.98 * alpha), true)
+		_canvas.draw_circle(port_rect.get_center(), 54.0, Color(1.0, 0.24, 0.46, 0.28 * alpha))
 		_canvas.draw_texture_rect(_boss_tex, port_rect.grow(-6.0), false, Color(1.0, 1.0, 1.0, alpha))
-		_canvas.draw_rect(port_rect, Color(1.0, 0.24, 0.46, alpha), false, 3.0)
-		CyberUITheme.draw_corner_brackets(_canvas, port_rect.grow(5.0), Color(1.0, 0.88, 0.22, alpha), 14.0, 3.0)
+		_canvas.draw_rect(port_rect, Color(1.0, 0.28, 0.48, alpha), false, 3.0)
+		CyberUITheme.draw_corner_brackets(_canvas, port_rect.grow(5.0), Color(1.0, 0.90, 0.24, alpha), 14.0, 3.0)
 
-	# 主警报文字（粗黑阴影 + 亮红白字）
+	# 主警报文字（粗黑阴影 + 高亮猩红白字）
 	var warn_txt: String = "⚠ WARNING // BOSS APPROACHING"
-	_canvas.draw_string(font, Vector2(text_center_x + 4.0, cy - 10.0 + shake.y + 4.0), warn_txt, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 40, Color(0.03, 0.01, 0.04, 0.95 * alpha))
-	_canvas.draw_string(font, Vector2(text_center_x, cy - 10.0 + shake.y), warn_txt, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 40, Color(1.0, 0.24, 0.44, alpha))
+	_canvas.draw_string(font, Vector2(text_center_x + 4.0, cy - 8.0 + shake.y + 4.0), warn_txt, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 42, Color(0.02, 0.01, 0.03, 0.98 * alpha))
+	_canvas.draw_string(font, Vector2(text_center_x, cy - 8.0 + shake.y), warn_txt, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 42, Color(1.0, 0.36, 0.50, alpha))
 
 	var boss_line: String = "终局强敌降临：【%s】" % _boss_name
-	_canvas.draw_string(font, Vector2(text_center_x + 3.0, cy + 40.0 + shake.y + 3.0), boss_line, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 28, Color(0.03, 0.01, 0.04, 0.95 * alpha))
-	_canvas.draw_string(font, Vector2(text_center_x, cy + 40.0 + shake.y), boss_line, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 28, Color(1.0, 0.92, 0.34, alpha))
+	_canvas.draw_string(font, Vector2(text_center_x + 3.0, cy + 42.0 + shake.y + 3.0), boss_line, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 29, Color(0.02, 0.01, 0.03, 0.98 * alpha))
+	_canvas.draw_string(font, Vector2(text_center_x, cy + 42.0 + shake.y), boss_line, HORIZONTAL_ALIGNMENT_LEFT, 820.0, 29, Color(1.0, 0.94, 0.42, alpha))
 
 func _draw_hazard_tape(rect: Rect2, scroll_px: float, alpha: float) -> void:
 	_canvas.draw_rect(rect, Color(0.05, 0.04, 0.07, 0.96 * alpha), true)

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/test_stage14_full_qa_regression.gd" id="1_qa_reg"]
+
+[node name="TestStage14FullQARegression" type="Node"]
+script = ExtResource("1_qa_reg")

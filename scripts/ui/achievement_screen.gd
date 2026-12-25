@@ -89,8 +89,8 @@ func _style_progress_bar() -> void:
 	if progress_bar == null:
 		return
 	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.09, 0.16, 0.96)
-	bg.border_color = CyberUITheme.INK_BLACK
+	bg.bg_color = Color(0.11, 0.12, 0.22, 0.98)
+	bg.border_color = Color(1.0, 0.86, 0.28, 0.52)
 	bg.set_border_width_all(2)
 	bg.set_corner_radius_all(8)
 	var fill: StyleBoxFlat = StyleBoxFlat.new()

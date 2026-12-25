@@ -115,7 +115,7 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -640.0
+offset_left = -520.0
 offset_top = 56.0
 offset_right = -44.0
 offset_bottom = 104.0
@@ -129,7 +129,7 @@ theme_override_colors/font_outline_color = Color(0.03, 0.02, 0.06, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 16
 text = "💰 金币 0   |   👑 Boss 击破 0   |   📖 图鉴 0"
-horizontal_alignment = 2
+horizontal_alignment = 1
 
 [node name="MainSplit" type="HBoxContainer" parent="."]
 layout_mode = 1
@@ -266,7 +266,7 @@ theme_override_font_sizes/font_size = 18
 text = ""
 
 [node name="AchievementsButton" type="Button" parent="MainSplit/LeftColumn/NavStack"]
-custom_minimum_size = Vector2(472, 74)
+custom_minimum_size = Vector2(472, 88)
 layout_mode = 2
 size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 18

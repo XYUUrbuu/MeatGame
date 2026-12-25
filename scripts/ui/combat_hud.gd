@@ -137,6 +137,7 @@ func _ready() -> void:
 	bars_canvas.draw.connect(_on_bars_canvas_draw)
 	orb_icon_canvas.draw.connect(_on_orb_icon_draw)
 	coin_icon_canvas.draw.connect(_on_coin_icon_draw)
+	pause_button.focus_mode = Control.FOCUS_NONE
 	pause_button.pressed.connect(_on_pause_pressed)
 	if speed_button != null:
 		speed_button.focus_mode = Control.FOCUS_NONE
@@ -188,6 +189,7 @@ func _process(delta: float) -> void:
 		_banner_panel.modulate.a = alpha
 		if _banner_timer <= 0.001:
 			_banner_panel.visible = false
+			_layout_top_center_bars()
 	_tick_achievement_toast(dt)
 	if _boss_hp_trail > _boss_hp_ratio:
 		_boss_hp_trail = maxf(_boss_hp_trail - dt * 0.45, _boss_hp_ratio)
@@ -877,12 +879,10 @@ func show_banner(text: String, accent: Color = Color(0.32, 0.96, 1.0, 1.0), dura
 	if style != null:
 		style.border_color = accent
 	_banner_label.add_theme_color_override(&"font_color", accent.lightened(0.35))
-	var top_y: float = 114.0 if (_boss_panel != null and _boss_panel.visible) else (78.0 if (_stage_panel != null and _stage_panel.visible) else 18.0)
-	_banner_panel.offset_top = top_y
-	_banner_panel.offset_bottom = top_y + 42.0
 	_banner_panel.visible = true
 	_banner_panel.modulate.a = 1.0
 	_banner_timer = maxf(duration_sec, 0.5)
+	_layout_top_center_bars()
 
 func _build_overlay_widgets() -> void:
 	var root_node: Control = get_node_or_null(^"Root") as Control
@@ -915,7 +915,7 @@ func _build_overlay_widgets() -> void:
 	_ult_ready_badge = Label.new()
 	_ult_ready_badge.name = "UltReadyBadge"
 	_ult_ready_badge.visible = false
-	_ult_ready_badge.position = Vector2(22.0, 148.0)
+	_ult_ready_badge.position = Vector2(22.0, 162.0)
 	_ult_ready_badge.text = "⚡ [R] 觉醒奥义已就绪！"
 	_ult_ready_badge.add_theme_font_size_override(&"font_size", 16)
 	_ult_ready_badge.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.28, 1.0))
@@ -927,7 +927,7 @@ func _build_overlay_widgets() -> void:
 	_synergy_label = Label.new()
 	_synergy_label.name = "SynergyLabel"
 	_synergy_label.visible = false
-	_synergy_label.position = Vector2(22.0, 174.0)
+	_synergy_label.position = Vector2(22.0, 188.0)
 	_synergy_label.add_theme_font_size_override(&"font_size", 13)
 	_synergy_label.add_theme_color_override(&"font_color", Color(0.64, 0.94, 1.0, 0.94))
 	_synergy_label.add_theme_color_override(&"font_outline_color", Color(0.04, 0.05, 0.09, 1.0))
@@ -1085,7 +1085,7 @@ func _build_overlay_widgets() -> void:
 	_fever_panel.name = "FeverMeterPanel"
 	_fever_panel.visible = false
 	_fever_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fever_panel.position = Vector2(22.0, 198.0)
+	_fever_panel.position = Vector2(22.0, 212.0)
 	_fever_panel.custom_minimum_size = Vector2(238.0, 34.0)
 	_fever_panel_style = StyleBoxFlat.new()
 	_fever_panel_style.bg_color = Color(0.07, 0.05, 0.13, 0.86)
@@ -1122,7 +1122,7 @@ func _build_overlay_widgets() -> void:
 	_auto_skill_cd_row.name = "AutoSkillCooldownRow"
 	_auto_skill_cd_row.visible = false
 	_auto_skill_cd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_auto_skill_cd_row.position = Vector2(22.0, 240.0)
+	_auto_skill_cd_row.position = Vector2(22.0, 254.0)
 	_auto_skill_cd_row.add_theme_constant_override(&"separation", 6)
 	root_node.add_child(_auto_skill_cd_row)
 	_auto_skill_cd_chips.clear()
@@ -1352,7 +1352,11 @@ func _refresh_stage_and_boss_bars() -> void:
 	if _stage_panel != null:
 		_stage_panel.visible = (not boss_alive) and (_wave_director != null and is_instance_valid(_wave_director))
 	if _event_panel != null and _event_label != null:
-		var ev_txt: String = _event_director.get_active_event_hud_text() if (_event_director != null and is_instance_valid(_event_director)) else ""
+		var ev_txt: String = ""
+		if _event_director != null and is_instance_valid(_event_director):
+			# 老板查岗已有专属带头像的监控警示框（_boss_monitor_panel），避免在顶部重复堆叠相同文案
+			if _event_director.get_active_event_kind() != ArenaEventDirector.EventKind.BOSS_INSPECTION:
+				ev_txt = _event_director.get_active_event_hud_text()
 		var race_txt: String = ""
 		if _level_up_manager != null and is_instance_valid(_level_up_manager):
 			var active_race: SkillRaceChallengeEntity = _level_up_manager.get_active_race_challenge()
@@ -1364,6 +1368,7 @@ func _refresh_stage_and_boss_bars() -> void:
 		_event_panel.visible = not combined_txt.is_empty()
 		if _event_panel.visible:
 			_event_label.text = combined_txt
+	_layout_top_center_bars()
 
 	if boss_alive:
 		_boss_hp_ratio = _query_boss_hp_ratio(_active_boss)
@@ -1504,6 +1509,33 @@ func get_stage_title_text() -> String:
 ## 返回顶部动态威胁等级标签文本（供测试验证）。
 func get_threat_label_text() -> String:
 	return _stage_threat_label.text if _stage_threat_label != null else ""
+
+## 统一垂直排布顶部居中进度条/Boss血条、播报横幅与事件倒计时条，彻底杜绝任何垂直叠压。
+func _layout_top_center_bars() -> void:
+	var cursor_y: float = 16.0
+	if _boss_panel != null and _boss_panel.visible:
+		cursor_y = _boss_panel.offset_bottom + 8.0
+	elif _stage_panel != null and _stage_panel.visible:
+		cursor_y = _stage_panel.offset_bottom + 8.0
+	if _banner_panel != null and _banner_panel.visible:
+		_banner_panel.offset_top = cursor_y
+		_banner_panel.offset_bottom = cursor_y + 42.0
+		cursor_y = _banner_panel.offset_bottom + 6.0
+	if _event_panel != null and _event_panel.visible:
+		_event_panel.offset_top = cursor_y
+		_event_panel.offset_bottom = cursor_y + 34.0
+
+## 返回播报横幅的垂直区间（供自动化回归测试验证无叠压）。
+func get_banner_rect() -> Rect2:
+	if _banner_panel == null or not _banner_panel.visible:
+		return Rect2()
+	return Rect2(_banner_panel.offset_left, _banner_panel.offset_top, _banner_panel.offset_right - _banner_panel.offset_left, _banner_panel.offset_bottom - _banner_panel.offset_top)
+
+## 返回顶部突发事件条的垂直区间（供自动化回归测试验证无叠压）。
+func get_event_panel_rect() -> Rect2:
+	if _event_panel == null or not _event_panel.visible:
+		return Rect2()
+	return Rect2(_event_panel.offset_left, _event_panel.offset_top, _event_panel.offset_right - _event_panel.offset_left, _event_panel.offset_bottom - _event_panel.offset_top)
 
 func _on_stage_canvas_draw() -> void:
 	if _stage_canvas == null or _wave_director == null or not is_instance_valid(_wave_director):

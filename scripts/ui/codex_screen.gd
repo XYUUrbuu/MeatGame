@@ -173,7 +173,7 @@ func _populate_weapons() -> void:
 		var extra: String = "基础伤害 %.0f · 冷却 %.2fs · 射程 %.0fpx" % [w.base_damage, w.base_cooldown, w.range_px]
 		if not w.evolution_preview.is_empty():
 			extra += "\n" + w.evolution_preview
-		content_grid.add_child(_make_horizontal_entry_card(icon, w_name, tag_text, desc, extra, discovered, Color(1.0, 0.84, 0.28, 1.0) if is_evo else Color(0.30, 0.88, 1.0, 1.0)))
+		content_grid.add_child(_make_horizontal_entry_card(icon, w_name, tag_text, desc, extra, discovered, Color(1.0, 0.84, 0.28, 1.0) if is_evo else Color(0.30, 0.88, 1.0, 1.0), 182.0))
 
 func _populate_relics() -> void:
 	for r: RelicData in _relics_cache:
@@ -343,7 +343,8 @@ func _populate_enemies() -> void:
 			String(item.get("bio", "")),
 			extra,
 			kills > 0,
-			accent
+			accent,
+			162.0
 		))
 
 func _make_horizontal_entry_card(
@@ -353,24 +354,39 @@ func _make_horizontal_entry_card(
 	desc_bbcode: String,
 	footer_text: String,
 	discovered: bool,
-	accent: Color
+	accent: Color,
+	min_height: float = 162.0
 ) -> PanelContainer:
 	var panel: PanelContainer = _make_card_shell(accent if discovered else Color(0.32, 0.34, 0.42, 0.72), discovered)
-	panel.custom_minimum_size = Vector2(530.0, 152.0)
+	panel.custom_minimum_size = Vector2(530.0, min_height)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.add_theme_constant_override(&"separation", 14)
 	panel.add_child(hbox)
 
+	var icon_frame: PanelContainer = PanelContainer.new()
+	icon_frame.custom_minimum_size = Vector2(104.0, 104.0)
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var frame_sb: StyleBoxFlat = StyleBoxFlat.new()
+	frame_sb.bg_color = Color(0.15, 0.17, 0.28, 0.92) if discovered else Color(0.10, 0.11, 0.17, 0.86)
+	frame_sb.border_color = Color(accent.r, accent.g, accent.b, 0.55) if discovered else Color(0.30, 0.32, 0.42, 0.50)
+	frame_sb.set_border_width_all(2)
+	frame_sb.set_corner_radius_all(10)
+	frame_sb.content_margin_left = 4.0
+	frame_sb.content_margin_right = 4.0
+	frame_sb.content_margin_top = 4.0
+	frame_sb.content_margin_bottom = 4.0
+	icon_frame.add_theme_stylebox_override(&"panel", frame_sb)
+	hbox.add_child(icon_frame)
+
 	var icon_rect: TextureRect = TextureRect.new()
-	icon_rect.custom_minimum_size = Vector2(96.0, 96.0)
-	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.custom_minimum_size = Vector2(92.0, 92.0)
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.texture = tex
 	if not discovered:
-		icon_rect.modulate = Color(0.34, 0.36, 0.42, 0.80)
-	hbox.add_child(icon_rect)
+		icon_rect.modulate = Color(0.38, 0.40, 0.48, 0.84)
+	icon_frame.add_child(icon_rect)
 
 	var col: VBoxContainer = VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL

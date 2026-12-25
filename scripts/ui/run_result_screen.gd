@@ -3,6 +3,8 @@ extends CanvasLayer
 ## 单局阵亡 / Boss 击破胜利结算弹窗（经 TimeManager.push_pause 冻结战场，极简暗夜卡片布局，详细战报与 AI 锐评按需展开）。
 
 const PAUSE_REASON: StringName = &"run_result"
+## 阵亡/结算弹窗防误触保护时间（秒，避免按住冲刺 Space 阵亡瞬间直接重开跳过战报）。
+const ANTI_MISCLICK_SEC: float = 0.45
 
 const _DPS_BAR_COLORS: Array[Color] = [
 	Color(0.32, 0.82, 0.96, 1.0),
@@ -27,6 +29,7 @@ signal endless_requested()
 @onready var main_menu_button: Button = $Root/Center/Panel/VBox/Buttons/MainMenuButton
 
 var _is_open: bool = false
+var _input_guard_remaining: float = 0.0
 var _pause_handle: int = -1
 var _last_is_victory: bool = false
 var _last_recorded_summary: Dictionary = {}
@@ -72,13 +75,25 @@ func _exit_tree() -> void:
 		GeminiDirector.run_review_completed.disconnect(_on_gemini_review_completed)
 	_release_pause()
 
+func _process(delta: float) -> void:
+	if _is_open and _input_guard_remaining > 0.0:
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		_input_guard_remaining = maxf(_input_guard_remaining - clampf(dt, 0.0, 0.05), 0.0)
+
 func _input(event: InputEvent) -> void:
 	if not _is_open:
 		return
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo and (k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER or k.physical_keycode == KEY_SPACE):
-			_on_restart_pressed()
+			if _input_guard_remaining > 0.001:
+				get_viewport().set_input_as_handled()
+				return
+			var focused: Control = get_viewport().gui_get_focus_owner()
+			if focused is Button and focused != restart_button and (focused as Button).visible and not (focused as Button).disabled:
+				(focused as Button).pressed.emit()
+			else:
+				_on_restart_pressed()
 			get_viewport().set_input_as_handled()
 
 func is_open() -> bool:
@@ -109,6 +124,7 @@ func show_result(
 	if _is_open:
 		return
 	_is_open = true
+	_input_guard_remaining = ANTI_MISCLICK_SEC
 	_last_is_victory = is_victory
 	if _pause_handle < 0:
 		_pause_handle = TimeManager.push_pause(PAUSE_REASON)

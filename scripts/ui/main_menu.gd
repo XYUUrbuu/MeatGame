@@ -131,8 +131,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo and (k.physical_keycode == KEY_ENTER or k.physical_keycode == KEY_KP_ENTER):
-			_launch_arena()
-			get_viewport().set_input_as_handled()
+			var focused: Control = get_viewport().gui_get_focus_owner()
+			if focused == null or focused == start_button:
+				_launch_arena()
+				get_viewport().set_input_as_handled()
 
 ## 返回主界面背景所使用的 ShaderMaterial（供自动化测试校验着色器加载状态）。
 func get_bg_shader_material() -> ShaderMaterial:
@@ -534,11 +536,13 @@ func _on_top_ticker_draw() -> void:
 		sx += stripe_step
 	top_ticker_canvas.draw_line(Vector2(0.0, sz.y - 1.0), Vector2(sz.x, sz.y - 1.0), CyberUITheme.GOLD_NEON, 2.0)
 
-	# 横向无限滚动梗标语跑马灯
+	# 横向无限滚动梗标语跑马灯（按字体真实像素宽度计算步长，杜绝重影叠字）
 	var font: Font = ThemeDB.fallback_font
-	var chunk_w: float = 1120.0
+	var text_w: float = font.get_string_size(_TOP_TICKER_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var chunk_w: float = maxf(text_w + 28.0, 1200.0)
 	var scroll_x: float = -fmod(_bg_phase * 84.0, chunk_w)
-	for rep: int in range(3):
+	var reps: int = int(ceilf((sz.x + chunk_w) / chunk_w)) + 1
+	for rep: int in range(reps):
 		var x_pos: float = scroll_x + float(rep) * chunk_w
 		top_ticker_canvas.draw_string(
 			font,
@@ -557,9 +561,11 @@ func _on_bottom_ticker_draw() -> void:
 	bottom_ticker_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.03, 0.08, 0.92), true)
 	bottom_ticker_canvas.draw_line(Vector2(0.0, 1.0), Vector2(sz.x, 1.0), Color(0.20, 0.92, 1.0, 0.72), 2.0)
 	var font: Font = ThemeDB.fallback_font
-	var chunk_w: float = 1040.0
+	var text_w: float = font.get_string_size(_BOTTOM_TICKER_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var chunk_w: float = maxf(text_w + 32.0, 960.0)
 	var scroll_x: float = fmod(_bg_phase * 56.0, chunk_w) - chunk_w
-	for rep: int in range(4):
+	var reps: int = int(ceilf((sz.x + chunk_w * 2.0) / chunk_w)) + 1
+	for rep: int in range(reps):
 		var x_pos: float = scroll_x + float(rep) * chunk_w
 		bottom_ticker_canvas.draw_string(
 			font,
