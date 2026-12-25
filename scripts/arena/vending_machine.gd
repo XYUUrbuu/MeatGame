@@ -67,14 +67,14 @@ func _draw() -> void:
 	# 写实接地阴影与克制的交互提示细环（无刺眼霓虹光污染）
 	draw_set_transform(Vector2(0.0, 22.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, 38.0, Color(0.02, 0.03, 0.06, 0.48))
-	draw_circle(Vector2.ZERO, 24.0, Color(0.01, 0.02, 0.04, 0.36))
-	draw_arc(Vector2.ZERO, INTERACT_RADIUS_PX * 0.56, 0.0, TAU, 36, Color(0.45, 0.82, 0.92, 0.22 + 0.14 * pulse), 1.8, true)
+	draw_circle(Vector2.ZERO, 30.0, Color(0.18, 0.28, 0.36, 0.28))
+	draw_arc(Vector2.ZERO, INTERACT_RADIUS_PX * 0.56, 0.0, TAU, 36, Color(0.48, 0.88, 0.96, 0.34 + 0.16 * pulse), 2.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	var bob: float = sin(_pulse * 0.7) * 1.2
 	if _vending_tex != null:
 		var half: float = _SPRITE_SIZE_PX * 0.5
-		draw_texture_rect(_vending_tex, Rect2(-half, -half - 14.0 + bob, _SPRITE_SIZE_PX, _SPRITE_SIZE_PX), false, Color.WHITE)
+		draw_texture_rect(_vending_tex, Rect2(-half, -half - 14.0 + bob, _SPRITE_SIZE_PX, _SPRITE_SIZE_PX), false, Color(1.24, 1.25, 1.28, 1.0))
 	else:
 		draw_rect(Rect2(-20.0, -38.0 + bob, 40.0, 56.0), Color(0.20, 0.24, 0.32, 1.0), true)
 		draw_rect(Rect2(-20.0, -38.0 + bob, 40.0, 56.0), Color(0.08, 0.10, 0.14, 1.0), false, 2.0)

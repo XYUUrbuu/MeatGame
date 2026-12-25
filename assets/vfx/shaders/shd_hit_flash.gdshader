@@ -9,6 +9,12 @@ uniform float tint_mix : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.95, 2.0, 2.1, 1.0);
 uniform float flash_mix : hint_range(0.0, 1.0) = 0.0;
 
+varying vec4 v_modulate;
+
+void vertex() {
+	v_modulate = COLOR;
+}
+
 float in_bounds(vec2 uv) {
 	return step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 }
@@ -40,14 +46,14 @@ void fragment() {
 
 		if (max_a >= 0.35) {
 			vec3 edge_rgb = mix(outline_color.rgb, flash_color.rgb, flash_mix * 0.85);
-			COLOR = vec4(edge_rgb, outline_color.a * COLOR.a);
+			COLOR = vec4(edge_rgb, outline_color.a * v_modulate.a);
 		} else {
 			COLOR = vec4(0.0);
 		}
 	} else {
-		vec3 rgb = base.rgb * COLOR.rgb;
+		vec3 rgb = base.rgb * v_modulate.rgb;
 		rgb = mix(rgb, tint_color.rgb, tint_mix);
 		rgb = mix(rgb, flash_color.rgb, flash_mix);
-		COLOR = vec4(rgb, base.a * COLOR.a);
+		COLOR = vec4(rgb, base.a * v_modulate.a);
 	}
 }

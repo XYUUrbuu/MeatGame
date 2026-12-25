@@ -942,15 +942,16 @@ func _draw_coffee_bomb(pulse: float) -> void:
 	# 接地阴影与克制状态环
 	draw_set_transform(Vector2(0.0, 20.0), 0.0, Vector2(1.0, 0.46))
 	draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.02, 0.03, 0.50 * alpha))
+	draw_circle(Vector2.ZERO, 36.0, Color(0.26, 0.22, 0.20, 0.26 * alpha))
 	if ready_now:
-		draw_arc(Vector2.ZERO, 46.0 + pulse * 2.0, 0.0, TAU, 32, Color(0.94, 0.58, 0.24, 0.50), 2.2, true)
+		draw_arc(Vector2.ZERO, 46.0 + pulse * 2.0, 0.0, TAU, 32, Color(0.94, 0.58, 0.24, 0.62), 2.4, true)
 	else:
 		var ratio: float = clampf(1.0 - cooldown_remaining / COFFEE_RESPAWN_SEC, 0.0, 1.0)
 		draw_arc(Vector2.ZERO, 42.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 28, Color(0.90, 0.56, 0.24, 0.65), 2.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if tex != null:
 		var shake_x: float = sin(_phase * 18.0) * 2.5 if windup_remaining > 0.0 else 0.0
-		var tint: Color = Color(1.12, 0.88, 0.78, 1.0) if windup_remaining > 0.0 else (Color.WHITE if ready_now else Color(0.55, 0.52, 0.52, 0.78))
+		var tint: Color = Color(1.30, 0.98, 0.86, 1.0) if windup_remaining > 0.0 else (Color(1.24, 1.24, 1.26, 1.0) if ready_now else Color(0.60, 0.56, 0.56, 0.80))
 		draw_texture_rect(tex, Rect2(-52.0 + shake_x, -68.0, 104.0, 104.0), false, tint)
 	else:
 		draw_rect(Rect2(-18.0, -22.0, 36.0, 38.0), Color(0.32, 0.24, 0.20, alpha), true)
@@ -963,14 +964,15 @@ func _draw_fiber_portal() -> void:
 	var col: Color = portal_accent if ready_now else Color(0.36, 0.44, 0.52, 0.55)
 	draw_set_transform(Vector2(0.0, 10.0), 0.0, Vector2(1.0, 0.54))
 	draw_circle(Vector2.ZERO, 52.0, Color(0.02, 0.03, 0.05, 0.48))
+	draw_circle(Vector2.ZERO, 40.0, Color(0.16, 0.26, 0.36, 0.26))
 	if ready_now:
-		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.46), 2.2, true)
+		draw_arc(Vector2.ZERO, 52.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.62), 2.4, true)
 	else:
 		var pr: float = clampf(1.0 - cooldown_remaining / PORTAL_COOLDOWN_SEC, 0.0, 1.0)
 		draw_arc(Vector2.ZERO, 48.0, -PI * 0.5, -PI * 0.5 + TAU * pr, 28, Color(col.r, col.g, col.b, 0.72), 2.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if tex != null:
-		var tint: Color = Color.WHITE if ready_now else Color(0.56, 0.58, 0.64, 0.76)
+		var tint: Color = Color(1.24, 1.26, 1.30, 1.0) if ready_now else Color(0.60, 0.62, 0.68, 0.78)
 		draw_texture_rect(tex, Rect2(-52.0, -48.0, 104.0, 104.0), false, tint)
 	else:
 		draw_arc(Vector2.ZERO, 42.0, 0.0, TAU, 32, col, 2.4, true)
@@ -982,15 +984,16 @@ func _draw_bounce_pad(pulse: float) -> void:
 	var ready_b: bool = cooldown_remaining <= 0.001
 	draw_set_transform(Vector2(0.0, 16.0), 0.0, Vector2(1.0, 0.48))
 	draw_circle(Vector2.ZERO, 50.0, Color(0.02, 0.02, 0.03, 0.50))
+	draw_circle(Vector2.ZERO, 40.0, Color(0.28, 0.24, 0.16, 0.26))
 	if ready_b:
-		draw_arc(Vector2.ZERO, 52.0 + pulse * 2.0, 0.0, TAU, 36, Color(0.94, 0.78, 0.28, 0.48), 2.2, true)
+		draw_arc(Vector2.ZERO, 52.0 + pulse * 2.0, 0.0, TAU, 36, Color(0.94, 0.78, 0.28, 0.62), 2.4, true)
 	else:
 		var br: float = clampf(1.0 - cooldown_remaining / BOUNCE_COOLDOWN_SEC, 0.0, 1.0)
 		draw_arc(Vector2.ZERO, 46.0, -PI * 0.5, -PI * 0.5 + TAU * br, 28, Color(0.92, 0.76, 0.30, 0.72), 2.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if tex != null:
 		var bob: float = sin(_phase * 1.1) * 1.4 if ready_b else 0.0
-		var tint: Color = Color.WHITE if ready_b else Color(0.56, 0.54, 0.52, 0.78)
+		var tint: Color = Color(1.24, 1.24, 1.26, 1.0) if ready_b else Color(0.60, 0.58, 0.56, 0.80)
 		draw_texture_rect(tex, Rect2(-52.0, -56.0 + bob, 104.0, 104.0), false, tint)
 	else:
 		draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 28, Color(0.90, 0.74, 0.26, 0.80), 2.4, true)

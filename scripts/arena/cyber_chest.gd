@@ -129,15 +129,15 @@ func _draw() -> void:
 	# 1. 写实接地阴影与克制的暖金交互细环（移除刺眼冲天光柱）
 	draw_set_transform(Vector2(0.0, 18.0), 0.0, Vector2(1.0, 0.44))
 	draw_circle(Vector2.ZERO, 38.0, Color(0.02, 0.02, 0.04, 0.52))
-	draw_circle(Vector2.ZERO, 24.0, Color(0.01, 0.01, 0.02, 0.36))
-	draw_arc(Vector2.ZERO, 40.0 + 3.0 * pulse, 0.0, TAU, 36, Color(0.92, 0.76, 0.34, 0.36 + 0.18 * pulse), 2.0, true)
+	draw_circle(Vector2.ZERO, 30.0, Color(0.32, 0.26, 0.16, 0.28))
+	draw_arc(Vector2.ZERO, 40.0 + 3.0 * pulse, 0.0, TAU, 36, Color(0.96, 0.80, 0.36, 0.48 + 0.22 * pulse), 2.2, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 2. 写实重装战术宝箱本体
 	var y_off: float = bob - 14.0
 	if _chest_tex != null:
 		var half: float = _CHEST_DRAW_SIZE_PX * 0.5
-		draw_texture_rect(_chest_tex, Rect2(-half, y_off - half, _CHEST_DRAW_SIZE_PX, _CHEST_DRAW_SIZE_PX), false, Color.WHITE)
+		draw_texture_rect(_chest_tex, Rect2(-half, y_off - half, _CHEST_DRAW_SIZE_PX, _CHEST_DRAW_SIZE_PX), false, Color(1.24, 1.24, 1.26, 1.0))
 	else:
 		draw_rect(Rect2(-22.0, y_off - 14.0, 44.0, 30.0), Color(0.24, 0.26, 0.32, 1.0), true)
 		draw_rect(Rect2(-22.0, y_off - 14.0, 44.0, 30.0), Color(0.76, 0.62, 0.28, 1.0), false, 2.0)
