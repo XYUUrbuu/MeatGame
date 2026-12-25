@@ -268,7 +268,7 @@ func _execute_consolation_freebie() -> String:
 				var push_dir: Vector2 = (delta_v / dist) if dist > 1.0 else Vector2.RIGHT
 				eb.apply_knockback(push_dir * CONSOLATION_KNOCKBACK)
 		VFXManager.spawn_aura_pulse(blast_pos, CONSOLATION_RADIUS_PX, Color(1.95, 1.56, 0.36, 0.90), Color(0.42, 1.85, 2.25, 0.86), 0.36)
-		AudioManager.play_sfx(&"sfx_muyu_hit", 0.06, 0.0, 0.06)
+		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.06, 0.0, 0.06)
 	if _run_state != null:
 		_run_state.gold += CONSOLATION_GOLD
 	return "💸 穷鬼免单！安慰小爆破并掉落 +%d 金币！" % CONSOLATION_GOLD

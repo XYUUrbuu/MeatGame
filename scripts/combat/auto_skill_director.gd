@@ -499,7 +499,7 @@ func trigger_meeting_pull(center_override: Vector2 = Vector2.INF, candidate_enem
 		else:
 			meme_vfx.free()
 		VFXManager.spawn_comic_pop(focal + Vector2(0.0, -46.0), "全员对齐!", Color(1.0, 0.34, 0.56, 1.0), 26)
-		AudioManager.play_sfx(&"sfx_muyu_hit", 0.08, 0.0, 0.04)
+		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.08, 0.0, 0.04)
 	meeting_pull_cast.emit(focal, pulled_count)
 	return pulled_count
 

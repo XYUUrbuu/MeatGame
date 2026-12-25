@@ -159,8 +159,8 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "boss_ddl_slayer",
-		"title": "干碎 DDL",
-		"desc": "击杀第一关终局 Boss「终极甲方 · DDL 裁决机」",
+		"title": "干碎首关 Boss",
+		"desc": "击杀第一关终局 Boss（暴走奶龙或 DDL 裁决机）",
 		"reward_gold": 60,
 		"accent": Color(1.0, 0.24, 0.54, 1.0),
 		"category": "boss",

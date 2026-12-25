@@ -299,6 +299,7 @@ func _begin_skill_effect(slot: _SkillSlot) -> void:
 			if _weapon_controller != null and is_instance_valid(_weapon_controller):
 				_weapon_controller.skill_cooldown_multiplier = COFFEE_COOLDOWN_MULTIPLIER
 			if is_inside_tree() and _player != null:
+				AudioManager.play_sfx(&"sfx_skill_coffee", 0.04, 0.5, 0.05)
 				VFXManager.spawn_aura_pulse(
 					_player.global_position,
 					96.0,
@@ -318,6 +319,7 @@ func _begin_skill_effect(slot: _SkillSlot) -> void:
 			if _player != null and _domain_visual != null:
 				_domain_visual.update_visual(_player.global_position, DOMAIN_RADIUS_PX, 0.0, 1.0)
 			if is_inside_tree() and _player != null:
+				AudioManager.play_sfx(&"sfx_skill_mute", 0.04, 0.5, 0.05)
 				VFXManager.spawn_aura_pulse(
 					_player.global_position,
 					DOMAIN_RADIUS_PX,

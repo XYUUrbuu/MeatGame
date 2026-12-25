@@ -749,6 +749,16 @@ func get_hud_passive_entries() -> Array[Dictionary]:
 		})
 	return items
 
+## 立即中止当前选卡流程与待选升级队列并安全释放 TimeManager 暂停句柄（用于阵亡/通关结算前清理，防止暂停泄漏）。
+func cancel_draft() -> void:
+	var was_open: bool = _is_draft_open
+	_pending_level_ups.clear()
+	_current_choices.clear()
+	_is_draft_open = false
+	_release_pause_if_held()
+	if was_open:
+		draft_closed.emit()
+
 ## 重置本局经验累计、强化叠加、升级队列与暂停句柄，并回收全部经验球。
 func reset() -> void:
 	_pending_level_ups.clear()

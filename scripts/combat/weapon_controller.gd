@@ -379,6 +379,11 @@ func add_cooldown_reduction_ratio(ratio: float) -> void:
 	bonus_cooldown_multiplier = maxf(bonus_cooldown_multiplier * factor, 0.1)
 	_sync_auto_skill_context()
 
+## 设置狂热时间（Fever Time）冷却倍率并同步至 AutoSkillDirector。
+func set_fever_cooldown_multiplier(mult: float) -> void:
+	fever_cooldown_multiplier = clampf(mult, 0.25, 2.0)
+	_sync_auto_skill_context()
+
 func add_bonus_projectile_count(delta: int) -> void:
 	bonus_projectile_count = clampi(bonus_projectile_count + delta, 0, 6)
 

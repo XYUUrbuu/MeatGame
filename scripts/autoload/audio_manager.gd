@@ -45,6 +45,7 @@ var _boss_bgm_active: bool = false
 var _using_dedicated_boss_track: bool = false
 var _current_stage_id: int = 0
 var _current_bgm_key: String = ""
+var _slowmo_volume_offset_db: float = 0.0
 var _xp_combo_step: int = 0
 var _xp_last_pickup_msec: int = -99999
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -64,11 +65,15 @@ func _ready() -> void:
 	add_child(_bgm_player)
 
 	_connect_event_bus()
+	if not TimeManager.audio_lowpass_changed.is_connected(_on_audio_lowpass_changed):
+		TimeManager.audio_lowpass_changed.connect(_on_audio_lowpass_changed)
 	if DisplayServer.get_name() != "headless":
 		play_default_bgm()
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
+	if TimeManager.audio_lowpass_changed.is_connected(_on_audio_lowpass_changed):
+		TimeManager.audio_lowpass_changed.disconnect(_on_audio_lowpass_changed)
 
 func play_sfx(
 	sfx_id: StringName,
@@ -180,6 +185,8 @@ func stop_bgm() -> void:
 func set_muted(is_muted: bool) -> void:
 	muted = is_muted
 	_apply_current_bgm_params()
+	if not muted and DisplayServer.get_name() != "headless" and _bgm_player != null and _bgm_player.stream != null and not _bgm_player.playing:
+		_bgm_player.play()
 
 ## 按 0.0~1.0 线性比例设置 BGM 音量并实时生效。
 func set_bgm_volume(linear_0_to_1: float) -> void:
@@ -232,7 +239,11 @@ func _apply_current_bgm_params() -> void:
 		_bgm_player.volume_db = -80.0
 	else:
 		var boost: float = BOSS_BGM_VOLUME_BOOST_DB if _boss_bgm_active else 0.0
-		_bgm_player.volume_db = bgm_volume_db + boost
+		_bgm_player.volume_db = bgm_volume_db + boost + _slowmo_volume_offset_db
+
+func _on_audio_lowpass_changed(enabled: bool, _cutoff_hz: float, volume_offset_db: float) -> void:
+	_slowmo_volume_offset_db = volume_offset_db if enabled else 0.0
+	_apply_current_bgm_params()
 
 ## 按 0.0~1.0 线性比例设置 SFX 音量并实时作用于活跃通道。
 func set_sfx_volume(linear_0_to_1: float) -> void:

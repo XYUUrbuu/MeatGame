@@ -139,7 +139,7 @@ func _detonate() -> void:
 		VFXManager.spawn_hit_spark(global_position, Color(1.65, 1.32, 0.32, 1.0), 1.15)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -48.0), "大饼炸裂!", Color(1.0, 0.88, 0.24, 1.0), 30)
 		VFXManager.add_camera_trauma(0.24)
-		AudioManager.play_sfx(&"sfx_muyu_hit", 0.05, 1.8, 0.04)
+		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.05, 1.8, 0.04)
 	detonated.emit(global_position, hit_count, total_dmg)
 	queue_free()
 

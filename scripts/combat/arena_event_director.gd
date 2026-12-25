@@ -399,7 +399,7 @@ func trigger_event(kind: EventKind) -> bool:
 			_event_time_left = WATERMELON_DURATION_SEC
 			_spawn_watermelon_challenge()
 			_spawn_guide_arrow()
-			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完地图 5 个西瓜！切完永久攻击力 +10% 并爆 +35 金，超时扣 15% 当前血（不致死）并吐瓜皮弹飞周围小怪！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
+			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完 5 个西瓜永久攻击 +10%% 并 +35 金；超时扣 15%% 当前血并吐瓜皮震退小怪！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
 			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻 +35 金，超时扣 15% 当前血并吐瓜皮！", WATERMELON_DURATION_SEC)
 			return true
 		EventKind.NEW_YEAR_FIRECRACKERS:
@@ -857,7 +857,6 @@ func _step_boss_inspection(dt: float) -> void:
 	if _prop_node != null and is_instance_valid(_prop_node):
 		_prop_node.position = _player.global_position
 		_prop_node.queue_redraw()
-	_refresh_boss_monitor_ui()
 
 	_boss_phase_timer = maxf(_boss_phase_timer - dt, 0.0)
 	if _boss_phase == 1:
@@ -871,7 +870,10 @@ func _step_boss_inspection(dt: float) -> void:
 				VFXManager.trigger_screen_flash(0.09, 0.10, Color(0.94, 0.16, 0.24, 1.0))
 				VFXManager.add_camera_trauma(0.24)
 				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 0.5, 0.04)
+		_refresh_boss_monitor_ui()
 		return
+
+	_refresh_boss_monitor_ui()
 
 	if _boss_phase == 2:
 		var moved_dist: float = _player.global_position.distance_to(_boss_red_anchor_pos)
@@ -1509,6 +1511,7 @@ func _show_right_slide_banner(title: String, subtitle: String, accent_col: Color
 	panel.anchor_right = 1.0
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 0.0
+	panel.custom_minimum_size = Vector2(SLIDE_BANNER_WIDTH_PX, SLIDE_BANNER_HEIGHT_PX)
 	panel.offset_top = 86.0
 	panel.offset_bottom = 86.0 + SLIDE_BANNER_HEIGHT_PX
 	# 初始藏在屏幕右侧外
@@ -1700,8 +1703,8 @@ func _spawn_boss_monitor_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	panel.offset_left = -330.0
 	panel.offset_right = 330.0
-	panel.offset_top = 156.0
-	panel.offset_bottom = 216.0
+	panel.offset_top = 172.0
+	panel.offset_bottom = 234.0
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Color(0.26, 0.17, 0.03, 0.96)
 	style.border_color = Color(1.0, 0.82, 0.18, 1.0)
@@ -1824,7 +1827,7 @@ func _on_capture_zone_draw(node: Node2D) -> void:
 	node.draw_circle(Vector2.ZERO, 44.0, Color(0.02, 0.02, 0.04, 0.50))
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _tex_airdrop_crate != null:
-		node.draw_texture_rect(_tex_airdrop_crate, Rect2(-52.0, -64.0, 104.0, 104.0), false, Color.WHITE)
+		node.draw_texture_rect(_tex_airdrop_crate, Rect2(-52.0, -64.0, 104.0, 104.0), false, Color(1.26, 1.26, 1.22, 1.0))
 	else:
 		node.draw_rect(Rect2(-24.0, -24.0, 48.0, 48.0), Color(0.32, 0.42, 0.28, 1.0), true)
 	var font: Font = ThemeDB.fallback_font
@@ -1840,7 +1843,7 @@ func _on_black_market_draw(node: Node2D) -> void:
 	node.draw_arc(Vector2.ZERO, MARKET_INTERACT_RADIUS_PX * 0.62, 0.0, TAU, 36, Color(0.84, 0.58, 0.96, 0.42 + 0.16 * pulse), 2.0, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _tex_black_market != null:
-		node.draw_texture_rect(_tex_black_market, Rect2(-64.0, -86.0 + bob, 128.0, 128.0), false, Color.WHITE)
+		node.draw_texture_rect(_tex_black_market, Rect2(-64.0, -86.0 + bob, 128.0, 128.0), false, Color(1.26, 1.22, 1.30, 1.0))
 	else:
 		node.draw_rect(Rect2(-24.0, -44.0 + bob, 48.0, 64.0), Color(0.24, 0.16, 0.30, 1.0), true)
 	var font: Font = ThemeDB.fallback_font
@@ -1856,7 +1859,7 @@ func _on_gamble_altar_draw(node: Node2D) -> void:
 	node.draw_arc(Vector2.ZERO, ALTAR_INTERACT_RADIUS_PX * 0.66, 0.0, TAU, 36, Color(0.92, 0.36, 0.42, 0.48 + 0.16 * pulse), 2.2, true)
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _tex_gamble_altar != null:
-		node.draw_texture_rect(_tex_gamble_altar, Rect2(-60.0, -82.0 + bob, 120.0, 120.0), false, Color.WHITE)
+		node.draw_texture_rect(_tex_gamble_altar, Rect2(-60.0, -82.0 + bob, 120.0, 120.0), false, Color(1.28, 1.20, 1.22, 1.0))
 	else:
 		node.draw_rect(Rect2(-24.0, -34.0, 48.0, 50.0), Color(0.26, 0.10, 0.14, 1.0), true)
 	var font: Font = ThemeDB.fallback_font

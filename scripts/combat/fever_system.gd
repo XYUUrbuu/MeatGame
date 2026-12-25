@@ -142,7 +142,7 @@ func _end_fever() -> void:
 
 func _apply_fever_modifiers() -> void:
 	if _weapon_controller != null and is_instance_valid(_weapon_controller):
-		_weapon_controller.fever_cooldown_multiplier = FEVER_COOLDOWN_MULT
+		_weapon_controller.set_fever_cooldown_multiplier(FEVER_COOLDOWN_MULT)
 	if _player != null and is_instance_valid(_player):
 		_player.fever_speed_multiplier = FEVER_SPEED_MULT
 	if _level_up_manager != null and is_instance_valid(_level_up_manager) and not _applied_gold_boost:
@@ -153,7 +153,7 @@ func _remove_fever_modifiers() -> void:
 	if VFXManager != null:
 		VFXManager.set_fever_glow_active(false)
 	if _weapon_controller != null and is_instance_valid(_weapon_controller):
-		_weapon_controller.fever_cooldown_multiplier = 1.0
+		_weapon_controller.set_fever_cooldown_multiplier(1.0)
 	if _player != null and is_instance_valid(_player):
 		_player.fever_speed_multiplier = 1.0
 	if _level_up_manager != null and is_instance_valid(_level_up_manager) and _applied_gold_boost:
@@ -163,7 +163,7 @@ func _remove_fever_modifiers() -> void:
 func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
 	if _player == null or not is_instance_valid(_player) or _player.is_dead:
 		return
-	var is_elite: bool = (enemy is EnemyEliteKPI)
+	var is_elite: bool = (enemy is EnemyEliteKPI) or (enemy is EnemyElitePenguin)
 	if not is_elite and enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
 		is_elite = eb.is_boss_enemy or (eb.enemy_data != null and eb.enemy_data.is_elite)

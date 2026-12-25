@@ -436,7 +436,7 @@ func _on_enemy_killed(enemy: Node2D, ctx: AttackContext, _world_pos: Vector2) ->
 		return
 	if ctx != null and is_ultimate_source_id(ctx.source_id):
 		return
-	var is_elite: bool = enemy is EnemyEliteKPI
+	var is_elite: bool = (enemy is EnemyEliteKPI) or (enemy is EnemyElitePenguin)
 	if not is_elite and enemy is EnemyBase:
 		var eb: EnemyBase = enemy as EnemyBase
 		if eb.enemy_data != null and eb.enemy_data.is_elite:

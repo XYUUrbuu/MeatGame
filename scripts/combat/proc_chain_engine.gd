@@ -124,7 +124,7 @@ class _ReflectedCounterBolt extends Node2D:
 				target.add_stagger_damage(stagger_damage)
 			if is_inside_tree():
 				VFXManager.spawn_hit_spark(target.global_position, Color(0.32, 2.15, 2.45, 1.0), 0.95)
-				AudioManager.play_sfx(&"sfx_crit", 0.08, -1.0, 0.04)
+				AudioManager.play_sfx(&"sfx_hit_crit", 0.08, -1.0, 0.04)
 		queue_free()
 
 	func _draw() -> void:

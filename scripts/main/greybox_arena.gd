@@ -122,6 +122,7 @@ var _boss_victory_timer: float = 0.0
 var _boss_kill_burst_pos: Vector2 = Vector2.ZERO
 var _boss_kill_burst_stage: int = 0
 var _chests_opened_this_run: int = 0
+var _deferred_modals: Array[StringName] = []
 var floor_fx_overlay: Node2D = null
 var stage_env_layer: StageEnvironmentLayer = null
 var viewport_frame_layer: StageViewportFrameLayer = null
@@ -210,8 +211,16 @@ func _ready() -> void:
 		arena_event_director.gamble_altar_interact_requested.connect(_on_gamble_altar_interact)
 	if not black_market_screen.purchase_completed.is_connected(_on_black_market_purchased):
 		black_market_screen.purchase_completed.connect(_on_black_market_purchased)
+	if not black_market_screen.closed.is_connected(_on_any_modal_closed):
+		black_market_screen.closed.connect(_on_any_modal_closed)
 	if not chest_open_screen.rewards_claimed.is_connected(_on_chest_rewards_claimed):
 		chest_open_screen.rewards_claimed.connect(_on_chest_rewards_claimed)
+	if not chest_open_screen.closed.is_connected(_on_any_modal_closed):
+		chest_open_screen.closed.connect(_on_any_modal_closed)
+	if not gamble_altar_screen.closed.is_connected(_on_any_modal_closed):
+		gamble_altar_screen.closed.connect(_on_any_modal_closed)
+	if not level_up_manager.draft_closed.is_connected(_on_any_modal_closed):
+		level_up_manager.draft_closed.connect(_on_any_modal_closed)
 	if not wave_director.run_timer_completed.is_connected(_on_run_timer_completed):
 		wave_director.run_timer_completed.connect(_on_run_timer_completed)
 	if not wave_director.wave_changed.is_connected(_on_wave_changed):
@@ -314,6 +323,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
+		return
+	if _pause_handle >= 0 or (pause_menu != null and pause_menu.is_open()):
 		return
 	if event is InputEventKey:
 		var key_event: InputEventKey = event as InputEventKey
@@ -607,6 +618,7 @@ func _reset_arena() -> void:
 		boss_warning_overlay.cancel()
 	_boss_victory_pending = false
 	_boss_victory_timer = 0.0
+	_deferred_modals.clear()
 	AudioManager.set_boss_bgm_mode(false)
 	AudioManager.play_stage_bgm(int(RunConfig.selected_stage))
 	if battlefield_decals != null:
@@ -720,7 +732,7 @@ func _on_player_damaged(amount: float, remaining_hp: float, source_id: StringNam
 	if _run_state != null:
 		_run_state.record_player_hit(source_id, amount, remaining_hp)
 	if (remaining_hp <= 0.0 or player.is_dead) and not run_result_screen.is_open():
-		level_up_screen.hide_draft()
+		_close_all_gameplay_modals()
 		var in_endless: bool = wave_director.is_endless_mode()
 		var gold_delta: int = maxi(_run_state.gold - _gold_credited_this_run, 0) if in_endless else -1
 		run_result_screen.show_result(
@@ -755,7 +767,7 @@ func _on_run_timer_completed() -> void:
 func _show_victory_result_now() -> void:
 	_boss_victory_pending = false
 	if not run_result_screen.is_open():
-		level_up_screen.hide_draft()
+		_close_all_gameplay_modals()
 		if player != null and player.is_upper_body_only:
 			SaveManager.unlock_achievement("nah_id_win_survivor")
 		run_result_screen.show_result(
@@ -1283,6 +1295,12 @@ func _on_fever_started(duration_sec: float) -> void:
 		combat_hud.show_banner("🔥 FEVER TIME! %.0f秒 武器CD-25%% · 移速+15%% · 金币×2！" % duration_sec, Color(1.0, 0.88, 0.24, 1.0), 2.6)
 
 func _on_gamble_altar_interact() -> void:
+	if run_result_screen.is_open() or (player != null and player.is_dead):
+		return
+	if _has_blocking_modal_open():
+		if not _deferred_modals.has(&"gamble_altar"):
+			_deferred_modals.append(&"gamble_altar")
+		return
 	if gamble_altar_screen != null and not gamble_altar_screen.is_open():
 		gamble_altar_screen.open_altar()
 
@@ -1543,6 +1561,7 @@ func _on_boss_defeated(boss: EnemyBase) -> void:
 		SaveManager.unlock_achievement("boss_ai_slayer")
 	elif boss is EnemyBossNailong:
 		SaveManager.unlock_achievement("boss_nailong_slayer")
+		SaveManager.unlock_achievement("boss_ddl_slayer")
 	elif boss is EnemyBossNian:
 		SaveManager.unlock_achievement("boss_nian_slayer")
 	if RunConfig.get_heat_level() >= 2:
@@ -1578,6 +1597,11 @@ func _on_cyber_chest_opened(_chest: CyberChest, _world_pos: Vector2) -> void:
 	_chests_opened_this_run += 1
 	if _chests_opened_this_run >= 2:
 		SaveManager.unlock_achievement("chest_lucky_run")
+	if run_result_screen.is_open() or (player != null and player.is_dead):
+		return
+	if _has_blocking_modal_open():
+		_deferred_modals.append(&"cyber_chest")
+		return
 	if chest_open_screen != null and not chest_open_screen.is_open():
 		chest_open_screen.open_chest()
 
@@ -1597,8 +1621,65 @@ func _on_arena_event_completed(_kind: ArenaEventDirector.EventKind, _summary: St
 		combat_hud.refresh_status()
 
 func _on_black_market_interact() -> void:
+	if run_result_screen.is_open() or (player != null and player.is_dead):
+		return
+	if _has_blocking_modal_open():
+		if not _deferred_modals.has(&"black_market"):
+			_deferred_modals.append(&"black_market")
+		return
 	if black_market_screen != null and not black_market_screen.is_open():
 		black_market_screen.open_market()
+
+func _has_blocking_modal_open() -> bool:
+	if level_up_screen != null and level_up_screen.is_open():
+		return true
+	if chest_open_screen != null and chest_open_screen.is_open():
+		return true
+	if black_market_screen != null and black_market_screen.is_open():
+		return true
+	if gamble_altar_screen != null and gamble_altar_screen.is_open():
+		return true
+	if pause_menu != null and pause_menu.is_open():
+		return true
+	if run_result_screen != null and run_result_screen.is_open():
+		return true
+	return false
+
+func _close_all_gameplay_modals() -> void:
+	_deferred_modals.clear()
+	if _pause_handle >= 0:
+		TimeManager.release_request(_pause_handle)
+		_pause_handle = -1
+	if pause_menu != null and pause_menu.is_open():
+		pause_menu.hide_menu()
+	if level_up_manager != null and level_up_manager.is_draft_open():
+		level_up_manager.cancel_draft()
+	if level_up_screen != null and level_up_screen.is_open():
+		level_up_screen.hide_draft()
+	if chest_open_screen != null and chest_open_screen.is_open():
+		chest_open_screen.claim_and_close()
+	if black_market_screen != null and black_market_screen.is_open():
+		black_market_screen.close_market()
+	if gamble_altar_screen != null and gamble_altar_screen.is_open():
+		gamble_altar_screen.close_altar()
+
+func _on_any_modal_closed() -> void:
+	if _deferred_modals.is_empty() or _has_blocking_modal_open():
+		return
+	if player != null and player.is_dead:
+		_deferred_modals.clear()
+		return
+	var next_modal: StringName = _deferred_modals.pop_front() as StringName
+	match next_modal:
+		&"cyber_chest":
+			if chest_open_screen != null and not chest_open_screen.is_open():
+				chest_open_screen.open_chest()
+		&"black_market":
+			if black_market_screen != null and not black_market_screen.is_open():
+				black_market_screen.open_market()
+		&"gamble_altar":
+			if gamble_altar_screen != null and not gamble_altar_screen.is_open():
+				gamble_altar_screen.open_altar()
 
 func _on_black_market_purchased(summary: String) -> void:
 	if combat_hud != null:

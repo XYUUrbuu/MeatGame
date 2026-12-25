@@ -286,7 +286,7 @@ func _on_player_dash_started(_dash_dir: Vector2) -> void:
 		thunder_dash_procs_triggered += 1
 		if is_inside_tree():
 			VFXManager.spawn_aura_pulse(origin, 110.0, Color(0.36, 2.05, 2.45, 0.90), Color(1.95, 1.85, 0.42, 0.85), 0.28)
-			AudioManager.play_sfx(&"sfx_crit", 0.12, -3.5, 0.06)
+			AudioManager.play_sfx(&"sfx_hit_crit", 0.12, -3.5, 0.06)
 
 ## 控场摸鱼 2 阶质变：命中处于减速/易伤/破防状态的敌人时，附加 18% 真实追伤与失衡削减（走 DamagePipeline PROC 防递归）。
 func _on_enemy_hit(enemy: Node2D, ctx: AttackContext, final_damage: float, _is_crit: bool) -> void:
