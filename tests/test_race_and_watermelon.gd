@@ -1,11 +1,12 @@
 extends Node
-## 《你跑不过你信吗》（S23_CANT_OUTRUN_ME）竞速技能与《25秒切5西瓜》买瓜突发事件自动化验收套件（6 组用例）：
+## 《你跑不过你信吗》（S23_CANT_OUTRUN_ME）竞速技能与《25秒切5西瓜》买瓜突发事件自动化验收套件（7 组用例）：
 ## 1. 新素材1卡面（512×268）与新素材2/3/4/5四张透明底抠图（384×384）尺寸与透明通道校验 + 临时源图清理；
 ## 2. S23《你跑不过你信吗》主角率先冲线 -> 永久移速 +10% 且持续不衰减；
 ## 3. S23《你跑不过你信吗》新素材2对手率先冲线 -> 10 秒短暂喘气减速 -15%（不永久毁档，10s 后恢复）；
 ## 4. 买瓜突发事件：新素材3开场 + 随机刷5个西瓜 + 25s内切完（武器与贴身双路径）-> 新素材4登场且永久攻击力 +10% + 额外金币；
-## 5. 买瓜突发事件：40s超时未切完 -> 新素材5突袭扣除 15% 当前生命（绝不致死，最低保留 1 HP）+ 吐瓜皮弹飞周围小怪；
-## 6. S23 在图鉴 CodexScreen、选卡卡片及不占自动绝技槽位逻辑的完整联动校验。
+## 5. 买瓜突发事件：25s超时未切完 -> 新素材5突袭扣除 15% 当前生命（绝不致死，最低保留 1 HP）+ 吐瓜皮弹飞周围小怪；
+## 6. S23 在图鉴 CodexScreen、选卡卡片及不占自动绝技槽位逻辑的完整联动校验；
+## 7. 买瓜结算抠图（胜利/超时）、老板查岗暴怒抠图与同类梗图特效停留时长及跟随主角回归校验。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_run_case("Watermelon_Event_Win_Within_25s_Grants_Permanent_Plus10Pct_Attack_And_Gold", _test_watermelon_win)
 	_run_case("Watermelon_Event_Timeout_25s_NonLethal_15Pct_CurrentHP_And_Knockback", _test_watermelon_timeout_fail)
 	_run_case("Codex_And_Draft_Include_S23_Cant_Outrun_Me", _test_codex_and_draft_s23)
+	_run_case("Event_End_Cameos_And_Meme_VFX_Lifetimes_Remain_Visible", _test_cameo_and_meme_vfx_lifetimes)
 
 	RunConfig.selected_character = prev_char
 	RunConfig.selected_stage = prev_stage
@@ -393,4 +395,107 @@ func _test_codex_and_draft_s23() -> String:
 	var h_tex: Texture2D = WatermelonTarget.get_half_texture()
 	if w_tex == null or w_tex.get_width() != 256 or h_tex == null or h_tex.get_width() != 256:
 		return "高清赛璐璐西瓜整瓜/半瓜精灵未正确加载"
+	return ""
+
+func _test_cameo_and_meme_vfx_lifetimes() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var ev_dir: ArenaEventDirector = arena.get_node("ArenaEventDirector") as ArenaEventDirector
+
+	# 1. 买瓜超时失败抠图（新素材5）绝不能在 0.14s 秒删，且在 2.0s 时仍完整可见并持续跟随主角
+	ev_dir.trigger_event(ArenaEventDirector.EventKind.WATERMELON_CHALLENGE)
+	ev_dir.step_floating_cameos(3.0) # 先清掉开场新素材3，专注验证结束素材
+	for _i: int in range(52):
+		ev_dir.step_events(0.50)
+	var fail_cameos: Array[Node2D] = ev_dir.get_active_floating_cameos()
+	if fail_cameos.is_empty():
+		arena.free()
+		return "买瓜超时结束未生成跟随型 WatermelonFailAttackerVFX"
+	var atk_node: Node2D = fail_cameos[0]
+	var atk_visual: Node2D = atk_node.get_node_or_null("Visual") as Node2D
+	ev_dir.step_floating_cameos(0.25)
+	if not is_instance_valid(atk_node) or atk_node.is_queued_for_deletion():
+		arena.free()
+		return "买瓜超时抠图在 0.25s 时提前销毁（疑似 set_parallel 回归）"
+	player.global_position = Vector2(360.0, -240.0)
+	ev_dir.step_floating_cameos(1.75) # 累计 t = 2.00s
+	if not is_instance_valid(atk_node) or atk_node.is_queued_for_deletion() or atk_visual == null or atk_visual.modulate.a < 0.95:
+		arena.free()
+		return "买瓜超时抠图在 2.00s 时不应提前消失或淡出"
+	if atk_node.position.distance_to(player.global_position + Vector2(32.0, -118.0)) > 1.0:
+		arena.free()
+		return "买瓜超时抠图未跟随主角移动（pos=%s, player=%s）" % [str(atk_node.position), str(player.global_position)]
+	ev_dir.step_floating_cameos(1.20) # 累计 t = 3.20s -> 应已退场清理
+	if not ev_dir.get_active_floating_cameos().is_empty():
+		arena.free()
+		return "买瓜超时抠图在 3.20s 后未自动清理"
+
+	# 2. 买瓜胜利抠图（新素材4）在 2.20s 时仍满不透明跟随主角，3.40s 后自动清理
+	player.global_position = Vector2.ZERO
+	ev_dir.trigger_event(ArenaEventDirector.EventKind.WATERMELON_CHALLENGE)
+	ev_dir.step_floating_cameos(3.0)
+	var melons: Array[WatermelonTarget] = ev_dir.get_watermelon_targets()
+	for m: WatermelonTarget in melons:
+		m.slice_now()
+	var win_cameos: Array[Node2D] = ev_dir.get_active_floating_cameos()
+	if win_cameos.is_empty():
+		arena.free()
+		return "买瓜胜利未生成跟随型 WatermelonCameoVFX"
+	var win_node: Node2D = win_cameos[0]
+	var win_visual: Node2D = win_node.get_node_or_null("Visual") as Node2D
+	player.global_position = Vector2(-280.0, 190.0)
+	ev_dir.step_floating_cameos(2.20)
+	if not is_instance_valid(win_node) or win_node.is_queued_for_deletion() or win_visual == null or win_visual.modulate.a < 0.95:
+		arena.free()
+		return "买瓜胜利抠图在 2.20s 时不应提前消失或变透明"
+	if win_node.position.distance_to(player.global_position + Vector2(0.0, -148.0)) > 1.0:
+		arena.free()
+		return "买瓜胜利抠图未跟随主角移动"
+	ev_dir.step_floating_cameos(1.20)
+	if not ev_dir.get_active_floating_cameos().is_empty():
+		arena.free()
+		return "买瓜胜利抠图在 3.40s 后未自动清理"
+
+	# 3. 老板查岗抓包暴怒抠图（新素材2）在 2.00s 时仍满不透明跟随主角
+	player.global_position = Vector2.ZERO
+	ev_dir.trigger_event(ArenaEventDirector.EventKind.BOSS_INSPECTION)
+	ev_dir.step_events(ArenaEventDirector.BOSS_WARN_SEC + 0.05)
+	player.global_position = Vector2(95.0, 0.0)
+	ev_dir.step_events(0.10)
+	var boss_cameos: Array[Node2D] = ev_dir.get_active_floating_cameos()
+	if boss_cameos.is_empty():
+		arena.free()
+		return "老板查岗抓包未生成跟随型 BossInspectionAngryCatchVFX"
+	var boss_node: Node2D = boss_cameos[0]
+	var boss_visual: Node2D = boss_node.get_node_or_null("Visual") as Node2D
+	player.global_position = Vector2(260.0, 120.0)
+	ev_dir.step_floating_cameos(2.00)
+	if not is_instance_valid(boss_node) or boss_node.is_queued_for_deletion() or boss_visual == null or boss_visual.modulate.a < 0.95:
+		arena.free()
+		return "老板查岗暴怒抠图在 2.00s 时不应提前消失或淡出"
+	if boss_node.position.distance_to(player.global_position + Vector2(0.0, -162.0)) > 1.0:
+		arena.free()
+		return "老板查岗暴怒抠图未跟随主角移动"
+
+	# 4. 同类技能抠图、竞速结算与大字号长文本漫画飘字停留时长校验
+	var long_pop: Node = VFXManager.spawn_comic_pop(Vector2.ZERO, "🍉 哈哈保熟! +10%攻 +35金!", Color.YELLOW, 34)
+	var long_pop_dur: float = float(long_pop.get("duration")) if long_pop != null else 0.0
+	arena.free()
+	VFXManager.reset()
+
+	if long_pop_dur < 1.50:
+		return "大字号长文本漫画飘字停留时长过短（got %.2fs, expected >= 1.50s）" % long_pop_dur
+	if SkillRaceChallengeEntity.SETTLE_HOLD_SEC < 2.20:
+		return "S23 竞速结算停留时长过短（%.2fs）" % SkillRaceChallengeEntity.SETTLE_HOLD_SEC
+	if SkillDaipaiEntity.TOTAL_DURATION_SEC < 1.80:
+		return "S17 带派不老铁总停留时长过短（%.2fs）" % SkillDaipaiEntity.TOTAL_DURATION_SEC
+	if SkillNoSuchPersonEntity.TOTAL_DURATION_SEC < 1.90:
+		return "S18 查无此人总停留时长过短（%.2fs）" % SkillNoSuchPersonEntity.TOTAL_DURATION_SEC
+	if SkillComeHereEntity.CARD_POP_DURATION_SEC < 1.40:
+		return "S11 你过来啊抠图停留时长过短（%.2fs）" % SkillComeHereEntity.CARD_POP_DURATION_SEC
+	if SkillLoveMyselfEntity.CARD_POP_DURATION_SEC < 1.70 or SkillRunAwayBroEntity.CARD_POP_DURATION_SEC < 1.70:
+		return "S12/S14 抠图停留时长过短"
+	if RelicGrinCatVFX.DURATION_SEC < 1.30:
+		return "R19 咧嘴暴击猫停留时长过短（%.2fs）" % RelicGrinCatVFX.DURATION_SEC
 	return ""

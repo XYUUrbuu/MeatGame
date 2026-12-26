@@ -9,7 +9,8 @@ const SOURCE_ID: StringName = &"S18_NO_SUCH_PERSON"
 const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s18_no_such_person.png"
 const LOCK_RANGE_PX: float = 660.0
 const SCAN_DURATION_SEC: float = 0.42
-const TOTAL_DURATION_SEC: float = 1.06
+const FADE_START_SEC: float = 1.45
+const TOTAL_DURATION_SEC: float = 1.95
 const VULN_MULTIPLIER: float = 1.18
 const VULN_DURATION_SEC: float = 3.0
 const SLOW_MULTIPLIER: float = 0.60
@@ -218,7 +219,7 @@ func _execute_stamp() -> void:
 
 func _draw() -> void:
 	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
-	var fade_out: float = 1.0 if _elapsed < 0.72 else clampf(1.0 - (_elapsed - 0.72) / (TOTAL_DURATION_SEC - 0.72), 0.0, 1.0)
+	var fade_out: float = 1.0 if _elapsed < FADE_START_SEC else clampf(1.0 - (_elapsed - FADE_START_SEC) / (TOTAL_DURATION_SEC - FADE_START_SEC), 0.0, 1.0)
 
 	# 1. 主角脚下「查无此人」隐匿相位故障虚线环 + 悬浮抠图大佬全息审定影像
 	var self_alpha: float = fade_out * op
@@ -265,7 +266,7 @@ func _draw() -> void:
 			draw_line(local_p + Vector2(-box_r, scan_y), local_p + Vector2(box_r, scan_y), Color(0.45, 2.05, 2.40, 0.85 * op), 2.2, true)
 		else:
 			var stamp_u: float = clampf((_elapsed - SCAN_DURATION_SEC) / (TOTAL_DURATION_SEC - SCAN_DURATION_SEC), 0.0, 1.0)
-			var st_alpha: float = (1.0 - stamp_u) * op
+			var st_alpha: float = (1.0 if stamp_u < 0.62 else clampf(1.0 - (stamp_u - 0.62) / 0.38, 0.0, 1.0)) * op
 			var stamp_r: float = lerpf(42.0, 26.0, clampf(stamp_u * 3.5, 0.0, 1.0))
 			var main_col: Color = Color(2.20, 0.26, 0.42, st_alpha) if rec.was_executed else Color(1.95, 0.62, 0.28, st_alpha)
 			# 盖章红色边框与斜穿注销大叉（REDACTED / ERASED）

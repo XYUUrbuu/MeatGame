@@ -73,7 +73,7 @@ const PANTRY_REQUIRED_SEC: float = 6.0
 const PANTRY_LIFETIME_SEC: float = 22.0
 const PANTRY_REWARD_GOLD: int = 95
 
-# 买瓜突发挑战（40 秒切 5 西瓜）参数
+# 买瓜突发挑战（25 秒切 5 西瓜）参数
 const WATERMELON_COUNT: int = 5
 const WATERMELON_DURATION_SEC: float = 25.0
 const WATERMELON_WIN_ATK_BONUS: float = 0.10
@@ -101,10 +101,26 @@ const RED_ENVELOPE_HEAL_EACH: float = 8.0
 const RED_ENVELOPE_ULT_EACH: float = 8.0
 const RED_ENVELOPE_JACKPOT_GOLD: int = 50
 
-# 右侧滑入式事件提示条动画参数（从右侧冒出 -> 停顿 3.0s -> 慢慢推回右侧消失）
+# 右侧滑入式事件提示条动画参数（从右侧冒出 -> 停顿 3.6s -> 慢慢推回右侧消失）
 const SLIDE_BANNER_IN_SEC: float = 0.38
-const SLIDE_BANNER_HOLD_SEC: float = 3.0
+const SLIDE_BANNER_HOLD_SEC: float = 3.6
 const SLIDE_BANNER_OUT_SEC: float = 0.65
+
+# 跟随主角头顶演出的事件人物抠图持续时长（实机实时秒数，暂停时自动冻结，不受 2 倍速加速挤压）
+const MELON_START_CAMEO_SEC: float = 2.60
+const MELON_WIN_CAMEO_SEC: float = 3.20
+const MELON_ATTACK_CAMEO_SEC: float = 2.95
+const BOSS_ANGRY_CAMEO_SEC: float = 2.85
+
+class _FloatingCameoEntry extends RefCounted:
+	var root: Node2D = null
+	var visual: Node2D = null
+	var base_offset: Vector2 = Vector2.ZERO
+	var lunge_start_offset: Vector2 = Vector2.ZERO
+	var elapsed: float = 0.0
+	var total_sec: float = 2.80
+	var fade_sec: float = 0.50
+	var mode: int = 0 # 0=pop_hold, 1=shake_hold, 2=lunge_shake_hold
 const SLIDE_BANNER_WIDTH_PX: float = 470.0
 const SLIDE_BANNER_HEIGHT_PX: float = 88.0
 
@@ -190,6 +206,7 @@ var _slide_banner_layer: CanvasLayer = null
 var _slide_banner_panel: PanelContainer = null
 var _slide_banner_tween: Tween = null
 var _last_slide_banner_title: String = ""
+var _floating_cameos: Array[_FloatingCameoEntry] = []
 
 var _tex_boss_cam: Texture2D = null
 var _tex_boss_watch: Texture2D = null
@@ -244,6 +261,7 @@ func set_rng_seed(seed_value: int) -> void:
 func reset() -> void:
 	_boss_xp_buff_timer = 0.0
 	_cleanup_active_event()
+	_clear_floating_cameos()
 	_clear_slide_banner()
 	if _level_up_manager != null:
 		_level_up_manager.event_xp_multiplier = 1.0
@@ -270,21 +288,144 @@ func reset() -> void:
 	else:
 		_next_event_timer = _rng.randf_range(FIRST_EVENT_MIN_SEC, FIRST_EVENT_MAX_SEC)
 
+func _exit_tree() -> void:
+	_clear_floating_cameos()
+
 func _process(delta: float) -> void:
-	if not enabled or _player == null or not is_instance_valid(_player) or _player.is_dead:
-		return
 	var engine_scale: float = Engine.time_scale
 	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+	if not TimeManager.is_paused():
+		step_floating_cameos(real_delta)
+	if not enabled or _player == null or not is_instance_valid(_player) or _player.is_dead:
+		return
 	var combat_delta: float = TimeManager.get_combat_delta(real_delta)
 	if combat_delta <= 0.0:
 		return
 	step_events(combat_delta)
+
+## 按实机真实秒数推进跟随主角的人物抠图特写（暂停时冻结，2 倍速下亦保持完整观赏时长）。
+func step_floating_cameos(dt: float) -> void:
+	var step_dt: float = maxf(dt, 0.0)
+	var alive_list: Array[_FloatingCameoEntry] = []
+	for entry: _FloatingCameoEntry in _floating_cameos:
+		if entry == null or entry.root == null or not is_instance_valid(entry.root) or entry.root.is_queued_for_deletion():
+			continue
+		if _player != null and is_instance_valid(_player):
+			entry.root.position = _player.global_position + entry.base_offset
+		if step_dt > 0.0:
+			entry.elapsed += step_dt
+		if entry.elapsed >= entry.total_sec:
+			entry.root.queue_free()
+			continue
+		_apply_floating_cameo_pose(entry)
+		alive_list.append(entry)
+	_floating_cameos = alive_list
+
+func _sync_floating_cameo_positions() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	for entry: _FloatingCameoEntry in _floating_cameos:
+		if entry != null and entry.root != null and is_instance_valid(entry.root) and not entry.root.is_queued_for_deletion():
+			entry.root.position = _player.global_position + entry.base_offset
+
+func _apply_floating_cameo_pose(entry: _FloatingCameoEntry) -> void:
+	if entry.visual == null or not is_instance_valid(entry.visual):
+		return
+	var t: float = entry.elapsed
+	var fade_start: float = maxf(entry.total_sec - entry.fade_sec, 0.10)
+	var alpha: float = 1.0
+	if t > fade_start:
+		var fu: float = clampf((t - fade_start) / maxf(entry.fade_sec, 0.01), 0.0, 1.0)
+		alpha = 1.0 - fu * fu
+	var local_pos: Vector2 = Vector2.ZERO
+	var sc: float = 1.0
+	match entry.mode:
+		0:
+			# 弹性放大亮相 -> 柔和上下呼吸漂浮展示 -> 尾声平滑淡出
+			if t < 0.16:
+				var p: float = t / 0.16
+				sc = lerpf(0.28, 1.18, 1.0 - pow(1.0 - p, 3.0))
+			elif t < 0.28:
+				sc = lerpf(1.18, 1.0, (t - 0.16) / 0.12)
+			else:
+				sc = 1.0 + sin((t - 0.28) * 5.0) * 0.025
+				local_pos.y = sin((t - 0.28) * 4.5) * 4.5
+		1:
+			# 老板抓包暴怒：瞬间炸出 -> 0.26s 高频震颤 -> 怒目定格悬停 -> 淡出
+			if t < 0.12:
+				var p: float = t / 0.12
+				sc = lerpf(0.32, 1.24, 1.0 - pow(1.0 - p, 3.0))
+			elif t < 0.38:
+				var su: float = (t - 0.12) / 0.26
+				var damp: float = 1.0 - su * 0.35
+				sc = 1.24
+				local_pos = Vector2(sin(su * TAU * 3.5) * 11.0 * damp, cos(su * TAU * 2.5) * 4.5 * damp)
+			elif t < 0.56:
+				sc = lerpf(1.24, 1.08, (t - 0.38) / 0.18)
+			else:
+				sc = 1.08 + sin((t - 0.56) * 8.0) * 0.02
+				local_pos.x = sin((t - 0.56) * 20.0) * 1.4
+		2:
+			# 买瓜超时突袭：0.14s 侧方高速扑杀 -> 0.26s 狂暴震颤 -> 清晰定格威慑 -> 淡出
+			if t < 0.14:
+				var p: float = t / 0.14
+				var ease_out: float = 1.0 - pow(1.0 - p, 3.5)
+				local_pos = entry.lunge_start_offset.lerp(Vector2.ZERO, ease_out)
+				sc = lerpf(0.45, 1.26, ease_out)
+			elif t < 0.40:
+				var su: float = (t - 0.14) / 0.26
+				var damp: float = 1.0 - su * 0.30
+				sc = 1.26
+				local_pos = Vector2(sin(su * TAU * 4.0) * 14.0 * damp, cos(su * TAU * 3.0) * 6.0 * damp)
+			elif t < 0.58:
+				sc = lerpf(1.26, 1.10, (t - 0.40) / 0.18)
+			else:
+				sc = 1.10 + sin((t - 0.58) * 7.5) * 0.025
+				local_pos = Vector2(sin((t - 0.58) * 18.0) * 1.8, sin((t - 0.58) * 4.2) * 3.5)
+	entry.visual.position = local_pos
+	entry.visual.scale = Vector2(sc, sc)
+	entry.visual.modulate = Color(1.0, 1.0, 1.0, alpha)
+
+func _register_floating_cameo(
+	root: Node2D,
+	visual: Node2D,
+	base_offset: Vector2,
+	total_sec: float,
+	fade_sec: float,
+	mode: int,
+	lunge_start_offset: Vector2 = Vector2.ZERO
+) -> void:
+	var entry: _FloatingCameoEntry = _FloatingCameoEntry.new()
+	entry.root = root
+	entry.visual = visual
+	entry.base_offset = base_offset
+	entry.lunge_start_offset = lunge_start_offset
+	entry.total_sec = maxf(total_sec, 0.50)
+	entry.fade_sec = clampf(fade_sec, 0.15, entry.total_sec * 0.45)
+	entry.mode = mode
+	_floating_cameos.append(entry)
+	_apply_floating_cameo_pose(entry)
+
+func _clear_floating_cameos() -> void:
+	for entry: _FloatingCameoEntry in _floating_cameos:
+		if entry != null and entry.root != null and is_instance_valid(entry.root) and not entry.root.is_queued_for_deletion():
+			entry.root.queue_free()
+	_floating_cameos.clear()
+
+## 返回当前仍在场上播出的事件人物特写根节点列表（供测试验证停留时长与跟人状态）。
+func get_active_floating_cameos() -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for entry: _FloatingCameoEntry in _floating_cameos:
+		if entry != null and entry.root != null and is_instance_valid(entry.root) and not entry.root.is_queued_for_deletion():
+			out.append(entry.root)
+	return out
 
 ## 按战斗逻辑时间步长推进突发事件调度与活跃事件状态（实机与单元测试共用）。
 func step_events(combat_delta: float) -> void:
 	var dt: float = maxf(combat_delta, 0.0)
 	if dt <= 0.0 or _player == null or not is_instance_valid(_player) or _player.is_dead:
 		return
+	_sync_floating_cameo_positions()
 
 	# 独立维护「老板查岗」通过后的 12s 双倍经验 Buff
 	if _boss_xp_buff_timer > 0.0:
@@ -956,7 +1097,7 @@ func _spawn_boss_laser_vfx(target_pos: Vector2) -> void:
 	tw.tween_property(laser, "modulate:a", 0.0, 0.45).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(laser.queue_free)
 
-## 红灯期乱动被抓时，在原漂浮监控位弹射新素材2（暴怒指镜人物抠图）进行高频震颤特写演出。
+## 红灯期乱动被抓时，在主角头顶弹射新素材2（暴怒指镜人物抠图）进行跟随震颤与定格特写演出。
 func _spawn_boss_angry_catch_vfx(target_pos: Vector2) -> void:
 	if not is_inside_tree():
 		return
@@ -965,10 +1106,15 @@ func _spawn_boss_angry_catch_vfx(target_pos: Vector2) -> void:
 		return
 	_last_boss_angry_vfx_spawned = true
 
+	var base_offset: Vector2 = Vector2(0.0, -162.0)
 	var pop_root: Node2D = Node2D.new()
 	pop_root.name = "BossInspectionAngryCatchVFX"
-	pop_root.position = target_pos + Vector2(0.0, -172.0)
+	pop_root.position = target_pos + base_offset
 	pop_root.z_index = 92
+
+	var visual: Node2D = Node2D.new()
+	visual.name = "Visual"
+	pop_root.add_child(visual)
 
 	# 底层猩红漫画冲击爆发光环
 	var burst_bg: Node2D = Node2D.new()
@@ -984,7 +1130,7 @@ func _spawn_boss_angry_catch_vfx(target_pos: Vector2) -> void:
 				3.2
 			)
 	)
-	pop_root.add_child(burst_bg)
+	visual.add_child(burst_bg)
 	burst_bg.queue_redraw()
 
 	var spr: Sprite2D = Sprite2D.new()
@@ -992,23 +1138,11 @@ func _spawn_boss_angry_catch_vfx(target_pos: Vector2) -> void:
 	var w_tex: float = float(maxi(tex.get_width(), 1))
 	var base_s: float = 176.0 / w_tex
 	spr.scale = Vector2(base_s, base_s)
-	pop_root.add_child(spr)
+	visual.add_child(spr)
 
 	var host: Node = _props_container if _props_container != null else self
 	host.add_child(pop_root)
-
-	pop_root.scale = Vector2(0.32, 0.32)
-	var base_pos: Vector2 = pop_root.position
-	var tw: Tween = pop_root.create_tween()
-	tw.tween_property(pop_root, "scale", Vector2(1.24, 1.24), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(pop_root, "position", base_pos + Vector2(-10.0, -4.0), 0.05)
-	tw.tween_property(pop_root, "position", base_pos + Vector2(10.0, 4.0), 0.05)
-	tw.tween_property(pop_root, "position", base_pos + Vector2(-8.0, 3.0), 0.05)
-	tw.tween_property(pop_root, "position", base_pos + Vector2(8.0, -3.0), 0.05)
-	tw.tween_property(pop_root, "position", base_pos, 0.06)
-	tw.tween_property(pop_root, "scale", Vector2(1.08, 1.08), 0.28)
-	tw.tween_property(pop_root, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
-	tw.tween_callback(pop_root.queue_free)
+	_register_floating_cameo(pop_root, visual, base_offset, BOSS_ANGRY_CAMEO_SEC, 0.48, 1)
 
 # ==============================================================================
 # 事件 F：砍一刀宝箱（0.01% 血条）
@@ -1139,7 +1273,7 @@ func _step_pantry_safe_zone(dt: float) -> void:
 		event_expired.emit(EventKind.PANTRY_SAFE_ZONE)
 
 # ==============================================================================
-# 事件 H：买瓜突发挑战（新素材3 开场 -> 40s 切 5 西瓜 -> 切完新素材4 +10%攻 / 超时新素材5 劈扣 40%血）
+# 事件 H：买瓜突发挑战（新素材3 开场 -> 25s 切 5 西瓜 -> 切完新素材4 +10%攻 / 超时新素材5 劈扣 15%当前血）
 # ==============================================================================
 func _spawn_watermelon_challenge() -> void:
 	_watermelons.clear()
@@ -1195,7 +1329,7 @@ func _spawn_watermelon_challenge() -> void:
 		"🍉 这瓜保熟吗？25秒切5个!",
 		Color(0.28, 0.98, 0.50, 1.0),
 		Color(1.0, 0.88, 0.24, 1.0),
-		1.95
+		MELON_START_CAMEO_SEC
 	)
 	_last_watermelon_start_vfx_spawned = true
 	if is_inside_tree():
@@ -1232,7 +1366,7 @@ func _step_watermelon_challenge(_dt: float) -> void:
 
 	_prop_node = _find_nearest_watermelon()
 
-	# 40 秒倒计时结束仍有未切完的西瓜 -> 扣除 15% 当前血量（保底留 1 HP 绝不致死）+ 搞笑吐瓜皮弹飞周围小怪！
+	# 25 秒倒计时结束仍有未切完的西瓜 -> 扣除 15% 当前血量（保底留 1 HP 绝不致死）+ 搞笑吐瓜皮弹飞周围小怪！
 	if _event_time_left <= 0.0:
 		var hit_pos: Vector2 = _player.global_position
 		var hp_lost: float = _player.apply_non_lethal_current_hp_penalty(WATERMELON_FAIL_HP_LOSS_RATIO, &"event_watermelon_fail")
@@ -1279,7 +1413,7 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 	_prop_node = _find_nearest_watermelon()
 
 	if _watermelons_sliced >= WATERMELON_COUNT:
-		# 40 秒内切完全部 5 个西瓜 -> 新素材4 登场，永久增加 10% 攻击力并额外掉落金币！
+		# 25 秒内切完全部 5 个西瓜 -> 新素材4 登场，永久增加 10% 攻击力并额外掉落金币！
 		_last_watermelon_succeeded = true
 		if _level_up_manager != null:
 			_level_up_manager.grant_permanent_damage_bonus(WATERMELON_WIN_ATK_BONUS)
@@ -1292,7 +1426,7 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 			"🍉 哈哈保熟! +10%%攻 +%d金!" % WATERMELON_WIN_BONUS_GOLD,
 			Color(1.0, 0.88, 0.24, 1.0),
 			Color(0.28, 1.0, 0.58, 1.0),
-			2.10
+			MELON_WIN_CAMEO_SEC
 		)
 		_last_watermelon_win_vfx_spawned = true
 		if is_inside_tree():
@@ -1318,50 +1452,48 @@ func _spawn_melon_cameo_vfx(
 	pop_text: String,
 	primary_col: Color,
 	secondary_col: Color,
-	hold_sec: float = 1.90
+	hold_sec: float = MELON_WIN_CAMEO_SEC
 ) -> void:
 	if not is_inside_tree():
 		return
 	if not pop_text.is_empty():
-		VFXManager.spawn_comic_pop(origin_pos + Vector2(0.0, -196.0), pop_text, primary_col, 34)
+		VFXManager.spawn_comic_pop(origin_pos + Vector2(0.0, -214.0), pop_text, primary_col, 34)
 	if tex == null:
 		return
+	var base_offset: Vector2 = Vector2(0.0, -148.0)
 	var pop_root: Node2D = Node2D.new()
 	pop_root.name = "WatermelonCameoVFX"
-	pop_root.position = origin_pos + Vector2(0.0, -138.0)
+	pop_root.position = origin_pos + base_offset
 	pop_root.z_index = 90
+
+	var visual: Node2D = Node2D.new()
+	visual.name = "Visual"
+	pop_root.add_child(visual)
 
 	var bg_ring: Node2D = Node2D.new()
 	bg_ring.draw.connect(func() -> void:
-		bg_ring.draw_circle(Vector2.ZERO, 92.0, Color(primary_col.r, primary_col.g, primary_col.b, 0.28))
-		bg_ring.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 36, primary_col, 4.0, true)
+		bg_ring.draw_circle(Vector2.ZERO, 94.0, Color(primary_col.r, primary_col.g, primary_col.b, 0.28))
+		bg_ring.draw_arc(Vector2.ZERO, 94.0, 0.0, TAU, 36, primary_col, 4.0, true)
 		for i: int in range(10):
 			var ang: float = TAU * float(i) / 10.0
 			var c: Color = primary_col if (i & 1) == 0 else secondary_col
-			bg_ring.draw_line(Vector2.from_angle(ang) * 72.0, Vector2.from_angle(ang) * 114.0, c, 3.0)
+			bg_ring.draw_line(Vector2.from_angle(ang) * 74.0, Vector2.from_angle(ang) * 116.0, c, 3.0)
 	)
-	pop_root.add_child(bg_ring)
+	visual.add_child(bg_ring)
 	bg_ring.queue_redraw()
 
 	var spr: Sprite2D = Sprite2D.new()
 	spr.texture = tex
 	var tex_w: float = float(maxi(tex.get_width(), 1))
-	var sc: float = 180.0 / tex_w
+	var sc: float = 186.0 / tex_w
 	spr.scale = Vector2(sc, sc)
-	pop_root.add_child(spr)
+	visual.add_child(spr)
 
 	var host: Node = _props_container if _props_container != null else self
 	host.add_child(pop_root)
+	_register_floating_cameo(pop_root, visual, base_offset, maxf(hold_sec, 1.80), 0.50, 0)
 
-	pop_root.scale = Vector2(0.28, 0.28)
-	var tw: Tween = pop_root.create_tween()
-	tw.tween_property(pop_root, "scale", Vector2(1.16, 1.16), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(pop_root, "scale", Vector2(1.0, 1.0), 0.12)
-	tw.tween_interval(maxf(hold_sec - 0.66, 0.35))
-	tw.tween_property(pop_root, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
-	tw.tween_callback(pop_root.queue_free)
-
-## 40 秒未切完西瓜时，新素材5（强哥怒目挥臂劈砍抠图）从侧方突袭冲向主角并挥出巨型猩红劈砍刀光！
+## 25 秒未切完西瓜时，新素材5（强哥怒目挥臂劈砍抠图）从侧方突袭冲向主角并跟随震颤定格演出！
 func _spawn_melon_attack_vfx(target_pos: Vector2) -> void:
 	_last_watermelon_attack_vfx_spawned = true
 	if not is_inside_tree():
@@ -1383,46 +1515,48 @@ func _spawn_melon_attack_vfx(target_pos: Vector2) -> void:
 	slash_node.queue_redraw()
 	var tw_s: Tween = slash_node.create_tween()
 	tw_s.tween_property(slash_node, "scale", Vector2(1.28, 1.28), 0.14).set_ease(Tween.EASE_OUT)
-	tw_s.tween_property(slash_node, "modulate:a", 0.0, 0.40).set_ease(Tween.EASE_IN)
+	tw_s.tween_interval(0.18)
+	tw_s.tween_property(slash_node, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
 	tw_s.tween_callback(slash_node.queue_free)
 
-	# 2. 新素材5 人物抠图从右侧高速突进劈向主角并震颤退场
+	# 2. 新素材5 人物抠图从右侧高速突进劈向主角，跟随主角震颤定格后平滑退场
 	if _tex_melon_attack == null:
 		return
+	var base_offset: Vector2 = Vector2(32.0, -118.0)
 	var atk_root: Node2D = Node2D.new()
 	atk_root.name = "WatermelonFailAttackerVFX"
-	atk_root.position = target_pos + Vector2(190.0, -68.0)
+	atk_root.position = target_pos + base_offset
 	atk_root.z_index = 93
+
+	var visual: Node2D = Node2D.new()
+	visual.name = "Visual"
+	atk_root.add_child(visual)
 
 	var danger_bg: Node2D = Node2D.new()
 	danger_bg.draw.connect(func() -> void:
-		danger_bg.draw_circle(Vector2.ZERO, 96.0, Color(1.0, 0.10, 0.20, 0.44))
-		danger_bg.draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 36, Color(1.0, 0.22, 0.32, 0.98), 4.6, true)
+		danger_bg.draw_circle(Vector2.ZERO, 98.0, Color(1.0, 0.10, 0.20, 0.44))
+		danger_bg.draw_arc(Vector2.ZERO, 98.0, 0.0, TAU, 36, Color(1.0, 0.22, 0.32, 0.98), 4.6, true)
 	)
-	atk_root.add_child(danger_bg)
+	visual.add_child(danger_bg)
 	danger_bg.queue_redraw()
 
 	var spr: Sprite2D = Sprite2D.new()
 	spr.texture = _tex_melon_attack
 	var tex_w: float = float(maxi(_tex_melon_attack.get_width(), 1))
-	var sc: float = 192.0 / tex_w
+	var sc: float = 196.0 / tex_w
 	spr.scale = Vector2(sc, sc)
-	atk_root.add_child(spr)
+	visual.add_child(spr)
 	host.add_child(atk_root)
 
-	atk_root.scale = Vector2(0.45, 0.45)
-	var strike_pos: Vector2 = target_pos + Vector2(22.0, -56.0)
-	var tw: Tween = atk_root.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(atk_root, "position", strike_pos, 0.14).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(atk_root, "scale", Vector2(1.26, 1.26), 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_property(atk_root, "position", strike_pos + Vector2(-14.0, -6.0), 0.05)
-	tw.tween_property(atk_root, "position", strike_pos + Vector2(14.0, 6.0), 0.05)
-	tw.tween_property(atk_root, "position", strike_pos + Vector2(-10.0, 4.0), 0.05)
-	tw.tween_property(atk_root, "position", strike_pos, 0.06)
-	tw.tween_interval(0.55)
-	tw.tween_property(atk_root, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
-	tw.tween_callback(atk_root.queue_free)
+	_register_floating_cameo(
+		atk_root,
+		visual,
+		base_offset,
+		MELON_ATTACK_CAMEO_SEC,
+		0.50,
+		2,
+		Vector2(168.0, 48.0)
+	)
 
 func _clear_all_enemy_bullets() -> int:
 	if not is_inside_tree():
@@ -1575,7 +1709,7 @@ func _show_right_slide_banner(title: String, subtitle: String, accent_col: Color
 	_slide_banner_layer = layer_node
 	_slide_banner_panel = panel
 
-	# 严格按需求编排：从右侧冒出(0.38s) -> 停顿 3.0s -> 慢慢推回右侧直到消失(0.65s)
+	# 严格按需求编排：从右侧冒出(0.38s) -> 停顿 3.6s -> 慢慢推回右侧直到消失(0.65s)
 	var rest_left: float = -SLIDE_BANNER_WIDTH_PX - 22.0
 	var rest_right: float = -22.0
 	var exit_left: float = 40.0

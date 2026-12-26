@@ -1312,7 +1312,8 @@ func _tick_death_defy_overlay(dt: float) -> void:
 	var elapsed_u: float = 1.0 - ratio
 	var pop_mult: float = lerpf(1.18, 1.0, clampf(elapsed_u * 3.5, 0.0, 1.0))
 	_death_defy_overlay_sprite.scale = Vector2(_death_defy_overlay_base_scale * pop_mult, _death_defy_overlay_base_scale * pop_mult)
-	_death_defy_overlay_sprite.modulate = Color(1.0, 1.0, 1.0, ratio)
+	var hold_alpha: float = pow(ratio, 0.45)
+	_death_defy_overlay_sprite.modulate = Color(1.0, 1.0, 1.0, hold_alpha)
 	if _death_defy_overlay_timer <= _EPSILON:
 		_clear_death_defy_overlay()
 

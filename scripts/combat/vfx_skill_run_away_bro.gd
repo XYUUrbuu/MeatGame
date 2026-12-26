@@ -16,7 +16,7 @@ const MINE_TRIGGER_RADIUS_PX: float = 68.0
 const MINE_BLAST_RADIUS_PX: float = 118.0
 const MINE_FUSE_SEC: float = 0.68
 const MINE_KNOCKBACK_FORCE: float = 170.0
-const CARD_POP_DURATION_SEC: float = 1.05
+const CARD_POP_DURATION_SEC: float = 1.75
 const TAIL_WAIT_SEC: float = 0.85
 
 static var _cached_runner_tex: Texture2D = null
@@ -291,7 +291,7 @@ func _draw() -> void:
 			pop_scale = lerpf(0.32, 1.18, u_card / 0.16)
 		elif u_card < 0.28:
 			pop_scale = lerpf(1.18, 1.0, (u_card - 0.16) / 0.12)
-		var card_alpha: float = 1.0 if u_card < 0.64 else clampf(1.0 - (u_card - 0.64) / 0.36, 0.0, 1.0)
+		var card_alpha: float = 1.0 if u_card < 0.72 else clampf(1.0 - (u_card - 0.72) / 0.28, 0.0, 1.0)
 		card_alpha *= 0.96 * alpha_scale
 		var run_sz: float = 120.0 * pop_scale
 		var center_y: float = -102.0 - u_card * 14.0

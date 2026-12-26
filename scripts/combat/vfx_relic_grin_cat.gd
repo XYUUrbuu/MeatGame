@@ -4,7 +4,7 @@ extends Node2D
 ## - 在暴击命中位置上方大幅弹性弹出仅含中央猫头的透明抠图 vfx_r19_grin_cat.png（无背景框，配漫画放射星芒与金光描影）；
 ## - 同步扩散 112px 暴击猫扑金橙冲击环与「桀桀桀!」漂浮字样，让 R19 在混战中极具冲击力。
 
-const DURATION_SEC: float = 0.85
+const DURATION_SEC: float = 1.35
 const SPLASH_RADIUS_PX: float = 112.0
 const BASE_CAT_SIZE_PX: float = 164.0
 const CAT_CUTOUT_PATH: String = "res://assets/art/vfx_r19_grin_cat.png"
@@ -91,7 +91,7 @@ func _draw() -> void:
 		pop_scale = lerpf(0.24, 1.22, u / 0.16)
 	elif u < 0.30:
 		pop_scale = lerpf(1.22, 1.02, (u - 0.16) / 0.14)
-	var cat_alpha: float = 1.0 if u < 0.62 else clampf(1.0 - (u - 0.62) / 0.38, 0.0, 1.0)
+	var cat_alpha: float = 1.0 if u < 0.70 else clampf(1.0 - (u - 0.70) / 0.30, 0.0, 1.0)
 	cat_alpha *= 0.98 * alpha_scale
 
 	var cat_size: float = get_display_size_px() * pop_scale

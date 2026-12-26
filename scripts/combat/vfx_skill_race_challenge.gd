@@ -17,7 +17,8 @@ const FINISH_RADIUS_PX: float = 68.0
 const RIVAL_DISPLAY_SIZE_PX: float = 96.0
 const RACE_MIN_DIST_PX: float = 640.0
 const RACE_MAX_DIST_PX: float = 920.0
-const SETTLE_HOLD_SEC: float = 1.20
+const SETTLE_HOLD_SEC: float = 2.40
+const SETTLE_SOLID_SEC: float = 1.65
 const MAX_RACE_DURATION_SEC: float = 35.0
 const ECHO_MAX_COUNT: int = 5
 
@@ -268,7 +269,7 @@ func _pick_random_finish_pos(origin: Vector2) -> Vector2:
 func _draw() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
-	var fade: float = 1.0 if not _settled else clampf(1.0 - _settle_timer / SETTLE_HOLD_SEC, 0.0, 1.0)
+	var fade: float = 1.0 if (not _settled or _settle_timer <= SETTLE_SOLID_SEC) else clampf(1.0 - (_settle_timer - SETTLE_SOLID_SEC) / maxf(SETTLE_HOLD_SEC - SETTLE_SOLID_SEC, 0.01), 0.0, 1.0)
 	if fade <= 0.01:
 		return
 	var pulse: float = 0.55 + 0.45 * sin(_phase * 1.4)

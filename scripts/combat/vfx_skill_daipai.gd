@@ -9,7 +9,8 @@ const SOURCE_ID: StringName = &"S17_DAIPAI"
 const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s17_daipai.png"
 const DROP_DURATION_SEC: float = 0.28
 const AFTERSHOCK_TIME_SEC: float = 0.56
-const TOTAL_DURATION_SEC: float = 0.98
+const FADE_START_SEC: float = 1.35
+const TOTAL_DURATION_SEC: float = 1.85
 const KNOCKBACK_FORCE: float = 340.0
 const SLOW_MULTIPLIER: float = 0.35
 const SLOW_DURATION_SEC: float = 1.80
@@ -169,7 +170,7 @@ func _execute_stomp(is_aftershock: bool) -> void:
 func _draw() -> void:
 	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
 	var size_mult: float = 1.24 if skill_level >= 5 else (1.10 if skill_level >= 3 else 1.0)
-	var fade_out: float = 1.0 if _elapsed < 0.72 else clampf(1.0 - (_elapsed - 0.72) / (TOTAL_DURATION_SEC - 0.72), 0.0, 1.0)
+	var fade_out: float = 1.0 if _elapsed < FADE_START_SEC else clampf(1.0 - (_elapsed - FADE_START_SEC) / (TOTAL_DURATION_SEC - FADE_START_SEC), 0.0, 1.0)
 
 	if _elapsed < DROP_DURATION_SEC:
 		var t: float = clampf(_elapsed / DROP_DURATION_SEC, 0.0, 1.0)

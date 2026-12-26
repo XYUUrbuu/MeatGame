@@ -372,8 +372,8 @@ class _ComicPopNode extends Node2D:
 		label = Label.new()
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.position = Vector2(-92.0, -32.0)
-		label.size = Vector2(184.0, 64.0)
+		label.position = Vector2(-280.0, -34.0)
+		label.size = Vector2(560.0, 68.0)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override(&"font_size", 34)
 		label.add_theme_color_override(&"font_color", Color(1.45, 2.25, 2.55, 1.0))
@@ -387,10 +387,20 @@ class _ComicPopNode extends Node2D:
 		label.add_theme_font_size_override(&"font_size", font_size_px)
 		label.add_theme_constant_override(&"outline_size", 5 if font_size_px <= 24 else 8)
 		label.add_theme_color_override(&"font_color", tint)
-		rotation = -0.06 if font_size_px <= 24 else -0.16
 		age = 0.0
-		duration = 0.62 if font_size_px <= 24 else 0.44
-		velocity = Vector2(10.0, -72.0) if font_size_px <= 24 else Vector2(28.0, -82.0)
+		var text_len: int = text_value.length()
+		if text_len >= 9:
+			duration = 1.65
+			velocity = Vector2(6.0, -48.0)
+			rotation = -0.04
+		elif text_len >= 5:
+			duration = 1.15
+			velocity = Vector2(12.0, -60.0)
+			rotation = -0.06
+		else:
+			duration = 0.62 if font_size_px <= 24 else 0.56
+			velocity = Vector2(10.0, -72.0) if font_size_px <= 24 else Vector2(24.0, -82.0)
+			rotation = -0.06 if font_size_px <= 24 else -0.14
 		scale = Vector2(0.35, 0.35)
 		modulate = Color.WHITE
 
@@ -402,15 +412,17 @@ class _ComicPopNode extends Node2D:
 		var t: float = clampf(age / duration, 0.0, 1.0)
 		global_position += velocity * dt
 		velocity *= maxf(1.0 - 4.2 * dt, 0.0)
-		var s: float = 1.0
-		if t < 0.20:
-			var p: float = t / 0.20
-			s = lerpf(0.35, 1.48, 1.0 - pow(1.0 - p, 3.0))
-		elif t < 0.42:
-			var p: float = (t - 0.20) / 0.22
-			s = lerpf(1.48, 1.08, p)
+		var pop_in_sec: float = minf(duration * 0.20, 0.14)
+		var settle_sec: float = minf(duration * 0.22, 0.14)
+		var s: float = 1.04
+		if age < pop_in_sec:
+			var p: float = age / maxf(pop_in_sec, 0.001)
+			s = lerpf(0.35, 1.38, 1.0 - pow(1.0 - p, 3.0))
+		elif age < pop_in_sec + settle_sec:
+			var p: float = (age - pop_in_sec) / maxf(settle_sec, 0.001)
+			s = lerpf(1.38, 1.04, p)
 		scale = Vector2.ONE * s
-		modulate.a = (1.0 - clampf((t - 0.60) / 0.40, 0.0, 1.0)) * VFXManager.player_vfx_opacity
+		modulate.a = (1.0 - clampf((t - 0.72) / 0.28, 0.0, 1.0)) * VFXManager.player_vfx_opacity
 		if t >= 1.0:
 			PoolManager.release_node(self)
 

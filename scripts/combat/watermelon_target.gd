@@ -160,9 +160,9 @@ func _spawn_split_halves_vfx(world_pos: Vector2) -> void:
 		host.add_child(half)
 		var tw: Tween = half.create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(half, "position", half.position + Vector2(side_sgn * 62.0, -34.0), 0.48).set_ease(Tween.EASE_OUT)
-		tw.tween_property(half, "rotation", side_sgn * 1.65, 0.48).set_ease(Tween.EASE_OUT)
-		tw.tween_property(half, "modulate:a", 0.0, 0.48).set_ease(Tween.EASE_IN)
+		tw.tween_property(half, "position", half.position + Vector2(side_sgn * 68.0, -36.0), 0.56).set_ease(Tween.EASE_OUT)
+		tw.tween_property(half, "rotation", side_sgn * 1.75, 0.56).set_ease(Tween.EASE_OUT)
+		tw.tween_property(half, "modulate:a", 0.0, 0.35).set_delay(0.30).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(half.queue_free)
 
 func _draw() -> void:

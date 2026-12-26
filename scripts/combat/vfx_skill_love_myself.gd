@@ -8,7 +8,7 @@ extends Node2D
 const SOURCE_ID: StringName = &"S12_LOVE_MYSELF"
 const ACTOR_VFX_PATH: String = "res://assets/art/vfx_s12_love_myself.png"
 const CLEAR_BULLET_RADIUS_PX: float = 145.0
-const CARD_POP_DURATION_SEC: float = 1.05
+const CARD_POP_DURATION_SEC: float = 1.75
 const SHIELD_DURATION_SEC: float = 5.0
 const SPEED_BOOST_MULT: float = 1.22
 const SPEED_BOOST_DURATION_SEC: float = 3.5
@@ -337,7 +337,7 @@ func _draw() -> void:
 			pop_scale = lerpf(0.32, 1.16, u_card / 0.16)
 		elif u_card < 0.28:
 			pop_scale = lerpf(1.16, 1.0, (u_card - 0.16) / 0.12)
-		var card_alpha: float = 1.0 if u_card < 0.65 else clampf(1.0 - (u_card - 0.65) / 0.35, 0.0, 1.0)
+		var card_alpha: float = 1.0 if u_card < 0.72 else clampf(1.0 - (u_card - 0.72) / 0.28, 0.0, 1.0)
 		card_alpha *= 0.96 * alpha_scale
 		var cat_sz: float = 118.0 * pop_scale
 		var center_y: float = -108.0 - u_card * 14.0

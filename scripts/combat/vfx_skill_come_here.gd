@@ -10,8 +10,8 @@ const ACTOR_VFX_PATH: String = "res://assets/art/vfx_s11_come_here.png"
 const WINDUP_DURATION_SEC: float = 0.22
 const PULL_DURATION_SEC: float = 0.80
 const TOTAL_ACTIVE_SEC: float = WINDUP_DURATION_SEC + PULL_DURATION_SEC
-const BLAST_TAIL_SEC: float = 0.36
-const CARD_POP_DURATION_SEC: float = 0.88
+const BLAST_TAIL_SEC: float = 0.52
+const CARD_POP_DURATION_SEC: float = 1.48
 const STOP_RADIUS_PX: float = 112.0
 const ARENA_CLAMP_PX: float = 1355.0
 const MAX_LOCKED_TARGETS: int = 36
@@ -123,6 +123,7 @@ func step_come_here(combat_delta: float) -> bool:
 		global_position = _anchor_player.global_position
 
 	if _detonated:
+		_elapsed += dt
 		_tail_timer = maxf(_tail_timer - dt, 0.0)
 		queue_redraw()
 		if _tail_timer <= 0.0001:
@@ -307,6 +308,7 @@ func _draw() -> void:
 				2.8 * u,
 				true
 			)
+		_draw_actor_cutout(alpha_scale)
 		return
 
 	var active_t: float = clampf(_elapsed / maxf(TOTAL_ACTIVE_SEC, 0.01), 0.0, 1.0)
@@ -366,20 +368,24 @@ func _draw() -> void:
 			draw_line(wing_r, tip, Color(2.40, 2.02, 0.44, 0.94 * alpha_scale), 2.6, true)
 
 	# 5. 主角头顶透明抠图人物显灵（沈腾勾手，无矩形边框，带金光外影与轻度挑衅摇晃）
-	if _card_tex != null and _elapsed < CARD_POP_DURATION_SEC:
-		var u_card: float = _elapsed / CARD_POP_DURATION_SEC
-		var pop_scale: float = 1.0
-		if u_card < 0.16:
-			pop_scale = lerpf(0.32, 1.16, u_card / 0.16)
-		elif u_card < 0.28:
-			pop_scale = lerpf(1.16, 1.0, (u_card - 0.16) / 0.12)
-		var card_alpha: float = 1.0 if u_card < 0.62 else clampf(1.0 - (u_card - 0.62) / 0.38, 0.0, 1.0)
-		card_alpha *= 0.96 * alpha_scale
-		var actor_sz: float = 122.0 * pop_scale
-		var center_y: float = -106.0 - u_card * 14.0
-		var wiggle: float = sin(_elapsed * 18.0) * 0.055
-		draw_set_transform(Vector2(0.0, center_y), wiggle, Vector2.ONE)
-		var rect: Rect2 = Rect2(-actor_sz * 0.5, -actor_sz * 0.5, actor_sz, actor_sz)
-		draw_texture_rect(_card_tex, rect.grow(3.5), false, Color(2.15, 1.72, 0.26, 0.34 * card_alpha))
-		draw_texture_rect(_card_tex, rect, false, Color(1.08, 1.06, 1.04, card_alpha))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_actor_cutout(alpha_scale)
+
+func _draw_actor_cutout(alpha_scale: float) -> void:
+	if _card_tex == null or _elapsed >= CARD_POP_DURATION_SEC:
+		return
+	var u_card: float = _elapsed / CARD_POP_DURATION_SEC
+	var pop_scale: float = 1.0
+	if u_card < 0.12:
+		pop_scale = lerpf(0.32, 1.16, u_card / 0.12)
+	elif u_card < 0.22:
+		pop_scale = lerpf(1.16, 1.0, (u_card - 0.12) / 0.10)
+	var card_alpha: float = 1.0 if u_card < 0.70 else clampf(1.0 - (u_card - 0.70) / 0.30, 0.0, 1.0)
+	card_alpha *= 0.96 * alpha_scale
+	var actor_sz: float = 122.0 * pop_scale
+	var center_y: float = -106.0 - u_card * 14.0
+	var wiggle: float = sin(_elapsed * 18.0) * 0.055
+	draw_set_transform(Vector2(0.0, center_y), wiggle, Vector2.ONE)
+	var rect: Rect2 = Rect2(-actor_sz * 0.5, -actor_sz * 0.5, actor_sz, actor_sz)
+	draw_texture_rect(_card_tex, rect.grow(3.5), false, Color(2.15, 1.72, 0.26, 0.34 * card_alpha))
+	draw_texture_rect(_card_tex, rect, false, Color(1.08, 1.06, 1.04, card_alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
