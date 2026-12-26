@@ -1,9 +1,9 @@
 extends Node
-## 《你跑不过你信吗》（S23_CANT_OUTRUN_ME）竞速技能与《40秒切5西瓜》买瓜突发事件自动化验收套件（6 组用例）：
+## 《你跑不过你信吗》（S23_CANT_OUTRUN_ME）竞速技能与《25秒切5西瓜》买瓜突发事件自动化验收套件（6 组用例）：
 ## 1. 新素材1卡面（512×268）与新素材2/3/4/5四张透明底抠图（384×384）尺寸与透明通道校验 + 临时源图清理；
 ## 2. S23《你跑不过你信吗》主角率先冲线 -> 永久移速 +10% 且持续不衰减；
 ## 3. S23《你跑不过你信吗》新素材2对手率先冲线 -> 10 秒短暂喘气减速 -15%（不永久毁档，10s 后恢复）；
-## 4. 买瓜突发事件：新素材3开场 + 随机刷5个西瓜 + 40s内切完（武器与贴身双路径）-> 新素材4登场且永久攻击力 +10% + 额外金币；
+## 4. 买瓜突发事件：新素材3开场 + 随机刷5个西瓜 + 25s内切完（武器与贴身双路径）-> 新素材4登场且永久攻击力 +10% + 额外金币；
 ## 5. 买瓜突发事件：40s超时未切完 -> 新素材5突袭扣除 15% 当前生命（绝不致死，最低保留 1 HP）+ 吐瓜皮弹飞周围小怪；
 ## 6. S23 在图鉴 CodexScreen、选卡卡片及不占自动绝技槽位逻辑的完整联动校验。
 
@@ -16,7 +16,7 @@ var _passed: int = 0
 var _failed: int = 0
 
 func _ready() -> void:
-	Log.info(_LOG_MODULE, "========== 开始执行《你跑不过你信吗》与《40秒切5西瓜》自动化验收 ==========")
+	Log.info(_LOG_MODULE, "========== 开始执行《你跑不过你信吗》与《25秒切5西瓜》自动化验收 ==========")
 	var prev_path: String = SaveManager.get_save_path()
 	var prev_char: RunConfig.CharacterId = RunConfig.selected_character
 	var prev_stage: RunConfig.StageId = RunConfig.selected_stage
@@ -28,8 +28,8 @@ func _ready() -> void:
 	_run_case("Assets_Card_512x268_And_Four_Cutouts_Valid", _test_assets_and_cleanup)
 	_run_case("Skill_S23_Race_Win_Grants_Permanent_Plus10Pct_Speed", _test_race_win)
 	_run_case("Skill_S23_Race_Lose_Applies_Temporary_10s_Slow", _test_race_lose)
-	_run_case("Watermelon_Event_Win_Within_40s_Grants_Permanent_Plus10Pct_Attack_And_Gold", _test_watermelon_win)
-	_run_case("Watermelon_Event_Timeout_40s_NonLethal_15Pct_CurrentHP_And_Knockback", _test_watermelon_timeout_fail)
+	_run_case("Watermelon_Event_Win_Within_25s_Grants_Permanent_Plus10Pct_Attack_And_Gold", _test_watermelon_win)
+	_run_case("Watermelon_Event_Timeout_25s_NonLethal_15Pct_CurrentHP_And_Knockback", _test_watermelon_timeout_fail)
 	_run_case("Codex_And_Draft_Include_S23_Cant_Outrun_Me", _test_codex_and_draft_s23)
 
 	RunConfig.selected_character = prev_char
@@ -251,7 +251,7 @@ func _test_watermelon_win() -> String:
 	var banner_vis: bool = ev_dir.is_slide_banner_visible()
 	var hud_txt: String = ev_dir.get_active_event_hud_text()
 
-	if not ok or melons.size() != 5 or absf(dur - 40.0) > 0.1 or not start_vfx or not banner_vis:
+	if not ok or melons.size() != 5 or absf(dur - 25.0) > 0.1 or not start_vfx or not banner_vis:
 		arena.free()
 		return "买瓜突发事件初始化异常 (ok=%s, melons=%d, dur=%.1f, start_vfx=%s, banner=%s)" % [
 			str(ok), melons.size(), dur, str(start_vfx), str(banner_vis)
@@ -307,13 +307,16 @@ func _test_watermelon_timeout_fail() -> String:
 	ev_dir.event_expired.connect(func(k: ArenaEventDirector.EventKind) -> void: expired_kinds.append(int(k)))
 
 	ev_dir.trigger_event(ArenaEventDirector.EventKind.WATERMELON_CHALLENGE)
+	if absf(ev_dir.get_active_event_time_left() - 25.0) > 0.05:
+		arena.free()
+		return "买瓜突发时限应为 25.0 秒，实际为 %.2f 秒" % ev_dir.get_active_event_time_left()
 	var melons: Array[WatermelonTarget] = ev_dir.get_watermelon_targets()
-	# 故意只切 2 个西瓜，剩余 3 个放任 40 秒倒计时耗尽
+	# 故意只切 2 个西瓜，剩余 3 个放任 25 秒倒计时耗尽
 	var hit_ctx: AttackContext = DamagePipeline.create_primary_context(&"W01", 25.0, 0.0)
 	DamagePipeline.process_damage(hit_ctx, melons[0], 1.0, 1.0)
 	DamagePipeline.process_damage(hit_ctx, melons[1], 1.0, 1.0)
 
-	for _i: int in range(82):
+	for _i: int in range(52):
 		ev_dir.step_events(0.50)
 
 	var hp_after: float = player.current_hp

@@ -8,7 +8,7 @@ extends Node
 ## - 事件 E：老板查岗（123 木头人：2.5s 监控预警 + 1.5s 红灯冻结，原地装忙不动得 12s 双倍经验 + 45 护盾，乱动吃激光点名）；
 ## - 事件 F：砍一刀宝箱（0.01% 血条：15s 内高频连击 18 刀砍爆 99.99% 巨型金箱，必掉超武前置遗物或黑市免单券）；
 ## - 事件 G：加班倒计时 / 茶水间摸鱼圈（待满 6.0s 清空全场敌方弹幕并掉落 +95 大量金币）；
-## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，40s 内切完出现新素材4 永久 +10% 攻击力，超时出现新素材5 攻击主角扣 40% 血量）；
+## - 事件 H：买瓜突发挑战（新素材3 登场，地图随机刷 5 个西瓜，25s 内切完出现新素材4 永久 +10% 攻击力，超时扣 15% 当前血并吐瓜皮震退小怪）；
 ## - 事件 I：万响鞭炮闹新春（场内刷出 5 串挂红鞭炮，靠近引爆触发 230px 连环爆破清弹幕，全引爆奖励 +45 金与永久 +10% 攻击力）；
 ## - 事件 J：天降新春红包雨（14s 持续撒落发光大红包，捡取回血+金币+奥义，集齐 6 个额外爆出 +50 压岁大奖）。
 
@@ -75,7 +75,7 @@ const PANTRY_REWARD_GOLD: int = 95
 
 # 买瓜突发挑战（40 秒切 5 西瓜）参数
 const WATERMELON_COUNT: int = 5
-const WATERMELON_DURATION_SEC: float = 40.0
+const WATERMELON_DURATION_SEC: float = 25.0
 const WATERMELON_WIN_ATK_BONUS: float = 0.10
 const WATERMELON_WIN_BONUS_GOLD: int = 35
 const WATERMELON_FAIL_HP_LOSS_RATIO: float = 0.15
@@ -399,8 +399,8 @@ func trigger_event(kind: EventKind) -> bool:
 			_event_time_left = WATERMELON_DURATION_SEC
 			_spawn_watermelon_challenge()
 			_spawn_guide_arrow()
-			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "40 秒内切完 5 个西瓜永久攻击 +10%% 并 +35 金；超时扣 15%% 当前血并吐瓜皮震退小怪！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
-			event_started.emit(kind, "🍉 买瓜突发：40 秒内切完地图 5 个西瓜！切完永久 +10% 攻 +35 金，超时扣 15% 当前血并吐瓜皮！", WATERMELON_DURATION_SEC)
+			_show_right_slide_banner("🍉 突发事件：这瓜保熟吗？", "25 秒内切完 5 个西瓜永久攻击 +10%% 并 +35 金；超时扣 15%% 当前血并吐瓜皮震退小怪！", Color(0.26, 0.96, 0.46, 1.0), _tex_melon_start)
+			event_started.emit(kind, "🍉 买瓜突发：25 秒内切完地图 5 个西瓜！切完永久 +10% 攻 +35 金，超时扣 15% 当前血并吐瓜皮！", WATERMELON_DURATION_SEC)
 			return true
 		EventKind.NEW_YEAR_FIRECRACKERS:
 			_event_time_left = FIRECRACKER_EVENT_DURATION_SEC
@@ -1192,7 +1192,7 @@ func _spawn_watermelon_challenge() -> void:
 	_spawn_melon_cameo_vfx(
 		_tex_melon_start,
 		_player.global_position,
-		"🍉 这瓜保熟吗？40秒切5个!",
+		"🍉 这瓜保熟吗？25秒切5个!",
 		Color(0.28, 0.98, 0.50, 1.0),
 		Color(1.0, 0.88, 0.24, 1.0),
 		1.95
@@ -1309,7 +1309,7 @@ func _on_watermelon_sliced(melon: WatermelonTarget, world_pos: Vector2) -> void:
 		)
 		event_completed.emit(
 			EventKind.WATERMELON_CHALLENGE,
-			"🍉 买瓜挑战大成功！40 秒内切完 5 个西瓜，永久攻击力 +10%% 并获得 +%d 金币！" % WATERMELON_WIN_BONUS_GOLD
+			"🍉 买瓜挑战大成功！25 秒内切完 5 个西瓜，永久攻击力 +10%% 并获得 +%d 金币！" % WATERMELON_WIN_BONUS_GOLD
 		)
 
 func _spawn_melon_cameo_vfx(
