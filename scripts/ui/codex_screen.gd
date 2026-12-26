@@ -1,22 +1,19 @@
 class_name CodexScreen
 extends CanvasLayer
-## 主菜单「梗王图鉴」弹窗：3 页签展示武器与超进化、梗图遗物（含 R01–R26 与 S03–S18 暗化未发现态）及怪物与 Boss 档案（含累计击杀数）。
+## 主菜单「梗王图鉴」弹窗：4 页签展示主武器与超进化、自动绝技/技能（含 S03–S25）、梗图遗物（R01–R26）及怪物与 Boss 档案（含累计击杀数）。
 
 enum TabKind {
 	WEAPONS = 0,
 	RELICS = 1,
 	ENEMIES = 2,
+	SKILLS = 3,
 }
 
 const WEAPON_CODEX_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
-	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
-	"res://data/weapons/res_wpn_w03_muyu.tres",
-	"res://data/weapons/res_wpn_w04_truck.tres",
-	"res://data/weapons/res_wpn_w05_ding_chain.tres",
 	"res://data/weapons/res_wpn_w01_evo.tres",
-	"res://data/weapons/res_wpn_w03_evo.tres",
-	"res://data/weapons/res_wpn_w05_evo.tres",
+	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
+	"res://data/weapons/res_wpn_w02_evo_gatling.tres",
 ]
 
 signal closed()
@@ -25,6 +22,7 @@ signal closed()
 @onready var main_panel: PanelContainer = $Root/Center/Panel
 @onready var summary_label: Label = $Root/Center/Panel/VBox/HeaderRow/SummaryLabel
 @onready var weapons_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/WeaponsTabButton
+@onready var skills_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/SkillsTabButton
 @onready var relics_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/RelicsTabButton
 @onready var enemies_tab_btn: Button = $Root/Center/Panel/VBox/TabRow/EnemiesTabButton
 @onready var content_grid: GridContainer = $Root/Center/Panel/VBox/Scroll/ContentGrid
@@ -34,12 +32,16 @@ var _is_open: bool = false
 var _active_tab: TabKind = TabKind.WEAPONS
 var _weapons_cache: Array[WeaponData] = []
 var _relics_cache: Array[RelicData] = []
+var _skills_cache: Array[RelicData] = []
+var _passive_relics_cache: Array[RelicData] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 96
 	root_control.visible = false
 	weapons_tab_btn.pressed.connect(_select_tab.bind(TabKind.WEAPONS))
+	if skills_tab_btn != null:
+		skills_tab_btn.pressed.connect(_select_tab.bind(TabKind.SKILLS))
 	relics_tab_btn.pressed.connect(_select_tab.bind(TabKind.RELICS))
 	enemies_tab_btn.pressed.connect(_select_tab.bind(TabKind.ENEMIES))
 	close_button.pressed.connect(hide_codex)
@@ -93,6 +95,12 @@ func get_weapon_catalog_count() -> int:
 func get_relic_catalog_count() -> int:
 	return _relics_cache.size()
 
+func get_skill_catalog_count() -> int:
+	return _skills_cache.size()
+
+func get_passive_relic_catalog_count() -> int:
+	return _passive_relics_cache.size()
+
 func refresh_codex() -> void:
 	if content_grid == null:
 		return
@@ -105,9 +113,12 @@ func refresh_codex() -> void:
 		TabKind.WEAPONS:
 			content_grid.columns = 2
 			_populate_weapons()
+		TabKind.SKILLS:
+			content_grid.columns = 3
+			_populate_relic_list(_skills_cache, true)
 		TabKind.RELICS:
 			content_grid.columns = 3
-			_populate_relics()
+			_populate_relic_list(_passive_relics_cache, false)
 		TabKind.ENEMIES:
 			content_grid.columns = 2
 			_populate_enemies()
@@ -128,11 +139,18 @@ func _load_catalogs() -> void:
 			if r is WeaponData:
 				_weapons_cache.append(r as WeaponData)
 	_relics_cache.clear()
+	_skills_cache.clear()
+	_passive_relics_cache.clear()
 	for p: String in LevelUpManager.DEFAULT_RELIC_PATHS:
 		if ResourceLoader.exists(p):
 			var r: Resource = ResourceLoader.load(p)
 			if r is RelicData:
-				_relics_cache.append(r as RelicData)
+				var rd: RelicData = r as RelicData
+				_relics_cache.append(rd)
+				if String(rd.id).begins_with("S"):
+					_skills_cache.append(rd)
+				else:
+					_passive_relics_cache.append(rd)
 
 func _update_summary() -> void:
 	if summary_label == null:
@@ -141,23 +159,33 @@ func _update_summary() -> void:
 	for w: WeaponData in _weapons_cache:
 		if SaveManager.is_weapon_discovered(w.id):
 			w_found += 1
+	var s_found: int = 0
+	for s: RelicData in _skills_cache:
+		if SaveManager.is_relic_discovered(s.id):
+			s_found += 1
 	var r_found: int = 0
-	for r: RelicData in _relics_cache:
+	for r: RelicData in _passive_relics_cache:
 		if SaveManager.is_relic_discovered(r.id):
 			r_found += 1
-	summary_label.text = "已收录：武器 %d/%d  |  遗物 %d/%d  |  历史总击杀 %d" % [
+	summary_label.text = "已收录：武器 %d/%d  |  绝技 %d/%d  |  遗物 %d/%d  |  历史总击杀 %d" % [
 		w_found,
 		_weapons_cache.size(),
+		s_found,
+		_skills_cache.size(),
 		r_found,
-		_relics_cache.size(),
+		_passive_relics_cache.size(),
 		SaveManager.total_kills,
 	]
 
 func _update_tab_highlights() -> void:
 	weapons_tab_btn.disabled = (_active_tab == TabKind.WEAPONS)
+	if skills_tab_btn != null:
+		skills_tab_btn.disabled = (_active_tab == TabKind.SKILLS)
 	relics_tab_btn.disabled = (_active_tab == TabKind.RELICS)
 	enemies_tab_btn.disabled = (_active_tab == TabKind.ENEMIES)
 	CyberUITheme.apply_segment_button(weapons_tab_btn, _active_tab == TabKind.WEAPONS, CyberUITheme.CYAN_NEON)
+	if skills_tab_btn != null:
+		CyberUITheme.apply_segment_button(skills_tab_btn, _active_tab == TabKind.SKILLS, CyberUITheme.GOLD_NEON)
 	CyberUITheme.apply_segment_button(relics_tab_btn, _active_tab == TabKind.RELICS, CyberUITheme.VIOLET_NEON)
 	CyberUITheme.apply_segment_button(enemies_tab_btn, _active_tab == TabKind.ENEMIES, CyberUITheme.CORAL_NEON)
 
@@ -175,8 +203,8 @@ func _populate_weapons() -> void:
 			extra += "\n" + w.evolution_preview
 		content_grid.add_child(_make_horizontal_entry_card(icon, w_name, tag_text, desc, extra, discovered, Color(1.0, 0.84, 0.28, 1.0) if is_evo else Color(0.30, 0.88, 1.0, 1.0), 182.0))
 
-func _populate_relics() -> void:
-	for r: RelicData in _relics_cache:
+func _populate_relic_list(list: Array[RelicData], is_skill_tab: bool) -> void:
+	for r: RelicData in list:
 		var discovered: bool = SaveManager.is_relic_discovered(r.id)
 		var art: Texture2D = PlaceholderArt.resolve_card_art(r.id, r.rarity, r.card_art, r.icon)
 		var r_name: String = r.display_name if not r.display_name.is_empty() else String(r.id)
@@ -208,7 +236,8 @@ func _populate_relics() -> void:
 		head.add_child(name_lbl)
 
 		var state_lbl: Label = Label.new()
-		state_lbl.text = "已收录" if discovered else "未发现"
+		var kind_prefix: String = "绝技 · " if is_skill_tab else ""
+		state_lbl.text = kind_prefix + ("已收录" if discovered else "未发现")
 		state_lbl.add_theme_font_size_override(&"font_size", 13)
 		state_lbl.add_theme_color_override(&"font_color", Color(0.42, 0.96, 0.66, 1.0) if discovered else Color(0.62, 0.64, 0.72, 0.85))
 		head.add_child(state_lbl)
@@ -218,7 +247,8 @@ func _populate_relics() -> void:
 		desc_lbl.scroll_active = false
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		desc_lbl.add_theme_font_size_override(&"normal_font_size", 13)
-		desc_lbl.text = r.description_bbcode if discovered else "[color=#7b8296]局内拾取此遗物后点亮高清彩图与完整图鉴。[/color]"
+		var locked_hint: String = "[color=#7b8296]局内习得此绝技后点亮高清彩图与完整图鉴。[/color]" if is_skill_tab else "[color=#7b8296]局内拾取此遗物后点亮高清彩图与完整图鉴。[/color]"
+		desc_lbl.text = r.description_bbcode if discovered else locked_hint
 		vbox.add_child(desc_lbl)
 
 		content_grid.add_child(panel)

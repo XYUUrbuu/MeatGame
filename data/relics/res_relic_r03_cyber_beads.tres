@@ -10,5 +10,5 @@ max_stacks = 1
 internal_cooldown = 0.0
 tags = Array[StringName]([&"martial", &"crit"])
 display_name = "功德+1"
-description_bbcode = "常驻暴击率 [color=#4dff88]+10%[/color]，全局武器伤害 [color=#4dff88]+8%[/color]，并与满级木鱼触发超进化【赛博功德钟】。"
-evolution_preview = "持有本遗物且【物理超度木鱼】达 Lv.5 时，下次升级可超进化为「赛博功德钟 · 物理大超度」。"
+description_bbcode = "常驻暴击率 [color=#4dff88]+10%[/color]，全局武器伤害 [color=#4dff88]+8%[/color]；可作为【折叠机械太刀】满级超进化的备选共鸣钥匙。"
+evolution_preview = "暴击流百搭增伤遗物，持有本遗物亦可辅助【折叠机械太刀 (W01)】满级触发「终焉加班刃 · 次元一闪」。"

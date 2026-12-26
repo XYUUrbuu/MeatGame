@@ -11,8 +11,8 @@ const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn
 const _SLIME_DATA: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _TURRET_DATA: EnemyData = preload("res://data/enemies/res_enemy_danmaku_turret.tres")
 const _W01_DATA: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
-const _W03_DATA: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
-const _W05_DATA: WeaponData = preload("res://data/weapons/res_wpn_w05_ding_chain.tres")
+const _W02_DATA: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
+const _W02_EVO_DATA: WeaponData = preload("res://data/weapons/res_wpn_w02_evo_gatling.tres")
 const _TMP_SAVE_PATH: String = "user://test_stage12_modes_ultimates_tmp.json"
 const _LOG_MODULE: String = "TestStage12"
 
@@ -320,9 +320,9 @@ func _test_early_danmaku_balance_and_prewarm() -> String:
 	# 5. 验证武器梯队再平衡与高频纹理/对象池预热
 	var weapon_tier_ok: bool = (
 		is_equal_approx(_W01_DATA.base_damage, 34.0)
-		and is_equal_approx(_W03_DATA.base_damage, 32.0)
-		and is_equal_approx(_W03_DATA.range_px, 195.0)
-		and is_equal_approx(_W05_DATA.base_cooldown, 2.05)
+		and is_equal_approx(_W02_DATA.base_damage, 11.0)
+		and is_equal_approx(_W02_EVO_DATA.base_damage, 16.0)
+		and is_equal_approx(AutoSkillDirector.get_ding_chain_base_cooldown(1), 2.05)
 		and is_equal_approx(WeaponDingChainEntity.BOUNCE_DAMAGE_GROWTH, 0.08)
 	)
 	var prewarmed_ok: bool = bool(arena.call(&"is_assets_prewarmed")) and PlaceholderArt.is_common_textures_prewarmed()
@@ -341,7 +341,7 @@ func _test_early_danmaku_balance_and_prewarm() -> String:
 	if bullets_30s > 20 or bullets_30s < 18 or bullets_60s > 45 or bullets_60s <= 20:
 		return "前 0–60s 同屏普通敌弹软封顶异常 (0-30s=%d/20, 30-60s=%d/45)" % [bullets_30s, bullets_60s]
 	if not weapon_tier_ok:
-		return "W01/W03/W05 武器梯队平衡数值异常"
+		return "W01/W02/W02_EVO/S25 武器与技能梯队平衡数值异常"
 	if not prewarmed_ok or not slime_pool_ready or not vfx_tex_ok:
 		return "竞技场初始化纹理与敌人对象池预热未就绪 (tex=%s, slime=%s, vfx=%s)" % [
 			str(prewarmed_ok), str(slime_pool_ready), str(vfx_tex_ok)

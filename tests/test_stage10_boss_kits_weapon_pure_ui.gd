@@ -208,6 +208,18 @@ func _test_weapon_pure_mode_and_r21_boost() -> String:
 	var s4: int = lum.grant_relic_by_id(&"R21")
 	var s5: int = lum.grant_relic_by_id(&"R21")
 	var proj_after: int = wc.bonus_projectile_count
+
+	# 验证 W02_EVO 在 WEAPON_PURE 模式下同样正常刷出并完成超进化
+	var w02_res: WeaponData = ResourceLoader.load("res://data/weapons/res_wpn_w02_keycap_smg.tres") as WeaponData
+	for _u2: int in range(5):
+		wc.upgrade_or_add_weapon(w02_res)
+	lum.grant_relic_by_id(&"R02")
+	var pure_evo_picks: Array[LevelUpManager.DraftCard] = lum.generate_draft_choices(4)
+	var pure_w02_evo_offered: bool = false
+	for pc: LevelUpManager.DraftCard in pure_evo_picks:
+		if pc.kind == LevelUpManager.CardKind.EVOLUTION and pc.id == &"W02_EVO":
+			pure_w02_evo_offered = true
+			break
 	await _dispose_node(arena)
 
 	var wp_ratio: float = float(weapon_or_passive_cards) / float(maxi(total_cards, 1))
@@ -218,6 +230,8 @@ func _test_weapon_pure_mode_and_r21_boost() -> String:
 		return "纯粹武器流模式下 R21 抽中次数偏低 (hits=%d / 120 rolls)" % r21_hits_pure
 	if s1 != 1 or s2 != 2 or s3 != 3 or s4 != 4 or s5 != 4 or (proj_after - proj_before) != 4:
 		return "纯粹武器流 R21 4 层叠加上限或弹道生效异常 (stacks=%d,%d,%d,%d,%d delta_proj=%d)" % [s1, s2, s3, s4, s5, proj_after - proj_before]
+	if not pure_w02_evo_offered:
+		return "纯粹武器流模式下 W02 Lv.5 + R02 未刷出 W02_EVO 超进化卡"
 	return ""
 
 func _test_tactical_mode_and_heat_ui() -> String:

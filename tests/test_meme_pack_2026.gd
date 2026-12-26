@@ -17,8 +17,9 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"W01",
 	&"W01_EVO",
 	&"W02",
-	&"W03",
-	&"W04",
+	&"W02_EVO",
+	&"S24_DAYUN_TRUCK",
+	&"S25_READ_NO_REPLY",
 	&"S01",
 	&"R01",
 	&"S05_SUPER_PIE",
@@ -736,9 +737,9 @@ func _test_w04_dayun_truck_vfx() -> String:
 	await get_tree().process_frame
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var enemies_root: Node = arena.get_node("EnemiesContainer")
-	var w04_data: WeaponData = ResourceLoader.load("res://data/weapons/res_wpn_w04_truck.tres") as WeaponData
-	wc.upgrade_or_add_weapon(w04_data)
+	lum.grant_relic_by_id(&"S24_DAYUN_TRUCK")
 
 	var target_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	target_e.position = player.global_position + Vector2(180.0, 15.0)
@@ -749,10 +750,10 @@ func _test_w04_dayun_truck_vfx() -> String:
 
 	var trucks: Array[PlayerProjectile] = []
 	wc.truck_spawned.connect(func(p: PlayerProjectile, _c: AttackContext) -> void: trucks.append(p))
-	wc.fire_weapon_now(&"W04", 0.99, 0.99)
+	wc.trigger_dayun_truck_cast(0.99, 0.99)
 	if trucks.is_empty():
 		await _dispose_node(arena)
-		return "W04 未能召唤大运卡车投射物"
+		return "S24 未能召唤大运卡车投射物"
 	var truck: PlayerProjectile = trucks[0]
 	# 推进卡车驶入主角前方画面中央并碾压史莱姆
 	for _i: int in range(18):
@@ -776,9 +777,8 @@ func _test_w04_dayun_truck_vfx() -> String:
 	return ""
 
 func _test_cutout_vfx_and_stagger() -> String:
-	# 1. 校验 W03 / S05 / S11 / S12 / S14 五组精选透明抠图均成功加载且具备有效透明边缘
+	# 1. 校验 S05 / S11 / S12 / S14 四组精选透明抠图均成功加载且具备有效透明边缘
 	var tex_checks: Dictionary = {
-		"W03_muyu": WeaponController.get_muyu_vfx_texture(),
 		"S05_pie": MemePieDecoy.get_pie_vfx_texture(),
 		"S11_come_here": SkillComeHereEntity.get_actor_vfx_texture(),
 		"S12_love_myself": SkillLoveMyselfEntity.get_actor_vfx_texture(),
@@ -801,8 +801,6 @@ func _test_cutout_vfx_and_stagger() -> String:
 	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
 	var enemies_root: Node = arena.get_node("EnemiesContainer")
-	var w03_data: WeaponData = ResourceLoader.load("res://data/weapons/res_wpn_w03_muyu.tres") as WeaponData
-	wc.upgrade_or_add_weapon(w03_data)
 
 	var dummy_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	dummy_e.position = player.global_position + Vector2(120.0, 0.0)
@@ -829,8 +827,7 @@ func _test_cutout_vfx_and_stagger() -> String:
 	wc.step_weapons(1.35)
 	var after_step2: int = big_procs.size()
 
-	# 同时敲响 W03 卡皮巴拉木鱼 + 展示 S05 巨型芝麻大饼供 Vulkan 截图核验
-	wc.fire_weapon_now(&"W03", 0.99, 0.99)
+	# 展示 S05 巨型芝麻大饼供 Vulkan 截图核验
 	var capture_dir: String = OS.get_environment("MEATGAME_CAPTURE_DIR").strip_edges()
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
 		await get_tree().process_frame
@@ -928,9 +925,9 @@ func _test_ui_render_and_capture() -> String:
 	codex.show_codex(CodexScreen.TabKind.WEAPONS)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if codex.get_displayed_entry_count() < 5:
+	if codex.get_displayed_entry_count() != 4:
 		await _dispose_node(codex)
-		return "CodexScreen 武器页签条目不足 5"
+		return "CodexScreen 武器页签条目应为 4（W01/W01_EVO/W02/W02_EVO）"
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		var tex_w: Texture2D = get_viewport().get_texture()

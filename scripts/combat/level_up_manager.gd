@@ -41,9 +41,6 @@ const PAUSE_REASON: StringName = &"level_up_draft"
 const DEFAULT_WEAPON_PATHS: Array[String] = [
 	"res://data/weapons/res_wpn_w01_katana.tres",
 	"res://data/weapons/res_wpn_w02_keycap_smg.tres",
-	"res://data/weapons/res_wpn_w03_muyu.tres",
-	"res://data/weapons/res_wpn_w04_truck.tres",
-	"res://data/weapons/res_wpn_w05_ding_chain.tres",
 ]
 const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r07_red_scarf.tres",
@@ -81,6 +78,8 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s21_handcuff_link.tres",
 	"res://data/relics/res_relic_s22_crazy_thursday.tres",
 	"res://data/relics/res_relic_s23_cant_outrun_me.tres",
+	"res://data/relics/res_relic_s24_dayun_truck.tres",
+	"res://data/relics/res_relic_s25_read_no_reply.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -731,6 +730,7 @@ func get_hud_passive_entries() -> Array[Dictionary]:
 				var r: RelicData = data_var as RelicData
 				items.append({
 					"id": r.id,
+					"title": r.display_name if not r.display_name.is_empty() else String(r.id),
 					"rarity": r.rarity,
 					"stacks": int(entry.get("stacks", 1)),
 					"icon": PlaceholderArt.resolve_item_icon(r.id, r.rarity, r.icon),
@@ -1059,6 +1059,12 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 				_weapon_controller.set_crazy_thursday_level(get_relic_stacks(&"S22_CRAZY_THURSDAY"))
 		&"S23_CANT_OUTRUN_ME":
 			spawn_race_challenge()
+		&"S24_DAYUN_TRUCK":
+			if _weapon_controller != null:
+				_weapon_controller.set_dayun_truck_level(get_relic_stacks(&"S24_DAYUN_TRUCK"))
+		&"S25_READ_NO_REPLY":
+			if _weapon_controller != null:
+				_weapon_controller.set_ding_chain_level(get_relic_stacks(&"S25_READ_NO_REPLY"))
 	# 全部实拍/梗图被动遗物与保命秘技（排除 R07 独立节点、程序生成图 R08 及发动期自带特效的 S06/S22）在选中时立即弹出 1.5s 主题特效
 	if relic_id != &"R07" and relic_id != &"S06_MEETING_PULL" and relic_id != &"S22_CRAZY_THURSDAY":
 		if MemeShowcaseVFX.has_showcase_for(relic_id):
@@ -1221,22 +1227,10 @@ func _build_weapon_card(wpn: WeaponData, current_level: int) -> DraftCard:
 	if card.is_upgrade:
 		var prev_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(current_level)))
 		var next_dmg: int = int(roundf(wpn.base_damage * WeaponController.get_weapon_damage_multiplier(next_level)))
-		var prev_cd: float = WeaponController.get_ding_chain_base_cooldown(current_level) if wpn.id == WeaponController.WEAPON_ID_DING_CHAIN else (wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(current_level))
-		var next_cd: float = WeaponController.get_ding_chain_base_cooldown(next_level) if wpn.id == WeaponController.WEAPON_ID_DING_CHAIN else (wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level))
+		var prev_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(current_level)
+		var next_cd: float = wpn.base_cooldown * WeaponController.get_weapon_cooldown_multiplier(next_level)
 		var base_desc: String = wpn.description_bbcode
 		var delta_line: String = "\n• 伤害：%d → [color=#4dff88]%d[/color]\n• 冷却：%.2fs → [color=#4dff88]%.2fs[/color]" % [prev_dmg, next_dmg, prev_cd, next_cd]
-		if wpn.id == WeaponController.WEAPON_ID_MUYU or wpn.archetype == 2:
-			var prev_r: int = int(roundf(wpn.range_px * (1.0 + float(current_level - 1) * 0.12)))
-			var next_r: int = int(roundf(wpn.range_px * (1.0 + float(next_level - 1) * 0.12)))
-			delta_line += "\n• 范围：%dpx → [color=#4dff88]%dpx[/color]" % [prev_r, next_r]
-		elif wpn.id == WeaponController.WEAPON_ID_TRUCK or wpn.archetype == 4:
-			var prev_w: int = int(roundf(WeaponController.get_truck_half_width(current_level) * 2.0))
-			var next_w: int = int(roundf(WeaponController.get_truck_half_width(next_level) * 2.0))
-			delta_line += "\n• 车宽：%dpx → [color=#4dff88]%dpx[/color]" % [prev_w, next_w]
-		elif wpn.id == WeaponController.WEAPON_ID_DING_CHAIN:
-			var prev_b: int = WeaponController.get_ding_chain_bounce_count(current_level, false)
-			var next_b: int = WeaponController.get_ding_chain_bounce_count(next_level, false)
-			delta_line += "\n• 弹射：%d 次 → [color=#4dff88]%d 次[/color]" % [prev_b, next_b]
 		card.description_bbcode = base_desc + delta_line
 	else:
 		card.description_bbcode = wpn.description_bbcode if not wpn.description_bbcode.is_empty() else "解锁新武器参与自动循环攻击。"
@@ -1264,6 +1258,9 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	elif relic.id == &"S23_CANT_OUTRUN_ME":
 		card.badge_text = "×%d (竞速)" % current_stacks
 		card.category_label = "竞速梗技"
+	elif relic.id == &"S24_DAYUN_TRUCK" or relic.id == &"S25_READ_NO_REPLY":
+		card.badge_text = "Lv.%d → Lv.%d" % [current_stacks, current_stacks + 1] if current_stacks > 0 else "Lv.1"
+		card.category_label = "自动绝技"
 	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON" or relic.id == &"S21_HANDCUFF_LINK" or relic.id == &"S22_CRAZY_THURSDAY":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
@@ -1273,7 +1270,20 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 	else:
 		card.badge_text = "×%d" % current_stacks
 		card.category_label = "遗物"
-	card.description_bbcode = relic.description_bbcode if not relic.description_bbcode.is_empty() else "获得一件可叠加遗物效果。"
+	var desc_txt: String = relic.description_bbcode if not relic.description_bbcode.is_empty() else "获得一件可叠加遗物效果。"
+	if current_stacks > 0 and relic.id == &"S24_DAYUN_TRUCK":
+		var next_lv_s24: int = current_stacks + 1
+		var prev_w: int = int(roundf(AutoSkillDirector.get_truck_half_width(current_stacks) * 2.0))
+		var next_w: int = int(roundf(AutoSkillDirector.get_truck_half_width(next_lv_s24) * 2.0))
+		desc_txt += "\n• 车宽：%dpx → [color=#4dff88]%dpx[/color]" % [prev_w, next_w]
+	elif current_stacks > 0 and relic.id == &"S25_READ_NO_REPLY":
+		var next_lv_s25: int = current_stacks + 1
+		var prev_b: int = AutoSkillDirector.get_ding_chain_bounce_count(current_stacks, false)
+		var next_b: int = AutoSkillDirector.get_ding_chain_bounce_count(next_lv_s25, next_lv_s25 >= 5)
+		desc_txt += "\n• 弹射：%d 次 → [color=#4dff88]%d 次[/color]" % [prev_b, next_b]
+		if next_lv_s25 >= 5:
+			desc_txt += "\n• [color=#ffd84d]★ 满级觉醒：2.6s 赛博钉钉网全网引爆！[/color]"
+	card.description_bbcode = desc_txt
 	var eff_max_s: int = get_effective_relic_max_stacks(relic)
 	if relic.id == &"R21" and RunConfig.is_weapon_pure_mode():
 		card.evolution_preview = "⚔ 纯粹武器流特权：最多可叠至 ×%d 层弹幕齐射！" % eff_max_s

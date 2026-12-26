@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+[ext_resource type="Resource" path="res://data/weapons/res_wpn_w02_evo_gatling.tres" id="2_evo"]
 
 [resource]
 script = ExtResource("1_wpn")
@@ -11,7 +12,10 @@ base_cooldown = 0.28
 range_px = 520.0
 max_level = 5
 tags = Array[StringName]([&"rapid", &"lightning"])
+evolution_key_relic_id = &"R02"
+evolution_alt_relic_ids = Array[StringName]([&"R01"])
+evolved_weapon_data = ExtResource("2_evo")
 display_name = "弹幕键帽冲锋枪"
 description_bbcode = "高速连射发光机械 RGB 键帽，单发造成 [color=#4dff88]11[/color] 点基础伤害，射程 [color=#4dff88]520px[/color]。
 支持自动索敌与左键/右摇杆手动压枪。"
-evolution_preview = "升至 Lv.5 大幅提升单发伤害与超高连射频率，搭配【影分身连射】【哆啦放大灯】即可化作满屏弹幕风暴！"
+evolution_preview = "Lv.5 配合【想吃电了 (R02)】（或【祖传显卡散热器 (R01)】）超进化为「全键无冲·赛博青轴加特林」，三联高穿霓虹键帽暴雨 + 暴击青轴电爆！"

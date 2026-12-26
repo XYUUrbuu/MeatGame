@@ -83,19 +83,25 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="WeaponsTabButton" type="Button" parent="Root/Center/Panel/VBox/TabRow"]
-custom_minimum_size = Vector2(220, 42)
+custom_minimum_size = Vector2(210, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "武器与超进化"
 
+[node name="SkillsTabButton" type="Button" parent="Root/Center/Panel/VBox/TabRow"]
+custom_minimum_size = Vector2(210, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "自动绝技"
+
 [node name="RelicsTabButton" type="Button" parent="Root/Center/Panel/VBox/TabRow"]
-custom_minimum_size = Vector2(220, 42)
+custom_minimum_size = Vector2(210, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "梗图遗物"
 
 [node name="EnemiesTabButton" type="Button" parent="Root/Center/Panel/VBox/TabRow"]
-custom_minimum_size = Vector2(220, 42)
+custom_minimum_size = Vector2(210, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "怪物与 Boss 档案"

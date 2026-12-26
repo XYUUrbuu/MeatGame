@@ -458,8 +458,9 @@ func _build_preview_icons() -> void:
 	_preview_icons = [
 		PlaceholderArt.resolve_item_icon(&"W01", 1),
 		PlaceholderArt.resolve_item_icon(&"W02", 1),
-		PlaceholderArt.resolve_item_icon(&"W03", 1),
-		PlaceholderArt.resolve_item_icon(&"W04", 2),
+		PlaceholderArt.resolve_item_icon(&"W02_EVO", 3),
+		PlaceholderArt.resolve_item_icon(&"S24_DAYUN_TRUCK", 2),
+		PlaceholderArt.resolve_item_icon(&"S25_READ_NO_REPLY", 2),
 		PlaceholderArt.resolve_item_icon(&"S03_DEATH_DEFY", 3),
 		PlaceholderArt.resolve_item_icon(&"S04_HUPOWANG", 2),
 	]

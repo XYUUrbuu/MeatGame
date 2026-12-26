@@ -12,8 +12,6 @@ const _MAIN_MENU_SCENE: PackedScene = preload("res://scenes/ui/main_menu.tscn")
 const _LOADOUT_SCENE: PackedScene = preload("res://scenes/ui/loadout_select_screen.tscn")
 const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
 const _WEAPON_W02: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
-const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
-const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _DATA_SLIME: EnemyData = preload("res://data/enemies/res_enemy_slime.tres")
 const _DATA_WARRIOR: EnemyData = preload("res://data/enemies/res_enemy_keyboard_warrior.tres")
 const _TMP_SAVE_PATH: String = "user://test_stage9_refactor_boss_rush_tmp.json"
@@ -91,33 +89,31 @@ func _test_autoskill_resonance_and_evo() -> String:
 	var owned_cnt: int = wc.auto_skill_director.get_owned_auto_skill_count()
 	var snaps: Array[Dictionary] = wc.get_auto_skill_hud_snapshots()
 
-	# 验证 W01 主键切换为 R07 后与 W03(R03) 彻底解耦，互不抢钥匙
+	# 验证 W01(R07) 与 W02(R02) 解耦双键超进化 + S24(R04) 双车联运共鸣
 	for _i: int in range(5):
 		wc.upgrade_or_add_weapon(_WEAPON_W01)
-		wc.upgrade_or_add_weapon(_WEAPON_W03)
 		wc.upgrade_or_add_weapon(_WEAPON_W02)
-		wc.upgrade_or_add_weapon(_WEAPON_W04)
+		lvl.grant_relic_by_id(&"S24_DAYUN_TRUCK")
 	lvl.grant_relic_by_id(&"R07")
-	lvl.grant_relic_by_id(&"R03")
 	lvl.grant_relic_by_id(&"R02")
 	lvl.grant_relic_by_id(&"R04")
 
 	var w01_ready_by_r07: bool = lvl._has_evolution_key_relic(_WEAPON_W01)
-	var w03_ready_by_r03: bool = lvl._has_evolution_key_relic(_WEAPON_W03)
+	var w02_ready_by_r02: bool = lvl._has_evolution_key_relic(_WEAPON_W02)
 	var w01_evo_ok: bool = wc.evolve_weapon(&"W01", _WEAPON_W01.evolved_weapon_data)
-	var w03_evo_ok: bool = wc.evolve_weapon(&"W03", _WEAPON_W03.evolved_weapon_data)
+	var w02_evo_ok: bool = wc.evolve_weapon(&"W02", _WEAPON_W02.evolved_weapon_data)
 	var w02_res: bool = wc.is_w02_arc_overload_active()
-	var w04_res: bool = wc.is_w04_dual_convoy_active()
+	var s24_res: bool = wc.is_dayun_dual_convoy_active()
 	arena.free()
 
 	if owned_cnt < 2 or snaps.size() < 2:
 		return "AutoSkillDirector 委托状态异常 (owned=%d, snaps=%d)" % [owned_cnt, snaps.size()]
-	if not w01_ready_by_r07 or not w03_ready_by_r03 or not w01_evo_ok or not w03_evo_ok:
-		return "W01(R07)/W03(R03) 解耦超进化失败 (w01_key=%s, w03_key=%s, w01_evo=%s, w03_evo=%s)" % [
-			str(w01_ready_by_r07), str(w03_ready_by_r03), str(w01_evo_ok), str(w03_evo_ok)
+	if not w01_ready_by_r07 or not w02_ready_by_r02 or not w01_evo_ok or not w02_evo_ok:
+		return "W01(R07)/W02(R02) 解耦超进化失败 (w01_key=%s, w02_key=%s, w01_evo=%s, w02_evo=%s)" % [
+			str(w01_ready_by_r07), str(w02_ready_by_r02), str(w01_evo_ok), str(w02_evo_ok)
 		]
-	if not w02_res or not w04_res:
-		return "W02+R02 / W04+R04 满级隐藏共鸣未激活 (w02=%s, w04=%s)" % [str(w02_res), str(w04_res)]
+	if not w02_res or not s24_res:
+		return "W02+R02 / S24+R04 满级隐藏共鸣未激活 (w02=%s, s24=%s)" % [str(w02_res), str(s24_res)]
 	return ""
 
 func _test_enemy_pooling_and_spatial_grid() -> String:

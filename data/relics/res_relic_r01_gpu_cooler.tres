@@ -11,4 +11,4 @@ internal_cooldown = 0.0
 tags = Array[StringName]([&"rapid", &"lightning"])
 display_name = "祖传显卡散热器"
 description_bbcode = "强行拉满风扇转速：每层武器冷却缩短 [color=#4dff88]-8%[/color]，冲刺冷却缩短 [color=#4dff88]-7%[/color]（不低于 0.8s 下限）。"
-evolution_preview = "叠满 3 层进入超频散热态，攻速溢出部分将按规则 12 转为 1:1 伤害倍率。"
+evolution_preview = "叠满 3 层进入超频散热态，攻速溢出转 1:1 伤害倍率；亦可作为【弹幕键帽冲锋枪 (W02)】满级超进化的备选共鸣钥匙。"

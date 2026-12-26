@@ -1,15 +1,15 @@
 extends Node
 ## Stage 8 补缺与升级自动化验收套件（5 组用例）：
 ## 1. 新增 Boss 战 BGM、第三关雨林 BGM 与 S11–S18 专属音效 WAV 存在性及 AudioManager.play_stage_bgm() 切换恢复；
-## 2. W03 满级 + R03 刷出 W03_EVO【赛博功德钟 · 物理大超度】，第 3 敲大钟震清普通敌弹、保留 Boss 弹、按上限回血与战报记账；
+## 2. W02 满级 + R02 刷出 W02_EVO【全键无冲·赛博青轴加特林】，三联高穿暴雨、第 4 轮过载齐射、暴击 DERIVED 青轴电爆与战报记账；
 ## 3. 新精英怪 EnemyElitePenguin【高雅企鹅 · 视察官】突刺预警、开伞正面减伤 50%、6 枚绅士弹幕、击杀掉赛博宝箱与图鉴计数；
 ## 4. WaveDirector 二/三关与无尽模式精英轮换刷新（高雅企鹅 + KPI 监工），一关维持 KPI 为主；
-## 5. W03_EVO 与 R02/R03/R04/R07/R08 高清卡面 512×268 加载、素材1–3 清理校验与 CodexScreen 收录校验。
+## 5. W02_EVO / S24 / S25 与 R02/R03/R04/R07/R08 高清卡面 512×268 加载、W03 移除校验与 CodexScreen 收录校验。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
-const _W03_DATA: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
+const _W02_DATA: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
 const _TMP_SAVE_PATH: String = "user://test_stage8_next_polish_tmp.json"
 const _LOG_MODULE: String = "TestStage8NextPolish"
 
@@ -26,7 +26,7 @@ func _ready() -> void:
 	SaveManager.reset_save(true)
 
 	await _run_case("Audio_Stage_Boss_BGM_And_S11_S18_SFX", _test_audio_stage_bgm_and_new_sfx)
-	await _run_case("W03_Evo_Draft_GrandBell_ClearBullets_HealCap", _test_w03_evo_mechanics)
+	await _run_case("W02_Evo_Gatling_Draft_MultiStream_Overdrive_CritBurst", _test_w02_evo_mechanics)
 	await _run_case("ElitePenguin_States_Guard_Chest_Codex", _test_elite_penguin_combat_and_drop)
 	await _run_case("WaveDirector_Elite_Rotation_By_Stage", _test_wave_director_elite_rotation)
 	await _run_case("Card_Art_Backfill_Cleanup_And_Codex", _test_card_art_cleanup_and_codex)
@@ -119,104 +119,104 @@ func _test_audio_stage_bgm_and_new_sfx() -> String:
 		return "退出 Boss 战后未恢复第三关雨林 BGM（restored=%s != %s）" % [key_restored, key_s3]
 	return ""
 
-func _test_w03_evo_mechanics() -> String:
+func _test_w02_evo_mechanics() -> String:
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	await get_tree().process_frame
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
 	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
+	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
+	var result_ui: RunResultScreen = arena.get_node("RunResultScreen") as RunResultScreen
 	var enemies_root: Node = arena.get_node("EnemiesContainer")
-	var hazards_root: Node = arena.get_node("HazardsContainer")
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	wd.enabled = false
 
-	# 仅保留 W03 并升至满级 Lv.5 + 钥匙遗物 R03
+	# 仅保留 W02 并升至满级 Lv.5 + 钥匙遗物 R02
 	wc.clear_weapons()
 	for _i: int in range(5):
-		wc.upgrade_or_add_weapon(_W03_DATA)
-	if not lum.grant_relic_by_id(&"R03"):
+		wc.upgrade_or_add_weapon(_W02_DATA)
+	if not lum.grant_relic_by_id(&"R02"):
 		await _dispose_node(arena)
-		return "授予 R03 赛博念珠失败"
+		return "授予 R02 想吃电了失败"
 
 	var evolved_ids: Array[StringName] = []
 	var on_evo: Callable = func(_old_id: StringName, new_id: StringName) -> void:
 		evolved_ids.append(new_id)
 	EventBus.weapon_evolved.connect(on_evo)
 
-	# 触发升级并校验 4 选 1 刷出 W03_EVO
+	# 触发升级并校验 4 选 1 刷出 W02_EVO
 	lum.add_xp(LevelUpManager.get_required_xp(1) + 5)
 	var choices: Array[LevelUpManager.DraftCard] = lum.get_current_choices()
 	var evo_idx: int = -1
 	for i: int in range(choices.size()):
-		if choices[i].kind == LevelUpManager.CardKind.EVOLUTION and choices[i].id == &"W03_EVO":
+		if choices[i].kind == LevelUpManager.CardKind.EVOLUTION and choices[i].id == &"W02_EVO":
 			evo_idx = i
 			break
 	if evo_idx < 0:
 		EventBus.weapon_evolved.disconnect(on_evo)
 		await _dispose_node(arena)
-		return "W03 Lv.5 + R03 时未刷出 W03_EVO 超进化票据卡"
+		return "W02 Lv.5 + R02 时未刷出 W02_EVO 超进化票据卡"
 
 	lum.apply_choice(evo_idx)
 	EventBus.weapon_evolved.disconnect(on_evo)
-	if not wc.is_weapon_evolved(&"W03_EVO") or not evolved_ids.has(&"W03_EVO"):
+	if not wc.is_weapon_evolved(&"W02_EVO") or not evolved_ids.has(&"W02_EVO"):
 		await _dispose_node(arena)
-		return "选中超进化卡后未成功进化为 W03_EVO"
+		return "选中超进化卡后未成功进化为 W02_EVO"
 
-	# 布置 12 只肉盾史莱姆 + 3 枚普通敌弹 + 1 枚 Boss 敌弹（验证清普通弹不误清 Boss 弹 + 单次回血上限 10 HP）
-	player.max_hp = 100.0
-	player.current_hp = 50.0
-	for i: int in range(12):
+	# 布置 3 只排成一线的肉盾史莱姆 + 1 只侧翼邻近史莱姆，测试三联高穿、第 4 轮过载 5 连与暴击派生电爆
+	player.update_aim(0.016, true, Vector2.RIGHT)
+	var slimes: Array[EnemyBase] = []
+	for pos_off: Vector2 in [Vector2(130.0, 0.0), Vector2(210.0, 0.0), Vector2(290.0, 0.0), Vector2(130.0, 56.0)]:
 		var slime: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
-		slime.position = player.global_position + Vector2.from_angle(float(i) * (TAU / 12.0)) * 120.0
+		slime.position = player.global_position + pos_off
 		enemies_root.add_child(slime)
-		slime.max_hp = 2000.0
-		slime.current_hp = 2000.0
+		slime.max_hp = 3000.0
+		slime.current_hp = 3000.0
+		slimes.append(slime)
 
-	var normal_hazards: Array[HazardBase] = []
-	for j: int in range(3):
-		var hz: HazardBase = HazardBase.new()
-		hz.global_position = player.global_position + Vector2(90.0 + float(j) * 20.0, 20.0)
-		hazards_root.add_child(hz)
-		hz.configure(false, 10.0, &"test_norm_bullet", Vector2.ZERO, 10.0, 8.0)
-		normal_hazards.append(hz)
+	var burst_derived_hits: Array[int] = [0]
+	var burst_bad_procs: Array[int] = [0]
+	var on_hit: Callable = func(_e: Node2D, ctx: AttackContext, _dmg: float, _crit: bool) -> void:
+		if ctx != null and ctx.source_id == &"W02_EVO_crit_burst":
+			if ctx.category == AttackContext.DamageCategory.DERIVED and not ctx.can_trigger_procs:
+				burst_derived_hits[0] += 1
+			else:
+				burst_bad_procs[0] += 1
+	EventBus.enemy_hit.connect(on_hit)
 
-	var boss_hz: HazardBase = HazardBase.new()
-	boss_hz.global_position = player.global_position + Vector2(-95.0, 10.0)
-	hazards_root.add_child(boss_hz)
-	boss_hz.configure(true, 18.0, &"test_boss_bullet", Vector2.ZERO, 12.0, 8.0)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	wc.fire_weapon_now(&"W02_EVO", 0.01, 0.99)
+	var volley1_count: int = PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE)
+	var pool_box: Node = PoolManager.get_node_or_null("Pool_" + String(PoolManager.KEY_PLAYER_PROJECTILE))
+	if pool_box != null:
+		for c: Node in pool_box.get_children():
+			if c is PlayerProjectile and (c as CanvasItem).visible:
+				var proj: PlayerProjectile = c as PlayerProjectile
+				for _s: int in range(30):
+					proj.step_projectile(0.016)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	wc.fire_weapon_now(&"W02_EVO", 0.99, 0.99)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	wc.fire_weapon_now(&"W02_EVO", 0.99, 0.99)
+	PoolManager.release_all(PoolManager.KEY_PLAYER_PROJECTILE)
+	wc.fire_weapon_now(&"W02_EVO", 0.99, 0.99)
+	var volley4_count: int = PoolManager.get_active_count(PoolManager.KEY_PLAYER_PROJECTILE)
+	EventBus.enemy_hit.disconnect(on_hit)
 
-	var grand_events: Array[Dictionary] = []
-	wc.muyu_evo_grand_bell.connect(func(_o: Vector2, _r: float, hits: int, cleared: int, healed: float) -> void:
-		grand_events.append({"hits": hits, "cleared": cleared, "healed": healed})
-	)
-
-	# 连续敲击 3 次：前 2 次常态双波段，第 3 次触发「功德圆满大钟震」
-	wc.fire_weapon_now(&"W03_EVO", 0.99, 0.99)
-	wc.fire_weapon_now(&"W03_EVO", 0.99, 0.99)
-	if not grand_events.is_empty():
-		await _dispose_node(arena)
-		return "W03_EVO 前 2 敲不应提前触发大钟震"
-
-	var hp_before_grand: float = player.current_hp
-	wc.fire_weapon_now(&"W03_EVO", 0.99, 0.99)
-	var hp_after_grand: float = player.current_hp
+	hud.refresh_build_icons()
+	var hud_wpn_cnt: int = hud.get_displayed_weapon_count()
 	var rs: RunState = arena.call(&"get_run_state") as RunState
-	var w03_evo_dps: float = float(rs.damage_by_source.get(&"W03_EVO", 0.0)) if rs != null else 0.0
-	var boss_hz_alive: bool = is_instance_valid(boss_hz) and not boss_hz.is_queued_for_deletion()
+	var w02_evo_dps: float = float(rs.damage_by_source.get(&"W02_EVO", 0.0)) if rs != null else 0.0
+	var disp_name: String = String(result_ui.call(&"_resolve_source_display_name", &"W02_EVO"))
 
 	await _dispose_node(arena)
-	if grand_events.size() != 1:
-		return "W03_EVO 第 3 敲未触发功德圆满大钟震信号"
-	var ev: Dictionary = grand_events[0]
-	var cleared_cnt: int = int(ev.get("cleared", 0))
-	var healed_amt: float = float(ev.get("healed", 0.0))
-	if cleared_cnt < 3 or not boss_hz_alive:
-		return "大钟震清弹逻辑异常（cleared=%d boss_hz_alive=%s）" % [cleared_cnt, str(boss_hz_alive)]
-	if healed_amt <= 0.0 or healed_amt > 10.01 or (hp_after_grand - hp_before_grand) > 10.01:
-		return "大钟震回血或上限控制异常（healed=%.2f hp_delta=%.2f）" % [healed_amt, hp_after_grand - hp_before_grand]
-	if w03_evo_dps <= 0.0:
-		return "RunState.damage_by_source 未正确记录 W03_EVO 独立伤害"
+	if volley1_count != 3 or volley4_count != 5:
+		return "W02_EVO 连射弹道数异常（常规应 3，第 4 轮过载应 5；实际 %d / %d）" % [volley1_count, volley4_count]
+	if burst_derived_hits[0] < 1 or burst_bad_procs[0] > 0:
+		return "W02_EVO 暴击青轴电爆派生异常（derived_hits=%d bad=%d）" % [burst_derived_hits[0], burst_bad_procs[0]]
+	if w02_evo_dps <= 0.0 or hud_wpn_cnt != 1 or not disp_name.contains("加特林"):
+		return "W02_EVO 战报/HUD 展示异常（dps=%.1f hud=%d name=%s）" % [w02_evo_dps, hud_wpn_cnt, disp_name]
 	return ""
 
 func _test_elite_penguin_combat_and_drop() -> String:
@@ -335,8 +335,10 @@ func _test_card_art_cleanup_and_codex() -> String:
 		if FileAccess.file_exists(abs_old):
 			return "临时残留卡面文件未删除: %s" % old_name
 
-	# 2. W03_EVO + R02/R03/R04/R07/R08 全部具备 512×268 外置卡面
-	for cid: StringName in [&"W03_EVO", &"R02", &"R03", &"R04", &"R07", &"R08"]:
+	# 2. W02_EVO / S24 / S25 + R02/R03/R04/R07/R08 全部具备 512×268 外置卡面，且 W03 资源已移除
+	if ResourceLoader.exists("res://data/weapons/res_wpn_w03_muyu.tres") or ResourceLoader.exists("res://data/weapons/res_wpn_w03_evo.tres"):
+		return "W03 / W03_EVO 资源文件尚未移除"
+	for cid: StringName in [&"W02_EVO", &"S24_DAYUN_TRUCK", &"S25_READ_NO_REPLY", &"R02", &"R03", &"R04", &"R07", &"R08"]:
 		var tex: Texture2D = PlaceholderArt.resolve_card_art(cid, 2, null, null)
 		if tex == null or tex.get_width() != 512 or tex.get_height() != 268:
 			return "卡面 %s 未正确加载 512x268 高清外置图（w=%d h=%d）" % [
@@ -345,17 +347,21 @@ func _test_card_art_cleanup_and_codex() -> String:
 				tex.get_height() if tex != null else -1,
 			]
 
-	# 3. CodexScreen 正确收录 W03_EVO（总 6 件武器，不恢复 W02_EVO/W04_EVO）与 elite_penguin
+	# 3. CodexScreen 正确收录 4 件主武器/超武（W01/W01_EVO/W02/W02_EVO）、自动绝技（含 S24/S25）与 elite_penguin
 	var codex: CodexScreen = _CODEX_SCENE.instantiate() as CodexScreen
 	add_child(codex)
 	codex.show_codex(CodexScreen.TabKind.WEAPONS)
 	var weapon_cnt: int = codex.get_weapon_catalog_count()
+	codex.select_tab(CodexScreen.TabKind.SKILLS)
+	var skill_cnt: int = codex.get_skill_catalog_count()
 	codex.select_tab(CodexScreen.TabKind.ENEMIES)
 	var enemy_cnt: int = codex.get_displayed_entry_count()
 	await _dispose_node(codex)
 
-	if weapon_cnt < 6:
-		return "CodexScreen 武器条目数应至少为 6（含 W01–W04 + W01_EVO + W03_EVO，不恢复 W02_EVO/W04_EVO），实际 %d" % weapon_cnt
+	if weapon_cnt != 4:
+		return "CodexScreen 武器条目数应严格为 4（W01/W01_EVO/W02/W02_EVO），实际 %d" % weapon_cnt
+	if skill_cnt < 17:
+		return "CodexScreen 自动绝技条目数应 >= 17（含 S24/S25），实际 %d" % skill_cnt
 	if enemy_cnt < 12:
 		return "CodexScreen 怪物图鉴应包含高雅企鹅（>=12 项），实际 %d" % enemy_cnt
 	return ""

@@ -1,12 +1,12 @@
 class_name WeaponDingChainEntity
 extends Node2D
-## 《已读不回 · 夺命连环钉》（W05）与超武《全员已读 · 赛博群轰炸》（W05_EVO）范围弹窗点名与赛博钉钉网实体：
+## 《已读不回 · 夺命连环钉》（S25_READ_NO_REPLY）范围弹窗点名与 Lv.5 终极形态「全员已读 · 赛博群轰炸」钉钉网实体：
 ## - 触发时在一定范围内按短错峰节奏依次点名周围敌人，在每个敌人右上角弹出「钉钉机器人 @所有人」透明抠图弹窗（每个弹窗独立存在 0.6s）并立即结算伤害；
-## - W05 Lv.1~5 覆盖 4 / 5 / 6 / 7 / 8 名敌人（首发 + 3~7 次连环点名），每次伤害递增 +12%，并施加 2.5s +15% 焦虑易伤（仅刷新时长不叠加）；
-## - W05_EVO 覆盖上限提升至 10 名敌人（首发 + 9 次连环），并在点名路径保留高亮红线构成「赛博钉钉网」持续 2.6s，到期全网引爆（覆盖网内及线上 56px 宽度）。
+## - Lv.1~4 覆盖 4 / 5 / 6 / 7 名敌人（首发 + 3~6 次连环点名），每次伤害递增 +8%，并施加 2.5s +15% 焦虑易伤（仅刷新时长不叠加）；
+## - Lv.5 终极形态覆盖上限提升至 10 名敌人（首发 + 9 次连环），并在点名路径保留高亮红线构成「赛博钉钉网」持续 2.6s，到期全网引爆（覆盖网内及线上 56px 宽度）。
 
-const SOURCE_ID_BASE: StringName = &"W05"
-const SOURCE_ID_EVO: StringName = &"W05_EVO"
+const SOURCE_ID_BASE: StringName = &"S25_READ_NO_REPLY"
+const SOURCE_ID_EVO: StringName = &"S25_READ_NO_REPLY"
 const BOUNCE_RADIUS_PX: float = 340.0
 const POPUP_RANGE_PX: float = 480.0
 const POPUP_RANGE_EVO_PX: float = 560.0
@@ -34,6 +34,7 @@ var crit_chance: float = 0.10
 var max_bounces: int = 3
 var forced_crit_roll: float = -1.0
 var forced_super_crit_roll: float = -1.0
+var web_detonate_bonus_mult: float = 1.0
 
 var _current_target: Node2D = null
 var _fallback_dir: Vector2 = Vector2.RIGHT
@@ -278,7 +279,7 @@ func _detonate_cyber_web() -> void:
 
 	var enemies: Array[Node2D] = _gather_enemies()
 	var hull: PackedVector2Array = _build_convex_hull(_web_points)
-	var detonate_dmg: float = base_damage * WEB_DETONATE_DMG_MULT
+	var detonate_dmg: float = base_damage * WEB_DETONATE_DMG_MULT * maxf(web_detonate_bonus_mult, 1.0)
 	var hit_count: int = 0
 	var total_dmg: float = 0.0
 

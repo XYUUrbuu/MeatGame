@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = &"W02_EVO"
+archetype = 1
+base_damage = 16.0
+base_cooldown = 0.17
+range_px = 640.0
+max_level = 5
+tags = Array[StringName]([&"rapid", &"lightning"])
+evolution_key_relic_id = &""
+display_name = "全键无冲·赛博青轴加特林"
+description_bbcode = "【超进化】高速旋转倾泻 [color=#4dff88]三联青品霓虹高穿键帽暴雨[/color]（单发 [color=#4dff88]16[/color] 点基础伤害、穿透 [color=#7eeeff]3[/color] 名敌人、射程 [color=#4dff88]640px[/color]）。
+暴击命中触发 [color=#ffd84d]青轴过载爆裂[/color]（半径 [color=#4dff88]96px[/color] 派生电爆伤害）；每第 [color=#ffd84d]4[/color] 轮额外倾泻高压电弧加特林齐射！"
+evolution_preview = "已完成终极形态超进化：三联高穿霓虹键帽暴雨 + 暴击青轴电爆 + 四连过载扫射。"

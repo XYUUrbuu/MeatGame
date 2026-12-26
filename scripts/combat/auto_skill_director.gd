@@ -3,7 +3,7 @@ extends Node
 ## 自动绝技与暴击显灵调度中心（从 WeaponController 解耦出 S04–S22 与 R19 咧嘴暴击猫）。
 ##
 ## 职责：
-## - 统一管理全部 13 项自动释放绝技（S04/S05/S06/S10/S11/S12/S13/S14/S16/S17/S18/S21/S22）与 R19 暴击显灵；
+## - 统一管理全部 15 项自动释放绝技（S04/S05/S06/S10/S11/S12/S13/S14/S16/S17/S18/S21/S22/S24/S25）与 R19 暴击显灵；
 ## - 维护 1.25s 全局大型演出错峰门控（AUTO_SKILL_STAGGER_SEC）与控制流羁绊冷却倍率；
 ## - 向 CombatHUD 提供实时自动绝技冷却快照（get_hud_cooldown_snapshots）。
 
@@ -69,6 +69,24 @@ const _CRAZY_THURSDAY_COOLDOWNS: Array[float] = [20.0, 18.0, 16.0]
 const _CRAZY_THURSDAY_METEORS: Array[int] = [12, 16, 20]
 const _CRAZY_THURSDAY_SHIELDS: Array[float] = [30.0, 45.0, 60.0]
 
+const _DAYUN_COOLDOWNS: Array[float] = [3.20, 3.01, 2.82, 2.62, 2.43]
+const _DAYUN_DAMAGES: Array[float] = [68.0, 80.0, 94.0, 110.0, 129.0]
+const _DAYUN_RANGE_PX: float = 680.0
+const _TRUCK_BASE_HALF_WIDTH: float = 45.0
+const _TRUCK_WIDTH_GROWTH_PER_LV: float = 0.12
+const _TRUCK_BASE_SPEED: float = 740.0
+const _TRUCK_SPEED_BONUS_PER_LV: float = 75.0
+const _TRUCK_SPAWN_BACK_OFFSET: float = 460.0
+const _TRUCK_TRAVEL_RANGE: float = 1180.0
+const _TRUCK_KNOCKBACK: float = 440.0
+const _TRUCK_TRAUMA: float = 0.24
+
+const _DING_COOLDOWNS: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.35]
+const _DING_DAMAGES: Array[float] = [28.0, 33.0, 39.0, 45.0, 56.0]
+const _DING_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 9]
+const _DING_RANGE_PX: float = 540.0
+const _DING_EVO_RANGE_PX: float = 580.0
+
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.60
 const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 16.0
 
@@ -119,6 +137,8 @@ signal daipai_spawned(entity: SkillDaipaiEntity)
 signal no_such_person_spawned(entity: SkillNoSuchPersonEntity)
 signal handcuff_link_spawned(entity: SkillHandcuffLinkEntity)
 signal crazy_thursday_spawned(entity: SkillCrazyThursdayEntity)
+signal truck_spawned(projectile: PlayerProjectile, ctx: AttackContext)
+signal ding_chain_spawned(entity: WeaponDingChainEntity)
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
 ## 控制流羁绊等系统赋予的自动绝技专属冷却倍率（常规 1.0，控场摸鱼 2 阶为 0.85）。
@@ -133,6 +153,9 @@ var _owner_cd_mult: float = 1.0
 var _owner_skill_cd_mult: float = 1.0
 var _owner_fever_cd_mult: float = 1.0
 var _owner_range_mult: float = 1.0
+var _owner_bonus_proj_count: int = 0
+var _owner_bonus_proj_size: float = 1.0
+var _owner_temp_dmg_mult: float = 1.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _hupowang_level: int = 0
@@ -163,6 +186,11 @@ var _handcuff_cooldown: float = 0.0
 var _crazy_thursday_level: int = 0
 var _crazy_thursday_cooldown: float = 0.0
 var _active_crazy_thursday_crate: SkillCrazyThursdayEntity = null
+var _dayun_truck_level: int = 0
+var _dayun_truck_cooldown: float = 0.0
+var _dayun_truck_cast_count: int = 0
+var _ding_chain_level: int = 0
+var _ding_chain_cooldown: float = 0.0
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _auto_skill_stagger_timer: float = 0.0
@@ -196,13 +224,19 @@ func sync_modifiers(
 	p_cd_mult: float,
 	p_skill_cd_mult: float,
 	p_fever_cd_mult: float,
-	p_range_mult: float
+	p_range_mult: float,
+	p_bonus_proj_count: int = 0,
+	p_bonus_proj_size: float = 1.0,
+	p_temp_dmg_mult: float = 1.0
 ) -> void:
 	_owner_dmg_mult = maxf(p_dmg_mult, 0.1)
 	_owner_cd_mult = maxf(p_cd_mult, 0.1)
 	_owner_skill_cd_mult = maxf(p_skill_cd_mult, 0.1)
 	_owner_fever_cd_mult = maxf(p_fever_cd_mult, 0.1)
 	_owner_range_mult = maxf(p_range_mult, 0.5)
+	_owner_bonus_proj_count = clampi(p_bonus_proj_count, 0, 6)
+	_owner_bonus_proj_size = clampf(p_bonus_proj_size, 0.5, 3.0)
+	_owner_temp_dmg_mult = maxf(p_temp_dmg_mult, 0.1)
 
 func reset_all() -> void:
 	auto_skill_cooldown_multiplier = 1.0
@@ -239,6 +273,11 @@ func reset_all() -> void:
 	if _active_crazy_thursday_crate != null and is_instance_valid(_active_crazy_thursday_crate):
 		_active_crazy_thursday_crate.queue_free()
 	_active_crazy_thursday_crate = null
+	_dayun_truck_level = 0
+	_dayun_truck_cooldown = 0.0
+	_dayun_truck_cast_count = 0
+	_ding_chain_level = 0
+	_ding_chain_cooldown = 0.0
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	_auto_skill_stagger_timer = 0.0
@@ -252,7 +291,14 @@ func _cd_scale() -> float:
 	)
 
 func _dmg_scale() -> float:
-	return maxf(_owner_dmg_mult, 0.1)
+	return maxf(_owner_dmg_mult, 0.1) * maxf(_owner_temp_dmg_mult, 0.1)
+
+func _has_relic_stack(relic_id: StringName) -> bool:
+	if _level_up_manager == null or not is_instance_valid(_level_up_manager):
+		return false
+	if _level_up_manager.has_method(&"get_relic_stacks"):
+		return int(_level_up_manager.call(&"get_relic_stacks", relic_id)) > 0
+	return false
 
 func _range_scale(min_floor: float = 0.5) -> float:
 	return maxf(_owner_range_mult, min_floor)
@@ -304,6 +350,10 @@ func get_hud_cooldown_snapshots() -> Array[Dictionary]:
 		out.append({"id": &"S05_SUPER_PIE", "label": "大饼", "level": _super_pie_level, "remaining": _super_pie_cooldown, "total": get_super_pie_cooldown(), "accent": Color(1.0, 0.88, 0.30, 1.0)})
 	if _meeting_pull_level > 0:
 		out.append({"id": &"S06_MEETING_PULL", "label": "对齐", "level": _meeting_pull_level, "remaining": _meeting_pull_cooldown, "total": get_meeting_pull_cooldown(), "accent": Color(0.96, 0.36, 0.62, 1.0)})
+	if _dayun_truck_level > 0:
+		out.append({"id": &"S24_DAYUN_TRUCK", "label": "大运", "level": _dayun_truck_level, "remaining": _dayun_truck_cooldown, "total": get_dayun_truck_cooldown(), "accent": Color(0.32, 0.90, 1.0, 1.0)})
+	if _ding_chain_level > 0:
+		out.append({"id": &"S25_READ_NO_REPLY", "label": "连环钉", "level": _ding_chain_level, "remaining": _ding_chain_cooldown, "total": get_ding_chain_cooldown(), "accent": Color(1.0, 0.32, 0.44, 1.0)})
 	return out
 
 ## 返回当前已拥有的自动绝技种类数（用于流派统计与测试校验）。
@@ -312,7 +362,8 @@ func get_owned_auto_skill_count() -> int:
 	for lv: int in [
 		_hupowang_level, _super_pie_level, _meeting_pull_level, _cyber_dragon_level,
 		_come_here_level, _love_myself_level, _time_stop_level, _run_away_level,
-		_winter_domain_level, _daipai_level, _no_such_level, _handcuff_level, _crazy_thursday_level,
+		_winter_domain_level, _daipai_level, _no_such_level, _handcuff_level,
+		_crazy_thursday_level, _dayun_truck_level, _ding_chain_level,
 	]:
 		if lv > 0:
 			n += 1
@@ -1091,6 +1142,220 @@ func trigger_crazy_thursday_airdrop(pos_override: Vector2 = Vector2.INF) -> Skil
 	return crate
 
 # ------------------------------------------------------------------------------
+# S24 《次元裂隙大运卡车》（由原 W04 迁移至自动绝技体系，保留全穿透重卡与 R04 双车联运）
+# ------------------------------------------------------------------------------
+static func get_truck_half_width(level: int) -> float:
+	return _TRUCK_BASE_HALF_WIDTH * (1.0 + float(maxi(level, 1) - 1) * _TRUCK_WIDTH_GROWTH_PER_LV)
+
+static func get_truck_speed(level: int) -> float:
+	return _TRUCK_BASE_SPEED + float(maxi(level, 1) - 1) * _TRUCK_SPEED_BONUS_PER_LV
+
+func set_dayun_truck_level(lv: int) -> void:
+	var prev: int = _dayun_truck_level
+	_dayun_truck_level = clampi(lv, 0, _DAYUN_COOLDOWNS.size())
+	if _dayun_truck_level > 0 and prev <= 0:
+		_dayun_truck_cooldown = 0.22
+	elif _dayun_truck_level > 0:
+		_dayun_truck_cooldown = minf(_dayun_truck_cooldown, get_dayun_truck_cooldown())
+
+func get_dayun_truck_level() -> int:
+	return _dayun_truck_level
+
+func get_dayun_truck_cooldown() -> float:
+	if _dayun_truck_level <= 0:
+		return 0.0
+	var idx: int = clampi(_dayun_truck_level - 1, 0, _DAYUN_COOLDOWNS.size() - 1)
+	return maxf(_DAYUN_COOLDOWNS[idx] * _cd_scale(), 0.55)
+
+func get_dayun_truck_damage() -> float:
+	if _dayun_truck_level <= 0:
+		return 0.0
+	var idx: int = clampi(_dayun_truck_level - 1, 0, _DAYUN_DAMAGES.size() - 1)
+	return _DAYUN_DAMAGES[idx] * _dmg_scale()
+
+func is_dayun_dual_convoy_active() -> bool:
+	return _dayun_truck_level >= _DAYUN_COOLDOWNS.size() and _has_relic_stack(&"R04")
+
+func trigger_dayun_truck_cast(
+	forced_crit_roll: float = -1.0,
+	forced_super_crit_roll: float = -1.0,
+	candidate_enemies: Array[Node2D] = [],
+	use_override_enemies: bool = false
+) -> bool:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _dayun_truck_level <= 0:
+		return false
+	if _owner_wc != null and _owner_wc.has_method(&"ensure_projectile_pool"):
+		_owner_wc.call(&"ensure_projectile_pool")
+	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+	var player_center: Vector2 = _player.global_position
+	var fallback_dir: Vector2 = _player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.0001 else Vector2.RIGHT
+	_dayun_truck_cast_count += 1
+	# R04 来异世界入口 + S24 Lv.5 隐藏共鸣「双车联运」：每第 3 辆额外并联召唤 1 辆同向紫金幽灵卡车
+	var r04_convoy: bool = is_dayun_dual_convoy_active() and (_dayun_truck_cast_count % 3 == 0)
+	var target_anchor: Vector2 = _select_densest_enemy_position(player_center, _DAYUN_RANGE_PX * _range_scale(0.6), enemies)
+	var strike_dir: Vector2 = fallback_dir
+	var line_anchor: Vector2 = player_center
+	if target_anchor != Vector2.INF:
+		line_anchor = target_anchor
+		var delta_vec: Vector2 = target_anchor - player_center
+		if delta_vec.length_squared() > 1.0:
+			strike_dir = delta_vec.normalized()
+
+	var spawn_origin: Vector2 = line_anchor - strike_dir * _TRUCK_SPAWN_BACK_OFFSET
+	var perp: Vector2 = Vector2(-strike_dir.y, strike_dir.x)
+	var half_w: float = get_truck_half_width(_dayun_truck_level) * _owner_bonus_proj_size
+	var speed: float = get_truck_speed(_dayun_truck_level)
+	var truck_count: int = 1 + _owner_bonus_proj_count + (1 if r04_convoy else 0)
+	var lane_gap: float = maxf(half_w * 1.6, 68.0)
+	var damage: float = get_dayun_truck_damage()
+	var crit_chance: float = _player.get_base_crit_chance()
+	var spawned_any: bool = false
+	for i: int in range(truck_count):
+		var t_node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)
+		if not (t_node is PlayerProjectile):
+			continue
+		var lane_offset: float = (float(i) - float(truck_count - 1) * 0.5) * lane_gap
+		var lane_origin: Vector2 = spawn_origin + perp * lane_offset
+		var is_ghost_convoy: bool = r04_convoy and i == truck_count - 1
+		var ctx: AttackContext = DamagePipeline.create_primary_context(
+			&"S24_DAYUN_TRUCK",
+			damage * (0.60 if is_ghost_convoy else 1.0),
+			crit_chance,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			true
+		)
+		var truck: PlayerProjectile = t_node as PlayerProjectile
+		truck.launch(
+			PlayerProjectile.Mode.TRUCK,
+			lane_origin,
+			strike_dir,
+			speed * (1.10 if is_ghost_convoy else 1.0),
+			_TRUCK_TRAVEL_RANGE,
+			half_w,
+			999,
+			_TRUCK_KNOCKBACK,
+			Color(1.95, 0.72, 2.45, 1.0) if is_ghost_convoy else Color(0.42, 2.08, 2.48, 1.0),
+			ctx,
+			forced_crit_roll,
+			forced_super_crit_roll
+		)
+		if _in_tree_any():
+			VFXManager.spawn_aura_pulse(
+				lane_origin,
+				half_w * 1.65,
+				Color(0.46, 2.15, 2.55, 1.0),
+				Color(1.45, 0.72, 2.25, 1.0),
+				0.32
+			)
+		truck_spawned.emit(truck, ctx)
+		spawned_any = true
+	if not spawned_any:
+		return false
+	_dayun_truck_cooldown = get_dayun_truck_cooldown()
+	if _in_tree_any():
+		VFXManager.add_camera_trauma(_TRUCK_TRAUMA)
+		EventBus.weapon_cast.emit(&"S24_DAYUN_TRUCK", spawn_origin, strike_dir)
+	return true
+
+# ------------------------------------------------------------------------------
+# S25 《已读不回 · 夺命连环钉》（由原 W05/W05_EVO 迁移至自动绝技体系，Lv.5 觉醒赛博钉钉网）
+# ------------------------------------------------------------------------------
+static func get_ding_chain_bounce_count(level: int, is_evo: bool = false) -> int:
+	if is_evo or level >= _DING_BOUNCE_COUNTS.size():
+		return _DING_BOUNCE_COUNTS[_DING_BOUNCE_COUNTS.size() - 1]
+	var idx: int = clampi(level - 1, 0, _DING_BOUNCE_COUNTS.size() - 1)
+	return _DING_BOUNCE_COUNTS[idx]
+
+static func get_ding_chain_base_cooldown(level: int) -> float:
+	var idx: int = clampi(level - 1, 0, _DING_COOLDOWNS.size() - 1)
+	return _DING_COOLDOWNS[idx]
+
+func set_ding_chain_level(lv: int) -> void:
+	var prev: int = _ding_chain_level
+	_ding_chain_level = clampi(lv, 0, _DING_COOLDOWNS.size())
+	if _ding_chain_level > 0 and prev <= 0:
+		_ding_chain_cooldown = 0.18
+	elif _ding_chain_level > 0:
+		_ding_chain_cooldown = minf(_ding_chain_cooldown, get_ding_chain_cooldown())
+	if _ding_chain_level >= _DING_COOLDOWNS.size() and prev < _DING_COOLDOWNS.size():
+		SaveManager.unlock_achievement("w05_ding_master")
+
+func get_ding_chain_level() -> int:
+	return _ding_chain_level
+
+func is_ding_chain_max_evo() -> bool:
+	return _ding_chain_level >= _DING_COOLDOWNS.size()
+
+func get_ding_chain_cooldown() -> float:
+	if _ding_chain_level <= 0:
+		return 0.0
+	var idx: int = clampi(_ding_chain_level - 1, 0, _DING_COOLDOWNS.size() - 1)
+	return maxf(_DING_COOLDOWNS[idx] * _cd_scale(), 0.45)
+
+func get_ding_chain_damage() -> float:
+	if _ding_chain_level <= 0:
+		return 0.0
+	var idx: int = clampi(_ding_chain_level - 1, 0, _DING_DAMAGES.size() - 1)
+	return _DING_DAMAGES[idx] * _dmg_scale()
+
+func trigger_ding_chain_cast(
+	forced_crit_roll: float = -1.0,
+	forced_super_crit_roll: float = -1.0,
+	candidate_enemies: Array[Node2D] = [],
+	use_override_enemies: bool = false
+) -> bool:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _ding_chain_level <= 0:
+		return false
+	var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+	var origin: Vector2 = _player.weapon_pivot.global_position if _player.weapon_pivot != null else _player.global_position
+	var aim_dir: Vector2 = _player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.0001 else Vector2.RIGHT
+	var is_max_web: bool = is_ding_chain_max_evo()
+	var max_bounces: int = get_ding_chain_bounce_count(_ding_chain_level, is_max_web)
+	var range_limit: float = (_DING_EVO_RANGE_PX if is_max_web else _DING_RANGE_PX) * _range_scale(0.6)
+	var nearest: Node2D = null
+	var best_d2: float = range_limit * range_limit
+	for enemy: Node2D in enemies:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var d2: float = origin.distance_squared_to(enemy.global_position)
+		if d2 <= best_d2:
+			best_d2 = d2
+			nearest = enemy
+	var launch_dir: Vector2 = (nearest.global_position - origin).normalized() if (nearest != null and nearest.global_position.distance_squared_to(origin) > 1.0) else aim_dir
+	var shot_count: int = 1 + _owner_bonus_proj_count
+	var host: Node = _resolve_spawn_host()
+	var dmg: float = get_ding_chain_damage()
+	var crit_chance: float = _player.get_base_crit_chance()
+	var web_bonus: float = 1.18 if (is_max_web and _has_relic_stack(&"R24")) else 1.0
+	var empty_override: Array[Node2D] = []
+	var override_list: Array[Node2D] = candidate_enemies if use_override_enemies else empty_override
+	for i: int in range(shot_count):
+		var angle_off: float = (float(i) - float(shot_count - 1) * 0.5) * 0.14
+		var entity: WeaponDingChainEntity = WeaponDingChainEntity.new()
+		entity.configure(
+			origin,
+			nearest,
+			launch_dir.rotated(angle_off),
+			dmg,
+			crit_chance,
+			max_bounces,
+			is_max_web,
+			forced_crit_roll,
+			forced_super_crit_roll,
+			override_list,
+			use_override_enemies
+		)
+		entity.web_detonate_bonus_mult = web_bonus
+		host.add_child(entity)
+		ding_chain_spawned.emit(entity)
+	_ding_chain_cooldown = get_ding_chain_cooldown()
+	if _in_tree_any():
+		EventBus.weapon_cast.emit(&"S25_READ_NO_REPLY", origin, launch_dir)
+	return true
+
+# ------------------------------------------------------------------------------
 # R19 《咧嘴暴击猫》与 EventBus 暴击/擦弹联动
 # ------------------------------------------------------------------------------
 func set_grin_cat_stacks(stacks: int) -> void:
@@ -1179,6 +1444,20 @@ func step_auto_skills(dt: float, enemies: Array[Node2D]) -> int:
 			_hupowang_cooldown = maxf(_hupowang_cooldown - dt, 0.0)
 		if _hupowang_cooldown <= 0.00001 and not enemies.is_empty():
 			if trigger_hupowang_throw(Vector2.INF, enemies, true) != null:
+				fired_count += 1
+
+	if _dayun_truck_level > 0:
+		if _dayun_truck_cooldown > 0.0:
+			_dayun_truck_cooldown = maxf(_dayun_truck_cooldown - dt, 0.0)
+		if _dayun_truck_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_dayun_truck_cast(-1.0, -1.0, enemies, true):
+				fired_count += 1
+
+	if _ding_chain_level > 0:
+		if _ding_chain_cooldown > 0.0:
+			_ding_chain_cooldown = maxf(_ding_chain_cooldown - dt, 0.0)
+		if _ding_chain_cooldown <= 0.00001 and not enemies.is_empty():
+			if trigger_ding_chain_cast(-1.0, -1.0, enemies, true):
 				fired_count += 1
 
 	if _super_pie_level > 0:

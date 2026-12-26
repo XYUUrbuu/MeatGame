@@ -14,7 +14,6 @@ const DEFAULT_CARD_WIDTH_PX: float = 186.0
 ## 明确排除的「我方程序/AI 生成图」技能与强化 ID（不触发梗图浮现特效）。
 const EXCLUDED_GENERATED_IDS: Array[StringName] = [
 	&"R08",
-	&"W03_EVO",
 	&"boost_power",
 	&"boost_charge",
 	&"boost_magnet",

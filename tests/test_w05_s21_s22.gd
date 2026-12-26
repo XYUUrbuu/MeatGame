@@ -1,14 +1,13 @@
 extends Node
-## W05/W05_EVO + S21 + S22 完整自动化验收套件（4 组核心用例）：
-## 1. W05 连锁弹射次数、+12% 递增伤害、焦虑易伤施加，以及 W05 + R24 -> W05_EVO 进化与赛博钉钉网引爆；
+## S25（原 W05 迁移技能）+ S24（大运卡车技能）+ S21 + S22 + W02_EVO 完整自动化验收套件（4 组核心用例）：
+## 1. S25_READ_NO_REPLY 连锁弹射次数、+8% 递增伤害、焦虑易伤施加，以及 Lv.5 终极形态赛博钉钉网全网引爆；
 ## 2. S21 电子手铐主锚点锁定、-35% 减速、240px 软约束、真实伤害传导与严格防递归无死循环；
 ## 3. S22 疯狂星期四空投生成（单场上限 1 个）、金币 >= 50 扣费触发 4 类大奖、金币 < 50 触发穷鬼免单补偿；
-## 4. 4 张卡面尺寸（512×268）、HUD 图标裁切、CodexScreen / SaveManager 图鉴收录与战报名称校验。
+## 4. 卡面尺寸（512×268）、HUD 图标裁切、CodexScreen 4 页签（武器 4 / 自动绝技 >=17）与战报名称校验。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _CODEX_SCENE: PackedScene = preload("res://scenes/ui/codex_screen.tscn")
-const _W05_DATA: WeaponData = preload("res://data/weapons/res_wpn_w05_ding_chain.tres")
 const _TMP_SAVE_PATH: String = "user://test_w05_s21_s22_tmp.json"
 const _LOG_MODULE: String = "TestW05S21S22"
 
@@ -16,7 +15,7 @@ var _passed: int = 0
 var _failed: int = 0
 
 func _ready() -> void:
-	Log.info(_LOG_MODULE, "========== 开始执行 W05 / W05_EVO / S21 / S22 自动化验收 ==========")
+	Log.info(_LOG_MODULE, "========== 开始执行 S25(连环钉) / S21 / S22 / W02_EVO 自动化验收 ==========")
 	var prev_path: String = SaveManager.get_save_path()
 	var prev_char: RunConfig.CharacterId = RunConfig.selected_character
 	var prev_stage: RunConfig.StageId = RunConfig.selected_stage
@@ -24,7 +23,7 @@ func _ready() -> void:
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("W05_Chain_Bounce_Scaling_Vuln_And_Evo_Web", _test_w05_and_evo)
+	await _run_case("S25_Ding_Chain_Bounce_Scaling_Vuln_And_Lv5_Web", _test_s25_ding_and_lv5_web)
 	await _run_case("S21_Handcuff_Link_Slow_Restraint_NoRecursion", _test_s21_handcuff_link)
 	await _run_case("S22_Crazy_Thursday_Airdrop_Paid_And_Freebie", _test_s22_crazy_thursday)
 	await _run_case("Card_Art_512x268_And_Codex_SaveManager", _test_art_and_codex)
@@ -80,19 +79,17 @@ func _spawn_tanky_slime(container: Node, pos: Vector2, hp: float = 1200.0, is_bo
 	eb.current_hp = hp
 	return eb
 
-func _test_w05_and_evo() -> String:
-	# 1. 校验 Lv.1~5 弹射次数 3/4/5/6/7 与冷却 2.05 -> 1.45
-	var expected_bounces: Array[int] = [3, 4, 5, 6, 7]
-	var expected_cds: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.45]
+func _test_s25_ding_and_lv5_web() -> String:
+	# 1. 校验 Lv.1~5 弹射次数 3/4/5/6/9 与冷却 2.05 -> 1.35
+	var expected_bounces: Array[int] = [3, 4, 5, 6, 9]
+	var expected_cds: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.35]
 	for lv: int in range(1, 6):
-		var b: int = WeaponController.get_ding_chain_bounce_count(lv, false)
+		var b: int = WeaponController.get_ding_chain_bounce_count(lv, lv >= 5)
 		var cd: float = WeaponController.get_ding_chain_base_cooldown(lv)
 		if b != expected_bounces[lv - 1]:
-			return "W05 Lv.%d 弹射次数错误: got %d, expect %d" % [lv, b, expected_bounces[lv - 1]]
+			return "S25 Lv.%d 弹射次数错误: got %d, expect %d" % [lv, b, expected_bounces[lv - 1]]
 		if absf(cd - expected_cds[lv - 1]) > 0.005:
-			return "W05 Lv.%d 基础冷却错误: got %.2f, expect %.2f" % [lv, cd, expected_cds[lv - 1]]
-	if WeaponController.get_ding_chain_bounce_count(5, true) != 9:
-		return "W05_EVO 弹射次数应为 9"
+			return "S25 Lv.%d 基础冷却错误: got %.2f, expect %.2f" % [lv, cd, expected_cds[lv - 1]]
 
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
@@ -105,7 +102,9 @@ func _test_w05_and_evo() -> String:
 	var rs: RunState = arena.call(&"get_run_state") as RunState
 
 	wc.clear_weapons()
-	wc.upgrade_or_add_weapon(_W05_DATA)
+	if lum.grant_relic_by_id(&"S25_READ_NO_REPLY") != 1:
+		await _dispose_node(arena)
+		return "习得 S25_READ_NO_REPLY 自动绝技失败"
 
 	var slimes: Array[EnemyBase] = []
 	for i: int in range(5):
@@ -119,17 +118,17 @@ func _test_w05_and_evo() -> String:
 	wc.ding_chain_spawned.connect(on_chain)
 
 	var hit_damages: Array[float] = []
-	var ok_fire: bool = wc.fire_weapon_now(&"W05", 1.0, 1.0)
+	var ok_fire: bool = wc.trigger_ding_chain_cast(1.0, 1.0)
 	if not ok_fire or spawned_chains.is_empty():
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 未成功发射连锁气泡弹体"
+		return "S25 未成功发射连锁气泡弹体"
 
 	var chain_ent: WeaponDingChainEntity = spawned_chains[0]
 	if absf(chain_ent.get_popup_duration_sec() - 0.60) > 0.005:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 右上角弹窗存续时长应为 0.6s，实际 %.2f" % chain_ent.get_popup_duration_sec()
+		return "S25 右上角弹窗存续时长应为 0.6s，实际 %.2f" % chain_ent.get_popup_duration_sec()
 	chain_ent.hit_recorded.connect(func(_t: Node2D, _bidx: int, dmg: float) -> void:
 		hit_damages.append(dmg)
 	)
@@ -137,7 +136,7 @@ func _test_w05_and_evo() -> String:
 	if chain_ent.get_active_popup_count() < 1:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 触发后未在敌人右上角生成弹窗"
+		return "S25 触发后未在敌人右上角生成弹窗"
 	for _step: int in range(80):
 		if not is_instance_valid(chain_ent):
 			break
@@ -148,52 +147,36 @@ func _test_w05_and_evo() -> String:
 	if hit_damages.size() != 4:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 Lv.1 预期 4 次命中（首发 + 3 弹射），实际 %d" % hit_damages.size()
+		return "S25 Lv.1 预期 4 次命中（首发 + 3 弹射），实际 %d" % hit_damages.size()
 	for i: int in range(1, hit_damages.size()):
 		if hit_damages[i] <= hit_damages[i - 1] * 1.05:
 			wc.ding_chain_spawned.disconnect(on_chain)
 			await _dispose_node(arena)
-			return "W05 弹射伤害未按 +8%% 递增: %s" % str(hit_damages)
+			return "S25 弹射伤害未按 +8%% 递增: %s" % str(hit_damages)
 	if slimes[0].get_vulnerability_multiplier() < 1.14 or slimes[0].get_vulnerability_remaining() <= 0.0:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 命中未施加 2.5s +15%% 焦虑易伤"
-	if float(rs.damage_by_source.get(&"W05", 0.0)) <= 0.0:
+		return "S25 命中未施加 2.5s +15%% 焦虑易伤"
+	if float(rs.damage_by_source.get(&"S25_READ_NO_REPLY", 0.0)) <= 0.0:
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "RunState.damage_by_source 未记录 W05 输出"
+		return "RunState.damage_by_source 未记录 S25_READ_NO_REPLY 输出"
 
-	# 2. 升满 Lv.5 + 持有 R24 -> 进化为 W05_EVO 并验收赛博钉钉网引爆
+	# 2. 升满 Lv.5 觉醒「全员已读 · 赛博群轰炸」并验收赛博钉钉网全网引爆
 	for _u: int in range(4):
-		wc.upgrade_or_add_weapon(_W05_DATA)
-	if wc.get_weapon_level(&"W05") != 5:
+		lum.grant_relic_by_id(&"S25_READ_NO_REPLY")
+	if wc.get_ding_chain_level() != 5 or not wc.is_ding_chain_max_evo():
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05 未能升至 Lv.5"
+		return "S25 未能升至 Lv.5 终极形态"
 	lum.grant_relic_by_id(&"R24")
-	var choices: Array[LevelUpManager.DraftCard] = lum.generate_draft_choices(4)
-	var evo_card: LevelUpManager.DraftCard = null
-	for c: LevelUpManager.DraftCard in choices:
-		if c.id == &"W05_EVO" and c.kind == LevelUpManager.CardKind.EVOLUTION:
-			evo_card = c
-			break
-	if evo_card == null:
-		wc.ding_chain_spawned.disconnect(on_chain)
-		await _dispose_node(arena)
-		return "W05 Lv.5 + R24 未刷出 W05_EVO 超武进化卡"
-
-	var evolved: bool = wc.evolve_weapon(&"W05", _W05_DATA.evolved_weapon_data)
-	if not evolved or not wc.is_weapon_evolved(&"W05"):
-		wc.ding_chain_spawned.disconnect(on_chain)
-		await _dispose_node(arena)
-		return "W05 超进化执行失败"
 
 	spawned_chains.clear()
-	wc.fire_weapon_now(&"W05_EVO", 1.0, 1.0)
+	wc.trigger_ding_chain_cast(1.0, 1.0)
 	if spawned_chains.is_empty():
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05_EVO 未发射超武弹体"
+		return "S25 Lv.5 未发射终极连环钉弹体"
 
 	var evo_ent: WeaponDingChainEntity = spawned_chains[0]
 	var detonate_res: Dictionary = {"hits": 0, "dmg": 0.0}
@@ -201,7 +184,6 @@ func _test_w05_and_evo() -> String:
 		detonate_res["hits"] = h
 		detonate_res["dmg"] = d
 	)
-	# 先步进完成弹射进入钉钉网状态
 	for _s1: int in range(80):
 		if not is_instance_valid(evo_ent) or evo_ent.is_web_active():
 			break
@@ -209,9 +191,9 @@ func _test_w05_and_evo() -> String:
 	if not is_instance_valid(evo_ent) or not evo_ent.is_web_active():
 		wc.ding_chain_spawned.disconnect(on_chain)
 		await _dispose_node(arena)
-		return "W05_EVO 弹射结束后未进入赛博钉钉网持续态"
+		return "S25 Lv.5 弹射结束后未进入赛博钉钉网持续态"
 
-	# 步进 2.7s 触发全网引爆并完成退场
+	var dps_before_web: float = float(rs.damage_by_source.get(&"S25_READ_NO_REPLY", 0.0))
 	for _s2: int in range(80):
 		if not is_instance_valid(evo_ent):
 			break
@@ -223,10 +205,10 @@ func _test_w05_and_evo() -> String:
 	var detonate_dmg: float = float(detonate_res["dmg"])
 	if detonate_hits <= 0 or detonate_dmg <= 0.0:
 		await _dispose_node(arena)
-		return "W05_EVO 赛博钉钉网引爆未命中或未造成伤害 (hits=%d, dmg=%.1f)" % [detonate_hits, detonate_dmg]
-	if float(rs.damage_by_source.get(&"W05_EVO", 0.0)) <= 0.0:
+		return "S25 Lv.5 赛博钉钉网引爆未命中或未造成伤害 (hits=%d, dmg=%.1f)" % [detonate_hits, detonate_dmg]
+	if float(rs.damage_by_source.get(&"S25_READ_NO_REPLY", 0.0)) <= dps_before_web:
 		await _dispose_node(arena)
-		return "RunState.damage_by_source 未记录 W05_EVO 输出"
+		return "RunState.damage_by_source 未记录 S25 Lv.5 钉钉网引爆输出"
 
 	# 3. 回归测试：击杀低血量敌人后继续推进 0.6s 弹窗不报错、不访问已释放对象
 	var fragile_a: EnemyBase = _spawn_tanky_slime(enemies_box, player.global_position + Vector2(110.0, -40.0), 1.0)
@@ -235,7 +217,7 @@ func _test_w05_and_evo() -> String:
 	fragile_b.set_target(player)
 	spawned_chains.clear()
 	wc.ding_chain_spawned.connect(on_chain)
-	wc.fire_weapon_now(&"W05_EVO", 1.0, 1.0)
+	wc.trigger_ding_chain_cast(1.0, 1.0)
 	wc.ding_chain_spawned.disconnect(on_chain)
 	if not spawned_chains.is_empty():
 		var kill_ent: WeaponDingChainEntity = spawned_chains[0]
@@ -436,7 +418,7 @@ func _test_s22_crazy_thursday() -> String:
 
 func _test_art_and_codex() -> String:
 	PlaceholderArt.clear_drop_in_cache()
-	var ids: Array[StringName] = [&"W05", &"W05_EVO", &"S21_HANDCUFF_LINK", &"S22_CRAZY_THURSDAY"]
+	var ids: Array[StringName] = [&"W02_EVO", &"S24_DAYUN_TRUCK", &"S25_READ_NO_REPLY", &"S21_HANDCUFF_LINK", &"S22_CRAZY_THURSDAY"]
 	for id: StringName in ids:
 		var path: String = PlaceholderArt.find_drop_in_card_path(id)
 		if path.is_empty():
@@ -454,30 +436,35 @@ func _test_art_and_codex() -> String:
 
 	var ding_vfx: Texture2D = WeaponDingChainEntity.get_ding_vfx_texture()
 	if ding_vfx == null or ding_vfx.get_width() <= 0 or ding_vfx.get_height() <= 0:
-		return "W05 攻击特效抠图 vfx_w05_ding_chain.png 加载失败"
+		return "S25 攻击特效抠图 vfx_w05_ding_chain.png 加载失败"
 
 	# 图鉴收录与 SaveManager 发现记录校验
-	SaveManager.record_discovered_weapon(&"W05", false)
-	SaveManager.record_discovered_weapon(&"W05_EVO", false)
+	SaveManager.record_discovered_weapon(&"W02_EVO", false)
+	SaveManager.record_discovered_relic(&"S24_DAYUN_TRUCK", false)
+	SaveManager.record_discovered_relic(&"S25_READ_NO_REPLY", false)
 	SaveManager.record_discovered_relic(&"S21_HANDCUFF_LINK", false)
 	SaveManager.record_discovered_relic(&"S22_CRAZY_THURSDAY", false)
-	if not SaveManager.is_weapon_discovered(&"W05") or not SaveManager.is_weapon_discovered(&"W05_EVO"):
-		return "SaveManager 未正确记录 W05 / W05_EVO 发现状态"
-	if not SaveManager.is_relic_discovered(&"S21_HANDCUFF_LINK") or not SaveManager.is_relic_discovered(&"S22_CRAZY_THURSDAY"):
-		return "SaveManager 未正确记录 S21 / S22 发现状态"
+	if not SaveManager.is_weapon_discovered(&"W02_EVO"):
+		return "SaveManager 未正确记录 W02_EVO 发现状态"
+	if not SaveManager.is_relic_discovered(&"S24_DAYUN_TRUCK") or not SaveManager.is_relic_discovered(&"S25_READ_NO_REPLY") or not SaveManager.is_relic_discovered(&"S21_HANDCUFF_LINK") or not SaveManager.is_relic_discovered(&"S22_CRAZY_THURSDAY"):
+		return "SaveManager 未正确记录 S21/S22/S24/S25 发现状态"
 
 	var codex: CodexScreen = _CODEX_SCENE.instantiate() as CodexScreen
 	add_child(codex)
 	codex.show_codex(CodexScreen.TabKind.WEAPONS)
 	var w_cnt: int = codex.get_weapon_catalog_count()
+	codex.select_tab(CodexScreen.TabKind.SKILLS)
+	var s_cnt: int = codex.get_displayed_entry_count()
 	codex.select_tab(CodexScreen.TabKind.RELICS)
 	var r_cnt: int = codex.get_relic_catalog_count()
 	await _dispose_node(codex)
 
-	if w_cnt != 8:
-		return "CodexScreen 武器条目数应为 8（W01–W05 + W01_EVO + W03_EVO + W05_EVO），实际 %d" % w_cnt
-	if r_cnt < 34:
-		return "CodexScreen 遗物与绝技条目数应包含 S21 与 S22（>=34），实际 %d" % r_cnt
+	if w_cnt != 4:
+		return "CodexScreen 武器条目数应为 4（W01 + W01_EVO + W02 + W02_EVO），实际 %d" % w_cnt
+	if s_cnt < 17:
+		return "CodexScreen 自动绝技页签应包含 S03–S25（>=17），实际 %d" % s_cnt
+	if r_cnt < 36:
+		return "CodexScreen 遗物与绝技总条目数应包含 S21/S22/S24/S25（>=36），实际 %d" % r_cnt
 	if LevelUpManager.DEFAULT_RELIC_PATHS.has("res://data/relics/res_relic_s07_"):
 		return "严禁重新引入已移除的 S07–S09"
 	return ""

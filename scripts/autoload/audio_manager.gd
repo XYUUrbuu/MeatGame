@@ -337,11 +337,11 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 			play_sfx(&"sfx_wpn_katana", 0.08, -2.0, 0.06)
 		&"W02":
 			play_sfx(&"sfx_wpn_keycap", 0.12, -5.0, 0.05)
-		&"W03", &"W03_EVO":
-			play_sfx(&"sfx_wpn_muyu", 0.04, -1.0, 0.08)
-		&"W04":
+		&"W02_EVO":
+			play_sfx(&"sfx_wpn_keycap", 0.18, -3.5, 0.035)
+		&"S24_DAYUN_TRUCK":
 			play_sfx(&"sfx_wpn_truck", 0.05, 0.0, 0.15)
-		&"W05", &"W05_EVO":
+		&"S25_READ_NO_REPLY":
 			if not play_sfx(&"sfx_wpn_ding", 0.06, -1.5, 0.06):
 				play_sfx(&"sfx_wpn_keycap", 0.08, -2.0, 0.06)
 

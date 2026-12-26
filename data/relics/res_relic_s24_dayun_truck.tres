@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S24_DAYUN_TRUCK"
+rarity = 2
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"summon", &"meme"])
+display_name = "次元裂隙大运卡车"
+description_bbcode = "周期锁定最密集敌群方向，从侧方次元裂隙召唤发光大运重卡直线高速碾压，造成 [color=#4dff88]68 → 129[/color] 点高额 [color=#4dff88]全穿透伤害[/color] 与强击退（冷却 [color=#4dff88]3.20s → 2.43s[/color]）。
+随等级大幅拓宽车身宽度与疾驰速度，吃满【影分身连射】【哆啦放大灯】弹道加成！"
+evolution_preview = "升至 Lv.5 配合【来异世界入口 (R04)】触发隐藏共鸣【双车联运】：每第 3 辆额外并联召唤 1 辆紫金幽灵大运卡车碾压！"

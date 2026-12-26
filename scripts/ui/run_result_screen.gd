@@ -454,16 +454,8 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "终焉加班刃"
 		&"W02":
 			return "键帽冲锋枪"
-		&"W03":
-			return "物理超度木鱼"
-		&"W03_EVO":
-			return "赛博功德钟 · 大超度"
-		&"W04":
-			return "次元大运卡车"
-		&"W05":
-			return "已读不回 · 夺命连环钉"
-		&"W05_EVO":
-			return "全员已读 · 赛博群轰炸"
+		&"W02_EVO":
+			return "全键无冲·赛博青轴加特林"
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·虫之呼吸·蝶舞斩"
 		&"ULT_JUAN_AQIANG":
@@ -500,6 +492,10 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "你小子真刑 · 电子手铐"
 		&"S22_CRAZY_THURSDAY":
 			return "疯狂星期四 · V 我 50"
+		&"S24_DAYUN_TRUCK":
+			return "次元裂隙大运卡车"
+		&"S25_READ_NO_REPLY":
+			return "已读不回 · 夺命连环钉"
 		&"R19_grin_cat":
 			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":

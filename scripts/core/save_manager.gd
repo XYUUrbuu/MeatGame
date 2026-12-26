@@ -208,7 +208,7 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 	{
 		"id": "w05_ding_master",
 		"title": "已读乱回",
-		"desc": "完成 W05 超进化【全员已读 · 赛博群轰炸】",
+		"desc": "将技能【已读不回 · 夺命连环钉】升至满级 Lv.5 觉醒赛博群轰炸",
 		"reward_gold": 65,
 		"accent": Color(0.24, 0.88, 1.0, 1.0),
 		"category": "skill",

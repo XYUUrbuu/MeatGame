@@ -2,7 +2,7 @@ extends Node2D
 ## 阶段一灰盒手感与构筑闭环试玩验证场（暗紫斜向菱形赛博网格 + 2D HDR Glow + 关卡进度与终局 Boss + 经验球吸附 + 4 选 1 票据升级 + 结算重开）。
 ##
 ## 测试热键（仅用于本验证场，不改动 project.godot 正式输入映射）：
-## - 1–4：开关/解锁 W01–W04（升级选卡弹出时由 LevelUpScreen 优先拦截）
+## - 1–2：开关/解锁主武器 W01–W02；3–4：解锁/升阶绝技 S24 大运卡车 / S25 夺命连环钉（升级选卡弹出时由 LevelUpScreen 优先拦截）
 ## - R：能量满 100 时释放觉醒奥义全屏 Cut-in；U：调试一键满奥义能量
 ## - K：立即召唤阶段一终局 Boss《终极甲方 · DDL 裁决机》
 ## - V：开关自动波次刷怪导演 WaveDirector（默认开启，2s 宽限期后开始出怪）
@@ -15,8 +15,6 @@ extends Node2D
 
 const _WEAPON_W01: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
 const _WEAPON_W02: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
-const _WEAPON_W03: WeaponData = preload("res://data/weapons/res_wpn_w03_muyu.tres")
-const _WEAPON_W04: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
 const _KEYBOARD_SCENE: PackedScene = preload("res://scenes/enemies/enemy_keyboard_warrior.tscn")
 
@@ -352,11 +350,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				var on_w02: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_KEYCAP_SMG)
 				Log.info(_LOG_MODULE, "W02【弹幕键帽冲锋枪】: %s" % ("开启" if on_w02 else "关闭"))
 			KEY_3:
-				var on_w03: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_MUYU)
-				Log.info(_LOG_MODULE, "W03【物理超度木鱼】: %s" % ("开启" if on_w03 else "关闭"))
+				var lv_s24: int = level_up_manager.grant_relic_by_id(&"S24_DAYUN_TRUCK")
+				Log.info(_LOG_MODULE, "S24【次元裂隙大运卡车】绝技: Lv.%d" % lv_s24)
 			KEY_4:
-				var on_w04: bool = toggle_or_unlock_test_weapon(WeaponController.WEAPON_ID_TRUCK)
-				Log.info(_LOG_MODULE, "W04【次元裂隙大运卡车】: %s" % ("开启" if on_w04 else "关闭"))
+				var lv_s25: int = level_up_manager.grant_relic_by_id(&"S25_READ_NO_REPLY")
+				Log.info(_LOG_MODULE, "S25【已读不回·夺命连环钉】绝技: Lv.%d" % lv_s25)
 			KEY_K:
 				var boss: EnemyBase = wave_director.force_spawn_boss()
 				if boss != null:
@@ -444,7 +442,7 @@ func toggle_debug_overlay() -> bool:
 		_refresh_debug_overlay()
 	return debug_margin.visible
 
-## 快捷测试开关 W01–W04：若武器尚未解锁则立即以 Lv.1 装配启用并刷新 HUD，否则切换启停状态。
+## 快捷测试开关主武器 W01–W02：若武器尚未解锁则立即以 Lv.1 装配启用并刷新 HUD，否则切换启停状态。
 func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
 	if weapon_controller.has_weapon(weapon_id):
 		return weapon_controller.toggle_weapon(weapon_id)
@@ -454,10 +452,6 @@ func toggle_or_unlock_test_weapon(weapon_id: StringName) -> bool:
 			data = _WEAPON_W01
 		WeaponController.WEAPON_ID_KEYCAP_SMG:
 			data = _WEAPON_W02
-		WeaponController.WEAPON_ID_MUYU:
-			data = _WEAPON_W03
-		WeaponController.WEAPON_ID_TRUCK:
-			data = _WEAPON_W04
 	if data == null:
 		return false
 	var added_lv: int = weapon_controller.upgrade_or_add_weapon(data)
@@ -904,8 +898,8 @@ func _refresh_debug_overlay() -> void:
 	var aim_text: String = "MANUAL" if player.is_manual_aim_active else "AUTO"
 	var w01_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W01"), "ON" if weapon_controller.is_weapon_enabled(&"W01") else "OFF"]
 	var w02_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W02"), "ON" if weapon_controller.is_weapon_enabled(&"W02") else "OFF"]
-	var w03_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W03"), "ON" if weapon_controller.is_weapon_enabled(&"W03") else "OFF"] if weapon_controller.has_weapon(&"W03") else "未解锁"
-	var w04_text: String = "Lv.%d %s" % [weapon_controller.get_weapon_level(&"W04"), "ON" if weapon_controller.is_weapon_enabled(&"W04") else "OFF"] if weapon_controller.has_weapon(&"W04") else "未解锁"
+	var s24_text: String = "Lv.%d" % weapon_controller.get_dayun_truck_level() if weapon_controller.get_dayun_truck_level() > 0 else "未习得"
+	var s25_text: String = "Lv.%d" % weapon_controller.get_ding_chain_level() if weapon_controller.get_ding_chain_level() > 0 else "未习得"
 	var s01_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S01") if skill_controller.is_skill_active(&"S01") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S01") if skill_controller.get_cooldown_remaining(&"S01") > 0.0 else "就绪")
 	var s02_text: String = "生效 %.1fs" % skill_controller.get_duration_remaining(&"S02") if skill_controller.is_skill_active(&"S02") else ("CD %.1fs" % skill_controller.get_cooldown_remaining(&"S02") if skill_controller.get_cooldown_remaining(&"S02") > 0.0 else "就绪")
 	var req_xp: int = LevelUpManager.get_required_xp(_run_state.level)
@@ -916,7 +910,7 @@ func _refresh_debug_overlay() -> void:
 	debug_label.text = "\n".join([
 		"[F3 详细调试浮层 | 2D HDR Glow]",
 		"朝向: %s | flip_h=%s | 状态: %s | 速度: %.0f / %.0f px/s" % [player.get_facing_label(), str(player.body_flip_h), player.get_action_state_label(), player.move_velocity.length(), player.get_effective_move_speed()],
-		"武器: [1]W01(%s) | [2]W02(%s) | [3]W03(%s) | [4]W04(%s)" % [w01_text, w02_text, w03_text, w04_text],
+		"武器: [1]W01(%s) | [2]W02(%s) | 绝技: [3]S24大运(%s) | [4]S25连环钉(%s)" % [w01_text, w02_text, s24_text, s25_text],
 		"主动技: [Q]S01咖啡(%s) | [E]S02静音结界(%s) | 瞄准: %s" % [s01_text, s02_text, aim_text],
 		"HP: %.0f / %.0f | 暴击率: %.0f%% | 磁吸半径: %.0fpx | 经验倍率: %.2fx" % [player.current_hp, player.max_hp, player.get_base_crit_chance() * 100.0, player.get_pickup_radius_px(), level_up_manager.xp_gain_multiplier],
 		"等级: Lv.%d (%d / %d) | 累计经验: %d | 经验球: %d | 金币: %d" % [_run_state.level, _run_state.exp, req_xp, level_up_manager.total_xp_earned, level_up_manager.orbs_collected, _run_state.gold],
@@ -1111,10 +1105,6 @@ func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:
 			return _WEAPON_W01
 		WeaponController.WEAPON_ID_KEYCAP_SMG:
 			return _WEAPON_W02
-		WeaponController.WEAPON_ID_MUYU:
-			return _WEAPON_W03
-		WeaponController.WEAPON_ID_TRUCK:
-			return _WEAPON_W04
 	return _WEAPON_W01
 
 func _init_stage_hazards() -> void:

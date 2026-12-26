@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmoyrcr74qhmq"
-path="res://.godot/imported/W05_EVO.png-ca59f4a94b3b951a31108195bb521a17.ctex"
+uid="uid://b005awu0lajkw"
+path="res://.godot/imported/S24_DAYUN_TRUCK.png-93f311a20c5a755e5becae141dbe2b06.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/cards/W05_EVO.png"
-dest_files=["res://.godot/imported/W05_EVO.png-ca59f4a94b3b951a31108195bb521a17.ctex"]
+source_file="res://assets/art/cards/S24_DAYUN_TRUCK.png"
+dest_files=["res://.godot/imported/S24_DAYUN_TRUCK.png-93f311a20c5a755e5becae141dbe2b06.ctex"]
 
 [params]
 

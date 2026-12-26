@@ -4,7 +4,6 @@ extends Node
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _W01_DATA: WeaponData = preload("res://data/weapons/res_wpn_w01_katana.tres")
 const _W02_DATA: WeaponData = preload("res://data/weapons/res_wpn_w02_keycap_smg.tres")
-const _W04_DATA: WeaponData = preload("res://data/weapons/res_wpn_w04_truck.tres")
 const _R02_DATA: RelicData = preload("res://data/relics/res_relic_r02_arc_coil.tres")
 const _R03_DATA: RelicData = preload("res://data/relics/res_relic_r03_cyber_beads.tres")
 const _R04_DATA: RelicData = preload("res://data/relics/res_relic_r04_isekai_form.tres")
@@ -86,11 +85,35 @@ func _test_weapon_evolution_draft() -> String:
 		lum.apply_choice(pick_i)
 
 	var is_evo: bool = wc.is_weapon_evolved(&"W01_EVO")
+
+	# 再验证 W02 升至 Lv.5 + 钥匙遗物 R02 -> 刷出并进化为 W02_EVO
+	for _k: int in range(4):
+		wc.upgrade_or_add_weapon(_W02_DATA)
+	run_state.relics.append({"data": _R02_DATA, "stacks": 1})
+	var choices_w02: Array[LevelUpManager.DraftCard] = lum.generate_draft_choices(4)
+	var found_w02_evo: bool = false
+	for c2: LevelUpManager.DraftCard in choices_w02:
+		if c2.kind == LevelUpManager.CardKind.EVOLUTION and c2.id == &"W02_EVO":
+			found_w02_evo = true
+			break
+	lum.add_xp(LevelUpManager.get_required_xp(run_state.level))
+	var cur2: Array[LevelUpManager.DraftCard] = lum.get_current_choices()
+	var pick_w02: int = -1
+	for j2: int in range(cur2.size()):
+		if cur2[j2].kind == LevelUpManager.CardKind.EVOLUTION and cur2[j2].id == &"W02_EVO":
+			pick_w02 = j2
+			break
+	if pick_w02 >= 0:
+		lum.apply_choice(pick_w02)
+	var is_w02_evo: bool = wc.is_weapon_evolved(&"W02_EVO")
+
 	EventBus.weapon_evolved.disconnect(cb)
 	arena.queue_free()
 
 	if not is_evo or not evolved_events.has(&"W01_EVO") or evo_idx < 0:
 		return "选中超进化卡后应进化为 W01_EVO 并触发 EventBus.weapon_evolved"
+	if not found_w02_evo or not is_w02_evo or not evolved_events.has(&"W02_EVO"):
+		return "W02 Lv.5 + R02 超进化为 W02_EVO 失败 (found=%s, evo=%s)" % [str(found_w02_evo), str(is_w02_evo)]
 	return ""
 
 func _test_evolved_weapons_combat() -> String:
@@ -98,10 +121,12 @@ func _test_evolved_weapons_combat() -> String:
 	add_child(arena)
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
 
-	wc.upgrade_or_add_weapon(_W04_DATA)
+	lum.grant_relic_by_id(&"S24_DAYUN_TRUCK")
 	wc.evolve_weapon(&"W01", _W01_DATA.evolved_weapon_data)
+	wc.evolve_weapon(&"W02", _W02_DATA.evolved_weapon_data)
 
 	var dummy: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
 	dummy.max_hp = 2000.0
@@ -117,15 +142,18 @@ func _test_evolved_weapons_combat() -> String:
 	var override_enemies: Array[Node2D] = [dummy]
 	player.aim_direction = Vector2.RIGHT
 	wc.fire_weapon_now(&"W01_EVO", 0.01, -1.0, override_enemies, true)
-	wc.fire_weapon_now(&"W04", 0.50, -1.0, override_enemies, true)
+	var w02_evo_ok: bool = wc.fire_weapon_now(&"W02_EVO", 0.01, 0.99, override_enemies, true)
+	wc.trigger_dayun_truck_cast(0.50, -1.0, override_enemies, true)
 
 	var hp_after: float = dummy.current_hp
 	arena.queue_free()
 
 	if wave_spawns[0] < 2:
 		return "W01_EVO 应必发 2 道穿透剑气，实际 %d" % wave_spawns[0]
+	if not w02_evo_ok:
+		return "W02_EVO 超进化加特林实机发射失败"
 	if truck_spawns[0] < 1:
-		return "W04 应召唤次元裂隙大运卡车，实际 %d" % truck_spawns[0]
+		return "S24 大运卡车绝技应召唤次元裂隙大运卡车，实际 %d" % truck_spawns[0]
 	if hp_after >= 2000.0:
 		return "超进化武器实机释放应对目标造成有效伤害"
 	return ""

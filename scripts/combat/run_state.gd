@@ -92,7 +92,7 @@ func get_top_damage_sources(limit: int = 4) -> Array[Dictionary]:
 		rows.resize(limit)
 	return rows
 
-## 将武器派生子 ID（如 W01_sword_wave / W01_EVO_wave）归并到对应主武器，保留独立武器/奥义/机关条目。
+## 将武器派生子 ID（如 W01_sword_wave / W01_EVO_wave / W02_EVO_crit_burst）归并到对应主武器，保留独立武器/技能/奥义/机关条目。
 static func normalize_damage_source(raw_id: StringName) -> StringName:
 	var s: String = String(raw_id)
 	if s.is_empty():
@@ -101,16 +101,12 @@ static func normalize_damage_source(raw_id: StringName) -> StringName:
 		return &"W01_EVO"
 	if s.begins_with("W01_"):
 		return &"W01"
+	if s.begins_with("W02_EVO"):
+		return &"W02_EVO"
 	if s.begins_with("W02_"):
 		return &"W02"
-	if s.begins_with("W03_EVO"):
-		return &"W03_EVO"
-	if s.begins_with("W03_"):
-		return &"W03"
-	if s.begins_with("W04_"):
-		return &"W04"
-	if s.begins_with("W05_EVO"):
-		return &"W05_EVO"
-	if s.begins_with("W05_"):
-		return &"W05"
+	if s.begins_with("S24_DAYUN_TRUCK"):
+		return &"S24_DAYUN_TRUCK"
+	if s.begins_with("S25_READ_NO_REPLY"):
+		return &"S25_READ_NO_REPLY"
 	return raw_id

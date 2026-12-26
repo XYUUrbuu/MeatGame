@@ -59,7 +59,6 @@ static var _common_textures_prewarmed: bool = false
 
 ## 常用高分辨率透明抠图特效 PNG 清单（竞技场初始化时一次性预热解码，消除首次触发绝技/事件 200ms–350ms 单帧卡顿）。
 const PREWARM_VFX_ART_PATHS: Array[String] = [
-	"res://assets/art/vfx_w03_muyu.png",
 	"res://assets/art/vfx_w04_dayun_truck.png",
 	"res://assets/art/vfx_w05_ding_chain.png",
 	"res://assets/art/vfx_r01_gpu_cooler.png",
@@ -261,10 +260,10 @@ static func get_character_portrait(char_id: int) -> Texture2D:
 	_char_portrait_cache[char_id] = tex
 	return tex
 
-## 获取武器占位贴图（&"W01" 太刀 / &"W02" 键帽冲锋枪 / &"W03" 物理木鱼 / &"W04" 大运遥控器）。
+## 获取武器占位贴图（&"W01" 太刀 / &"W02" 键帽冲锋枪 / &"W02_EVO" 青轴加特林）。
 static func get_weapon_texture(weapon_id: StringName) -> ImageTexture:
 	var key: StringName = weapon_id
-	if key != &"W02" and key != &"W03" and key != &"W04":
+	if key != &"W02" and key != &"W02_EVO":
 		key = &"W01"
 	if _weapon_cache.has(key):
 		return _weapon_cache[key] as ImageTexture
@@ -272,10 +271,8 @@ static func get_weapon_texture(weapon_id: StringName) -> ImageTexture:
 	match key:
 		&"W02":
 			tex = _build_keycap_smg_texture()
-		&"W03":
-			tex = _build_muyu_held_texture()
-		&"W04":
-			tex = _build_truck_remote_texture()
+		&"W02_EVO":
+			tex = _build_keycap_gatling_evo_texture()
 		_:
 			tex = _build_katana_texture()
 	_weapon_cache[key] = tex
@@ -864,24 +861,33 @@ static func _build_keycap_smg_texture() -> ImageTexture:
 	_fill_aa_round_rect(img, 26.0, 18.0, 6.0, 7.0, 2.0, Color(0.20, 0.25, 0.36, 1.0))
 	return ImageTexture.create_from_image(img)
 
-static func _build_muyu_held_texture() -> ImageTexture:
-	var img: Image = Image.create(48, 36, false, Image.FORMAT_RGBA8)
+static func _build_keycap_gatling_evo_texture() -> ImageTexture:
+	var img: Image = Image.create(64, 34, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_aa_ellipse(img, 22.0, 19.0, 15.0, 11.5, Color(0.76, 0.48, 0.20, 1.0))
-	_fill_aa_ellipse(img, 20.0, 15.0, 10.5, 6.5, Color(0.92, 0.66, 0.32, 1.0))
-	_fill_aa_round_rect(img, 22.0, 17.0, 15.0, 4.5, 2.0, Color(0.20, 0.12, 0.06, 1.0))
-	_draw_segment(img, Vector2(30.0, 26.0), Vector2(42.0, 10.0), 3.2, Color(0.42, 0.25, 0.12, 1.0))
-	_fill_aa_circle(img, 41.0, 10.0, 4.8, Color(0.98, 0.84, 0.36, 1.0))
-	return ImageTexture.create_from_image(img)
-
-static func _build_truck_remote_texture() -> ImageTexture:
-	var img: Image = Image.create(44, 32, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	_fill_aa_round_rect(img, 8.0, 9.0, 24.0, 16.0, 4.0, Color(0.18, 0.22, 0.32, 1.0))
-	_fill_aa_round_rect(img, 11.0, 12.0, 10.0, 10.0, 2.5, Color(0.32, 0.94, 1.0, 1.0))
-	_fill_aa_circle(img, 26.0, 17.0, 4.4, Color(1.0, 0.26, 0.38, 1.0))
-	_draw_segment(img, Vector2(30.0, 10.0), Vector2(39.0, 4.0), 2.6, Color(0.78, 0.86, 0.96, 1.0))
-	_fill_aa_circle(img, 39.0, 4.0, 2.8, Color(1.0, 0.88, 0.28, 1.0))
+	var body: Color = Color(0.10, 0.12, 0.22, 1.0)
+	var hi: Color = Color(0.28, 0.34, 0.50, 1.0)
+	var cyan: Color = Color(0.22, 0.96, 1.0, 1.0)
+	var magenta: Color = Color(0.98, 0.30, 0.84, 1.0)
+	var gold: Color = Color(1.0, 0.84, 0.26, 1.0)
+	_fill_aa_round_rect(img, 4.0, 8.0, 26.0, 15.0, 4.0, body)
+	_fill_aa_round_rect(img, 6.0, 8.0, 22.0, 4.0, 2.0, hi)
+	_fill_rect(img, 9, 13, 16, 4, cyan)
+	# RGB 键帽弹鼓
+	_fill_aa_round_rect(img, 10.0, 22.0, 16.0, 10.0, 3.0, body)
+	_fill_rect(img, 12, 24, 3, 3, cyan)
+	_fill_rect(img, 16, 24, 3, 3, gold)
+	_fill_rect(img, 20, 24, 3, 3, magenta)
+	_fill_rect(img, 12, 28, 3, 2, magenta)
+	_fill_rect(img, 16, 28, 3, 2, cyan)
+	_fill_rect(img, 20, 28, 3, 2, gold)
+	# 三联旋转霓虹加特林枪管 + 金色箍环
+	for by: int in [10, 15, 20]:
+		var bcol: Color = cyan if by != 15 else magenta
+		_fill_rect(img, 29, by - 1, 30, 3, Color(0.18, 0.22, 0.34, 1.0))
+		_fill_rect(img, 31, by, 28, 1, bcol)
+	_fill_rect(img, 39, 8, 4, 15, gold)
+	_fill_rect(img, 51, 8, 4, 15, gold)
+	_fill_aa_circle(img, 60.0, 15.0, 3.5, cyan)
 	return ImageTexture.create_from_image(img)
 
 static func _build_slime_texture() -> ImageTexture:
@@ -1176,19 +1182,23 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 				_fill_rect(img, int(p.x) - 18, int(p.y) - 15, 36, 30, OUTLINE_COLOR)
 				_fill_rect(img, int(p.x) - 15, int(p.y) - 12, 30, 24, cols[i])
 				_fill_rect(img, int(p.x) - 10, int(p.y) - 8, 20, 14, Color(0.92, 0.98, 1.0))
-		&"W03":
-			# 青金发光物理超度木鱼 + 敲击声波环
-			_fill_ellipse(img, 120.0, 76.0, 82.0, 48.0, Color(0.26, 0.96, 0.84, 0.26))
-			_fill_ellipse(img, 120.0, 76.0, 62.0, 38.0, Color(1.0, 0.84, 0.28, 0.34))
-			_fill_ellipse(img, 120.0, 78.0, 48.0, 34.0, OUTLINE_COLOR)
-			_fill_ellipse(img, 120.0, 78.0, 42.0, 28.0, Color(0.92, 0.68, 0.18))
-			_fill_ellipse(img, 114.0, 67.0, 26.0, 12.0, Color(1.0, 0.88, 0.46))
-			_fill_rect(img, 108, 75, 52, 9, OUTLINE_COLOR)
-			_fill_ellipse(img, 108.0, 79.5, 9.0, 9.0, Color(0.30, 0.98, 0.88))
-			_draw_segment(img, Vector2(50.0, 24.0), Vector2(118.0, 52.0), 12.0, OUTLINE_COLOR)
-			_draw_segment(img, Vector2(52.0, 25.0), Vector2(114.0, 50.0), 6.0, Color(0.32, 0.96, 1.0))
-			_fill_ellipse(img, 120.0, 52.0, 11.0, 11.0, Color(0.96, 1.0, 0.92))
-		&"W04":
+		&"W02_EVO":
+			# 全键无冲·赛博青轴加特林：青品双色多管转轮 + 键帽弹幕暴雨
+			_fill_ellipse(img, 122.0, 68.0, 82.0, 46.0, Color(0.24, 0.94, 1.0, 0.30))
+			_fill_ellipse(img, 152.0, 64.0, 56.0, 40.0, Color(0.98, 0.28, 0.84, 0.32))
+			_fill_rect(img, 34, 48, 76, 36, OUTLINE_COLOR)
+			_fill_rect(img, 38, 52, 68, 28, Color(0.20, 0.24, 0.38))
+			_fill_rect(img, 46, 60, 52, 10, Color(0.24, 0.96, 1.0))
+			for by: int in [52, 64, 76]:
+				_fill_rect(img, 108, by - 3, 66, 7, OUTLINE_COLOR)
+				_fill_rect(img, 110, by - 1, 62, 3, Color(0.28, 0.96, 1.0) if by != 64 else Color(1.0, 0.32, 0.84))
+			_fill_rect(img, 130, 47, 10, 36, Color(1.0, 0.84, 0.24))
+			_fill_rect(img, 158, 47, 10, 36, Color(1.0, 0.84, 0.24))
+			for kp: Vector2 in [Vector2(194.0, 36.0), Vector2(212.0, 66.0), Vector2(194.0, 96.0)]:
+				_fill_rect(img, int(kp.x) - 13, int(kp.y) - 11, 26, 22, OUTLINE_COLOR)
+				_fill_rect(img, int(kp.x) - 10, int(kp.y) - 8, 20, 16, Color(0.28, 0.96, 1.0) if kp.y < 60.0 else Color(1.0, 0.34, 0.84))
+				_fill_rect(img, int(kp.x) - 6, int(kp.y) - 5, 12, 9, Color(0.94, 0.99, 1.0))
+		&"S24_DAYUN_TRUCK":
 			# 次元裂隙高速大运卡车 + 霓虹车灯光束
 			_fill_ellipse(img, 42.0, 72.0, 28.0, 56.0, Color(0.26, 0.92, 1.0, 0.48))
 			_draw_segment(img, Vector2(182.0, 82.0), Vector2(236.0, 62.0), 18.0, Color(0.42, 0.98, 1.0, 0.45))
@@ -1204,6 +1214,14 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 			for wx: float in [74.0, 118.0, 164.0]:
 				_fill_ellipse(img, wx, 98.0, 13.0, 13.0, OUTLINE_COLOR)
 				_fill_ellipse(img, wx, 98.0, 6.0, 6.0, Color(0.36, 0.96, 1.0))
+		&"S25_READ_NO_REPLY":
+			# 已读不回·夺命连环钉：高亮未读红气泡 + 连锁电线
+			_draw_segment(img, Vector2(46.0, 96.0), Vector2(120.0, 66.0), 6.0, Color(1.0, 0.26, 0.40))
+			_draw_segment(img, Vector2(120.0, 66.0), Vector2(196.0, 40.0), 6.0, Color(1.0, 0.26, 0.40))
+			for bp: Vector2 in [Vector2(56.0, 92.0), Vector2(120.0, 66.0), Vector2(186.0, 42.0)]:
+				_fill_rect(img, int(bp.x) - 24, int(bp.y) - 16, 48, 32, OUTLINE_COLOR)
+				_fill_rect(img, int(bp.x) - 20, int(bp.y) - 12, 40, 24, Color(0.20, 0.62, 1.0))
+				_fill_ellipse(img, bp.x + 18.0, bp.y - 12.0, 9.0, 9.0, Color(1.0, 0.22, 0.30))
 		&"S01":
 			# 紧急加班咖啡：暖金发光能量热杯 + 提神闪电蒸汽
 			_fill_ellipse(img, 120.0, 76.0, 64.0, 50.0, Color(1.0, 0.74, 0.18, 0.46))
@@ -1460,9 +1478,9 @@ static func prewarm_common_textures() -> int:
 			_prewarmed_vfx_textures[p] = tex
 			loaded_count += 1
 
-	# 5. 预热选卡/触发时展示的梗图特效贴图与武器卡面（消除首次 4 选 1 与绝技触发同步 PNG 解码尖峰）
+	# 5. 预热选卡/触发时展示的梗图特效贴图与武器/核心技能卡面（消除首次 4 选 1 与绝技触发同步 PNG 解码尖峰）
 	loaded_count += MemeShowcaseVFX.prewarm_all_showcase_textures()
-	for w_id: StringName in [&"W01", &"W02", &"W03", &"W04", &"W05", &"W01_EVO", &"W03_EVO", &"W05_EVO"]:
+	for w_id: StringName in [&"W01", &"W02", &"W01_EVO", &"W02_EVO", &"S24_DAYUN_TRUCK", &"S25_READ_NO_REPLY"]:
 		if find_drop_in_card_texture(w_id) != null:
 			loaded_count += 1
 

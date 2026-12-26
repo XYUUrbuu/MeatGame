@@ -2,7 +2,8 @@ class_name PlayerProjectile
 extends Area2D
 ## 玩家池化投射物（Layer 3: player_hitbox，仅检测 Layer 2: enemy_body）。
 ##
-## 统一承载 W02【弹幕键帽冲锋枪】发光 RGB 键帽弹道与 W01【折叠机械太刀】暴击穿透剑气；
+## 统一承载 W02【弹幕键帽冲锋枪】、W02_EVO【全键无冲·赛博青轴加特林】高穿暴击电爆键帽、
+## W01【折叠机械太刀】暴击穿透剑气，以及 S24【次元裂隙大运卡车】全穿透重卡；
 ## 全程由 PoolManager 复用，禁止使用敌方独占的高危纯红/品红核心色（对齐 GDD 9.4）。
 
 ## 物理层位掩码常量。
@@ -11,8 +12,11 @@ const LAYER_ENEMY_BODY: int = 1 << 1
 ## 渲染层级（GDD 9.4：玩家投射物与刀光独占 80–95；巨型卡车固定 Z=20 低于敌方弹幕）。
 const PROJECTILE_Z_INDEX: int = 86
 const TRUCK_Z_INDEX: int = 20
-## W04 大运卡车实图透明抠图路径（提取自 W04.png 大运车头 + 双 Doro）。
+## S24 大运卡车实图透明抠图路径（提取自大运车头 + 双 Doro）。
 const TRUCK_VFX_TEXTURE_PATH: String = "res://assets/art/vfx_w04_dayun_truck.png"
+## W02_EVO 青轴加特林暴击电爆派生半径与伤害系数（走 DamagePipeline DERIVED 防递归）。
+const GATLING_CRIT_BURST_RADIUS_PX: float = 96.0
+const GATLING_CRIT_BURST_DMG_RATIO: float = 0.85
 
 const _MAX_TRAIL_POINTS: int = 9
 
@@ -23,6 +27,7 @@ enum Mode {
 	KEYCAP = 0,
 	SWORD_WAVE = 1,
 	TRUCK = 2,
+	KEYCAP_EVO = 3,
 }
 
 ## 当前投射物模式。
@@ -72,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		return
 	step_projectile(entity_delta)
 
-## 返回 W04 大运卡车实图抠图纹理（优先加载 vfx_w04_dayun_truck.png，缺失时回退 W04 卡面）。
+## 返回 S24 大运卡车实图抠图纹理（优先加载 vfx_w04_dayun_truck.png，缺失时回退 S24_DAYUN_TRUCK 卡面）。
 static func get_truck_vfx_texture() -> Texture2D:
 	if _cached_truck_tex != null:
 		return _cached_truck_tex
@@ -80,7 +85,7 @@ static func get_truck_vfx_texture() -> Texture2D:
 	if prewarmed != null:
 		_cached_truck_tex = prewarmed
 		return _cached_truck_tex
-	_cached_truck_tex = PlaceholderArt.resolve_card_art(&"W04", 1, null, null)
+	_cached_truck_tex = PlaceholderArt.resolve_card_art(&"S24_DAYUN_TRUCK", 2, null, null)
 	return _cached_truck_tex
 
 ## 配置投射物运行参数并激活飞行与尾迹采样。
@@ -229,14 +234,69 @@ func _resolve_hits(
 		hits += 1
 		if knockback_impulse > 0.0 and target.has_method(&"apply_knockback"):
 			target.call(&"apply_knockback", direction * knockback_impulse)
-		if mode == Mode.KEYCAP and is_inside_tree():
-			VFXManager.spawn_hit_spark(target.global_position, Color(accent_color.r, accent_color.g, accent_color.b, 0.90), 0.42)
-		DamagePipeline.process_damage(attack_context, target, _forced_crit_roll, _forced_super_crit_roll)
+		if (mode == Mode.KEYCAP or mode == Mode.KEYCAP_EVO) and is_inside_tree():
+			VFXManager.spawn_hit_spark(target.global_position, Color(accent_color.r, accent_color.g, accent_color.b, 0.92), 0.56 if mode == Mode.KEYCAP_EVO else 0.42)
+		var impact_pos: Vector2 = target.global_position
+		var dmg_res: DamagePipeline.DamageResult = DamagePipeline.process_damage(attack_context, target, _forced_crit_roll, _forced_super_crit_roll)
+		if mode == Mode.KEYCAP_EVO and dmg_res.accepted and dmg_res.is_crit:
+			_trigger_gatling_crit_burst(impact_pos, candidate_enemies, use_override_enemies)
 		if pierce_remaining <= 0:
 			_recycle()
 			break
 		pierce_remaining -= 1
 	return hits
+
+func _trigger_gatling_crit_burst(
+	burst_center: Vector2,
+	candidate_enemies: Array[Node2D],
+	use_override_enemies: bool
+) -> void:
+	if attack_context == null:
+		return
+	var burst_dmg: float = maxf(attack_context.base_damage * GATLING_CRIT_BURST_DMG_RATIO, 8.0)
+	var nearby: Array[Node2D] = []
+	if use_override_enemies:
+		nearby = candidate_enemies
+	elif is_inside_tree():
+		for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), burst_center, GATLING_CRIT_BURST_RADIUS_PX + 28.0):
+			nearby.append(eb)
+	var hit_any: bool = false
+	for enemy: Node2D in nearby:
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		if enemy.has_method(&"is_alive") and not bool(enemy.call(&"is_alive")):
+			continue
+		var er: float = float(enemy.call(&"get_hit_radius_px")) if enemy.has_method(&"get_hit_radius_px") else 18.0
+		var max_d: float = GATLING_CRIT_BURST_RADIUS_PX + er
+		if burst_center.distance_squared_to(enemy.global_position) > max_d * max_d:
+			continue
+		var dispatch: DamagePipeline.DerivedDispatchResult = DamagePipeline.try_create_derived_context(
+			attack_context,
+			enemy,
+			&"W02_EVO_crit_burst",
+			burst_dmg,
+			&"w02_evo_crit_burst",
+			-1,
+			0.0,
+			0.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false,
+			1
+		)
+		if dispatch.allowed and dispatch.context != null:
+			var bres: DamagePipeline.DamageResult = DamagePipeline.process_damage(dispatch.context, enemy, 1.0, 1.0)
+			if bres.accepted:
+				hit_any = true
+				if is_inside_tree():
+					VFXManager.spawn_hit_spark(enemy.global_position, Color(0.35, 2.30, 2.55, 0.96), 0.72)
+	if is_inside_tree() and hit_any:
+		VFXManager.spawn_aura_pulse(
+			burst_center,
+			GATLING_CRIT_BURST_RADIUS_PX,
+			Color(0.32, 2.30, 2.60, 0.92),
+			Color(1.92, 0.44, 2.48, 0.88),
+			0.24
+		)
 
 func _record_trail_point(world_pos: Vector2) -> void:
 	_trail_world_points.append(world_pos)
@@ -282,8 +342,33 @@ func _draw() -> void:
 		draw_rect(Rect2(-4.5 * kscale, -3.5 * kscale, 9.0 * kscale, 6.2 * kscale), Color(1.65, 1.85, 1.98, 0.96 * op), true)
 		# 前端推进尖端星芒
 		draw_circle(Vector2(9.5 * kscale, 0.0), 3.4 * kscale, Color(1.85, 2.15, 2.25, 0.92 * op))
+	elif mode == Mode.KEYCAP_EVO:
+		# W02_EVO 全键无冲·赛博青轴加特林高穿青品霓虹键帽暴雨弹道
+		var escale: float = maxf(hit_radius_px / 10.5, 0.72)
+		var sec_col: Color = Color(1.92, 0.42, 2.48, 1.0) if accent_color.g > accent_color.r else Color(0.28, 2.35, 2.65, 1.0)
+		if count >= 2:
+			for i: int in range(1, count):
+				var p0: Vector2 = to_local(_trail_world_points[i - 1])
+				var p1: Vector2 = to_local(_trail_world_points[i])
+				var t: float = float(i) / float(count - 1)
+				draw_line(p0, p1, Color(sec_col.r, sec_col.g, sec_col.b, t * 0.34 * op), lerpf(8.5, 21.0, t) * escale, true)
+				draw_line(p0, p1, Color(accent_color.r, accent_color.g, accent_color.b, t * 0.82 * op), lerpf(3.4, 10.8, t) * escale, true)
+				draw_line(p0, p1, Color(2.10, 2.35, 2.50, t * 0.76 * op), lerpf(1.4, 4.2, t) * escale, true)
+		# 双色超载光晕 + 侧翼能量鳍
+		draw_circle(Vector2.ZERO, 16.5 * escale, Color(accent_color.r, accent_color.g, accent_color.b, 0.30 * op))
+		draw_circle(Vector2(-3.0 * escale, 0.0), 11.5 * escale, Color(sec_col.r, sec_col.g, sec_col.b, 0.28 * op))
+		draw_line(Vector2(-9.0 * escale, -9.5 * escale), Vector2(4.0 * escale, -5.5 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.90 * op), 2.4 * escale, true)
+		draw_line(Vector2(-9.0 * escale, 9.5 * escale), Vector2(4.0 * escale, 5.5 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.90 * op), 2.4 * escale, true)
+		# 加大精雕霓虹机械键帽 + MX 轴体十字高光
+		draw_rect(Rect2(-11.2 * escale, -8.8 * escale, 22.4 * escale, 17.6 * escale), Color(0.04, 0.05, 0.11, 0.98 * op), true)
+		draw_rect(Rect2(-9.4 * escale, -7.0 * escale, 18.8 * escale, 14.0 * escale), Color(accent_color.r, accent_color.g, accent_color.b, 0.98 * op), true)
+		draw_rect(Rect2(-5.8 * escale, -4.4 * escale, 11.6 * escale, 8.0 * escale), Color(2.05, 2.30, 2.45, 0.98 * op), true)
+		draw_line(Vector2(-3.4 * escale, -0.4 * escale), Vector2(3.4 * escale, -0.4 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.95 * op), 2.0 * escale, true)
+		draw_line(Vector2(0.0, -3.6 * escale), Vector2(0.0, 2.8 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.95 * op), 2.0 * escale, true)
+		# 前端高亮穿甲星芒
+		draw_circle(Vector2(11.8 * escale, 0.0), 4.4 * escale, Color(2.20, 2.45, 2.55, 0.96 * op))
 	elif mode == Mode.TRUCK:
-		# W04 次元裂隙大运卡车（Z=20：使用 W04.png 抠出的实图大运车头 + 双 Doro，叠加超音速马赫激波与等离子尾焰）
+		# S24 次元裂隙大运卡车（Z=20：使用实图大运车头 + 双 Doro，叠加超音速马赫激波与等离子尾焰）
 		var fade_t: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)) * op
 		var half_w: float = hit_radius_px
 		var truck_w: float = half_w * 4.10

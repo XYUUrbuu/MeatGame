@@ -10,5 +10,5 @@ max_stacks = 1
 internal_cooldown = 0.0
 tags = Array[StringName]([&"summon", &"meme"])
 display_name = "来异世界入口"
-description_bbcode = "全局武器伤害 [color=#4dff88]+10%[/color]，基础移速 [color=#4dff88]+15[/color]，与满级大运卡车触发隐藏共鸣【双车联运】。"
-evolution_preview = "与 W04 满级 Lv.5 触发隐藏共鸣【双车联运】：每第 3 辆额外并联召唤 1 辆紫金幽灵卡车碾压！"
+description_bbcode = "全局武器伤害 [color=#4dff88]+10%[/color]，基础移速 [color=#4dff88]+15[/color]，与满级绝技【次元裂隙大运卡车】触发隐藏共鸣【双车联运】。"
+evolution_preview = "与绝技【次元裂隙大运卡车 (S24)】满级 Lv.5 触发隐藏共鸣【双车联运】：每第 3 辆额外并联召唤 1 辆紫金幽灵卡车碾压！"
