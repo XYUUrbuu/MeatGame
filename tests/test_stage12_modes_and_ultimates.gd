@@ -117,7 +117,7 @@ func _test_four_character_ultimates() -> String:
 		slime.max_hp = 50000.0
 		slime.current_hp = 50000.0
 
-		# 放 1 发近距普通弹与 1 发超远普通弹（1320px > ULT_RADIUS_PX，用于检验赛博禅师全屏清弹）
+		# 放 1 发近距普通弹与 1 发超远普通弹（1320px > ULT_RADIUS_PX，用于检验星野全屏清弹）
 		var near_h: HazardBase = HazardBase.new()
 		near_h.configure(false, 10.0, &"test_near", Vector2.ZERO, 10.0, 10.0)
 		near_h.global_position = player.global_position + Vector2(120.0, 0.0)
@@ -165,13 +165,13 @@ func _test_four_character_ultimates() -> String:
 		elif cid == RunConfig.CharacterId.CYBER_MONK:
 			var expected_heal: float = player.max_hp * UltimateController.MONK_HEAL_RATIO
 			if impact_cleared[0] < 2:
-				specific_err = "赛博禅师大招应清除全屏普通弹幕包含远距弹 (cleared=%d)" % impact_cleared[0]
+				specific_err = "星野大招应清除全屏普通弹幕包含远距弹 (cleared=%d)" % impact_cleared[0]
 			elif (player.current_hp - hp_before) < expected_heal - 0.5 or player.get_temp_shield_hp() < 50.0:
-				specific_err = "赛博禅师大招未回复 15%% 生命并赋予护盾 (heal=%.1f/%.1f, shield=%.1f)" % [
+				specific_err = "星野大招未回复 15%% 生命并赋予护盾 (heal=%.1f/%.1f, shield=%.1f)" % [
 					player.current_hp - hp_before, expected_heal, player.get_temp_shield_hp()
 				]
 			elif boss_loss_ratio < 0.082:
-				specific_err = "赛博禅师大招疑似被 Boss 单击 6%% 二次折减压低 (ratio=%.3f)" % boss_loss_ratio
+				specific_err = "星野大招疑似被 Boss 单击 6%% 二次折减压低 (ratio=%.3f)" % boss_loss_ratio
 		elif cid == RunConfig.CharacterId.JU_FUFU:
 			if slime.get_vulnerability_multiplier() < 1.30 or slime.get_vulnerability_remaining() < 4.5:
 				specific_err = "橘福福大招未赋予 5s 易伤标记 (mult=%.2f, rem=%.1f)" % [

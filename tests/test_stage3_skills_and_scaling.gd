@@ -84,7 +84,7 @@ func _test_ui_redesign_and_shader() -> String:
 	var char_cnt: int = ls.get_character_card_count()
 	var stage_cnt: int = ls.get_stage_card_count()
 	ls.focus_character(RunConfig.CharacterId.CYBER_MONK)
-	var monk_preview: String = ls.focus_name_label.text
+	var hoshino_preview: String = ls.focus_name_label.text
 	ls.hide_loadout()
 	ls.free()
 
@@ -94,8 +94,8 @@ func _test_ui_redesign_and_shader() -> String:
 		return "LoadoutSelectScreen 动态背景 ShaderMaterial 未加载"
 	if switched != RunConfig.CharacterId.JUAN_AQIANG or mm_name_after != "波奇":
 		return "MainMenu 角色切换异常 (id=%d, name=%s)" % [int(switched), mm_name_after]
-	if char_cnt < 3 or stage_cnt < 2 or monk_preview != "赛博禅师":
-		return "LoadoutSelectScreen 卡槽或预览异常 (%d/%d/%s)" % [char_cnt, stage_cnt, monk_preview]
+	if char_cnt < 3 or stage_cnt < 2 or hoshino_preview != "星野":
+		return "LoadoutSelectScreen 卡槽或预览异常 (%d/%d/%s)" % [char_cnt, stage_cnt, hoshino_preview]
 	return ""
 
 func _test_enemy_scaling_curve() -> String:

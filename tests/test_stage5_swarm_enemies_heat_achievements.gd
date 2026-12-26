@@ -310,7 +310,7 @@ func _test_ju_fufu_character() -> String:
 	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
 	var lum: LevelUpManager = arena.get_node("LevelUpManager") as LevelUpManager
 	var hud: CombatHUD = arena.get_node("CombatHUD") as CombatHUD
-	var has_w01: bool = wc.has_weapon(&"W01")
+	var w01_lv: int = wc.get_weapon_level(&"W01")
 	var has_w03: bool = wc.has_weapon(&"W03")
 	var has_s04: bool = lum.get_relic_stacks(&"S04_HUPOWANG") >= 1
 	var hud_name: String = hud.portrait_name_label.text
@@ -321,8 +321,8 @@ func _test_ju_fufu_character() -> String:
 
 	if not unlocked_ok:
 		return "橘福福金币解锁失败"
-	if not has_w01 or not has_w03 or not has_s04:
-		return "橘福福初始配置缺失 (W01=%s, W03=%s, S04=%s)" % [str(has_w01), str(has_w03), str(has_s04)]
+	if w01_lv != 2 or has_w03 or not has_s04:
+		return "橘福福初始配置异常 (W01_lv=%d, has_W03=%s, S04=%s)" % [w01_lv, str(has_w03), str(has_s04)]
 	if hp_val < 115.0 or hud_name != "橘福福":
 		return "橘福福属性或 HUD 名称异常 (hp=%.1f, hud=%s)" % [hp_val, hud_name]
 	if display_h < 54.0 or display_h > 84.0:

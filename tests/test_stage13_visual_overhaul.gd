@@ -114,6 +114,8 @@ func _test_four_heroes_16_poses() -> String:
 		return "默认角色名称应为 蝴蝶忍"
 	if String(RunConfig.get_character_config(RunConfig.CharacterId.JUAN_AQIANG).get("name", "")) != "波奇":
 		return "第二名角色名称应为 波奇"
+	if String(RunConfig.get_character_config(RunConfig.CharacterId.CYBER_MONK).get("name", "")) != "星野":
+		return "第三名角色名称应为 星野"
 	return ""
 
 func _test_enemies_and_bosses_assets() -> String:

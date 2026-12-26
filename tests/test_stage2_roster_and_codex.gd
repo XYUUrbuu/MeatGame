@@ -86,34 +86,35 @@ func _test_roster_and_loadouts() -> String:
 	if j_crit < 0.199 or j_proj != 1 or j_w02_lv != 2 or j_name != "波奇":
 		return "波奇被动/初始武器/HUD 身份异常 (crit=%.2f, proj=%d, w02=%d, name=%s)" % [j_crit, j_proj, j_w02_lv, j_name]
 
-	# 3. 赛博禅师进局：初始 W03 Lv.2，HP 135 (+35)，拾取半径 +35%，投射物与范围 +20%
+	# 3. 星野进局：初始 W01 Lv.2，HP 135 (+35)，拾取半径 +35%，投射物与范围 +20%
 	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
-	var arena_monk: Node2D = _ARENA_SCENE.instantiate() as Node2D
-	add_child(arena_monk)
-	var pm: PlayerController = arena_monk.get_node("Player") as PlayerController
-	var wm: WeaponController = arena_monk.get_node("WeaponController") as WeaponController
-	var hm: CombatHUD = arena_monk.get_node("CombatHUD") as CombatHUD
+	var arena_hoshino: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena_hoshino)
+	var pm: PlayerController = arena_hoshino.get_node("Player") as PlayerController
+	var wm: WeaponController = arena_hoshino.get_node("WeaponController") as WeaponController
+	var hm: CombatHUD = arena_hoshino.get_node("CombatHUD") as CombatHUD
 	var m_hp: float = pm.max_hp
 	var m_pickup: float = pm.get_pickup_radius_px()
 	var m_size: float = wm.bonus_projectile_size_multiplier
 	var m_range: float = wm.bonus_range_multiplier
-	var m_w03_lv: int = wm.get_weapon_level(&"W03")
+	var m_w01_lv: int = wm.get_weapon_level(&"W01")
+	var m_has_w03: bool = wm.has_weapon(&"W03")
 	var m_name: String = hm.portrait_name_label.text
-	arena_monk.free()
+	arena_hoshino.free()
 
 	if not is_equal_approx(m_hp, 135.0):
-		return "赛博禅师最大 HP 应为 135，实际 %.1f" % m_hp
+		return "星野最大 HP 应为 135，实际 %.1f" % m_hp
 	if absf(m_pickup - 140.0 * 1.35) > 0.5:
-		return "赛博禅师拾取半径应为 189px，实际 %.1f" % m_pickup
-	if absf(m_size - 1.20) > 0.01 or absf(m_range - 1.20) > 0.01 or m_w03_lv != 2 or m_name != "赛博禅师":
-		return "赛博禅师被动/初始武器/HUD 身份异常 (size=%.2f, range=%.2f, w03=%d, name=%s)" % [m_size, m_range, m_w03_lv, m_name]
+		return "星野拾取半径应为 189px，实际 %.1f" % m_pickup
+	if absf(m_size - 1.20) > 0.01 or absf(m_range - 1.20) > 0.01 or m_w01_lv != 2 or m_has_w03 or m_name != "星野":
+		return "星野被动/初始武器/HUD 身份异常 (size=%.2f, range=%.2f, w01=%d, w03=%s, name=%s)" % [m_size, m_range, m_w01_lv, str(m_has_w03), m_name]
 	return ""
 
 func _test_unlocks_and_persistence() -> String:
 	if not SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_LIN):
 		return "默认角色蝴蝶忍必须初始已解锁"
 	if SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_JUAN) or SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_MONK):
-		return "波奇与禅师初始应处于未解锁态"
+		return "波奇与星野初始应处于未解锁态"
 	if SaveManager.is_stage_unlocked(RunConfig.STAGE_KEY_SERVER):
 		return "第二关初始应处于未解锁态"
 
@@ -125,7 +126,7 @@ func _test_unlocks_and_persistence() -> String:
 	if not SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUAN, 80):
 		return "花费 80 金币解锁波奇失败"
 	if not SaveManager.try_unlock_character(RunConfig.CHAR_KEY_MONK, 120):
-		return "花费 120 金币解锁赛博禅师失败"
+		return "花费 120 金币解锁星野失败"
 	if not SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_SERVER, 150):
 		return "花费 150 金币解锁第二关失败"
 	if SaveManager.total_gold != 100:

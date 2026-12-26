@@ -804,7 +804,7 @@ class _LightningStormNode extends Node2D:
 				prev_hit = hit_pt
 				has_prev_hit = true
 
-## 赛博禅师专属奥义《电子佛光净土震荡》金色赛博莲台曼荼罗池节点。
+## 星野专属奥义《临战铁壁·午睡禁区》粉青阿拜多斯几何光环与六边形战术护盾冲击波池节点。
 class _LotusDomainNode extends Node2D:
 	var age: float = 0.0
 	var duration: float = 0.64
@@ -836,24 +836,46 @@ class _LotusDomainNode extends Node2D:
 		if fade <= 0.01:
 			return
 		var r: float = lerpf(84.0, domain_radius, eased)
-		draw_circle(Vector2.ZERO, r * 0.92, Color(1.45, 1.12, 0.22, 0.12 * fade))
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(2.20, 1.82, 0.36, 0.64 * fade), lerpf(11.0, 2.2, t), true)
-		draw_arc(Vector2.ZERO, r * 1.08, -t * 1.8, -t * 1.8 + TAU * 0.92, 64, Color(0.40, 2.15, 1.85, 0.48 * fade), lerpf(4.0, 0.9, t), true)
-		draw_arc(Vector2.ZERO, r * 0.78, t * 2.4, t * 2.4 + TAU * 0.86, 56, Color(0.40, 2.15, 1.85, 0.58 * fade), lerpf(5.2, 1.2, t), true)
-		draw_arc(Vector2.ZERO, r * 0.54, -t * 3.0, -t * 3.0 + TAU * 0.80, 44, Color(2.15, 1.92, 0.56, 0.62 * fade), lerpf(4.0, 1.0, t), true)
-		# 12 瓣旋转金色赛博莲瓣 + 外圈清弹符文刻度节点
-		var petal_count: int = 12
-		var rot: float = t * 1.15
-		for k: int in range(petal_count):
-			var ang: float = rot + float(k) * (TAU / float(petal_count))
-			var dir: Vector2 = Vector2.from_angle(ang)
-			var perp: Vector2 = Vector2(-dir.y, dir.x)
-			var tip: Vector2 = dir * (r * 0.96)
-			var base_l: Vector2 = dir * (r * 0.44) + perp * (r * 0.11)
-			var base_r: Vector2 = dir * (r * 0.44) - perp * (r * 0.11)
-			draw_colored_polygon(PackedVector2Array([tip, base_l, base_r]), Color(2.05, 1.66, 0.34, 0.24 * fade))
-			draw_polyline(PackedVector2Array([tip, base_l, base_r, tip]), Color(2.25, 1.98, 0.62, 0.60 * fade), 2.2, true)
-			draw_circle(dir * (r * 0.82), 5.0 * (1.0 - t * 0.4), Color(0.42, 2.25, 1.95, 0.62 * fade))
+		# 天青 + 樱粉双色战术铁壁力场底盘
+		draw_circle(Vector2.ZERO, r * 0.92, Color(0.42, 0.96, 1.48, 0.11 * fade))
+		draw_circle(Vector2.ZERO, r * 0.46, Color(2.10, 1.12, 1.62, 0.10 * fade))
+		# 外环天青护盾主冲击波 + 樱粉次波
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(0.46, 1.96, 2.45, 0.72 * fade), lerpf(11.0, 2.2, t), true)
+		draw_arc(Vector2.ZERO, r * 1.07, -t * 1.8, -t * 1.8 + TAU * 0.90, 64, Color(2.25, 1.24, 1.78, 0.52 * fade), lerpf(4.4, 1.0, t), true)
+		# 阿拜多斯标志性白色双层几何光环（分段弧 + 两侧水平翼条）
+		var halo_rot: float = t * 0.85
+		var white_halo: Color = Color(2.25, 2.35, 2.45, 0.78 * fade)
+		var cyan_halo: Color = Color(0.48, 2.08, 2.45, 0.66 * fade)
+		draw_arc(Vector2.ZERO, r * 0.76, halo_rot + 0.18, halo_rot + PI - 0.18, 40, white_halo, lerpf(6.0, 1.6, t), true)
+		draw_arc(Vector2.ZERO, r * 0.76, halo_rot + PI + 0.18, halo_rot + TAU - 0.18, 40, white_halo, lerpf(6.0, 1.6, t), true)
+		draw_arc(Vector2.ZERO, r * 0.52, -halo_rot * 1.4, -halo_rot * 1.4 + TAU * 0.84, 44, cyan_halo, lerpf(4.5, 1.2, t), true)
+		# 两侧对称几何翼芒（呼应星野头顶光环横向翼条）
+		var wing_dir: Vector2 = Vector2.from_angle(halo_rot)
+		var wing_perp: Vector2 = Vector2(-wing_dir.y, wing_dir.x)
+		for side: float in [-1.0, 1.0]:
+			var w_in: Vector2 = wing_dir * (side * r * 0.56)
+			var w_out: Vector2 = wing_dir * (side * r * 1.02)
+			draw_line(w_in, w_out, white_halo, lerpf(5.5, 1.5, t), true)
+			draw_line(w_in + wing_perp * (r * 0.08), w_out * 0.90 + wing_perp * (r * 0.08), cyan_halo, lerpf(3.2, 0.9, t), true)
+			draw_line(w_in - wing_perp * (r * 0.08), w_out * 0.90 - wing_perp * (r * 0.08), Color(2.25, 1.32, 1.82, 0.62 * fade), lerpf(3.2, 0.9, t), true)
+		# 6 面战术六边形铁壁护盾切面 + 顶角节点
+		var shield_sides: int = 6
+		var hex_rot: float = -t * 0.95
+		var hex_pts: PackedVector2Array = PackedVector2Array()
+		for k: int in range(shield_sides + 1):
+			var ang: float = hex_rot + float(k % shield_sides) * (TAU / float(shield_sides))
+			hex_pts.append(Vector2.from_angle(ang) * (r * 0.86))
+		draw_polyline(hex_pts, Color(0.54, 2.04, 2.45, 0.58 * fade), lerpf(3.6, 1.1, t), true)
+		for k2: int in range(shield_sides):
+			var ang2: float = hex_rot + float(k2) * (TAU / float(shield_sides))
+			var vdir: Vector2 = Vector2.from_angle(ang2)
+			var vperp: Vector2 = Vector2(-vdir.y, vdir.x)
+			var p_tip: Vector2 = vdir * (r * 0.93)
+			var p_l: Vector2 = vdir * (r * 0.72) + vperp * (r * 0.09)
+			var p_r: Vector2 = vdir * (r * 0.72) - vperp * (r * 0.09)
+			var facet_col: Color = Color(0.46, 1.78, 2.35, 0.22 * fade) if (k2 % 2 == 0) else Color(2.20, 1.24, 1.78, 0.20 * fade)
+			draw_colored_polygon(PackedVector2Array([p_tip, p_l, p_r]), facet_col)
+			draw_circle(vdir * (r * 0.86), 5.2 * (1.0 - t * 0.35), white_halo)
 
 ## 橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破池节点。
 class _TigerFlurryNode extends Node2D:
@@ -1408,15 +1430,15 @@ func spawn_ultimate_lightning_storm(
 	trigger_screen_flash(0.24, 0.12, Color(0.74, 0.96, 1.0, 1.0))
 	return node
 
-## 从对象池生成赛博禅师专属奥义《金色赛博佛光净土震荡》莲台光轮。
+## 从对象池生成星野专属奥义《临战铁壁·午睡禁区》阿拜多斯光环护盾冲击波。
 func spawn_ultimate_lotus_domain(origin: Vector2, radius_px: float = 720.0) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_LOTUS)
 	if node is _LotusDomainNode:
 		(node as _LotusDomainNode).activate(origin, radius_px)
-	trigger_screen_shockwave(origin, 0.065, 0.46, Color(2.15, 1.75, 0.34, 1.0))
+	trigger_screen_shockwave(origin, 0.065, 0.46, Color(0.46, 1.88, 2.40, 1.0))
 	trigger_chromatic_pulse(0.016, 0.20)
-	trigger_screen_flash(0.26, 0.14, Color(1.0, 0.96, 0.76, 1.0))
+	trigger_screen_flash(0.24, 0.13, Color(0.84, 0.96, 1.0, 1.0))
 	return node
 
 ## 从对象池生成橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破。

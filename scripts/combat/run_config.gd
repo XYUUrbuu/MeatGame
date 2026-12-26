@@ -275,11 +275,11 @@ static func get_character_config(char_id: CharacterId) -> Dictionary:
 			return {
 				"id": CharacterId.CYBER_MONK,
 				"key": CHAR_KEY_MONK,
-				"name": "赛博禅师",
-				"title": "功德坦辅",
-				"summary": "高坦度功德清屏流：初始 W03 物理超度木鱼 (Lv.2)，最大 HP +35、拾取半径 +35%、投射物与范围 +20%。",
+				"name": "星野",
+				"title": "阿拜多斯大叔",
+				"summary": "高坦度临战护盾清屏流：初始 W01 折叠机械太刀 (Lv.2)，最大 HP +35、拾取半径 +35%、投射物与范围 +20%。",
 				"unlock_cost": 120,
-				"accent": Color(0.28, 0.96, 0.82, 1.0),
+				"accent": Color(0.46, 0.84, 1.0, 1.0),
 				"base_hp": 135.0,
 				"base_speed": 280.0,
 				"move_speed_ratio": 0.0,
@@ -289,7 +289,7 @@ static func get_character_config(char_id: CharacterId) -> Dictionary:
 				"projectile_size_ratio": 0.20,
 				"range_ratio": 0.20,
 				"starting_weapons": [
-					{"id": &"W03", "level": 2},
+					{"id": &"W01", "level": 2},
 				],
 			}
 		CharacterId.JU_FUFU:
@@ -298,7 +298,7 @@ static func get_character_config(char_id: CharacterId) -> Dictionary:
 				"key": CHAR_KEY_JUFUFU,
 				"name": "橘福福",
 				"title": "虎破拳师",
-				"summary": "萌虎高爆发流：初始 W01 折叠太刀 + W03 物理超度木鱼 + Lv.1《一切献给虎破王》，基础 HP 115、移速 +8%、暴击率 +8%。",
+				"summary": "萌虎高爆发流：初始 W01 折叠机械太刀 (Lv.2) + Lv.1《一切献给虎破王》，基础 HP 115、移速 +8%、暴击率 +8%。",
 				"unlock_cost": 100,
 				"accent": Color(1.0, 0.78, 0.18, 1.0),
 				"base_hp": 115.0,
@@ -310,8 +310,7 @@ static func get_character_config(char_id: CharacterId) -> Dictionary:
 				"projectile_size_ratio": 0.10,
 				"range_ratio": 0.0,
 				"starting_weapons": [
-					{"id": &"W01", "level": 1},
-					{"id": &"W03", "level": 1},
+					{"id": &"W01", "level": 2},
 				],
 				"starting_relics": [
 					&"S04_HUPOWANG",

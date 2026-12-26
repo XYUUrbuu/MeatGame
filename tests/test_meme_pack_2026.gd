@@ -1011,7 +1011,7 @@ func _test_ui_render_and_capture() -> String:
 			if img_c1 != null:
 				img_c1.save_png(capture_dir.path_join("step1_char_carousel_lin.png"))
 
-	# 模拟水平向左拖动 1 格：原本隐藏的第 3 索引卡（赛博禅师）浮现入镜，卷王阿强进入中央高亮态
+	# 模拟水平向左拖动 1 格：原本隐藏的第 3 索引卡（星野）浮现入镜，波奇进入中央高亮态
 	loadout.drag_carousel_by(-LoadoutSelectScreen.CHAR_CARD_SPACING)
 	loadout.finish_carousel_drag(0.0, true)
 	await get_tree().process_frame

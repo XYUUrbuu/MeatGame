@@ -2384,7 +2384,7 @@ func _character_editorial_code(cid: RunConfig.CharacterId) -> String:
 		RunConfig.CharacterId.JUAN_AQIANG:
 			return "02 // BOCCHI"
 		RunConfig.CharacterId.CYBER_MONK:
-			return "03 // MONK"
+			return "03 // HOSHINO"
 		RunConfig.CharacterId.JU_FUFU:
 			return "04 // FUFU"
 		_:
@@ -2442,14 +2442,14 @@ func _character_weapon_meta(cid: RunConfig.CharacterId) -> Dictionary:
 			}
 		RunConfig.CharacterId.CYBER_MONK:
 			return {
-				"icon_id": &"W03",
-				"weapon_text": "初始武装  物理超度木鱼 Lv.2",
+				"icon_id": &"W01",
+				"weapon_text": "初始武装  折叠机械太刀 Lv.2",
 				"passive_text": "最大生命 +35 · 拾取半径 +35% · 范围 +20%",
 			}
 		RunConfig.CharacterId.JU_FUFU:
 			return {
 				"icon_id": &"S04_HUPOWANG",
-				"weapon_text": "初始武装  太刀 + 木鱼 + 一切献给虎破王",
+				"weapon_text": "初始武装  折叠机械太刀 Lv.2 + 一切献给虎破王",
 				"passive_text": "最大生命 115 · 移速 +8% · 暴击 +8% · 弹体 +10%",
 			}
 		_:
@@ -2471,8 +2471,8 @@ func _character_stat_rows(cid: RunConfig.CharacterId) -> Array[Dictionary]:
 		RunConfig.CharacterId.CYBER_MONK:
 			return [
 				{"label": "生命", "value": "135", "ratio": 0.98, "color": Color(0.52, 0.90, 0.72, 1.0)},
-				{"label": "移速", "value": "280", "ratio": 0.76, "color": Color(0.46, 0.86, 0.98, 1.0)},
-				{"label": "范围", "value": "+20%", "ratio": 0.92, "color": Color(0.46, 0.92, 0.82, 1.0)},
+				{"label": "移速", "value": "280", "ratio": 0.76, "color": Color(0.46, 0.84, 1.0, 1.0)},
+				{"label": "范围", "value": "+20%", "ratio": 0.92, "color": Color(1.0, 0.64, 0.82, 1.0)},
 				{"label": "磁吸", "value": "+35%", "ratio": 0.96, "color": Color(0.96, 0.84, 0.46, 1.0)},
 			]
 		RunConfig.CharacterId.JU_FUFU:

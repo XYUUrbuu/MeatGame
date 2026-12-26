@@ -110,9 +110,9 @@ func _test_loadout_arcade_layout() -> String:
 	)
 
 	ls.focus_character(RunConfig.CharacterId.CYBER_MONK)
-	var preview_monk: bool = (
+	var preview_hoshino: bool = (
 		ls.get_preview_character() == RunConfig.CharacterId.CYBER_MONK
-		and ls.focus_name_label.text == "赛博禅师"
+		and ls.focus_name_label.text == "星野"
 	)
 
 	# 切换节奏模式分段开关
@@ -132,7 +132,7 @@ func _test_loadout_arcade_layout() -> String:
 		return "LoadoutSelectScreen 角色/关卡数量错误 (%d / %d)" % [char_cnt, stage_cnt]
 	if not styles_ok:
 		return "LoadoutSelectScreen 按钮未全部应用 CyberUITheme 样式"
-	if not preview_monk:
+	if not preview_hoshino:
 		return "LoadoutSelectScreen 聚焦预览未解锁角色信息未同步更新"
 	if not switched_std or not switched_quick:
 		return "LoadoutSelectScreen 对局节奏分段开关切换失败"

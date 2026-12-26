@@ -4,7 +4,7 @@ extends Node
 ##
 ## 1. 林加班（ULT_LIN_JIABAN）：高频斩击风暴 + 高额失衡破韧（+115 失衡值）；
 ## 2. 卷王阿强（ULT_JUAN_AQIANG）：超频闪电连环轰击 + 4s 移速(+30%)/攻速(+35%) 爆发光环；
-## 3. 赛博禅师（ULT_CYBER_MONK）：金色赛博佛光领域震荡 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
+## 3. 星野（ULT_CYBER_MONK）：阿拜多斯临战铁壁护盾冲击波 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
 ## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
 ## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤9% Max HP，且豁免 Boss 单击 6% 二次折减）。
 
@@ -189,11 +189,11 @@ func try_cast_ultimate() -> bool:
 			)
 		elif _casting_character == RunConfig.CharacterId.CYBER_MONK:
 			_cutin_overlay.play_cutin(
-				"赛博禅师 · 电子佛光净土震荡",
-				"功德无量——佛光净屏，渡尽一切弹幕！",
+				"星野 · 临战铁壁·午睡禁区",
+				"うへぇ～大叔要展开铁壁清场咯，别打扰午睡呀！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
-				Color(1.0, 0.84, 0.22, 1.0)
+				Color(0.46, 0.84, 1.0, 1.0)
 			)
 		else:
 			_cutin_overlay.play_cutin(
@@ -351,7 +351,7 @@ func _execute_juan_overclock_lightning(origin: Vector2, ult_dmg: float, ult_sour
 	VFXManager.add_camera_trauma(0.52)
 	return hit_count
 
-## 3. 赛博禅师：金色赛博佛光领域震荡 + 清除全屏普通弹幕 + 回复 15% 生命 + 55 护盾。
+## 3. 星野：阿拜多斯临战光环铁壁冲击波 + 清除全屏普通弹幕 + 回复 15% 生命 + 55 护盾。
 func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
 	var hit_count: int = 0
 	if is_inside_tree():
@@ -378,8 +378,8 @@ func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: 
 	_player.add_temp_shield(MONK_SHIELD_AMOUNT, MONK_SHIELD_DURATION_SEC)
 
 	VFXManager.spawn_ultimate_lotus_domain(origin, ULT_RADIUS_PX * 0.80)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.72, Color(2.15, 1.78, 0.34, 0.96), Color(0.36, 2.08, 1.78, 0.90), 0.48)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🪷 电子佛光 · 全屏清弹 +15%HP&护盾!", Color(1.0, 0.90, 0.38, 1.0), 36)
+	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.72, Color(0.46, 1.88, 2.38, 0.96), Color(2.25, 1.24, 1.78, 0.90), 0.48)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🛡 临战铁壁 · 全屏清弹 +15%HP&护盾!", Color(0.56, 0.92, 1.0, 1.0), 36)
 	VFXManager.add_camera_trauma(0.48)
 	return hit_count
 

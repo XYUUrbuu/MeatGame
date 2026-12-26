@@ -237,8 +237,8 @@ static func get_character_portrait(char_id: int) -> Texture2D:
 		bg_col = Color(0.19, 0.09, 0.16, 1.0)
 		ring_col = Color(1.0, 0.56, 0.78, 0.38)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
-		bg_col = Color(0.08, 0.16, 0.16, 1.0)
-		ring_col = Color(0.28, 0.96, 0.80, 0.34)
+		bg_col = Color(0.09, 0.13, 0.22, 1.0)
+		ring_col = Color(0.46, 0.84, 1.0, 0.40)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
 		bg_col = Color(0.20, 0.14, 0.06, 1.0)
 		ring_col = Color(1.0, 0.80, 0.22, 0.36)
@@ -639,61 +639,46 @@ static func _build_juan_aqiang_texture(facing_index: int) -> ImageTexture:
 		_draw_segment(img, Vector2(fx + 4.0, 66.0), Vector2(fx + 11.0, 63.0), 2.8, ink)
 	return ImageTexture.create_from_image(img)
 
-## 赛博禅师（功德坦辅）：128×128 金青赛博袈裟 + 悬浮发光电子佛珠环 + 祥和霓虹印记 Q 版造型。
+## 星野（阿拜多斯大叔）：128×128 兜底 Q 版立绘（粉发呆毛 + 白色几何光环 + 异色瞳 + 白衬衫天青领带；优先加载 512×512 高清立绘）。
 static func _build_cyber_monk_texture(facing_index: int) -> ImageTexture:
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var ink: Color = Color(0.06, 0.08, 0.11, 1.0)
-	var robe_gold: Color = Color(0.96, 0.74, 0.22, 1.0)
-	var robe_hi: Color = Color(1.0, 0.88, 0.44, 1.0)
-	var teal: Color = Color(0.14, 0.68, 0.66, 1.0)
-	var cyan: Color = Color(0.32, 0.98, 0.92, 1.0)
-	var skin: Color = Color(0.98, 0.87, 0.76, 1.0)
+	var ink: Color = Color(0.08, 0.08, 0.12, 1.0)
+	var hair_pink: Color = Color(1.0, 0.82, 0.88, 1.0)
+	var hair_hi: Color = Color(1.0, 0.92, 0.95, 1.0)
+	var shirt_w: Color = Color(0.97, 0.98, 1.0, 1.0)
+	var tie_cyan: Color = Color(0.40, 0.86, 1.0, 1.0)
+	var skirt_dark: Color = Color(0.20, 0.22, 0.28, 1.0)
+	var skin: Color = Color(1.0, 0.92, 0.88, 1.0)
 
-	# 背后悬浮电子发光功德光环 + 7 颗悬浮电子佛珠
-	for i: int in range(7):
-		var ang: float = -PI * 0.92 + float(i) * (PI * 0.84 / 6.0)
-		var bx: float = 64.0 + cos(ang) * 48.0
-		var by: float = 52.0 + sin(ang) * 40.0
-		_fill_aa_circle(img, bx, by, 7.2, ink)
-		_fill_aa_circle(img, bx, by, 4.8, cyan if (i % 2 == 0) else robe_hi)
+	# 顶部阿拜多斯白色几何光环
+	_fill_aa_ellipse(img, 64.0, 16.0, 32.0, 8.0, Color(0.96, 0.98, 1.0, 0.95))
+	_fill_aa_ellipse(img, 64.0, 16.0, 20.0, 4.5, Color(0.0, 0.0, 0.0, 0.0))
 
-	# 禅师底座与金青赛博袈裟长袍
-	_fill_aa_round_rect(img, 36.0, 74.0, 56.0, 40.0, 14.0, ink)
-	_fill_aa_round_rect(img, 40.0, 78.0, 48.0, 32.0, 10.0, teal)
-	# 斜披金色赛博袈裟缎带
-	_draw_segment(img, Vector2(44.0, 82.0), Vector2(84.0, 104.0), 15.0, robe_gold)
-	_draw_segment(img, Vector2(46.0, 82.0), Vector2(82.0, 102.0), 6.0, robe_hi)
-	# 胸前念珠挂饰
+	# 披肩长粉发背影 + 白衬衫与百褶裙
+	_fill_aa_round_rect(img, 32.0, 56.0, 64.0, 58.0, 16.0, ink)
+	_fill_aa_round_rect(img, 36.0, 60.0, 56.0, 50.0, 12.0, hair_pink)
+	_fill_aa_round_rect(img, 44.0, 74.0, 40.0, 22.0, 6.0, ink)
+	_fill_aa_round_rect(img, 47.0, 77.0, 34.0, 16.0, 4.0, shirt_w)
+	_fill_aa_round_rect(img, 42.0, 94.0, 44.0, 18.0, 5.0, ink)
+	_fill_aa_round_rect(img, 45.0, 96.0, 38.0, 14.0, 4.0, skirt_dark)
 	if facing_index != 1:
-		for j: int in range(5):
-			var nx: float = 48.0 + float(j) * 8.0
-			var ny: float = 84.0 + sin(float(j) / 4.0 * PI) * 8.0
-			_fill_aa_circle(img, nx, ny, 4.2, ink)
-			_fill_aa_circle(img, nx, ny, 2.6, robe_hi)
+		_draw_segment(img, Vector2(64.0, 79.0), Vector2(64.0, 99.0), 6.0, tie_cyan)
 
-	# 圆润 Q 版光头 + 金边发光电子额饰
-	_fill_aa_circle(img, 64.0, 52.0, 31.0, ink)
-	_fill_aa_circle(img, 64.0, 52.0, 26.5, skin)
-	_fill_aa_ellipse(img, 56.0, 38.0, 14.0, 7.0, Color(1.0, 0.95, 0.88, 0.72))
+	# 头部与粉色刘海
+	_fill_aa_circle(img, 64.0, 52.0, 30.0, ink)
+	_fill_aa_circle(img, 64.0, 52.0, 26.0, skin)
+	_fill_aa_ellipse(img, 64.0, 38.0, 29.0, 16.0, hair_pink)
+	_fill_aa_ellipse(img, 58.0, 34.0, 14.0, 6.0, hair_hi)
 
-	if facing_index == 1:
-		# 背面：脑后青金赛博接线环
-		_fill_aa_round_rect(img, 48.0, 48.0, 32.0, 12.0, 5.0, ink)
-		_fill_aa_round_rect(img, 51.0, 51.0, 26.0, 6.0, 3.0, cyan)
-	else:
-		var cx: float = 64.0 if facing_index == 0 else 70.0
-		# 眉心发光电子莲印
-		_fill_aa_circle(img, cx, 41.0, 4.6, ink)
-		_fill_aa_circle(img, cx, 41.0, 3.0, cyan)
-		# 慈祥闭目微笑眼 (◡ ◡)
-		_draw_segment(img, Vector2(cx - 17.0, 53.0), Vector2(cx - 11.0, 56.0), 3.0, ink)
-		_draw_segment(img, Vector2(cx - 11.0, 56.0), Vector2(cx - 5.0, 53.0), 3.0, ink)
-		_draw_segment(img, Vector2(cx + 5.0, 53.0), Vector2(cx + 11.0, 56.0), 3.0, ink)
-		_draw_segment(img, Vector2(cx + 11.0, 56.0), Vector2(cx + 17.0, 53.0), 3.0, ink)
-		# 淡定微笑
-		_draw_segment(img, Vector2(cx - 6.0, 64.0), Vector2(cx, 66.5), 2.8, ink)
-		_draw_segment(img, Vector2(cx, 66.5), Vector2(cx + 6.0, 64.0), 2.8, ink)
+	if facing_index != 1:
+		var cx: float = 64.0 if facing_index == 0 else 68.0
+		# 金蓝异色瞳 + 慵懒微笑
+		_fill_aa_circle(img, cx - 11.0, 54.0, 6.0, ink)
+		_fill_aa_circle(img, cx - 11.0, 54.0, 4.4, Color(0.98, 0.78, 0.34, 1.0))
+		_fill_aa_circle(img, cx + 11.0, 54.0, 6.0, ink)
+		_fill_aa_circle(img, cx + 11.0, 54.0, 4.4, Color(0.42, 0.82, 1.0, 1.0))
+		_draw_segment(img, Vector2(cx - 5.0, 65.0), Vector2(cx + 5.0, 65.0), 2.8, ink)
 	return ImageTexture.create_from_image(img)
 
 ## 橘福福（虎破拳师）：128×128 Q 版萌虎少女（黑白条纹虎耳 + 金黄虎纹刘海长发 + 藏蓝衬衫木牌 + 亮黄短褂红绳盘扣 + 黑短裤虎尾）。
