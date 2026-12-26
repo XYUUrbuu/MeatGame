@@ -130,21 +130,17 @@ static func load_slot_or_fallback(
 			return loaded as Texture2D
 	return fallback
 
-## 获取林加班 4 向精灵（0=DOWN, 1=UP, 2=SIDE 朝右镜像用；优先加载 512×512 高清立绘，缺失时回退程序占位）。
+## 获取默认角色（蝴蝶忍）精灵（全朝向共用单张 512×512 高清 Q 版立绘，跑动不切换额外跑动图）。
 static func get_player_texture(facing_index: int) -> Texture2D:
 	if _player_cache.has(facing_index):
 		return _player_cache[facing_index] as Texture2D
-	var tex: Texture2D = null
-	if facing_index == 2:
-		tex = _load_texture_any(CHAR_LIN_JIABAN_RUN_ART_PATH)
-	if tex == null:
-		tex = _load_texture_any(CHAR_LIN_JIABAN_ART_PATH)
+	var tex: Texture2D = _load_texture_any(CHAR_LIN_JIABAN_ART_PATH)
 	if tex == null:
 		tex = _build_player_texture(facing_index)
 	_player_cache[facing_index] = tex
 	return tex
 
-## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取全 4 名角色高清 Q 版精灵（统一优先加载 512×512 PNG）。
+## 按角色 ID 与朝向（0=DOWN, 1=UP, 2=SIDE）获取全 4 名角色单张高清 Q 版立绘（跑动与待机共用同一立绘，配合呼吸缩放与镜像动效）。
 static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture2D:
 	if char_id == RunConfig.CharacterId.LIN_JIABAN:
 		return get_player_texture(facing_index)
@@ -153,24 +149,15 @@ static func get_character_sprite(char_id: int, facing_index: int = 0) -> Texture
 		return _char_sprite_cache[key] as Texture2D
 	var tex: Texture2D = null
 	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
-		if facing_index == 2:
-			tex = _load_texture_any(CHAR_JUAN_AQIANG_RUN_ART_PATH)
-		if tex == null:
-			tex = _load_texture_any(CHAR_JUAN_AQIANG_ART_PATH)
+		tex = _load_texture_any(CHAR_JUAN_AQIANG_ART_PATH)
 		if tex == null:
 			tex = _build_juan_aqiang_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
-		if facing_index == 2:
-			tex = _load_texture_any(CHAR_CYBER_MONK_RUN_ART_PATH)
-		if tex == null:
-			tex = _load_texture_any(CHAR_CYBER_MONK_ART_PATH)
+		tex = _load_texture_any(CHAR_CYBER_MONK_ART_PATH)
 		if tex == null:
 			tex = _build_cyber_monk_texture(facing_index)
 	elif char_id == RunConfig.CharacterId.JU_FUFU:
-		if facing_index == 2:
-			tex = _load_texture_any(CHAR_JU_FUFU_RUN_ART_PATH)
-		if tex == null:
-			tex = _load_texture_any(CHAR_JU_FUFU_ART_PATH)
+		tex = _load_texture_any(CHAR_JU_FUFU_ART_PATH)
 		if tex == null:
 			tex = _build_ju_fufu_texture(facing_index)
 	else:
@@ -244,11 +231,11 @@ static func get_character_portrait(char_id: int) -> Texture2D:
 		src.convert(Image.FORMAT_RGBA8)
 
 	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
-	var bg_col: Color = Color(0.06, 0.13, 0.22, 1.0)
-	var ring_col: Color = Color(0.24, 0.90, 1.0, 0.34)
+	var bg_col: Color = Color(0.11, 0.08, 0.20, 1.0)
+	var ring_col: Color = Color(0.76, 0.56, 1.0, 0.36)
 	if char_id == RunConfig.CharacterId.JUAN_AQIANG:
-		bg_col = Color(0.16, 0.06, 0.14, 1.0)
-		ring_col = Color(1.0, 0.28, 0.44, 0.34)
+		bg_col = Color(0.19, 0.09, 0.16, 1.0)
+		ring_col = Color(1.0, 0.56, 0.78, 0.38)
 	elif char_id == RunConfig.CharacterId.CYBER_MONK:
 		bg_col = Color(0.08, 0.16, 0.16, 1.0)
 		ring_col = Color(0.28, 0.96, 0.80, 0.34)

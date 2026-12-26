@@ -81,6 +81,12 @@ const DEATH_DEFY_COOLDOWNS: Array[float] = [55.0, 44.0, 34.0]
 const DEATH_DEFY_OVERLAY_TARGET_PX: float = 112.0
 ## 橘福福等多态角色冲刺结束后维持攻击立绘的收招窗口时长（秒）。
 const DASH_POSE_RECOVERY_SEC: float = 0.15
+## 局内待机/移动呼吸缩放动画参数（让单张 Q 版立绘在地图中自然起伏放大缩小，保持鲜活动态感）。
+const BREATH_IDLE_SPEED_RAD: float = 3.8
+const BREATH_MOVE_SPEED_RAD: float = 5.4
+const BREATH_AMP_X: float = 0.068
+const BREATH_AMP_Y: float = 0.088
+const RUN_LEAN_MAX_RAD: float = 0.085
 ## 《会赢的！》腰斩上下半身分离比例（保留顶部 54% 头部与上半身，底部 46% 下半身长腿跑走）与受击盒缩小倍率。
 const NAH_ID_WIN_SPLIT_RATIO: float = 0.54
 const NAH_ID_WIN_HURTBOX_SCALE: float = 0.70
@@ -248,6 +254,8 @@ var _graze_spark_timer: float = 0.0
 var _graze_success_timer: float = 0.0
 var _manual_aim_release_timer: float = 0.0
 var _move_bob_phase: float = 0.0
+var _breath_phase: float = 0.0
+var _body_tilt_rad: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
 var _body_base_scale: float = 0.5
 var _body_offset_base: Vector2 = _BODY_BASE_OFFSET
@@ -754,6 +762,16 @@ func step_simulation(
 
 	var squash_weight: float = clampf(1.0 - exp(-_SQUASH_RECOVER_SPEED * dt), 0.0, 1.0)
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, squash_weight)
+	if not is_dead and not _is_ult_cutin_active:
+		var breath_speed: float = BREATH_MOVE_SPEED_RAD if _was_moving else BREATH_IDLE_SPEED_RAD
+		_breath_phase = fmod(_breath_phase + dt * breath_speed, TAU)
+	var target_tilt: float = 0.0
+	if not is_dead and not _is_ult_cutin_active:
+		if currently_dashing:
+			target_tilt = clampf(dash_direction.x * 0.14, -0.14, 0.14)
+		elif _was_moving:
+			target_tilt = clampf(move_dir.x * RUN_LEAN_MAX_RAD, -RUN_LEAN_MAX_RAD, RUN_LEAN_MAX_RAD)
+	_body_tilt_rad = lerpf(_body_tilt_rad, target_tilt, clampf(1.0 - exp(-14.0 * dt), 0.0, 1.0))
 	_weapon_recoil_px = move_toward(_weapon_recoil_px, 0.0, _WEAPON_RECOIL_RECOVER_PX_PER_SEC * dt)
 	var swing_weight: float = clampf(1.0 - exp(-_WEAPON_SWING_RECOVER_SPEED * dt), 0.0, 1.0)
 	_weapon_swing_rad = lerpf(_weapon_swing_rad, 0.0, swing_weight)
@@ -1110,6 +1128,8 @@ func reset_state(spawn_position: Vector2 = Vector2.ZERO) -> void:
 	_graze_success_timer = 0.0
 	_manual_aim_release_timer = 0.0
 	_move_bob_phase = 0.0
+	_breath_phase = 0.0
+	_body_tilt_rad = 0.0
 	_squash_scale = Vector2.ONE
 	_weapon_recoil_px = 0.0
 	_weapon_swing_rad = 0.0
@@ -1410,10 +1430,22 @@ func _sync_weapon_visuals() -> void:
 	weapon_sprite.flip_v = absf(wrapped_aim) > (PI * 0.5)
 	weapon_pivot.z_index = WEAPON_Z_BEHIND if facing == FacingDirection.UP else WEAPON_Z_FRONT
 
+## 返回当前局内动态呼吸缩放倍率（待机与移动均像呼吸一样自然放大/缩小）。
+func get_breath_scale_multiplier() -> Vector2:
+	if is_dead or _is_ult_cutin_active:
+		return Vector2.ONE
+	var breath_wave: float = sin(_breath_phase)
+	return Vector2(
+		1.0 + breath_wave * BREATH_AMP_X,
+		1.0 + breath_wave * BREATH_AMP_Y
+	)
+
 func _sync_state_visuals() -> void:
 	if body_sprite == null:
 		return
-	var bob_y: float = -absf(sin(_move_bob_phase)) * 3.8 if action_state == ActionState.MOVE else 0.0
+	var breath_scale: Vector2 = get_breath_scale_multiplier()
+	var breath_lift_y: float = -maxf(sin(_breath_phase), 0.0) * 1.6 if (not is_dead and not _is_ult_cutin_active) else 0.0
+	var bob_y: float = (-absf(sin(_move_bob_phase)) * 4.8) if action_state == ActionState.MOVE else breath_lift_y
 	if is_upper_body_only:
 		var hover_t: float = float(Time.get_ticks_msec()) * 0.007
 		bob_y = -6.0 + sin(hover_t) * 4.0
@@ -1422,7 +1454,8 @@ func _sync_state_visuals() -> void:
 	if action_state == ActionState.MOVE:
 		var pulse_run: float = sin(_move_bob_phase * 2.0) * 0.045
 		run_tilt_scale = Vector2(1.0 - pulse_run, 1.0 + pulse_run)
-	body_sprite.scale = _squash_scale * run_tilt_scale * _body_base_scale
+	body_sprite.scale = _squash_scale * breath_scale * run_tilt_scale * _body_base_scale
+	body_sprite.rotation = _body_tilt_rad if (not is_dead and not _is_ult_cutin_active) else 0.0
 
 	var tint: Color = Color.WHITE
 	match action_state:

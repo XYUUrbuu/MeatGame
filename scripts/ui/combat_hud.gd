@@ -132,7 +132,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 30
 	portrait_texture.texture = PlaceholderArt.get_player_portrait()
-	portrait_name_label.text = "林加班"
+	portrait_name_label.text = "蝴蝶忍"
 	_style_arcade_hud_frames()
 	bars_canvas.draw.connect(_on_bars_canvas_draw)
 	orb_icon_canvas.draw.connect(_on_orb_icon_draw)

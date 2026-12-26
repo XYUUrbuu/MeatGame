@@ -1829,7 +1829,7 @@ func _refresh_character_panel() -> void:
 			cv.badge_label.add_theme_color_override(&"font_color", Color(0.98, 0.84, 0.44, 0.92))
 
 	if pose_anchor != null:
-		pose_anchor.visible = true
+		pose_anchor.visible = false
 		for i: int in range(_pose_preview_buttons.size()):
 			_apply_minimal_ghost_button(_pose_preview_buttons[i], _focus_accent, i == _ju_fufu_preview_pose, 12)
 
@@ -1935,7 +1935,7 @@ func _refresh_mode_segments() -> void:
 		var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 		_mode_modal_context_label.text = "%s  ·  %s" % [
-			String(ccfg.get("name", "林加班")),
+			String(ccfg.get("name", "蝴蝶忍")),
 			_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
 		]
 
@@ -2020,7 +2020,7 @@ func _refresh_heat_chips() -> void:
 		var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 		var mode_part: String = "%s · %s" % [RunConfig.get_duration_short_label(), RunConfig.get_gameplay_mode_short_label()]
 		_heat_modal_recap_label.text = "已选配置：%s  ·  %s  ·  %s" % [
-			String(ccfg.get("name", "林加班")),
+			String(ccfg.get("name", "蝴蝶忍")),
 			_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
 			mode_part,
 		]
@@ -2093,7 +2093,7 @@ func _refresh_brief_summary() -> void:
 	if RunConfig.has_gemini_contract():
 		suffix += "  ·  %s" % String(RunConfig.active_gemini_contract.get("contract_name", "AI契约")).left(8)
 	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s" % [
-		String(ccfg.get("name", "林加班")),
+		String(ccfg.get("name", "蝴蝶忍")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
 		RunConfig.get_duration_short_label(),
 		RunConfig.get_gameplay_mode_short_label(),
@@ -2440,13 +2440,13 @@ func _get_ju_fufu_pose_texture(pose_index: int) -> Texture2D:
 func _character_editorial_code(cid: RunConfig.CharacterId) -> String:
 	match cid:
 		RunConfig.CharacterId.JUAN_AQIANG:
-			return "02 // JUAN"
+			return "02 // BOCCHI"
 		RunConfig.CharacterId.CYBER_MONK:
 			return "03 // MONK"
 		RunConfig.CharacterId.JU_FUFU:
 			return "04 // FUFU"
 		_:
-			return "01 // LIN"
+			return "01 // SHINOBU"
 
 func _stage_palette_accent(sid: RunConfig.StageId) -> Color:
 	match sid:

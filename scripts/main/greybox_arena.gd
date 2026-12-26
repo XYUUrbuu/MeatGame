@@ -1034,12 +1034,9 @@ func _apply_character_loadout() -> void:
 	var cid: RunConfig.CharacterId = RunConfig.selected_character
 	var cfg: Dictionary = RunConfig.get_character_config(cid)
 
-	player.set_character_sprites(
-		PlaceholderArt.get_character_sprite(int(cid), 0),
-		PlaceholderArt.get_character_sprite(int(cid), 1),
-		PlaceholderArt.get_character_sprite(int(cid), 2)
-	)
-	player.set_character_action_sprites(PlaceholderArt.get_character_dash_texture(int(cid)), true)
+	var hero_tex: Texture2D = PlaceholderArt.get_character_sprite(int(cid), 0)
+	player.set_character_sprites(hero_tex, hero_tex, hero_tex)
+	player.set_character_action_sprites(null, false)
 	var base_hp: float = float(cfg.get("base_hp", 100.0))
 	player.max_hp = base_hp
 	player.current_hp = base_hp
@@ -1090,7 +1087,7 @@ func _sync_hud_character_identity() -> void:
 	var cfg: Dictionary = RunConfig.get_character_config(cid)
 	combat_hud.set_character_identity(
 		PlaceholderArt.get_character_portrait(int(cid)),
-		String(cfg.get("name", "林加班"))
+		String(cfg.get("name", "蝴蝶忍"))
 	)
 
 func _resolve_weapon_data_by_id(wid: StringName) -> WeaponData:

@@ -64,7 +64,7 @@ func _test_roster_and_loadouts() -> String:
 		if port == null or port.get_width() < 64:
 			return "角色 %d 头像贴图无效" % cid
 
-	# 2. 卷王阿强进局：初始 W02 Lv.2，额外弹道 +1，暴击 +10%，移速 +12%，基础 HP 85
+	# 2. 波奇进局：初始 W02 Lv.2，额外弹道 +1，暴击 +10%，移速 +12%，基础 HP 85
 	RunConfig.selected_character = RunConfig.CharacterId.JUAN_AQIANG
 	var arena_juan: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena_juan)
@@ -80,11 +80,11 @@ func _test_roster_and_loadouts() -> String:
 	arena_juan.free()
 
 	if not is_equal_approx(j_hp, 85.0):
-		return "卷王阿强基础 HP 应为 85，实际 %.1f" % j_hp
+		return "波奇基础 HP 应为 85，实际 %.1f" % j_hp
 	if absf(j_spd - 280.0 * 1.12) > 0.2:
-		return "卷王阿强基础移速应为 313.6，实际 %.1f" % j_spd
-	if j_crit < 0.199 or j_proj != 1 or j_w02_lv != 2 or j_name != "卷王阿强":
-		return "卷王阿强被动/初始武器/HUD 身份异常 (crit=%.2f, proj=%d, w02=%d, name=%s)" % [j_crit, j_proj, j_w02_lv, j_name]
+		return "波奇基础移速应为 313.6，实际 %.1f" % j_spd
+	if j_crit < 0.199 or j_proj != 1 or j_w02_lv != 2 or j_name != "波奇":
+		return "波奇被动/初始武器/HUD 身份异常 (crit=%.2f, proj=%d, w02=%d, name=%s)" % [j_crit, j_proj, j_w02_lv, j_name]
 
 	# 3. 赛博禅师进局：初始 W03 Lv.2，HP 135 (+35)，拾取半径 +35%，投射物与范围 +20%
 	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
@@ -111,19 +111,19 @@ func _test_roster_and_loadouts() -> String:
 
 func _test_unlocks_and_persistence() -> String:
 	if not SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_LIN):
-		return "默认角色林加班必须初始已解锁"
+		return "默认角色蝴蝶忍必须初始已解锁"
 	if SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_JUAN) or SaveManager.is_character_unlocked(RunConfig.CHAR_KEY_MONK):
-		return "阿强与禅师初始应处于未解锁态"
+		return "波奇与禅师初始应处于未解锁态"
 	if SaveManager.is_stage_unlocked(RunConfig.STAGE_KEY_SERVER):
 		return "第二关初始应处于未解锁态"
 
 	SaveManager.add_gold(50)
 	if SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUAN, 80):
-		return "金币不足 80 时不应解锁卷王阿强"
+		return "金币不足 80 时不应解锁波奇"
 
 	SaveManager.add_gold(400)
 	if not SaveManager.try_unlock_character(RunConfig.CHAR_KEY_JUAN, 80):
-		return "花费 80 金币解锁卷王阿强失败"
+		return "花费 80 金币解锁波奇失败"
 	if not SaveManager.try_unlock_character(RunConfig.CHAR_KEY_MONK, 120):
 		return "花费 120 金币解锁赛博禅师失败"
 	if not SaveManager.try_unlock_stage(RunConfig.STAGE_KEY_SERVER, 150):

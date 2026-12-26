@@ -89,7 +89,7 @@ func _test_main_menu_redesign() -> String:
 		return "MainMenu 按钮未正确应用 CyberUITheme 自定义 StyleBoxFlat"
 	if not mascot_ok:
 		return "MainMenu 右侧全息展台角色立绘缺失"
-	if initial_name != "林加班" or cycled_id != RunConfig.CharacterId.JUAN_AQIANG or cycled_name != "卷王阿强":
+	if initial_name != "蝴蝶忍" or cycled_id != RunConfig.CharacterId.JUAN_AQIANG or cycled_name != "波奇":
 		return "MainMenu 角色快速切换异常 (init=%s, cycled=%d/%s)" % [initial_name, int(cycled_id), cycled_name]
 	if not career_text.contains("120"):
 		return "MainMenu 生涯胶囊栏未显示当前金币余额 120 (text=%s)" % career_text

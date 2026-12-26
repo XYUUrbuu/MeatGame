@@ -50,8 +50,8 @@ func is_playing() -> bool:
 	return _active
 
 func play_cutin(
-	character_title: String = "林加班 · 社畜剑圣",
-	quote: String = "下班时间到——全部需求，一刀两断！",
+	character_title: String = "蝴蝶忍 · 虫之呼吸·蝶舞斩",
+	quote: String = "今晚的月色真美——化作紫藤蝶影消散吧！",
 	duration_sec: float = DEFAULT_DURATION_SEC,
 	portrait_override: Texture2D = null,
 	accent_color: Color = Color(-1.0, -1.0, -1.0, 1.0)

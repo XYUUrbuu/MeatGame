@@ -536,7 +536,7 @@ func _trigger_gemini_run_review(
 			fatal_name = _resolve_source_display_name(fatal.get("source_id", &"unknown") as StringName)
 
 	_last_review_telemetry = {
-		"character": String(char_cfg.get("name", "林加班")),
+		"character": String(char_cfg.get("name", "蝴蝶忍")),
 		"stage": String(stage_cfg.get("name", "赛博写字楼")),
 		"is_victory": is_victory,
 		"boss_defeated": boss_defeated,
@@ -597,9 +597,9 @@ func _resolve_source_display_name(sid: StringName) -> String:
 		&"W05_EVO":
 			return "全员已读 · 赛博群轰炸"
 		&"ULT_LIN_JIABAN":
-			return "觉醒奥义·绝命截稿"
+			return "觉醒奥义·虫之呼吸·蝶舞斩"
 		&"ULT_JUAN_AQIANG":
-			return "觉醒奥义·超频雷霆风暴"
+			return "觉醒奥义·社恐过载·粉红电音风暴"
 		&"ULT_CYBER_MONK":
 			return "觉醒奥义·赛博佛光普度"
 		&"ULT_JU_FUFU":

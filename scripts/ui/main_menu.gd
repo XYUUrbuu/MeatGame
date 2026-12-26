@@ -8,7 +8,7 @@ extends Control
 ## - 右栏：悬浮生涯胶囊栏 + 旋转科技法阵/速度线/公转初始武器全息展台（320×320 呼吸浮动 Q 版立绘）+ 潮牌名牌卡与 3 圆点快切指示器。
 
 const ARENA_SCENE_PATH: String = "res://scenes/main/greybox_arena.tscn"
-const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  赛博春节不夜城开放  //  纯粹武器流模式  //  W05 夺命连环钉  //  老板查岗 123木头人  //  砍一刀 0.01% 金箱  //  橘福福参战  //  暴走奶龙驾到  //  VER 1.0 READY  "
+const _TOP_TICKER_TEXT: String = "  //  OVERDRIVE 996  //  赛博春节不夜城开放  //  纯粹武器流模式  //  蝴蝶忍 & 波奇参战  //  老板查岗 123木头人  //  砍一刀 0.01% 金箱  //  橘福福参战  //  暴走奶龙驾到  //  VER 1.0 READY  "
 const _BOTTOM_TICKER_TEXT: String = "  WASD 移动  //  SPACE 冲刺擦弹  //  Q · E 主动技能  //  R 觉醒奥义  //  K 召唤终局Boss  //  F3 调试浮层  //  ENTER 立即出击  "
 
 @onready var bg_shader_rect: ColorRect = $BgShaderRect
@@ -460,18 +460,18 @@ func _refresh_character_showcase() -> void:
 
 	if mascot_rect != null:
 		mascot_rect.texture = PlaceholderArt.get_character_sprite(int(cid), 0)
-	var role_blurb: String = "均衡双持 · 近远通吃"
+	var role_blurb: String = "虫柱剑舞 · 均衡双持"
 	if cid == RunConfig.CharacterId.JUAN_AQIANG:
-		role_blurb = "高速擦弹 · 弹幕狂潮"
+		role_blurb = "社恐疾走 · 粉红弹幕"
 	elif cid == RunConfig.CharacterId.CYBER_MONK:
 		role_blurb = "厚血范围 · 功德清屏"
 	elif cid == RunConfig.CharacterId.JU_FUFU:
 		role_blurb = "萌虎爆发 · 虎破连击"
 	if char_title_label != null:
-		char_title_label.text = "【%s】 · %s" % [String(cfg.get("title", "社畜剑客")), role_blurb]
+		char_title_label.text = "【%s】 · %s" % [String(cfg.get("title", "虫柱剑士")), role_blurb]
 		char_title_label.add_theme_color_override(&"font_color", _active_accent)
 	if char_name_label != null:
-		char_name_label.text = String(cfg.get("name", "林加班"))
+		char_name_label.text = String(cfg.get("name", "蝴蝶忍"))
 
 	_orbit_weapon_icons.clear()
 	var start_list: Array = cfg.get("starting_weapons", []) as Array

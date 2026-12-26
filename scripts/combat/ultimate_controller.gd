@@ -181,11 +181,11 @@ func try_cast_ultimate() -> bool:
 			)
 		elif _casting_character == RunConfig.CharacterId.JUAN_AQIANG:
 			_cutin_overlay.play_cutin(
-				"卷王阿强 · 超频闪电连环轰击",
-				"极限超频——十万伏特连环雷击清屏！！",
+				"波奇 · 社恐过载·粉红电音风暴",
+				"不、不要看我啦——用吉他音浪把大家全电飞！！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
-				Color(1.0, 0.22, 0.48, 1.0)
+				Color(1.0, 0.56, 0.78, 1.0)
 			)
 		elif _casting_character == RunConfig.CharacterId.CYBER_MONK:
 			_cutin_overlay.play_cutin(
@@ -197,11 +197,11 @@ func try_cast_ultimate() -> bool:
 			)
 		else:
 			_cutin_overlay.play_cutin(
-				"林加班 · 社畜剑圣",
-				"下班时间到——全部需求，一刀两断！",
+				"蝴蝶忍 · 虫之呼吸·蝶舞斩",
+				"今晚的月色真美——化作紫藤蝶影消散吧！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
-				Color(0.22, 0.94, 1.0, 1.0)
+				Color(0.76, 0.56, 1.0, 1.0)
 			)
 	else:
 		_on_cutin_finished()

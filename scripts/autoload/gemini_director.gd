@@ -428,7 +428,7 @@ static func build_local_fallback_review(telemetry: Dictionary) -> Dictionary:
 	var boss_defeated: bool = bool(telemetry.get("boss_defeated", false))
 	var kills: int = int(telemetry.get("kills", 0))
 	var graze: int = int(telemetry.get("graze_count", 0))
-	var char_name: String = String(telemetry.get("character", "林加班"))
+	var char_name: String = String(telemetry.get("character", "蝴蝶忍"))
 	var top_weapon: String = String(telemetry.get("top_dps_source", "基础武装"))
 	var fatal_cause: String = String(telemetry.get("fatal_source", ""))
 	var heat_lv: int = int(telemetry.get("heat_level", 0))

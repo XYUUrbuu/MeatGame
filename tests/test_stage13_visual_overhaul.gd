@@ -100,19 +100,20 @@ func _test_four_heroes_16_poses() -> String:
 	]:
 		var t_idle: Texture2D = PlaceholderArt.get_character_sprite(cid, 0)
 		var t_run: Texture2D = PlaceholderArt.get_character_sprite(cid, 2)
-		var t_dash: Texture2D = PlaceholderArt.get_character_dash_texture(cid)
 		var t_ult: Texture2D = PlaceholderArt.get_character_ult_texture(cid)
 		var t_port: Texture2D = PlaceholderArt.get_character_portrait(cid)
 		if t_idle == null or t_idle.get_width() != 512:
-			return "角色 %d 待机立绘未正确加载 512×512 PNG" % cid
-		if t_run == null or t_run == t_idle or t_run.get_width() != 512:
-			return "角色 %d 奔跑立绘未独立加载 512×512 PNG" % cid
-		if t_dash == null or t_dash == t_idle or t_dash.get_width() != 512:
-			return "角色 %d 冲刺立绘未独立加载 512×512 PNG" % cid
-		if t_ult == null or t_ult == t_idle or t_ult.get_width() != 512:
-			return "角色 %d 大招立绘未独立加载 512×512 PNG" % cid
+			return "角色 %d 主立绘未正确加载 512×512 PNG" % cid
+		if t_run != t_idle:
+			return "角色 %d 跑动应共用单张主立绘（不再切换跑动立绘）" % cid
+		if t_ult == null or t_ult.get_width() != 512:
+			return "角色 %d 大招立绘未正确加载 512×512 PNG" % cid
 		if t_port == null or t_port.get_width() != 128:
 			return "角色 %d 头像裁剪尺寸异常" % cid
+	if String(RunConfig.get_character_config(RunConfig.CharacterId.LIN_JIABAN).get("name", "")) != "蝴蝶忍":
+		return "默认角色名称应为 蝴蝶忍"
+	if String(RunConfig.get_character_config(RunConfig.CharacterId.JUAN_AQIANG).get("name", "")) != "波奇":
+		return "第二名角色名称应为 波奇"
 	return ""
 
 func _test_enemies_and_bosses_assets() -> String:
@@ -249,26 +250,44 @@ func _test_boss_dual_form_switching() -> String:
 	return ""
 
 func _test_four_heroes_ui_and_vfx() -> String:
-	# 1. 选人界面 4 名主角均支持 4 态立绘预览
+	# 1. 选人界面展示蝴蝶忍单立绘（不暴露多余姿态切换按钮）
 	var loadout: LoadoutSelectScreen = _LOADOUT_SCENE.instantiate() as LoadoutSelectScreen
 	add_child(loadout)
 	loadout.show_loadout(LoadoutSelectScreen.SelectStep.CHARACTER)
-	loadout.set_character_preview_pose(3)
-	var lin_ult_shown: Texture2D = loadout.focus_sprite_rect.texture if loadout.focus_sprite_rect != null else null
+	var shinobu_shown: Texture2D = loadout.focus_sprite_rect.texture if loadout.focus_sprite_rect != null else null
+	var shinobu_name: String = loadout.focus_name_label.text if loadout.focus_name_label != null else ""
 	loadout.hide_loadout()
 	loadout.free()
-	if lin_ult_shown != PlaceholderArt.get_character_ult_texture(RunConfig.CharacterId.LIN_JIABAN):
-		return "选人界面切换至姿态 3（奥义爆发）时林加班未展示专属 _ult.png 立绘"
+	if shinobu_shown != PlaceholderArt.get_character_sprite(RunConfig.CharacterId.LIN_JIABAN, 0) or shinobu_name != "蝴蝶忍":
+		return "选人界面未正确展示蝴蝶忍单立绘与名称 (name=%s)" % shinobu_name
 
-	# 2. 进局全 4 名角色均绑定专属冲刺立绘 + 预热全量贴图 + 升级光柱 VFX 与 4 角色大招特效正常无报错
+	# 2. 进局蝴蝶忍全程使用单张立绘 + 局内呼吸缩放动态起伏 + 预热全量贴图 + 升级光柱 VFX 与 4 角色大招特效正常无报错
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(arena)
 	var player: PlayerController = arena.get_node("Player") as PlayerController
 	var prewarm_ok: bool = PlaceholderArt.is_common_textures_prewarmed()
+	var hero_tex: Texture2D = PlaceholderArt.get_character_sprite(RunConfig.CharacterId.LIN_JIABAN, 0)
+
+	# 校验待机与跑动呼吸大小起伏且始终保持同一张立绘
+	var min_scale_y: float = 9.0
+	var max_scale_y: float = 0.0
+	var single_sprite_ok: bool = player.body_sprite.texture == hero_tex
+	for _i: int in range(36):
+		player.step_simulation(0.05, Vector2.ZERO)
+		var mult: Vector2 = player.get_breath_scale_multiplier()
+		min_scale_y = minf(min_scale_y, mult.y)
+		max_scale_y = maxf(max_scale_y, mult.y)
+		if player.body_sprite.texture != hero_tex:
+			single_sprite_ok = false
+	player.step_simulation(0.08, Vector2.RIGHT)
+	if player.body_sprite.texture != hero_tex:
+		single_sprite_ok = false
 	var dashed: bool = player.try_start_dash(Vector2.RIGHT)
-	var dash_pose_ok: bool = player.is_dash_pose_active()
+	if player.body_sprite.texture != hero_tex:
+		single_sprite_ok = false
+
 	var pillar: Node = VFXManager.spawn_level_up_pillar(player.global_position)
 	var pillar_ok: bool = pillar != null and is_instance_valid(pillar)
 	VFXManager.spawn_ultimate_slash_storm(player.global_position, 420.0)
@@ -280,8 +299,10 @@ func _test_four_heroes_ui_and_vfx() -> String:
 
 	if not prewarm_ok:
 		return "PlaceholderArt.prewarm_common_textures() 未在进场完成预热"
-	if not dashed or not dash_pose_ok:
-		return "林加班冲刺时未激活专属冲刺攻击立绘姿态"
+	if not dashed or not single_sprite_ok:
+		return "局内待机/跑动/冲刺必须保持单张立绘 (dashed=%s, single=%s)" % [str(dashed), str(single_sprite_ok)]
+	if max_scale_y <= 1.05 or min_scale_y >= 0.95:
+		return "局内立绘呼吸大小缩放幅度异常 (min=%.3f, max=%.3f)" % [min_scale_y, max_scale_y]
 	if not pillar_ok:
 		return "VFXManager.spawn_level_up_pillar() 未返回有效对象池节点"
 	return ""

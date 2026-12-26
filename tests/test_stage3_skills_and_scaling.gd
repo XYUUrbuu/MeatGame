@@ -92,7 +92,7 @@ func _test_ui_redesign_and_shader() -> String:
 		return "MainMenu 动态背景 ShaderMaterial 未加载"
 	if ls_mat == null or ls_mat.shader == null:
 		return "LoadoutSelectScreen 动态背景 ShaderMaterial 未加载"
-	if switched != RunConfig.CharacterId.JUAN_AQIANG or mm_name_after != "卷王阿强":
+	if switched != RunConfig.CharacterId.JUAN_AQIANG or mm_name_after != "波奇":
 		return "MainMenu 角色切换异常 (id=%d, name=%s)" % [int(switched), mm_name_after]
 	if char_cnt < 3 or stage_cnt < 2 or monk_preview != "赛博禅师":
 		return "LoadoutSelectScreen 卡槽或预览异常 (%d/%d/%s)" % [char_cnt, stage_cnt, monk_preview]
