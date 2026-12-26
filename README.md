@@ -64,10 +64,9 @@
   - Forward+ 2D HDR Glow、受击闪白、局部实体顿帧（不破坏全局 `Engine.time_scale`）、空间哈希网格加速、常规怪对象池复用与柔和化 Trauma 平方衰减震屏。
   - 全部实拍梗图绝技与遗物均配备高清透明底抠图或主题浮现演出（野生狗奶星河游龙、大运 Doro 卡车、极速对手竞速冲线、雪王凛冬冰域、带派大脚踩踏、查无此人印章注销等）。
   - 支持局内一键 `1× / 2×` 倍速切换（`X` 键）、狂热时间（Fever Time）、精英赛博宝箱老虎机（1 / 3 / 5 连开箱）与分场景动态 BGM/SFX。
-- **深度构筑、局外成长与 AI 契约**
+- **深度构筑与局外成长**
   - 4 选 1 票据梗卡升级（支持锁定、免费/金币刷新、本局拉黑）、自动绝技 5 槽位精简防糊屏、4 大标签羁绊（暴击剑圣 / 雷霆弹幕 / 整活续航 / 控场摸鱼流）及双遗物隐藏融合。
   - 完整局外持久化存档：职场天赋商店（6 项天赋 + 一键全额洗点）、梗王图鉴、21 项梗王成就墙与结算武器 DPS 伤害占比战报。
-  - 集成 **Gemini Interactions API v1**（`GeminiDirector`）：支持 AI 契约工坊锻造专属单局规则与 Boss 垃圾话，以及结算毒舌绩效评审（无 API Key 时自动离线规则兜底）。
 
 ---
 
@@ -156,14 +155,14 @@ MeatGame/
 │   └── ui/                    # 主菜单、双步轮播选人/战术指挥台选图、战斗 HUD、4 选 1 票据卡、商店、图鉴、成就墙、结算面板
 ├── scripts/
 │   ├── arena/                 # 三张高帧率主题地形、环境氛围、前景视差框与可交互功能建筑/机关
-│   ├── autoload/              # EventBus / TimeManager / PoolManager / VFXManager / AudioManager / GeminiDirector
+│   ├── autoload/              # EventBus / TimeManager / PoolManager / VFXManager / AudioManager
 │   ├── combat/                # DamagePipeline / WeaponController / AutoSkillDirector / LevelUpManager / WaveDirector / ArenaEventDirector
 │   ├── core/                  # Log / SaveManager / PlaceholderArt 零代码素材热加载
 │   ├── enemies/               # EnemyBase（空间哈希 + 对象池）与全部敌军 AI
 │   ├── player/                # PlayerController（移动、冲刺、护盾、锁血、永久移速修正、多态立绘）
 │   └── ui/                    # 全部 UI 控制器与 CyberUITheme
 ├── tests/                     # 29 套自动化无头测试场景（0 失败 0 静态类型报错）
-└── tools/                     # 高精度素材抠图、音频生成与 Gemini Studio 辅助工具
+└── tools/                     # 高精度素材抠图与音频生成辅助工具
 ```
 
 ---
@@ -178,7 +177,6 @@ MeatGame/
    git clone https://github.com/XYUUrbuu/MeatGame.git
    ```
 3. 直接按 `F5` 运行主场景（`res://scenes/ui/main_menu.tscn`）。
-4. 如需启用实时 Gemini AI 契约工坊与毒舌点评，可在主菜单「系统设置」中填入 `GEMINI_API_KEY`（或设置环境变量 `GEMINI_API_KEY`）；未配置时自动使用内置离线规则。
 
 ### 2. 运行全量自动化测试（28 套）
 

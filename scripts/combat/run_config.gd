@@ -94,8 +94,6 @@ static var selected_character: CharacterId = CharacterId.LIN_JIABAN
 static var selected_stage: StageId = StageId.STAGE1_CYBER_OFFICE
 ## 当前勾选的加班热度词缀 ID 列表（默认空数组，确保既有测试热度为 0）。
 static var selected_heat_affixes: Array[String] = []
-## 当前装备的 Gemini AI 锻造单局契约（默认空字典，确保既有测试零影响）。
-static var active_gemini_contract: Dictionary = {}
 
 ## 返回当前模式下 Boss 降临的目标时间（秒）。
 static func get_boss_spawn_sec() -> float:
@@ -449,43 +447,3 @@ static func get_heat_modifiers() -> Dictionary:
 		"boss_cooldown_mult": 0.80 if boss_frenzy else 1.0,
 		"gold_mult": get_heat_gold_multiplier(),
 	}
-
-## 装备由 Gemini 契约工坊锻造的单局契约。
-static func set_gemini_contract(contract: Dictionary) -> void:
-	active_gemini_contract = contract.duplicate(true)
-
-## 卸下当前 Gemini 单局契约。
-static func clear_gemini_contract() -> void:
-	active_gemini_contract = {}
-
-## 查询当前是否装备了 Gemini 单局契约。
-static func has_gemini_contract() -> bool:
-	return not active_gemini_contract.is_empty() and not String(active_gemini_contract.get("contract_name", "")).is_empty()
-
-## 返回当前契约的紧凑数值摘要（用于出击界面与结算展示）。
-static func format_contract_modifiers(contract: Dictionary) -> String:
-	if contract.is_empty():
-		return ""
-	var parts: Array[String] = []
-	var dmg_pct: int = int(roundf((float(contract.get("damage_mult", 1.0)) - 1.0) * 100.0))
-	if dmg_pct != 0:
-		parts.append("伤害 %s%d%%" % ["+" if dmg_pct > 0 else "", dmg_pct])
-	var cd_pct: int = int(roundf((1.0 - float(contract.get("cooldown_mult", 1.0))) * 100.0))
-	if cd_pct != 0:
-		parts.append("攻速 %s%d%%" % ["+" if cd_pct > 0 else "", cd_pct])
-	var spd_pct: int = int(roundf((float(contract.get("move_speed_mult", 1.0)) - 1.0) * 100.0))
-	if spd_pct != 0:
-		parts.append("移速 %s%d%%" % ["+" if spd_pct > 0 else "", spd_pct])
-	var hp_d: int = int(roundf(float(contract.get("max_hp_delta", 0.0))))
-	if hp_d != 0:
-		parts.append("生命 %s%d" % ["+" if hp_d > 0 else "", hp_d])
-	var crit_pct: int = int(roundf(float(contract.get("crit_bonus", 0.0)) * 100.0))
-	if crit_pct != 0:
-		parts.append("暴击 %s%d%%" % ["+" if crit_pct > 0 else "", crit_pct])
-	var pick_d: int = int(roundf(float(contract.get("pickup_radius_bonus", 0.0))))
-	if pick_d != 0:
-		parts.append("拾取 %s%dpx" % ["+" if pick_d > 0 else "", pick_d])
-	var gold_pct: int = int(roundf((float(contract.get("gold_mult", 1.0)) - 1.0) * 100.0))
-	if gold_pct != 0:
-		parts.append("金币 %s%d%%" % ["+" if gold_pct > 0 else "", gold_pct])
-	return " · ".join(parts) if not parts.is_empty() else "均衡契约"

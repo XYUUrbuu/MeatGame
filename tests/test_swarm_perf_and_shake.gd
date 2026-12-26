@@ -37,7 +37,6 @@ func _run_case(label: String, fn: Callable) -> void:
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	RunConfig.clear_heat_affixes()
-	RunConfig.clear_gemini_contract()
 	TimeManager.reset()
 	DamagePipeline.reset()
 	VFXManager.reset()

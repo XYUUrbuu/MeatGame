@@ -50,7 +50,6 @@ func _run_case(label: String, fn: Callable) -> void:
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
 	RunConfig.selected_mode = RunConfig.StageMode.QUICK_3M
 	RunConfig.clear_heat_affixes()
-	RunConfig.clear_gemini_contract()
 	TimeManager.reset()
 	DamagePipeline.reset()
 	var t0: int = Time.get_ticks_usec()

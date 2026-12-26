@@ -150,8 +150,6 @@ var _display_stat_ratios: Array[float] = [0.65, 0.80, 0.72, 0.68]
 var _bg_shader_mat: ShaderMaterial = null
 var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
-var _gemini_forge_button: Button = null
-var _gemini_forge_modal: GeminiForgeModal = null
 var _stage_confirm_button: Button = null
 var _stage_confirm_sheen: Control = null
 var _stage_info_code_label: Label = null
@@ -220,7 +218,6 @@ func _ready() -> void:
 		SaveManager.data_changed.connect(refresh_view)
 
 	_build_pose_preview_bar()
-	_build_gemini_forge_entry()
 	_build_character_cards()
 	_build_stage_cards()
 	_build_heat_chips()
@@ -306,8 +303,6 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not _is_open:
-		return
-	if _gemini_forge_modal != null and _gemini_forge_modal.is_open():
 		return
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
@@ -586,9 +581,6 @@ func get_ju_fufu_preview_pose() -> int:
 func get_pose_preview_button_count() -> int:
 	return _pose_preview_buttons.size()
 
-func get_gemini_forge_modal() -> GeminiForgeModal:
-	return _gemini_forge_modal
-
 ## 选中对局节奏模式（极速 3 分钟 / 标准 10 分钟 / 纯粹武器流），供 UI 与自动化测试共用。
 func select_mode(mode: RunConfig.StageMode) -> void:
 	_on_mode_selected(mode)
@@ -620,7 +612,6 @@ func refresh_view() -> void:
 	gold_label.text = "%d G" % SaveManager.total_gold
 	_update_target_atmosphere()
 	_refresh_header_text()
-	_refresh_gemini_forge_button()
 	_refresh_character_panel()
 	_refresh_stage_panel()
 	_refresh_mode_segments()
@@ -1314,53 +1305,6 @@ func _apply_tactical_card_button_style(btn: Button, accent: Color, active: bool,
 	btn.add_theme_stylebox_override(&"hover", hover)
 	btn.add_theme_stylebox_override(&"pressed", pressed)
 	btn.add_theme_stylebox_override(&"focus", hover)
-
-func _build_gemini_forge_entry() -> void:
-	var top_bar: HBoxContainer = gold_pill.get_parent() as HBoxContainer
-	if top_bar == null:
-		return
-	_gemini_forge_button = Button.new()
-	_gemini_forge_button.name = "GeminiForgeButton"
-	_gemini_forge_button.custom_minimum_size = Vector2(150.0, 40.0)
-	_gemini_forge_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_gemini_forge_button.add_theme_font_size_override(&"font_size", 14)
-	_gemini_forge_button.text = "AI 契约"
-	_apply_minimal_ghost_button(_gemini_forge_button, Color(0.72, 0.58, 0.98, 1.0), false, 18)
-	_gemini_forge_button.pressed.connect(_on_gemini_forge_pressed)
-	top_bar.add_child(_gemini_forge_button)
-	top_bar.move_child(_gemini_forge_button, gold_pill.get_index())
-
-	_gemini_forge_modal = GeminiForgeModal.new()
-	_gemini_forge_modal.name = "GeminiForgeModal"
-	add_child(_gemini_forge_modal)
-	_gemini_forge_modal.contract_changed.connect(refresh_view)
-	_gemini_forge_modal.closed.connect(_on_gemini_forge_closed)
-
-func _refresh_gemini_forge_button() -> void:
-	if _gemini_forge_button == null:
-		return
-	if RunConfig.has_gemini_contract():
-		var cname: String = String(RunConfig.active_gemini_contract.get("contract_name", "AI契约"))
-		_gemini_forge_button.text = "契约 · %s" % cname.left(8)
-		_gemini_forge_button.tooltip_text = RunConfig.format_contract_modifiers(RunConfig.active_gemini_contract)
-		_apply_minimal_ghost_button(_gemini_forge_button, Color(0.95, 0.80, 0.42, 1.0), true, 18)
-	else:
-		_gemini_forge_button.text = "AI 契约"
-		_gemini_forge_button.tooltip_text = "用 Gemini AI 输入任意梗词锻造专属单局玩法契约与 Boss 垃圾话"
-		_apply_minimal_ghost_button(_gemini_forge_button, Color(0.74, 0.62, 0.98, 1.0), false, 18)
-
-func _on_gemini_forge_pressed() -> void:
-	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
-	if _gemini_forge_modal != null:
-		_gemini_forge_modal.show_forge()
-
-func _on_gemini_forge_closed() -> void:
-	refresh_view()
-	if _is_open:
-		if _active_step == SelectStep.CHARACTER:
-			char_primary_button.grab_focus()
-		else:
-			launch_button.grab_focus()
 
 func _build_pose_preview_bar() -> void:
 	_pose_preview_buttons.clear()
@@ -2090,8 +2034,6 @@ func _refresh_brief_summary() -> void:
 	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 	var heat_lv: int = RunConfig.get_heat_level()
 	var suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
-	if RunConfig.has_gemini_contract():
-		suffix += "  ·  %s" % String(RunConfig.active_gemini_contract.get("contract_name", "AI契约")).left(8)
 	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s" % [
 		String(ccfg.get("name", "蝴蝶忍")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),

@@ -25,7 +25,6 @@ PoolManager="*res://scripts/autoload/pool_manager.gd"
 VFXManager="*res://scripts/autoload/vfx_manager.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
-GeminiDirector="*res://scripts/autoload/gemini_director.gd"
 
 [debug]
 
