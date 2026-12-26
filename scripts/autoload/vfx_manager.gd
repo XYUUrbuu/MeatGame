@@ -360,7 +360,7 @@ class _GrazeRingNode extends Node2D:
 			var tick_len: float = (22.0 if k % 2 == 0 else 12.0) * (1.0 - t * 0.45)
 			draw_line(dir * (r * 0.76), dir * (r + tick_len), Color(1.65, 2.15, 2.45, alpha * 0.86), 2.4 if k % 2 == 0 else 1.5, true)
 
-## 动态弹性缩放漫画拟声词池节点（如擦弹“唰！”与木鱼“功德+1”）。
+## 动态弹性缩放漫画拟声词池节点（如擦弹“唰！”与星野“临战铁壁”）。
 class _ComicPopNode extends Node2D:
 	var label: Label = null
 	var age: float = 0.0
@@ -426,7 +426,7 @@ class _ComicPopNode extends Node2D:
 		if t >= 1.0:
 			PoolManager.release_node(self)
 
-## W03 木鱼功德声波 / W04 次元裂隙入口扩散光环（z_index = 22，严格位于敌弹与角色下方）。
+## W02_EVO 暴击电爆 / S24 次元裂隙入口扩散光环（z_index = 22，严格位于敌弹与角色下方）。
 class _AuraPulseNode extends Node2D:
 	var age: float = 0.0
 	var duration: float = 0.34
@@ -1364,7 +1364,7 @@ func spawn_comic_pop(
 		(node as _ComicPopNode).activate(world_pos, text_value, tint, font_size_px)
 	return node
 
-## 从对象池生成环形 HDR 光环脉冲（用于 W03 木鱼功德声波、W04 裂隙入口或技能爆发波纹）。
+## 从对象池生成环形 HDR 光环脉冲（用于 W02_EVO 暴击电爆、S24 裂隙入口或技能爆发波纹）。
 func spawn_aura_pulse(
 	origin: Vector2,
 	max_radius: float,

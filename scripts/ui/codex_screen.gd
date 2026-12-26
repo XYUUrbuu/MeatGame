@@ -210,14 +210,15 @@ func _populate_relic_list(list: Array[RelicData], is_skill_tab: bool) -> void:
 		var r_name: String = r.display_name if not r.display_name.is_empty() else String(r.id)
 		var accent: Color = _rarity_color(r.rarity)
 		var panel: PanelContainer = _make_card_shell(accent if discovered else Color(0.32, 0.34, 0.42, 0.72), discovered)
-		panel.custom_minimum_size = Vector2(340.0, 272.0)
+		panel.custom_minimum_size = Vector2(340.0, 296.0)
+		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var vbox: VBoxContainer = VBoxContainer.new()
 		vbox.add_theme_constant_override(&"separation", 6)
 		panel.add_child(vbox)
 
 		var art_rect: TextureRect = TextureRect.new()
-		art_rect.custom_minimum_size = Vector2(0.0, 118.0)
+		art_rect.custom_minimum_size = Vector2(0.0, 114.0)
 		art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		art_rect.texture = art
@@ -226,24 +227,28 @@ func _populate_relic_list(list: Array[RelicData], is_skill_tab: bool) -> void:
 		vbox.add_child(art_rect)
 
 		var head: HBoxContainer = HBoxContainer.new()
+		head.add_theme_constant_override(&"separation", 8)
 		vbox.add_child(head)
 
 		var name_lbl: Label = Label.new()
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_lbl.text = "%s (%s)" % [r_name, String(r.id)]
-		name_lbl.add_theme_font_size_override(&"font_size", 17)
+		name_lbl.add_theme_font_size_override(&"font_size", 15)
 		name_lbl.add_theme_color_override(&"font_color", Color.WHITE if discovered else Color(0.62, 0.66, 0.74, 0.90))
 		head.add_child(name_lbl)
 
 		var state_lbl: Label = Label.new()
 		var kind_prefix: String = "绝技 · " if is_skill_tab else ""
 		state_lbl.text = kind_prefix + ("已收录" if discovered else "未发现")
-		state_lbl.add_theme_font_size_override(&"font_size", 13)
+		state_lbl.add_theme_font_size_override(&"font_size", 12)
 		state_lbl.add_theme_color_override(&"font_color", Color(0.42, 0.96, 0.66, 1.0) if discovered else Color(0.62, 0.64, 0.72, 0.85))
 		head.add_child(state_lbl)
 
 		var desc_lbl: RichTextLabel = RichTextLabel.new()
 		desc_lbl.bbcode_enabled = true
+		desc_lbl.fit_content = true
 		desc_lbl.scroll_active = false
 		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		desc_lbl.add_theme_font_size_override(&"normal_font_size", 13)

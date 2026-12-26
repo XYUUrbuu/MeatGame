@@ -335,9 +335,23 @@ func _test_card_art_cleanup_and_codex() -> String:
 		if FileAccess.file_exists(abs_old):
 			return "临时残留卡面文件未删除: %s" % old_name
 
-	# 2. W02_EVO / S24 / S25 + R02/R03/R04/R07/R08 全部具备 512×268 外置卡面，且 W03 资源已移除
-	if ResourceLoader.exists("res://data/weapons/res_wpn_w03_muyu.tres") or ResourceLoader.exists("res://data/weapons/res_wpn_w03_evo.tres"):
-		return "W03 / W03_EVO 资源文件尚未移除"
+	# 2. W02_EVO / S24 / S25 + R02/R03/R04/R07/R08 全部具备 512×268 外置卡面，且 data/weapons/ 仅保留 4 件主武器/超武资源
+	var weapon_files: PackedStringArray = DirAccess.get_files_at("res://data/weapons")
+	var allowed_weapons: Array[String] = [
+		"res_wpn_w01_katana.tres",
+		"res_wpn_w01_evo.tres",
+		"res_wpn_w02_keycap_smg.tres",
+		"res_wpn_w02_evo_gatling.tres",
+	]
+	var tres_count: int = 0
+	for wf: String in weapon_files:
+		if not wf.ends_with(".tres"):
+			continue
+		tres_count += 1
+		if not allowed_weapons.has(wf):
+			return "data/weapons 存在已下线或多余武器资源文件: %s" % wf
+	if tres_count != allowed_weapons.size():
+		return "data/weapons 武器资源数量应严格为 4，实际 %d" % tres_count
 	for cid: StringName in [&"W02_EVO", &"S24_DAYUN_TRUCK", &"S25_READ_NO_REPLY", &"R02", &"R03", &"R04", &"R07", &"R08"]:
 		var tex: Texture2D = PlaceholderArt.resolve_card_art(cid, 2, null, null)
 		if tex == null or tex.get_width() != 512 or tex.get_height() != 268:

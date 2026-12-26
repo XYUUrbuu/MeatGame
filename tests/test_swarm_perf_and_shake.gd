@@ -161,7 +161,7 @@ func _test_mass_aoe_trauma_and_vfx_throttle() -> String:
 
 	# 模拟大范围 AOE 同帧暴击并击杀 32 只敌人
 	for eb: EnemyBase in batch:
-		var ctx: AttackContext = DamagePipeline.create_primary_context(&"W03", 999.0, 1.0, 2.0, true)
+		var ctx: AttackContext = DamagePipeline.create_primary_context(&"W02_EVO", 999.0, 1.0, 2.0, true)
 		DamagePipeline.process_damage(ctx, eb, 0.0, 1.0)
 
 	# 再连续注入 10 次高额普通战斗震屏，验证仍被单帧预算与战斗天花板牢牢锁住

@@ -84,14 +84,34 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="PortraitBox" type="Panel" parent="Root/TopLeft/MainRow"]
-clip_contents = true
+[node name="PortraitWrap" type="Control" parent="Root/TopLeft/MainRow"]
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
 mouse_filter = 2
+
+[node name="NameLabel" type="Label" parent="Root/TopLeft/MainRow/PortraitWrap"]
+layout_mode = 0
+offset_top = -15.0
+offset_right = 76.0
+offset_bottom = 1.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.98, 1, 0.98)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "蝴蝶忍"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PortraitBox" type="Panel" parent="Root/TopLeft/MainRow/PortraitWrap"]
+clip_contents = true
+layout_mode = 0
+offset_right = 76.0
+offset_bottom = 76.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_portrait")
 
-[node name="PortraitTexture" type="TextureRect" parent="Root/TopLeft/MainRow/PortraitBox"]
+[node name="PortraitTexture" type="TextureRect" parent="Root/TopLeft/MainRow/PortraitWrap/PortraitBox"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -105,24 +125,6 @@ grow_vertical = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
-
-[node name="NameLabel" type="Label" parent="Root/TopLeft/MainRow/PortraitBox"]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -17.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 11
-text = "林加班"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="BarsCanvas" type="Control" parent="Root/TopLeft/MainRow"]
 custom_minimum_size = Vector2(248, 76)

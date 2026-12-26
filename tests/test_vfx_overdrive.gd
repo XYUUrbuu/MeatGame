@@ -4,7 +4,7 @@ extends Node
 ## 2. 暴击/超暴击十字星芒耀斑与斜贯空间裂斩痕（_ImpactCrossFlareNode）池化借还零泄漏；
 ## 3. 敌人击杀几何霓虹碎片爆散与精英/Boss 金色升华光柱（_KillShatterNode）及 Boss 破防全屏冲击联动；
 ## 4. 觉醒奥义终结《次元万剑斩裂阵》（spawn_ultimate_slash_storm）全屏 14 道空间裂斩触发与池化回收；
-## 5. 全特效同屏实机集成（升级太刀 Shader / 马赫激波卡车 / 六芒星木鱼阵 / 分叉闪电链 / Fever 燃边，含 Vulkan 截图）。
+## 5. 全特效同屏实机集成（升级太刀 Shader / 马赫激波卡车 / 光环爆发阵 / 分叉闪电链 / Fever 燃边，含 Vulkan 截图）。
 
 const _ARENA_SCENE: PackedScene = preload("res://scenes/main/greybox_arena.tscn")
 const _SLIME_SCENE: PackedScene = preload("res://scenes/enemies/enemy_slime.tscn")
@@ -187,7 +187,7 @@ func _test_full_arena_showcase() -> String:
 			99,
 			200.0,
 			Color(0.32, 1.85, 2.25, 1.0),
-			DamagePipeline.create_primary_context(&"W04", 90.0)
+			DamagePipeline.create_primary_context(&"S24_DAYUN_TRUCK", 90.0)
 		)
 		truck.step_projectile(0.18, [], true)
 	var wave_node: Node = PoolManager.acquire(PoolManager.KEY_PLAYER_PROJECTILE)

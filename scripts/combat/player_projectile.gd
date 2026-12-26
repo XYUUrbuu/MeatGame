@@ -139,9 +139,9 @@ func step_projectile(
 	var step_dist: float = speed_px * combat_delta
 	var prev_pos: Vector2 = global_position
 	var next_pos: Vector2 = prev_pos + direction * step_dist
-	# 普通子弹（W02 键帽弹）撞击不可通行掩体墙后产生微火花并回收；穿透剑气与大运卡车无视墙体飞越
+	# 普通子弹（W02 / W02_EVO 键帽弹）撞击不可通行掩体墙后产生微火花并回收；穿透剑气与大运卡车无视墙体飞越
 	var wall_hit: Vector2 = Vector2.INF
-	if mode == Mode.KEYCAP:
+	if mode == Mode.KEYCAP or mode == Mode.KEYCAP_EVO:
 		wall_hit = StageWallObstacle.get_segment_hit_point(prev_pos, next_pos, maxf(hit_radius_px * 0.42, 2.0))
 	global_position = wall_hit if wall_hit.is_finite() else next_pos
 	_traveled_px += prev_pos.distance_to(global_position)
@@ -343,30 +343,29 @@ func _draw() -> void:
 		# 前端推进尖端星芒
 		draw_circle(Vector2(9.5 * kscale, 0.0), 3.4 * kscale, Color(1.85, 2.15, 2.25, 0.92 * op))
 	elif mode == Mode.KEYCAP_EVO:
-		# W02_EVO 全键无冲·赛博青轴加特林高穿青品霓虹键帽暴雨弹道
-		var escale: float = maxf(hit_radius_px / 10.5, 0.72)
-		var sec_col: Color = Color(1.92, 0.42, 2.48, 1.0) if accent_color.g > accent_color.r else Color(0.28, 2.35, 2.65, 1.0)
+		# W02_EVO 全键无冲·赛博青轴加特林高穿青品霓虹键帽暴雨弹道（Forward+ 克制 HDR 避免连射过曝糊白）
+		var escale: float = clampf(hit_radius_px / 11.5, 0.72, 1.22)
+		var sec_col: Color = Color(1.42, 0.24, 1.58, 1.0) if accent_color.g > accent_color.r else Color(0.18, 1.44, 1.72, 1.0)
 		if count >= 2:
 			for i: int in range(1, count):
 				var p0: Vector2 = to_local(_trail_world_points[i - 1])
 				var p1: Vector2 = to_local(_trail_world_points[i])
 				var t: float = float(i) / float(count - 1)
-				draw_line(p0, p1, Color(sec_col.r, sec_col.g, sec_col.b, t * 0.34 * op), lerpf(8.5, 21.0, t) * escale, true)
-				draw_line(p0, p1, Color(accent_color.r, accent_color.g, accent_color.b, t * 0.82 * op), lerpf(3.4, 10.8, t) * escale, true)
-				draw_line(p0, p1, Color(2.10, 2.35, 2.50, t * 0.76 * op), lerpf(1.4, 4.2, t) * escale, true)
-		# 双色超载光晕 + 侧翼能量鳍
-		draw_circle(Vector2.ZERO, 16.5 * escale, Color(accent_color.r, accent_color.g, accent_color.b, 0.30 * op))
-		draw_circle(Vector2(-3.0 * escale, 0.0), 11.5 * escale, Color(sec_col.r, sec_col.g, sec_col.b, 0.28 * op))
-		draw_line(Vector2(-9.0 * escale, -9.5 * escale), Vector2(4.0 * escale, -5.5 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.90 * op), 2.4 * escale, true)
-		draw_line(Vector2(-9.0 * escale, 9.5 * escale), Vector2(4.0 * escale, 5.5 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.90 * op), 2.4 * escale, true)
-		# 加大精雕霓虹机械键帽 + MX 轴体十字高光
-		draw_rect(Rect2(-11.2 * escale, -8.8 * escale, 22.4 * escale, 17.6 * escale), Color(0.04, 0.05, 0.11, 0.98 * op), true)
-		draw_rect(Rect2(-9.4 * escale, -7.0 * escale, 18.8 * escale, 14.0 * escale), Color(accent_color.r, accent_color.g, accent_color.b, 0.98 * op), true)
-		draw_rect(Rect2(-5.8 * escale, -4.4 * escale, 11.6 * escale, 8.0 * escale), Color(2.05, 2.30, 2.45, 0.98 * op), true)
-		draw_line(Vector2(-3.4 * escale, -0.4 * escale), Vector2(3.4 * escale, -0.4 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.95 * op), 2.0 * escale, true)
-		draw_line(Vector2(0.0, -3.6 * escale), Vector2(0.0, 2.8 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.95 * op), 2.0 * escale, true)
+				draw_line(p0, p1, Color(sec_col.r, sec_col.g, sec_col.b, t * 0.24 * op), lerpf(3.2, 9.2, t) * escale, true)
+				draw_line(p0, p1, Color(accent_color.r, accent_color.g, accent_color.b, t * 0.74 * op), lerpf(1.6, 5.0, t) * escale, true)
+				draw_line(p0, p1, Color(1.24, 1.42, 1.54, t * 0.64 * op), lerpf(0.8, 1.9, t) * escale, true)
+		# 克制双色柔光晕 + 侧翼能量鳍
+		draw_circle(Vector2.ZERO, 11.5 * escale, Color(accent_color.r, accent_color.g, accent_color.b, 0.18 * op))
+		draw_line(Vector2(-7.5 * escale, -7.8 * escale), Vector2(3.2 * escale, -4.6 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.86 * op), 2.0 * escale, true)
+		draw_line(Vector2(-7.5 * escale, 7.8 * escale), Vector2(3.2 * escale, 4.6 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.86 * op), 2.0 * escale, true)
+		# 精雕霓虹机械键帽 + MX 轴体十字高光（高对比深色边框 + 清晰键帽分层）
+		draw_rect(Rect2(-9.2 * escale, -7.2 * escale, 18.4 * escale, 14.4 * escale), Color(0.04, 0.05, 0.11, 0.98 * op), true)
+		draw_rect(Rect2(-7.6 * escale, -5.6 * escale, 15.2 * escale, 11.2 * escale), Color(accent_color.r, accent_color.g, accent_color.b, 0.98 * op), true)
+		draw_rect(Rect2(-4.4 * escale, -3.4 * escale, 8.8 * escale, 6.2 * escale), Color(1.16, 1.32, 1.44, 0.96 * op), true)
+		draw_line(Vector2(-2.6 * escale, -0.3 * escale), Vector2(2.6 * escale, -0.3 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.96 * op), 1.8 * escale, true)
+		draw_line(Vector2(0.0, -2.8 * escale), Vector2(0.0, 2.2 * escale), Color(sec_col.r, sec_col.g, sec_col.b, 0.96 * op), 1.8 * escale, true)
 		# 前端高亮穿甲星芒
-		draw_circle(Vector2(11.8 * escale, 0.0), 4.4 * escale, Color(2.20, 2.45, 2.55, 0.96 * op))
+		draw_circle(Vector2(9.6 * escale, 0.0), 2.8 * escale, Color(1.36, 1.62, 1.74, 0.94 * op))
 	elif mode == Mode.TRUCK:
 		# S24 次元裂隙大运卡车（Z=20：使用实图大运车头 + 双 Doro，叠加超音速马赫激波与等离子尾焰）
 		var fade_t: float = (1.0 - clampf((_traveled_px / maxf(max_range_px, 1.0) - 0.84) / 0.16, 0.0, 1.0)) * op

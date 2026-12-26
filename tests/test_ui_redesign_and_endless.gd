@@ -153,8 +153,8 @@ func _test_dps_tracking_and_report() -> String:
 	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"W01_sword_wave", 80.0, 0.0), dummy, 1.0, 1.0)
 	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"W02", 350.0, 0.0), dummy, 1.0, 1.0)
 	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"ULT_LIN_JIABAN", 500.0, 0.0), dummy, 1.0, 1.0)
-	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"W03", 90.0, 0.0), dummy, 1.0, 1.0)
-	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"W04", 40.0, 0.0), dummy, 1.0, 1.0)
+	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"W02_EVO", 90.0, 0.0), dummy, 1.0, 1.0)
+	DamagePipeline.process_damage(DamagePipeline.create_primary_context(&"S24_DAYUN_TRUCK", 40.0, 0.0), dummy, 1.0, 1.0)
 
 	var top4: Array[Dictionary] = rs.get_top_damage_sources(4)
 	var w01_total: float = float(rs.damage_by_source.get(&"W01", 0.0))

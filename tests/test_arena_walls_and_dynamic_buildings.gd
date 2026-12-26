@@ -366,7 +366,7 @@ func _test_spawners_events_and_projectiles() -> String:
 			return "竞速挑战终点落入墙体: %s" % str(race.get_finish_position())
 		race.free()
 
-	# 4. 弹道墙体联动：普通敌弹 & W02 键帽弹撞墙停止；W01 剑气 & W04 卡车飞越墙体
+	# 4. 弹道墙体联动：普通敌弹 & W02/W02_EVO 键帽弹撞墙停止；W01 剑气 & S24 卡车飞越墙体
 	var walls: Array[StageWallObstacle] = arena.call(&"get_stage_walls") as Array[StageWallObstacle]
 	var wr: Rect2 = walls[0].get_world_rect()
 	var start_south: Vector2 = Vector2(wr.get_center().x, wr.end.y + 60.0)
@@ -389,6 +389,15 @@ func _test_spawners_events_and_projectiles() -> String:
 			keycap.step_projectile(0.03)
 	var keycap_stopped: bool = (not is_instance_valid(keycap)) or keycap.is_queued_for_deletion()
 
+	var keycap_evo: PlayerProjectile = PlayerProjectile.new()
+	arena.add_child(keycap_evo)
+	var evo_ctx: AttackContext = DamagePipeline.create_primary_context(&"W02_EVO", 24.0)
+	keycap_evo.launch(PlayerProjectile.Mode.KEYCAP_EVO, start_south, Vector2.UP, 880.0, 640.0, 10.5, 3, 95.0, Color.CYAN, evo_ctx)
+	for _pe: int in range(16):
+		if is_instance_valid(keycap_evo) and not keycap_evo.is_queued_for_deletion():
+			keycap_evo.step_projectile(0.03)
+	var keycap_evo_stopped: bool = (not is_instance_valid(keycap_evo)) or keycap_evo.is_queued_for_deletion()
+
 	var wave_p: PlayerProjectile = PlayerProjectile.new()
 	arena.add_child(wave_p)
 	wave_p.launch(PlayerProjectile.Mode.SWORD_WAVE, start_south, Vector2.UP, 600.0, 500.0, 28.0, 3, 80.0, Color.CYAN, dummy_ctx)
@@ -402,6 +411,8 @@ func _test_spawners_events_and_projectiles() -> String:
 		return "普通敌弹未在不可通行掩体墙前停止"
 	if not keycap_stopped:
 		return "普通键帽弹未在不可通行掩体墙前停止"
+	if not keycap_evo_stopped:
+		return "W02_EVO 青轴加特林键帽弹未在不可通行掩体墙前停止"
 	if not wave_passed_over:
 		return "穿透剑气应飞越掩体墙，但被异常拦截"
 	return ""

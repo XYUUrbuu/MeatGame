@@ -242,19 +242,22 @@ func _test_ai_core_defeat_victory() -> String:
 	return ""
 
 func _test_codex_and_menus() -> String:
-	SaveManager.record_discovered_weapon(&"W03", true)
+	SaveManager.record_discovered_weapon(&"W02", true)
+	SaveManager.record_discovered_weapon(&"W02_EVO", true)
 	SaveManager.record_discovered_weapon(&"W01_EVO", true)
 	SaveManager.record_discovered_relic(&"R21", true)
 	SaveManager.record_discovered_relic(&"R22", true)
+	SaveManager.record_discovered_relic(&"S24_DAYUN_TRUCK", true)
+	SaveManager.record_discovered_relic(&"S25_READ_NO_REPLY", true)
 	SaveManager.record_enemy_kill(&"slime", 5, true)
 	SaveManager.record_enemy_kill(&"boss_ai_core", 1, true)
 
 	if not SaveManager.load_save():
 		return "图鉴发现数据重载失败"
-	if not SaveManager.is_weapon_discovered(&"W03") or not SaveManager.is_weapon_discovered(&"W01_EVO"):
+	if not SaveManager.is_weapon_discovered(&"W02") or not SaveManager.is_weapon_discovered(&"W02_EVO") or not SaveManager.is_weapon_discovered(&"W01_EVO"):
 		return "图鉴武器发现记录未持久化"
-	if not SaveManager.is_relic_discovered(&"R21") or not SaveManager.is_relic_discovered(&"R22"):
-		return "图鉴遗物发现记录未持久化"
+	if not SaveManager.is_relic_discovered(&"R21") or not SaveManager.is_relic_discovered(&"R22") or not SaveManager.is_relic_discovered(&"S24_DAYUN_TRUCK"):
+		return "图鉴绝技/遗物发现记录未持久化"
 	if SaveManager.get_enemy_kill_count(&"slime") != 5 or SaveManager.get_enemy_kill_count(&"boss_ai_core") != 1:
 		return "图鉴怪物击杀统计未持久化"
 
@@ -267,6 +270,8 @@ func _test_codex_and_menus() -> String:
 
 	mm.codex_screen.show_codex(CodexScreen.TabKind.WEAPONS)
 	var w_entries: int = mm.codex_screen.get_displayed_entry_count()
+	mm.codex_screen.select_tab(CodexScreen.TabKind.SKILLS)
+	var s_entries: int = mm.codex_screen.get_displayed_entry_count()
 	mm.codex_screen.select_tab(CodexScreen.TabKind.RELICS)
 	var r_entries: int = mm.codex_screen.get_displayed_entry_count()
 	mm.codex_screen.select_tab(CodexScreen.TabKind.ENEMIES)
@@ -276,6 +281,6 @@ func _test_codex_and_menus() -> String:
 
 	if char_cards < 3 or stage_cards < 2:
 		return "出击准备界面应渲染至少 3 角色卡 + 2 关卡卡 (actual=%d / %d)" % [char_cards, stage_cards]
-	if w_entries != CodexScreen.WEAPON_CODEX_PATHS.size() or w_entries < 6 or r_entries < 15 or e_entries < 12:
-		return "图鉴 3 页签条目数量异常 (weapons=%d, relics=%d, enemies=%d)" % [w_entries, r_entries, e_entries]
+	if w_entries != CodexScreen.WEAPON_CODEX_PATHS.size() or w_entries != 4 or s_entries < 18 or r_entries < 15 or e_entries < 12:
+		return "图鉴 4 页签条目数量异常 (weapons=%d, skills=%d, relics=%d, enemies=%d)" % [w_entries, s_entries, r_entries, e_entries]
 	return ""

@@ -21,8 +21,8 @@ signal pause_button_pressed()
 signal speed_button_pressed(new_multiplier: float)
 
 @onready var item_strip: HBoxContainer = $Root/TopLeft/ItemStrip
-@onready var portrait_texture: TextureRect = $Root/TopLeft/MainRow/PortraitBox/PortraitTexture
-@onready var portrait_name_label: Label = $Root/TopLeft/MainRow/PortraitBox/NameLabel
+@onready var portrait_texture: TextureRect = $Root/TopLeft/MainRow/PortraitWrap/PortraitBox/PortraitTexture
+@onready var portrait_name_label: Label = $Root/TopLeft/MainRow/PortraitWrap/NameLabel
 @onready var bars_canvas: Control = $Root/TopLeft/MainRow/BarsCanvas
 @onready var hp_label: Label = $Root/TopLeft/MainRow/BarsCanvas/HPLabel
 @onready var xp_label: Label = $Root/TopLeft/MainRow/BarsCanvas/XPLabel
@@ -281,7 +281,7 @@ func set_character_identity(portrait: Texture2D, display_name: String) -> void:
 		_portrait_box_style.border_color = _portrait_accent
 
 func _style_arcade_hud_frames() -> void:
-	var portrait_box: Panel = get_node_or_null(^"Root/TopLeft/MainRow/PortraitBox") as Panel
+	var portrait_box: Panel = get_node_or_null(^"Root/TopLeft/MainRow/PortraitWrap/PortraitBox") as Panel
 	if portrait_box != null:
 		var psb: StyleBoxFlat = StyleBoxFlat.new()
 		psb.bg_color = Color(0.05, 0.06, 0.13, 0.94)

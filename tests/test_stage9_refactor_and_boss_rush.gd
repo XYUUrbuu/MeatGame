@@ -1,6 +1,6 @@
 extends Node
 ## Stage 9 架构重构 + 构筑体验升级 + 20项成就/HUD冷却条 + 《年终述职 · Boss Rush》自动化验收套件（6 组用例）：
-## 1. AutoSkillDirector 拆分委托 + W01(R07)/W03(R03) 双键超进化解耦 + W02/W04 Lv.5 共鸣；
+## 1. AutoSkillDirector 拆分委托 + W01(R07)/W02(R02) 双键超进化解耦 + W02/S24 Lv.5 共鸣；
 ## 2. 常规小怪 PoolManager 对象池复用 + EnemyBase 空间哈希网格查询；
 ## 3. 选卡体验升级：锁定（Lock）、拉黑（Banish）与自动绝技 5 槽位上限；
 ## 4. 羁绊 2 阶机制化（雷电冲刺弧光 / 溢疗转护盾 / 第4羁绊控场摸鱼流减CD+真伤）；

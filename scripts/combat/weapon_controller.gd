@@ -45,9 +45,9 @@ const _KEYCAP_COLORS: Array[Color] = [
 	Color(1.06, 0.78, 2.30, 1.0),
 ]
 const _GATLING_EVO_COLORS: Array[Color] = [
-	Color(0.28, 2.35, 2.65, 1.0),
-	Color(1.92, 0.42, 2.48, 1.0),
-	Color(0.45, 2.42, 2.20, 1.0),
+	Color(0.16, 1.42, 1.72, 1.0),
+	Color(1.52, 0.22, 1.62, 1.0),
+	Color(0.22, 1.50, 1.28, 1.0),
 ]
 
 const _LEVEL_DAMAGE_MULTIPLIERS: Array[float] = [1.0, 1.18, 1.38, 1.62, 1.90]
@@ -1003,8 +1003,8 @@ func _cast_keycap_gatling_evo(
 		if not (node is PlayerProjectile):
 			continue
 		var center_offset: float = float(i) - float(stream_count - 1) * 0.5
-		var fan_off: float = center_offset * 0.058
-		var barrel_lat: float = center_offset * 6.5
+		var fan_off: float = center_offset * 0.072
+		var barrel_lat: float = center_offset * 11.0
 		var shot_dir: Vector2 = base_dir.rotated(fan_off)
 		var ctx: AttackContext = DamagePipeline.create_primary_context(
 			WEAPON_ID_KEYCAP_SMG_EVO,
@@ -1013,7 +1013,7 @@ func _cast_keycap_gatling_evo(
 			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 			true
 		)
-		var color: Color = Color(1.35, 2.38, 2.55, 1.0) if (is_overdrive and i == stream_count / 2) else _GATLING_EVO_COLORS[(_keycap_color_index + i) % _GATLING_EVO_COLORS.size()]
+		var color: Color = Color(0.62, 1.55, 1.85, 1.0) if (is_overdrive and i == stream_count / 2) else _GATLING_EVO_COLORS[(_keycap_color_index + i) % _GATLING_EVO_COLORS.size()]
 		var proj: PlayerProjectile = node as PlayerProjectile
 		proj.launch(
 			PlayerProjectile.Mode.KEYCAP_EVO,
