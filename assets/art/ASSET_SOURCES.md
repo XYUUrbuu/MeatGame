@@ -43,3 +43,4 @@
 ## 5. 卡牌与参考素材规范化
 - `assets/art/cards/jufufu.png`：规范重采样与无损透明通道压缩至 `512×512 (< 280 KB)`。
 - `assets/art/cards/S03_death_defy.png`、`assets/art/cards/S04_hupowang.png`：规范智能裁切为标准卡面尺寸 `512×268 (< 350 KB)`。
+- `assets/art/cards/W02_EVO.png`：下载自 Sketchfab 科幻重型青光加特林 3D 武器渲染图（`1920×1080`），规范裁切与锐化调色为标准卡面尺寸 `512×268 (< 130 KB)`。
