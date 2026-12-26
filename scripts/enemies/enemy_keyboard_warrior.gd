@@ -116,21 +116,14 @@ func _update_visuals(_dt: float) -> void:
 	if state == BehaviorState.WINDUP:
 		var ratio: float = 1.0 - clampf(_state_timer / WINDUP_DURATION_SEC, 0.0, 1.0)
 		shake_offset = Vector2(sin(_zigzag_phase * 5.2) * (1.5 + ratio * 3.0), 0.0)
-		if _flash_material != null:
-			var pulse: float = 0.50 + 0.50 * sin(ratio * PI * 7.0)
-			_flash_material.set_shader_parameter(&"tint_color", Color(2.05, 0.16, 0.28, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.28, 0.82, ratio * 0.65 + pulse * 0.35))
+		var pulse: float = 0.50 + 0.50 * sin(ratio * PI * 7.0)
+		set_tint_overlay(Color(2.05, 0.16, 0.28, 1.0), lerpf(0.28, 0.82, ratio * 0.65 + pulse * 0.35))
 	elif state == BehaviorState.CHARGE:
-		if _flash_material != null:
-			_flash_material.set_shader_parameter(&"tint_color", Color(1.85, 0.24, 0.32, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", 0.36)
+		set_tint_overlay(Color(1.85, 0.24, 0.32, 1.0), 0.36)
 	elif state == BehaviorState.RECOVER:
-		if _flash_material != null:
-			_flash_material.set_shader_parameter(&"tint_color", Color(0.45, 0.52, 0.68, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", 0.42)
+		set_tint_overlay(Color(0.45, 0.52, 0.68, 1.0), 0.42)
 	else:
-		if _flash_material != null:
-			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
+		clear_tint_overlay()
 
 	var tilt_y: float = -absf(sin(_zigzag_phase * 0.9)) * 2.8 if state == BehaviorState.CHASE else 0.0
 	body_sprite.offset = _base_sprite_offset + shake_offset + Vector2(0.0, tilt_y)

@@ -264,6 +264,7 @@ var _weapon_recoil_px: float = 0.0
 var _weapon_swing_rad: float = 0.0
 var _was_dashing: bool = false
 var _was_moving: bool = false
+var _was_draw_animated: bool = false
 var _is_ult_cutin_active: bool = false
 var _last_input_dir: Vector2 = Vector2.ZERO
 var _override_aim_targets: Array[Node2D] = []
@@ -780,7 +781,19 @@ func step_simulation(
 	_sync_facing_visuals()
 	_sync_weapon_visuals()
 	_sync_state_visuals()
-	queue_redraw()
+	var draw_animated: bool = (
+		coffee_aura_active
+		or temp_shield_hp > 0.5
+		or is_upper_body_only
+		or _graze_success_timer > _EPSILON
+		or _graze_spark_timer > _EPSILON
+		or is_in_dash_iframes()
+		or is_in_hurt_iframes()
+		or (graze_system != null and graze_system.focus_buff_remaining > _EPSILON)
+	)
+	if draw_animated or _was_draw_animated:
+		queue_redraw()
+	_was_draw_animated = draw_animated
 
 ## 尝试立即起手冲刺；若处于死亡、Cut-in、冲刺中或无充能则返回 false。
 func try_start_dash(raw_dir: Vector2 = Vector2.ZERO) -> bool:
@@ -1498,13 +1511,21 @@ func _resolve_auto_aim_direction() -> Vector2:
 				best_dist_sq = dist_sq
 				best_target = candidate
 	elif is_inside_tree():
-		for node: Node in get_tree().get_nodes_in_group(AIM_TARGET_GROUP):
-			if node is Node2D and is_instance_valid(node):
-				var candidate: Node2D = node as Node2D
-				var dist_sq: float = origin.distance_squared_to(candidate.global_position)
+		var tree: SceneTree = get_tree()
+		if tree.get_node_count_in_group(EnemyBase.ENEMY_GROUP) >= 20:
+			for eb: EnemyBase in EnemyBase.query_nearby_enemies(tree, origin, auto_aim_range_px):
+				var dist_sq: float = origin.distance_squared_to(eb.global_position)
 				if dist_sq <= best_dist_sq:
 					best_dist_sq = dist_sq
-					best_target = candidate
+					best_target = eb
+		else:
+			for node: Node in tree.get_nodes_in_group(AIM_TARGET_GROUP):
+				if node is Node2D and is_instance_valid(node):
+					var candidate: Node2D = node as Node2D
+					var dist_sq: float = origin.distance_squared_to(candidate.global_position)
+					if dist_sq <= best_dist_sq:
+						best_dist_sq = dist_sq
+						best_target = candidate
 
 	if best_target != null:
 		var delta_vec: Vector2 = best_target.global_position - origin

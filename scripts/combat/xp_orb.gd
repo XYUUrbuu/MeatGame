@@ -89,8 +89,8 @@ static func spawn_orb(
 		return null
 	var orb: XPOrb = node as XPOrb
 	orb.activate(world_pos, safe_xp, p_target, p_on_collected, scatter_velocity)
-	if PoolManager.get_active_count(POOL_KEY) >= 48:
-		fuse_excess_orbs(p_target, 48, 18)
+	if PoolManager.get_active_count(POOL_KEY) >= 36:
+		fuse_excess_orbs(p_target, 36, 18)
 	return orb
 
 ## 当场上活跃经验球过多时，自动将最远的一批零散经验球聚合成一颗发光【年终奖巨钻】，减少杂乱且一口吃掉暴爽连升！
@@ -189,9 +189,9 @@ func step_orb(combat_delta: float) -> bool:
 				_collect()
 				return true
 
-	# 静止且未磁吸的地面经验球每 4 帧重绘一次（~15Hz 柔光呼吸），大幅削减大量掉落时的 CanvasItem 重绘开销
+	# 静止且未磁吸的地面经验球每 6 帧重绘一次（~10Hz 柔光呼吸），大幅削减大量掉落时的 CanvasItem 重绘开销
 	_redraw_tick += 1
-	if moved or is_mega_diamond or ((_redraw_tick + (get_instance_id() & 3)) & 3) == 0:
+	if moved or is_mega_diamond or ((_redraw_tick + (get_instance_id() % 6)) % 6) == 0:
 		queue_redraw()
 	return false
 

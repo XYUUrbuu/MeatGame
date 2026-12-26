@@ -60,7 +60,8 @@ var _active: bool = false
 func _init() -> void:
 	collision_layer = LAYER_PLAYER_HITBOX
 	collision_mask = LAYER_ENEMY_BODY
-	monitoring = true
+	# 命中判定完全由 EnemyBase 共享空间哈希 query_enemies_along_segment O(k) 驱动，关闭 Area2D 物理监控消除高频弹幕 Broadphase 开销
+	monitoring = false
 	monitorable = false
 	z_index = PROJECTILE_Z_INDEX
 
@@ -168,7 +169,7 @@ func step_projectile(
 func on_pool_acquired() -> void:
 	collision_layer = LAYER_PLAYER_HITBOX
 	collision_mask = LAYER_ENEMY_BODY
-	monitoring = true
+	monitoring = false
 	monitorable = false
 	z_index = PROJECTILE_Z_INDEX
 
@@ -194,24 +195,15 @@ func _resolve_hits(
 	var targets: Array[Node2D] = []
 	if use_override_enemies:
 		targets = candidate_enemies
-	else:
-		if is_inside_tree():
-			var seen_tids: Dictionary = {}
-			var near_enemies: Array[EnemyBase] = EnemyBase.query_enemies_along_segment(
-				get_tree(),
-				seg_start,
-				seg_end,
-				hit_radius_px + 48.0
-			)
-			for eb: EnemyBase in near_enemies:
-				var eid: int = eb.get_instance_id()
-				seen_tids[eid] = true
-				targets.append(eb)
-			for body: Node2D in get_overlapping_bodies():
-				var bid: int = body.get_instance_id()
-				if not seen_tids.has(bid):
-					seen_tids[bid] = true
-					targets.append(body)
+	elif is_inside_tree():
+		var near_enemies: Array[EnemyBase] = EnemyBase.query_enemies_along_segment(
+			get_tree(),
+			seg_start,
+			seg_end,
+			hit_radius_px + 48.0
+		)
+		for eb: EnemyBase in near_enemies:
+			targets.append(eb)
 
 	var hits: int = 0
 	for target: Node2D in targets:
@@ -234,8 +226,6 @@ func _resolve_hits(
 		hits += 1
 		if knockback_impulse > 0.0 and target.has_method(&"apply_knockback"):
 			target.call(&"apply_knockback", direction * knockback_impulse)
-		if (mode == Mode.KEYCAP or mode == Mode.KEYCAP_EVO) and is_inside_tree():
-			VFXManager.spawn_hit_spark(target.global_position, Color(accent_color.r, accent_color.g, accent_color.b, 0.92), 0.56 if mode == Mode.KEYCAP_EVO else 0.42)
 		var impact_pos: Vector2 = target.global_position
 		var dmg_res: DamagePipeline.DamageResult = DamagePipeline.process_damage(attack_context, target, _forced_crit_roll, _forced_super_crit_roll)
 		if mode == Mode.KEYCAP_EVO and dmg_res.accepted and dmg_res.is_crit:

@@ -127,6 +127,10 @@ var _ult_ratio: float = 0.0
 var _xp_ratio: float = 0.0
 var _weapon_slot_count: int = 0
 var _passive_slot_count: int = 0
+var _status_refresh_accum: float = 0.0
+var _last_stage_progress_drawn: float = -1.0
+var _last_fever_ratio_drawn: float = -1.0
+const _STATUS_REFRESH_INTERVAL_SEC: float = 0.05
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -195,7 +199,15 @@ func _process(delta: float) -> void:
 		_boss_hp_trail = maxf(_boss_hp_trail - dt * 0.45, _boss_hp_ratio)
 	else:
 		_boss_hp_trail = _boss_hp_ratio
-	refresh_status()
+	_status_refresh_accum += dt
+	var need_fast_refresh: bool = (
+		_hp_hit_flash > 0.01
+		or absf(_hp_trail - _hp_ratio) > 0.002
+		or absf(_boss_hp_trail - _boss_hp_ratio) > 0.002
+	)
+	if need_fast_refresh or _status_refresh_accum >= _STATUS_REFRESH_INTERVAL_SEC:
+		_status_refresh_accum = 0.0
+		refresh_status()
 
 ## 绑定主角、单局运行态、LevelUpManager 与可选的 SkillController，并立即同步状态条、构筑图标与主动技能槽。
 func bind(
@@ -390,6 +402,10 @@ func refresh_build_icons() -> void:
 			item_strip.add_child(_create_icon_tile(icon_tex, "×%d" % stacks, rarity, 34, tip))
 			_passive_slot_count += 1
 
+func _set_label_text(lbl: Label, txt: String) -> void:
+	if lbl != null and lbl.text != txt:
+		lbl.text = txt
+
 ## 刷新血条、黄分段冲刺/奥义条、经验条、冲刺槽遮罩、右上计时器、左下资源数字与顶部进度/Boss 血条。
 func refresh_status() -> void:
 	if bars_canvas == null:
@@ -399,9 +415,9 @@ func refresh_status() -> void:
 		_hp_ratio = clampf(_player.current_hp / max_hp, 0.0, 1.0)
 		_shield_ratio = clampf(_player.temp_shield_hp / max_hp, 0.0, 0.70)
 		if _player.temp_shield_hp > 0.5:
-			hp_label.text = "%d/%d (+%d)" % [int(ceilf(_player.current_hp)), int(roundf(max_hp)), int(roundf(_player.temp_shield_hp))]
+			_set_label_text(hp_label, "%d/%d (+%d)" % [int(ceilf(_player.current_hp)), int(roundf(max_hp)), int(roundf(_player.temp_shield_hp))])
 		else:
-			hp_label.text = "%d/%d" % [int(ceilf(_player.current_hp)), int(roundf(max_hp))]
+			_set_label_text(hp_label, "%d/%d" % [int(ceilf(_player.current_hp)), int(roundf(max_hp))])
 
 		_dash_segments = maxi(_player.max_dash_charges, 1)
 		var eff_cd: float = maxf(_player.get_effective_dash_cooldown(), 0.01)
@@ -410,14 +426,14 @@ func refresh_status() -> void:
 			partial_charge = clampf(1.0 - (_player.dash_cooldown_remaining / eff_cd), 0.0, 1.0)
 		_dash_ratio = clampf((float(_player.current_dash_charges) + partial_charge) / float(_dash_segments), 0.0, 1.0)
 
-		dash_charge_label.text = str(_player.current_dash_charges)
+		_set_label_text(dash_charge_label, str(_player.current_dash_charges))
 		if _player.current_dash_charges <= 0:
 			var cd_ratio: float = clampf(_player.dash_cooldown_remaining / eff_cd, 0.0, 1.0)
 			dash_cd_mask.visible = true
 			dash_cd_mask.anchor_top = 1.0 - cd_ratio
 			dash_cd_mask.anchor_bottom = 1.0
 			dash_cd_label.visible = true
-			dash_cd_label.text = "%.1fs" % _player.dash_cooldown_remaining
+			_set_label_text(dash_cd_label, "%.1fs" % _player.dash_cooldown_remaining)
 			dash_glyph_label.modulate = Color(0.58, 0.62, 0.70, 0.85)
 		else:
 			dash_cd_mask.visible = false
@@ -428,28 +444,30 @@ func refresh_status() -> void:
 		_ult_ratio = clampf(_run_state.ult_energy / GrazeSystem.MAX_ULT_ENERGY, 0.0, 1.0)
 		var req_xp: int = maxi(LevelUpManager.get_required_xp(_run_state.level), 1)
 		_xp_ratio = clampf(float(_run_state.exp) / float(req_xp), 0.0, 1.0)
-		xp_label.text = "Lv.%d  %d/%d" % [_run_state.level, _run_state.exp, req_xp]
+		_set_label_text(xp_label, "Lv.%d  %d/%d" % [_run_state.level, _run_state.exp, req_xp])
 
 		var total_sec: int = maxi(int(floorf(_run_state.elapsed_sec)), 0)
 		var minutes: int = total_sec / 60
 		var seconds: int = total_sec % 60
-		timer_label.text = "%02d:%02d" % [minutes, seconds]
-		coin_count_label.text = "×%d" % _run_state.gold
+		_set_label_text(timer_label, "%02d:%02d" % [minutes, seconds])
+		_set_label_text(coin_count_label, "×%d" % _run_state.gold)
 		if _voucher_label != null:
 			var v_cnt: int = _run_state.black_market_free_vouchers
 			_voucher_label.visible = v_cnt > 0
 			if v_cnt > 0:
-				_voucher_label.text = "  🎫×%d" % v_cnt
+				_set_label_text(_voucher_label, "  🎫×%d" % v_cnt)
 
 	if _level_up_manager != null:
-		total_exp_label.text = "经验存量 %d" % _level_up_manager.total_xp_earned
-		orb_count_label.text = "×%d" % _level_up_manager.orbs_collected
+		_set_label_text(total_exp_label, "经验存量 %d" % _level_up_manager.total_xp_earned)
+		_set_label_text(orb_count_label, "×%d" % _level_up_manager.orbs_collected)
 
 	_refresh_skill_slot_states()
 	_refresh_ult_and_synergies()
 	_refresh_auto_skill_cd_strip()
 	_refresh_stage_and_boss_bars()
-	pause_button.text = "▶" if TimeManager.is_paused() else "II"
+	var pause_txt: String = "▶" if TimeManager.is_paused() else "II"
+	if pause_button.text != pause_txt:
+		pause_button.text = pause_txt
 	bars_canvas.queue_redraw()
 
 ## 返回当前顶排渲染的武器图标数量（供测试校验）。
@@ -1434,7 +1452,10 @@ func _refresh_stage_and_boss_bars() -> void:
 				t_col = Color(1.0, 0.60, 0.20, 1.0)
 			_stage_threat_label.add_theme_color_override(&"font_color", t_col)
 		if _stage_canvas != null:
-			_stage_canvas.queue_redraw()
+			var cur_prog: float = 1.0 if _wave_director.is_endless_mode() else _wave_director.get_stage_progress()
+			if _wave_director.is_endless_mode() or absf(cur_prog - _last_stage_progress_drawn) >= 0.0015:
+				_last_stage_progress_drawn = cur_prog
+				_stage_canvas.queue_redraw()
 
 	# 刷新狂热时间（Fever Time）热度条与屏幕霓虹边缘
 	if _fever_panel != null and _fever_system != null and is_instance_valid(_fever_system):
@@ -1442,15 +1463,18 @@ func _refresh_stage_and_boss_bars() -> void:
 		var is_fev: bool = _fever_system.is_fever_active
 		if _fever_label != null:
 			if is_fev:
-				_fever_label.text = "⚡ FEVER TIME! %.1fs · CD-25%% 金币×2" % _fever_system.fever_remaining_sec
+				_set_label_text(_fever_label, "⚡ FEVER TIME! %.1fs · CD-25%% 金币×2" % _fever_system.fever_remaining_sec)
 				_fever_label.add_theme_color_override(&"font_color", Color(1.0, 0.94, 0.28, 1.0))
 			else:
-				_fever_label.text = "🔥 FEVER 热度  %d%%" % int(roundf(_fever_system.get_meter_ratio() * 100.0))
+				_set_label_text(_fever_label, "🔥 FEVER 热度  %d%%" % int(roundf(_fever_system.get_meter_ratio() * 100.0)))
 				_fever_label.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.42, 0.96))
 		if _fever_panel_style != null:
 			_fever_panel_style.border_color = Color(1.0, 0.22, 0.72, 1.0) if is_fev else Color(1.0, 0.56, 0.18, 0.85)
 		if _fever_canvas != null:
-			_fever_canvas.queue_redraw()
+			var cur_fev_r: float = _fever_system.get_meter_ratio()
+			if is_fev or absf(cur_fev_r - _last_fever_ratio_drawn) >= 0.004:
+				_last_fever_ratio_drawn = cur_fev_r
+				_fever_canvas.queue_redraw()
 		if _fever_border_canvas != null:
 			_fever_border_canvas.visible = is_fev
 			if is_fev:

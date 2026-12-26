@@ -26,6 +26,15 @@ enum WallArchetype {
 }
 
 static var _active_walls: Array[StageWallObstacle] = []
+static var _cached_walls: Array[StageWallObstacle] = []
+static var _wall_bounds: PackedFloat32Array = PackedFloat32Array()
+static var _wall_count: int = 0
+static var _union_min_x: float = 0.0
+static var _union_min_y: float = 0.0
+static var _union_max_x: float = 0.0
+static var _union_max_y: float = 0.0
+static var _wall_cache_dirty: bool = true
+static var _wall_cache_frame: int = -1
 
 @export var wall_size: Vector2 = Vector2(200.0, 48.0)
 @export var stage_id: RunConfig.StageId = RunConfig.StageId.STAGE1_CYBER_OFFICE
@@ -42,13 +51,20 @@ func _init() -> void:
 	z_index = WALL_Z_INDEX
 
 func _enter_tree() -> void:
+	set_notify_transform(true)
 	if not is_in_group(WALL_GROUP):
 		add_to_group(WALL_GROUP)
 	if not _active_walls.has(self):
 		_active_walls.append(self)
+	_wall_cache_dirty = true
 
 func _exit_tree() -> void:
 	_active_walls.erase(self)
+	_wall_cache_dirty = true
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		_wall_cache_dirty = true
 
 func _ready() -> void:
 	collision_layer = LAYER_ENVIRONMENT
@@ -57,6 +73,7 @@ func _ready() -> void:
 	_seed_offset = fposmod(absf(position.x * 0.013 + position.y * 0.017), TAU)
 	_ensure_collision_shape()
 	set_process(stage_id == RunConfig.StageId.STAGE2_SERVER_ROOM)
+	_wall_cache_dirty = true
 	queue_redraw()
 
 ## 配置墙体尺寸、所属关卡主题与建筑形态并同步碰撞体与渲染。
@@ -71,6 +88,7 @@ func configure(
 	_seed_offset = fposmod(absf(position.x * 0.013 + position.y * 0.017), TAU)
 	_ensure_collision_shape()
 	set_process(stage_id == RunConfig.StageId.STAGE2_SERVER_ROOM)
+	_wall_cache_dirty = true
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -218,53 +236,159 @@ static func get_stage_wall_specs(p_stage: RunConfig.StageId) -> Array[Dictionary
 			})
 	return specs
 
-## 返回当前场景中全部活跃有效的墙体障碍物列表。
-static func get_active_walls() -> Array[StageWallObstacle]:
-	var valid: Array[StageWallObstacle] = []
-	var dirty: bool = false
+## 返回当前场景中是否存在活跃有效墙体（零分配快速检查）。
+static func has_active_walls() -> bool:
+	_ensure_wall_cache()
+	return _wall_count > 0
+
+## 每物理帧至多重建一次紧凑扁平 AABB 缓存（[x0, y0, x1, y1]）与全局联合包围盒，消除 150 怪潮下的重复节点有效性检查。
+static func _ensure_wall_cache() -> void:
+	var cur_frame: int = Engine.get_physics_frames()
+	if not _wall_cache_dirty and _wall_cache_frame == cur_frame:
+		return
+	_wall_cache_dirty = false
+	_wall_cache_frame = cur_frame
+	_cached_walls.clear()
+	var valid_count: int = 0
+	var need_prune: bool = false
 	for w: StageWallObstacle in _active_walls:
 		if w != null and is_instance_valid(w) and w.is_inside_tree() and not w.is_queued_for_deletion():
-			valid.append(w)
+			_cached_walls.append(w)
+			valid_count += 1
 		else:
-			dirty = true
-	if dirty:
-		_active_walls = valid.duplicate()
-	return valid
+			need_prune = true
+	if need_prune:
+		_active_walls = _cached_walls.duplicate()
+	_wall_count = valid_count
+	_wall_bounds.resize(valid_count * 4)
+	if valid_count == 0:
+		_union_min_x = 0.0
+		_union_min_y = 0.0
+		_union_max_x = 0.0
+		_union_max_y = 0.0
+		return
+	var umin_x: float = INF
+	var umin_y: float = INF
+	var umax_x: float = -INF
+	var umax_y: float = -INF
+	for i: int in range(valid_count):
+		var w: StageWallObstacle = _cached_walls[i]
+		var c: Vector2 = w.global_position
+		var hx: float = w.wall_size.x * 0.5
+		var hy: float = w.wall_size.y * 0.5
+		var x0: float = c.x - hx
+		var y0: float = c.y - hy
+		var x1: float = c.x + hx
+		var y1: float = c.y + hy
+		var base: int = i * 4
+		_wall_bounds[base] = x0
+		_wall_bounds[base + 1] = y0
+		_wall_bounds[base + 2] = x1
+		_wall_bounds[base + 3] = y1
+		if x0 < umin_x:
+			umin_x = x0
+		if y0 < umin_y:
+			umin_y = y0
+		if x1 > umax_x:
+			umax_x = x1
+		if y1 > umax_y:
+			umax_y = y1
+	_union_min_x = umin_x
+	_union_min_y = umin_y
+	_union_max_x = umax_x
+	_union_max_y = umax_y
+
+## 返回当前场景中全部活跃有效的墙体障碍物列表。
+static func get_active_walls() -> Array[StageWallObstacle]:
+	_wall_cache_dirty = true
+	_ensure_wall_cache()
+	return _cached_walls.duplicate()
 
 ## 清空静态活跃墙体缓存（场景重置或退出时调用）。
 static func clear_active_walls() -> void:
 	_active_walls.clear()
+	_cached_walls.clear()
+	_wall_bounds.resize(0)
+	_wall_count = 0
+	_wall_cache_dirty = true
+	_wall_cache_frame = -1
+
+## 单遍快速检测实体从 pos_a 移动到 pos_b（带外扩半径 margin）的包围盒是否接近任意墙体，用于 EnemyBase 快速内区位移判定。
+static func is_motion_near_any_wall(pos_a: Vector2, pos_b: Vector2, margin: float) -> bool:
+	_ensure_wall_cache()
+	if _wall_count == 0:
+		return false
+	var pad: float = maxf(margin, 0.0)
+	var min_x: float = minf(pos_a.x, pos_b.x) - pad
+	var max_x: float = maxf(pos_a.x, pos_b.x) + pad
+	if max_x < _union_min_x or min_x > _union_max_x:
+		return false
+	var min_y: float = minf(pos_a.y, pos_b.y) - pad
+	var max_y: float = maxf(pos_a.y, pos_b.y) + pad
+	if max_y < _union_min_y or min_y > _union_max_y:
+		return false
+	for i: int in range(_wall_count):
+		var base: int = i * 4
+		if max_x >= _wall_bounds[base] and min_x <= _wall_bounds[base + 2] and max_y >= _wall_bounds[base + 1] and min_y <= _wall_bounds[base + 3]:
+			return true
+	return false
 
 ## 判断指定世界坐标（含圆形安全外扩半径 margin）是否与任一不可通行墙体发生重叠。
 static func is_point_blocked_by_wall(pos: Vector2, margin: float = 0.0) -> bool:
+	_ensure_wall_cache()
+	if _wall_count == 0:
+		return false
 	var pad: float = maxf(margin, 0.0)
+	var px: float = pos.x
+	var py: float = pos.y
+	if px + pad < _union_min_x or px - pad > _union_max_x or py + pad < _union_min_y or py - pad > _union_max_y:
+		return false
 	var pad_sq: float = pad * pad
-	for w: StageWallObstacle in _active_walls:
-		if w == null or not is_instance_valid(w) or not w.is_inside_tree() or w.is_queued_for_deletion():
+	for i: int in range(_wall_count):
+		var base: int = i * 4
+		var x0: float = _wall_bounds[base]
+		var y0: float = _wall_bounds[base + 1]
+		var x1: float = _wall_bounds[base + 2]
+		var y1: float = _wall_bounds[base + 3]
+		if px + pad < x0 or px - pad > x1 or py + pad < y0 or py - pad > y1:
 			continue
-		var rect: Rect2 = w.get_world_rect()
 		if pad <= _EPSILON:
-			if rect.has_point(pos):
+			if px >= x0 and px <= x1 and py >= y0 and py <= y1:
 				return true
 		else:
-			var closest: Vector2 = Vector2(
-				clampf(pos.x, rect.position.x, rect.end.x),
-				clampf(pos.y, rect.position.y, rect.end.y)
-			)
-			if closest.distance_squared_to(pos) < pad_sq:
+			var cx: float = clampf(px, x0, x1)
+			var cy: float = clampf(py, y0, y1)
+			var dx: float = px - cx
+			var dy: float = py - cy
+			if dx * dx + dy * dy < pad_sq:
 				return true
 	return false
 
 ## 线段-墙体相交检测（梁-巴斯基 slab 算法）：若命中返回首个碰撞世界坐标，未命中返回 Vector2.INF。
 static func get_segment_hit_point(seg_start: Vector2, seg_end: Vector2, margin: float = 0.0) -> Vector2:
+	_ensure_wall_cache()
+	if _wall_count == 0:
+		return Vector2.INF
 	var pad: float = maxf(margin, 0.0)
+	var smin_x: float = minf(seg_start.x, seg_end.x) - pad
+	var smax_x: float = maxf(seg_start.x, seg_end.x) + pad
+	if smax_x < _union_min_x or smin_x > _union_max_x:
+		return Vector2.INF
+	var smin_y: float = minf(seg_start.y, seg_end.y) - pad
+	var smax_y: float = maxf(seg_start.y, seg_end.y) + pad
+	if smax_y < _union_min_y or smin_y > _union_max_y:
+		return Vector2.INF
 	var seg_vec: Vector2 = seg_end - seg_start
 	var best_t: float = 2.0
-	for w: StageWallObstacle in _active_walls:
-		if w == null or not is_instance_valid(w) or not w.is_inside_tree() or w.is_queued_for_deletion():
+	for i: int in range(_wall_count):
+		var base: int = i * 4
+		var x0: float = _wall_bounds[base] - pad
+		var y0: float = _wall_bounds[base + 1] - pad
+		var x1: float = _wall_bounds[base + 2] + pad
+		var y1: float = _wall_bounds[base + 3] + pad
+		if smax_x < x0 or smin_x > x1 or smax_y < y0 or smin_y > y1:
 			continue
-		var rect: Rect2 = w.get_world_rect().grow(pad)
-		var t_hit: float = _ray_aabb_first_hit_t(seg_start, seg_vec, rect)
+		var t_hit: float = _ray_bounds_first_hit_t(seg_start.x, seg_start.y, seg_vec.x, seg_vec.y, x0, y0, x1, y1)
 		if t_hit >= 0.0 and t_hit <= 1.0 and t_hit < best_t:
 			best_t = t_hit
 	if best_t <= 1.0:
@@ -277,39 +401,48 @@ static func does_segment_hit_wall(seg_start: Vector2, seg_end: Vector2, margin: 
 
 ## 将与墙体重叠的圆形实体平滑推出至最近的合法外部边缘（防止击退/传送/瞬移穿墙卡死）。
 static func resolve_circle_collision(pos: Vector2, radius: float) -> Vector2:
+	_ensure_wall_cache()
+	if _wall_count == 0:
+		return pos
 	var resolved: Vector2 = pos
 	var r: float = maxf(radius, 1.0)
+	var r_sq: float = r * r
 	for _pass: int in range(2):
 		var moved: bool = false
-		for w: StageWallObstacle in _active_walls:
-			if w == null or not is_instance_valid(w) or not w.is_inside_tree() or w.is_queued_for_deletion():
+		for i: int in range(_wall_count):
+			var base: int = i * 4
+			var x0: float = _wall_bounds[base]
+			var y0: float = _wall_bounds[base + 1]
+			var x1: float = _wall_bounds[base + 2]
+			var y1: float = _wall_bounds[base + 3]
+			if resolved.x + r < x0 or resolved.x - r > x1 or resolved.y + r < y0 or resolved.y - r > y1:
 				continue
-			var rect: Rect2 = w.get_world_rect()
-			var closest: Vector2 = Vector2(
-				clampf(resolved.x, rect.position.x, rect.end.x),
-				clampf(resolved.y, rect.position.y, rect.end.y)
-			)
-			var diff: Vector2 = resolved - closest
-			var dist_sq: float = diff.length_squared()
-			if dist_sq < r * r:
+			var cx: float = clampf(resolved.x, x0, x1)
+			var cy: float = clampf(resolved.y, y0, y1)
+			var dx: float = resolved.x - cx
+			var dy: float = resolved.y - cy
+			var dist_sq: float = dx * dx + dy * dy
+			if dist_sq < r_sq:
 				if dist_sq > _EPSILON:
 					var dist: float = sqrt(dist_sq)
-					resolved += (diff / dist) * (r - dist + 0.5)
+					var push: float = (r - dist + 0.5) / dist
+					resolved.x += dx * push
+					resolved.y += dy * push
 				else:
 					# 圆心落在矩形内部：向距离最近的 4 条边之一推出
-					var dl: float = absf(resolved.x - rect.position.x)
-					var dr: float = absf(rect.end.x - resolved.x)
-					var dt_edge: float = absf(resolved.y - rect.position.y)
-					var db: float = absf(rect.end.y - resolved.y)
+					var dl: float = absf(resolved.x - x0)
+					var dr: float = absf(x1 - resolved.x)
+					var dt_edge: float = absf(resolved.y - y0)
+					var db: float = absf(y1 - resolved.y)
 					var min_d: float = minf(minf(dl, dr), minf(dt_edge, db))
 					if min_d == dl:
-						resolved.x = rect.position.x - r - 0.5
+						resolved.x = x0 - r - 0.5
 					elif min_d == dr:
-						resolved.x = rect.end.x + r + 0.5
+						resolved.x = x1 + r + 0.5
 					elif min_d == dt_edge:
-						resolved.y = rect.position.y - r - 0.5
+						resolved.y = y0 - r - 0.5
 					else:
-						resolved.y = rect.end.y + r + 0.5
+						resolved.y = y1 + r + 0.5
 				moved = true
 		if not moved:
 			break
@@ -325,26 +458,48 @@ static func compute_wall_avoidance_steering(
 	if desired_dir.length_squared() <= _EPSILON:
 		return Vector2.ZERO
 	var dir: Vector2 = desired_dir.normalized()
+	_ensure_wall_cache()
+	if _wall_count == 0:
+		return dir
 	var look_dist: float = maxf(radius, 12.0) + 34.0
-	var probe_end: Vector2 = pos + dir * look_dist
-	var blocking_wall: StageWallObstacle = null
-	var best_t: float = 2.0
 	var r_pad: float = maxf(radius, 10.0) + 4.0
-	for w: StageWallObstacle in _active_walls:
-		if w == null or not is_instance_valid(w) or not w.is_inside_tree() or w.is_queued_for_deletion():
+	var seg_dx: float = dir.x * look_dist
+	var seg_dy: float = dir.y * look_dist
+	var end_x: float = pos.x + seg_dx
+	var end_y: float = pos.y + seg_dy
+	var smin_x: float = minf(pos.x, end_x) - r_pad
+	var smax_x: float = maxf(pos.x, end_x) + r_pad
+	if smax_x < _union_min_x or smin_x > _union_max_x:
+		return dir
+	var smin_y: float = minf(pos.y, end_y) - r_pad
+	var smax_y: float = maxf(pos.y, end_y) + r_pad
+	if smax_y < _union_min_y or smin_y > _union_max_y:
+		return dir
+	var blocking_idx: int = -1
+	var best_t: float = 2.0
+	for i: int in range(_wall_count):
+		var base: int = i * 4
+		var x0: float = _wall_bounds[base] - r_pad
+		var y0: float = _wall_bounds[base + 1] - r_pad
+		var x1: float = _wall_bounds[base + 2] + r_pad
+		var y1: float = _wall_bounds[base + 3] + r_pad
+		if smax_x < x0 or smin_x > x1 or smax_y < y0 or smin_y > y1:
 			continue
-		var rect: Rect2 = w.get_world_rect().grow(r_pad)
-		var t_hit: float = _ray_aabb_first_hit_t(pos, probe_end - pos, rect)
+		var t_hit: float = _ray_bounds_first_hit_t(pos.x, pos.y, seg_dx, seg_dy, x0, y0, x1, y1)
 		if t_hit >= 0.0 and t_hit <= 1.0 and t_hit < best_t:
 			best_t = t_hit
-			blocking_wall = w
-	if blocking_wall == null:
+			blocking_idx = i
+	if blocking_idx < 0:
 		return dir
 
-	var wrect: Rect2 = blocking_wall.get_world_rect()
+	var b: int = blocking_idx * 4
+	var bx0: float = _wall_bounds[b]
+	var by0: float = _wall_bounds[b + 1]
+	var bx1: float = _wall_bounds[b + 2]
+	var by1: float = _wall_bounds[b + 3]
 	var closest: Vector2 = Vector2(
-		clampf(pos.x, wrect.position.x, wrect.end.x),
-		clampf(pos.y, wrect.position.y, wrect.end.y)
+		clampf(pos.x, bx0, bx1),
+		clampf(pos.y, by0, by1)
 	)
 	var normal: Vector2 = pos - closest
 	if normal.length_squared() <= _EPSILON:
@@ -355,7 +510,7 @@ static func compute_wall_avoidance_steering(
 	# 沿墙面切线方向选择距离更短、更易绕过墙角的一侧
 	var tang_a: Vector2 = Vector2(-normal.y, normal.x)
 	var tang_b: Vector2 = Vector2(normal.y, -normal.x)
-	var center: Vector2 = wrect.get_center()
+	var center: Vector2 = Vector2((bx0 + bx1) * 0.5, (by0 + by1) * 0.5)
 	var to_self: Vector2 = pos - center
 	var dot_a: float = dir.dot(tang_a)
 	var dot_b: float = dir.dot(tang_b)
@@ -372,6 +527,54 @@ static func compute_wall_avoidance_steering(
 
 	var blended: Vector2 = (chosen_tangent * 0.88 + normal * 0.14 + dir * 0.18).normalized()
 	return blended if blended.length_squared() > _EPSILON else chosen_tangent
+
+static func _ray_bounds_first_hit_t(
+	ox: float,
+	oy: float,
+	dx: float,
+	dy: float,
+	x0: float,
+	y0: float,
+	x1: float,
+	y1: float
+) -> float:
+	var t_min: float = 0.0
+	var t_max: float = 1.0
+	if absf(dx) <= _EPSILON:
+		if ox < x0 or ox > x1:
+			return -1.0
+	else:
+		var inv_x: float = 1.0 / dx
+		var tx1: float = (x0 - ox) * inv_x
+		var tx2: float = (x1 - ox) * inv_x
+		if tx1 > tx2:
+			var tmp_x: float = tx1
+			tx1 = tx2
+			tx2 = tmp_x
+		if tx1 > t_min:
+			t_min = tx1
+		if tx2 < t_max:
+			t_max = tx2
+		if t_min > t_max:
+			return -1.0
+	if absf(dy) <= _EPSILON:
+		if oy < y0 or oy > y1:
+			return -1.0
+	else:
+		var inv_y: float = 1.0 / dy
+		var ty1: float = (y0 - oy) * inv_y
+		var ty2: float = (y1 - oy) * inv_y
+		if ty1 > ty2:
+			var tmp_y: float = ty1
+			ty1 = ty2
+			ty2 = tmp_y
+		if ty1 > t_min:
+			t_min = ty1
+		if ty2 < t_max:
+			t_max = ty2
+		if t_min > t_max:
+			return -1.0
+	return t_min
 
 ## 在竞技场合法范围内就近查找一个不与任何墙体重叠的开阔世界坐标（保证生成物永不卡墙）。
 static func find_safe_open_position(

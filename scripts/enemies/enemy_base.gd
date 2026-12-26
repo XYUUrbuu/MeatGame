@@ -106,12 +106,19 @@ var _bypass_boss_armor_once: bool = false
 
 var _target: Node2D = null
 var _flash_material: ShaderMaterial = null
+var _keep_material_always: bool = false
+var _active_flash_mix: float = 0.0
+var _active_tint_mix: float = 0.0
+var _base_body_modulate: Color = Color.WHITE
 var _squash_scale: Vector2 = Vector2.ONE
 var _base_sprite_offset: Vector2 = Vector2(0.0, -8.0)
 var _sprite_base_scale: float = 0.5
 var _walk_wobble_phase: float = 0.0
 var _cached_separation: Vector2 = Vector2.ZERO
 var _separation_tick: int = 0
+var _wall_steer_tick: int = 0
+var _hp_redraw_cooldown: float = 0.0
+var _hp_bar_last_ratio: float = 1.0
 var _new_year_scarf_overlay: Node2D = null
 var _new_year_scarf_visible: bool = false
 
@@ -153,9 +160,55 @@ func is_alive() -> bool:
 func get_hit_radius_px() -> float:
 	return hit_radius_px
 
-## 返回独立实例化的 2.5px 外描边 + 受击闪白 ShaderMaterial（供 VFXManager 调用）。
+## 返回独立实例化的外描边 + 受击闪白 ShaderMaterial（供 VFXManager 调用）。
 func get_hit_flash_material() -> ShaderMaterial:
 	return _flash_material
+
+## 更新受击闪白权重并按需挂载/卸载精灵 ShaderMaterial（常态普通怪卸载材质以合批渲染，受击瞬间自动挂上）。
+func set_flash_mix_visual(mix_amount: float) -> void:
+	var clamped: float = clampf(mix_amount, 0.0, 1.0)
+	_active_flash_mix = clamped
+	if _flash_material != null:
+		_flash_material.set_shader_parameter(&"flash_mix", clamped)
+	_sync_body_material_attachment()
+
+## 更新蓄力/预警变色权重：Boss/精英走独立 ShaderMaterial，普通怪直接走零合批破坏的 body_sprite.modulate（支持 HDR 发光且 100% 保持 2D 精灵合批）。
+func set_tint_overlay(tint_color: Color, mix_amount: float) -> void:
+	var clamped: float = clampf(mix_amount, 0.0, 1.0)
+	if clamped <= 0.001 and _active_tint_mix <= 0.001:
+		return
+	_active_tint_mix = clamped
+	if _keep_material_always:
+		if _flash_material != null:
+			if clamped > 0.001:
+				_flash_material.set_shader_parameter(&"tint_color", tint_color)
+			_flash_material.set_shader_parameter(&"tint_mix", clamped)
+		_sync_body_material_attachment()
+	elif body_sprite != null:
+		body_sprite.modulate = _base_body_modulate.lerp(tint_color, clamped) if clamped > 0.001 else _base_body_modulate
+
+## 清除蓄力/预警变色覆盖层（若本就为 0 则 O(1) 空操作）。
+func clear_tint_overlay() -> void:
+	if _active_tint_mix <= 0.001:
+		return
+	_active_tint_mix = 0.0
+	if _keep_material_always:
+		if _flash_material != null:
+			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
+		_sync_body_material_attachment()
+	elif body_sprite != null:
+		body_sprite.modulate = _base_body_modulate
+
+func _sync_body_material_attachment() -> void:
+	if body_sprite == null:
+		return
+	var need_mat: bool = _keep_material_always or _active_flash_mix > 0.001
+	if need_mat:
+		if body_sprite.material != _flash_material:
+			body_sprite.material = _flash_material
+	else:
+		if body_sprite.material != null:
+			body_sprite.material = null
 
 ## 设置外部临时移速倍率（例如领域减速 0.50，离开领域或领域结束时恢复 1.0）。
 func set_external_speed_multiplier(mult: float) -> void:
@@ -326,7 +379,12 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 			if sid == &"W01" or sid == &"W01_EVO" or sid == &"S04_HUPOWANG" or sid == &"graze_reflect":
 				stag_mult = 0.56 if is_boss_enemy else 0.72
 		add_stagger_damage(minf(eff_amount * stag_mult, 36.0 if is_boss_enemy else 46.0))
-	queue_redraw()
+	var new_hp_ratio: float = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	var first_dmg: bool = _hp_bar_last_ratio >= 0.999 and new_hp_ratio < 0.999
+	if is_boss_enemy or current_hp <= _EPSILON or first_dmg or (_hp_redraw_cooldown <= 0.0 and absf(new_hp_ratio - _hp_bar_last_ratio) >= 0.025):
+		_hp_bar_last_ratio = new_hp_ratio
+		_hp_redraw_cooldown = 0.08
+		queue_redraw()
 	if current_hp <= _EPSILON:
 		current_hp = 0.0
 		is_dead = true
@@ -399,13 +457,20 @@ func reset_for_pool(data: EnemyData = null) -> void:
 	_squash_scale = Vector2.ONE
 	_cached_separation = Vector2.ZERO
 	_separation_tick = 0
+	_wall_steer_tick = 0
+	_hp_redraw_cooldown = 0.0
+	_hp_bar_last_ratio = 1.0
+	_active_flash_mix = 0.0
+	_active_tint_mix = 0.0
+	_base_body_modulate = Color.WHITE
 	rotation = 0.0
 	scale = Vector2.ONE
 	modulate = Color.WHITE
 	_apply_enemy_data()
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"tint_mix", 0.0)
-		_flash_material.set_shader_parameter(&"flash_amount", 0.0)
+		_flash_material.set_shader_parameter(&"flash_mix", 0.0)
+	_sync_body_material_attachment()
 	if body_sprite != null:
 		body_sprite.rotation = 0.0
 		body_sprite.flip_h = false
@@ -439,6 +504,10 @@ static func get_all_alive_enemies(tree: SceneTree) -> Array[EnemyBase]:
 		if eb != null and is_instance_valid(eb) and eb.is_alive():
 			result.append(eb)
 	return result
+
+## 返回共享空间哈希最近一次重建统计的存活敌人数（零遍历 O(1)，供 VFXManager 自适应怪潮降载）。
+static func get_live_count_cached() -> int:
+	return _spatial_live_count
 
 ## 强制清空共享空间哈希缓存（用于场景重置与测试隔离）。
 static func clear_spatial_grid_cache() -> void:
@@ -612,6 +681,8 @@ func step_ai(
 	var dt: float = maxf(entity_delta, 0.0)
 	if is_dead or dt <= 0.0:
 		return
+	if _hp_redraw_cooldown > 0.0:
+		_hp_redraw_cooldown = maxf(_hp_redraw_cooldown - dt, 0.0)
 	if _vulnerable_timer > 0.0:
 		_vulnerable_timer = maxf(_vulnerable_timer - dt, 0.0)
 		if _vulnerable_timer <= _EPSILON:
@@ -660,18 +731,21 @@ func step_ai(
 			body_sprite.flip_h = lure_dir.x < 0.0
 	else:
 		_update_behavior(dt, separation)
-		if ai_velocity.length_squared() > 25.0:
-			var speed_mag: float = ai_velocity.length()
-			var desired_dir: Vector2 = ai_velocity / speed_mag
-			var prefer_sgn: float = 1.0 if ((get_instance_id() & 1) == 0) else -1.0
-			var steered_dir: Vector2 = StageWallObstacle.compute_wall_avoidance_steering(
-				global_position,
-				desired_dir,
-				hit_radius_px,
-				prefer_sgn
-			)
-			if steered_dir.length_squared() > _EPSILON and steered_dir.dot(desired_dir) < 0.995:
-				ai_velocity = ai_velocity.move_toward(steered_dir * speed_mag, maxf(move_speed, speed_mag) * 10.0 * dt)
+		if ai_velocity.length_squared() > 25.0 and StageWallObstacle.has_active_walls():
+			_wall_steer_tick += 1
+			var check_wall_now: bool = is_boss_enemy or _spatial_live_count <= 36 or (((_wall_steer_tick + (get_instance_id() & 1)) & 1) == 0)
+			if check_wall_now:
+				var speed_mag: float = ai_velocity.length()
+				var desired_dir: Vector2 = ai_velocity / speed_mag
+				var prefer_sgn: float = 1.0 if ((get_instance_id() & 1) == 0) else -1.0
+				var steered_dir: Vector2 = StageWallObstacle.compute_wall_avoidance_steering(
+					global_position,
+					desired_dir,
+					hit_radius_px,
+					prefer_sgn
+				)
+				if steered_dir.length_squared() > _EPSILON and steered_dir.dot(desired_dir) < 0.995:
+					ai_velocity = ai_velocity.move_toward(steered_dir * speed_mag, maxf(move_speed, speed_mag) * 10.0 * dt)
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, _KNOCKBACK_DECAY * dt)
 	_integrate_motion((ai_velocity * get_effective_speed_multiplier() + knockback_velocity), dt, physics_base_delta)
 
@@ -812,7 +886,7 @@ func _setup_visual_slot() -> void:
 	if body_sprite == null:
 		return
 	_flash_material = PlaceholderArt.create_outlined_flash_material()
-	body_sprite.material = _flash_material
+	_keep_material_always = is_boss_enemy or (enemy_data != null and enemy_data.is_elite)
 	body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	body_sprite.texture = PlaceholderArt.load_slot_or_fallback(
 		custom_sprite_texture,
@@ -825,7 +899,9 @@ func _setup_visual_slot() -> void:
 		var target_px: float = 96.0 if (enemy_data != null and enemy_data.is_elite) or hit_radius_px >= 30.0 else 64.0
 		_sprite_base_scale = clampf(target_px / float(tex_w), 0.10, 1.5)
 		if _flash_material != null and tex_w >= 256:
-			_flash_material.set_shader_parameter(&"outline_width", 1.8)
+			# 256px+ 高清 Q 版贴图本身已自带粗黑墨线，普通怪免去 8 方向实时着色器描边采样，受击闪白仅 1 次纹理采样
+			_flash_material.set_shader_parameter(&"outline_width", 1.8 if _keep_material_always else 0.0)
+	_sync_body_material_attachment()
 	body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	refresh_new_year_scarf()
 
@@ -842,11 +918,7 @@ func _integrate_motion(total_velocity: Vector2, entity_delta: float, physics_bas
 		return
 	var next_pos: Vector2 = position + displacement
 	var probe_margin: float = hit_radius_px + 24.0
-	var near_interior_wall: bool = (
-		StageWallObstacle.is_point_blocked_by_wall(next_pos, probe_margin)
-		or StageWallObstacle.is_point_blocked_by_wall(position, probe_margin)
-		or StageWallObstacle.does_segment_hit_wall(position, next_pos, hit_radius_px + 4.0)
-	)
+	var near_interior_wall: bool = StageWallObstacle.is_motion_near_any_wall(position, next_pos, probe_margin)
 	# 竞技场开阔内区远离边界墙与障碍墙时直接积分位移，避免 150 只怪同帧执行 PhysicsServer2D move_and_slide 扫掠造成卡顿
 	if not near_interior_wall and absf(next_pos.x) < _INTERIOR_FAST_MOVE_LIMIT_PX and absf(next_pos.y) < _INTERIOR_FAST_MOVE_LIMIT_PX:
 		position = next_pos

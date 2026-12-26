@@ -116,16 +116,13 @@ func _check_beam_hit() -> void:
 func _update_visuals(_dt: float) -> void:
 	if body_sprite == null:
 		return
-	if _flash_material != null:
-		if state == BehaviorState.TELEGRAPH:
-			var pulse: float = 0.5 + 0.5 * sin(_hover_phase * 3.2)
-			_flash_material.set_shader_parameter(&"tint_color", Color(2.25, 0.20, 0.62, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.22, 0.72, pulse))
-		elif state == BehaviorState.FIRING:
-			_flash_material.set_shader_parameter(&"tint_color", Color(2.35, 0.30, 0.92, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", 0.55)
-		else:
-			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
+	if state == BehaviorState.TELEGRAPH:
+		var pulse: float = 0.5 + 0.5 * sin(_hover_phase * 3.2)
+		set_tint_overlay(Color(2.25, 0.20, 0.62, 1.0), lerpf(0.22, 0.72, pulse))
+	elif state == BehaviorState.FIRING:
+		set_tint_overlay(Color(2.35, 0.30, 0.92, 1.0), 0.55)
+	else:
+		clear_tint_overlay()
 	var bob: float = sin(_hover_phase) * 4.5
 	body_sprite.scale = _squash_scale * _sprite_base_scale
 	body_sprite.offset = _base_sprite_offset + Vector2(0.0, bob)

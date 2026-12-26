@@ -539,10 +539,11 @@ func _ensure_enemy_hazard_pool() -> void:
 	)
 
 func _update_turret(combat_delta: float) -> void:
-	var to_player: Vector2 = player.global_position - test_turret.global_position
-	if to_player.length_squared() > 0.01:
-		_turret_aim_angle = to_player.angle()
-		test_turret.queue_redraw()
+	if test_turret.visible:
+		var to_player: Vector2 = player.global_position - test_turret.global_position
+		if to_player.length_squared() > 0.01:
+			_turret_aim_angle = to_player.angle()
+			test_turret.queue_redraw()
 	if _fire_pattern == FirePattern.PAUSED:
 		return
 	_fire_cooldown -= combat_delta

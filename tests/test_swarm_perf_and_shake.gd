@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _run_case("Mass_AOE_Trauma_Cap_And_VFX_Throttle", _test_mass_aoe_trauma_and_vfx_throttle)
 	await _run_case("Camera_Shake_Setting_Persist_And_UI", _test_camera_shake_setting_persist)
 	await _run_case("XPOrb_Auto_Fusion_Threshold", _test_xp_orb_auto_fusion)
+	await _run_case("Enemy_Batching_Speedlines_And_WallCache", _test_enemy_batching_speedlines_and_wall_cache)
 
 	SaveManager.set_save_path(prev_save_path, true)
 	if FileAccess.file_exists(_TMP_SAVE_PATH):
@@ -249,4 +250,61 @@ func _test_xp_orb_auto_fusion() -> String:
 		return "64 颗远距经验球未触发自动融合降载（active=%d > 50）" % active_orbs
 	if preserved_xp != total_spawned_xp:
 		return "经验球自动融合后总经验值丢失（preserved=%d != spawned=%d）" % [preserved_xp, total_spawned_xp]
+	return ""
+
+func _test_enemy_batching_speedlines_and_wall_cache() -> String:
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var enemies_root: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd.enabled = false
+
+	# 1. 全屏速度线待机态必须隐藏，激活期间显示、衰减后重新隐藏
+	var sl_rect: CanvasItem = VFXManager.get_node_or_null("SpeedlinesLayer/SpeedlinesRect") as CanvasItem
+	if sl_rect == null:
+		await _dispose_node(arena)
+		return "VFXManager 缺少 SpeedlinesRect 节点"
+	if sl_rect.visible:
+		await _dispose_node(arena)
+		return "全屏速度线在未触发待机状态下应保持 visible=false，避免全屏着色器空跑"
+	VFXManager.flash_speedlines(0.16, 0.85)
+	if not sl_rect.visible:
+		await _dispose_node(arena)
+		return "调用 flash_speedlines 后 SpeedlinesRect 应立即变为 visible=true"
+	VFXManager.step_vfx(0.25)
+	if sl_rect.visible:
+		await _dispose_node(arena)
+		return "速度线淡出归零后 SpeedlinesRect 应重新隐藏"
+
+	# 2. 普通怪闲置态卸载独立 ShaderMaterial 以支持 2D 精灵合批，受击瞬间自动挂载，0.07s 后自动卸载
+	var slime: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	slime.position = Vector2(220.0, 0.0)
+	enemies_root.add_child(slime)
+	if slime.get_hit_flash_material() == null:
+		await _dispose_node(arena)
+		return "普通怪的 get_hit_flash_material() 必须保持非空"
+	if slime.body_sprite != null and slime.body_sprite.material != null:
+		await _dispose_node(arena)
+		return "普通怪闲置常态下 body_sprite.material 应为 null 以便 2D 合批渲染"
+	VFXManager.trigger_hit_flash(slime, VFXManager.HIT_FLASH_DURATION_SEC)
+	if slime.body_sprite != null and slime.body_sprite.material != slime.get_hit_flash_material():
+		await _dispose_node(arena)
+		return "普通怪受击闪白瞬间应自动挂上 _flash_material"
+	VFXManager.step_vfx(0.08)
+	if slime.body_sprite != null and slime.body_sprite.material != null:
+		await _dispose_node(arena)
+		return "普通怪 0.07s 闪白结束后应自动卸载材质回归合批态"
+
+	# 3. StageWallObstacle 紧凑 AABB 缓存快速判定一致性验证
+	var walls: Array[StageWallObstacle] = StageWallObstacle.get_active_walls()
+	if walls.is_empty():
+		await _dispose_node(arena)
+		return "第一关竞技场缺少活跃墙体用于验证缓存查询"
+	var w0: StageWallObstacle = walls[0]
+	var w_center: Vector2 = w0.get_world_rect().get_center()
+	var near_wall: bool = StageWallObstacle.is_motion_near_any_wall(w_center + Vector2(10.0, 0.0), w_center + Vector2(20.0, 0.0), 20.0)
+	var far_open: bool = StageWallObstacle.is_motion_near_any_wall(Vector2.ZERO, Vector2(10.0, 0.0), 20.0)
+	await _dispose_node(arena)
+	if not near_wall or far_open:
+		return "StageWallObstacle 紧凑缓存判定异常（near_wall=%s, far_open=%s）" % [str(near_wall), str(far_open)]
 	return ""

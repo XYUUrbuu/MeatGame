@@ -107,13 +107,11 @@ func _detonate_vortex_pulse() -> void:
 func _update_visuals(_dt: float) -> void:
 	if body_sprite == null:
 		return
-	if _flash_material != null:
-		if state == BehaviorState.VORTEX:
-			var ratio: float = 1.0 - clampf(_state_timer / VORTEX_DURATION_SEC, 0.0, 1.0)
-			_flash_material.set_shader_parameter(&"tint_color", Color(1.45, 0.32, 2.35, 1.0))
-			_flash_material.set_shader_parameter(&"tint_mix", lerpf(0.18, 0.72, ratio))
-		else:
-			_flash_material.set_shader_parameter(&"tint_mix", 0.0)
+	if state == BehaviorState.VORTEX:
+		var ratio: float = 1.0 - clampf(_state_timer / VORTEX_DURATION_SEC, 0.0, 1.0)
+		set_tint_overlay(Color(1.45, 0.32, 2.35, 1.0), lerpf(0.18, 0.72, ratio))
+	else:
+		clear_tint_overlay()
 	body_sprite.rotation = sin(_spin_phase * 0.4) * (0.28 if state == BehaviorState.VORTEX else 0.08)
 	body_sprite.scale = _squash_scale * _sprite_base_scale
 	body_sprite.offset = _base_sprite_offset

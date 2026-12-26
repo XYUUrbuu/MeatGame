@@ -5,9 +5,10 @@ extends Node2D
 ## 监听 EventBus.enemy_killed 在击杀位置留下低饱和暗红泼墨/果冻残渍/电路焦痕，
 ## 采用上限 140 块的环形缓存与平滑淡出机制，还原预览图战斗地面层次感且零性能泄漏。
 
-const MAX_DECALS: int = 140
+const MAX_DECALS: int = 85
 const HOLD_SEC: float = 18.0
 const FADE_SEC: float = 16.0
+const _FADE_REDRAW_INTERVAL_SEC: float = 0.10
 
 class _DecalEntry extends RefCounted:
 	var pos: Vector2 = Vector2.ZERO
@@ -17,6 +18,8 @@ class _DecalEntry extends RefCounted:
 
 var _entries: Array[_DecalEntry] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _fade_redraw_accum: float = 0.0
+var _pending_spawn_redraw: bool = false
 
 func _ready() -> void:
 	z_index = -30
@@ -36,16 +39,20 @@ func _process(delta: float) -> void:
 	var dt: float = TimeManager.get_combat_delta(real_delta)
 	if dt <= 0.0:
 		return
-	var dirty: bool = false
+	var fading_any: bool = false
+	var removed_any: bool = false
 	for i: int in range(_entries.size() - 1, -1, -1):
 		var e: _DecalEntry = _entries[i]
 		e.age += dt
 		if e.age >= HOLD_SEC:
-			dirty = true
+			fading_any = true
 		if e.age >= HOLD_SEC + FADE_SEC:
 			_entries.remove_at(i)
-			dirty = true
-	if dirty:
+			removed_any = true
+	_fade_redraw_accum += dt
+	if removed_any or _pending_spawn_redraw or (fading_any and _fade_redraw_accum >= _FADE_REDRAW_INTERVAL_SEC):
+		_fade_redraw_accum = 0.0
+		_pending_spawn_redraw = false
 		queue_redraw()
 
 ## 手动在世界坐标生成一块多点有机泼墨/焦痕留痕。
@@ -53,7 +60,7 @@ func spawn_splatter(world_pos: Vector2, base_color: Color, radius_px: float = 28
 	var entry: _DecalEntry = _DecalEntry.new()
 	entry.pos = world_pos
 	entry.color = base_color
-	var count: int = _rng.randi_range(4, 7)
+	var count: int = _rng.randi_range(3, 5)
 	entry.blobs.append(Vector3(0.0, 0.0, radius_px * _rng.randf_range(0.72, 1.05)))
 	for _i: int in range(count):
 		var ang: float = _rng.randf_range(0.0, TAU)
@@ -63,7 +70,7 @@ func spawn_splatter(world_pos: Vector2, base_color: Color, radius_px: float = 28
 	_entries.append(entry)
 	while _entries.size() > MAX_DECALS:
 		_entries.pop_front()
-	queue_redraw()
+	_pending_spawn_redraw = true
 
 ## 清空全部地面留痕（单局重开时调用）。
 func clear_all() -> void:
