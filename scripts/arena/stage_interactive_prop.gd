@@ -85,6 +85,10 @@ const WISH_ALTAR_ZONE_RADIUS_PX: float = 125.0
 const WISH_ALTAR_REQUIRED_SEC: float = 2.2
 const WISH_ALTAR_COOLDOWN_SEC: float = 18.0
 
+const ARRIVAL_DURATION_SEC: float = 0.55
+const DESPAWN_DURATION_SEC: float = 0.55
+const DEFAULT_DYNAMIC_LIFETIME_SEC: float = 55.0
+
 const _PROP_ART_PATHS: Dictionary = {
 	PropKind.COFFEE_BOMB: "res://assets/art/bld_s1_coffee_bomb.png",
 	PropKind.BOUNCE_PAD: "res://assets/art/bld_s1_bounce_pad.png",
@@ -129,6 +133,14 @@ var paired_portal: StageInteractiveProp = null
 var cooldown_remaining: float = 0.0
 var windup_remaining: float = 0.0
 var portal_accent: Color = Color(0.24, 0.94, 1.0, 1.0)
+var dynamic_lifecycle_enabled: bool = false
+var lifetime_remaining: float = -1.0
+var uses_remaining: int = -1
+
+var _arrival_elapsed: float = ARRIVAL_DURATION_SEC
+var _despawning: bool = false
+var _despawn_elapsed: float = 0.0
+var _waiting_lingering_despawn: bool = false
 
 var _player: PlayerController = null
 var _enemies_container: Node2D = null
@@ -237,7 +249,52 @@ func bind_arena_services(
 	_hazards_container = p_hazards_container
 
 func is_ready() -> bool:
-	return cooldown_remaining <= 0.001 and windup_remaining <= 0.001
+	return (not _despawning) and (not _waiting_lingering_despawn) and cooldown_remaining <= 0.001 and windup_remaining <= 0.001
+
+## 启用动态刷出生命周期（淡入缩放进场 + 超时自动轮换退场 + 使用后收尾退场）。
+func enable_dynamic_lifecycle(p_lifetime_sec: float = DEFAULT_DYNAMIC_LIFETIME_SEC, p_max_uses: int = 1) -> void:
+	dynamic_lifecycle_enabled = true
+	lifetime_remaining = maxf(p_lifetime_sec, 5.0)
+	uses_remaining = p_max_uses
+	_arrival_elapsed = 0.0
+	_despawning = false
+	_despawn_elapsed = 0.0
+	_waiting_lingering_despawn = false
+	scale = Vector2(0.38, 0.38)
+	modulate = Color(1.0, 1.0, 1.0, 0.0)
+	if is_inside_tree():
+		VFXManager.spawn_aura_pulse(global_position, 92.0, Color(portal_accent.r, portal_accent.g, portal_accent.b, 0.62), Color(0.95, 0.96, 1.0, 0.42), 0.42)
+
+## 查询当前建筑是否仍有未播完的派生特效（烟花火箭 / 沸汤结界 / 舞龙巡游 / 孔明灯 / 鼓浪 / 落币）。
+func has_active_lingering_effects() -> bool:
+	return (
+		(not _firework_rockets.is_empty())
+		or (not _falling_coins.is_empty())
+		or _hotpot_broth_timer > 0.001
+		or _drum_wave_queue > 0
+		or _dragon_timer > 0.001
+		or (not _rising_lanterns.is_empty())
+	)
+
+## 查询建筑是否已进入退场或收尾等待退场状态。
+func is_despawning() -> bool:
+	return _despawning or _waiting_lingering_despawn
+
+## 返回进场动画归一化进度（0.0 -> 1.0）。
+func get_arrival_progress() -> float:
+	return clampf(_arrival_elapsed / ARRIVAL_DURATION_SEC, 0.0, 1.0)
+
+## 触发平滑退场（若尚有持续派生特效则自动等待特效收尾后再淡出销毁）。
+func begin_despawn() -> void:
+	if _despawning:
+		return
+	if has_active_lingering_effects():
+		_waiting_lingering_despawn = true
+		modulate.a = minf(modulate.a, 0.42)
+	else:
+		_waiting_lingering_despawn = false
+		_despawning = true
+		_despawn_elapsed = 0.0
 
 func is_new_year_building() -> bool:
 	return (
@@ -286,7 +343,7 @@ func step_prop(combat_delta: float) -> bool:
 	_phase += dt * 4.5
 	var triggered_now: bool = false
 
-	# 持续推进建筑派生动态效果（即便主体进入冷却也能完整收尾）
+	# 持续推进建筑派生动态效果（即便主体进入冷却或退场也能完整收尾）
 	_tick_firework_rockets(dt)
 	_tick_falling_coins(dt)
 	_tick_hotpot_broth(dt)
@@ -296,10 +353,46 @@ func step_prop(combat_delta: float) -> bool:
 	if _overclock_arc_visual_timer > 0.0:
 		_overclock_arc_visual_timer = maxf(_overclock_arc_visual_timer - dt, 0.0)
 
+	# 1. 动态进场平滑淡入缩放
+	if _arrival_elapsed < ARRIVAL_DURATION_SEC:
+		_arrival_elapsed = minf(_arrival_elapsed + dt, ARRIVAL_DURATION_SEC)
+		var u: float = clampf(_arrival_elapsed / ARRIVAL_DURATION_SEC, 0.0, 1.0)
+		var inv_u: float = 1.0 - u
+		var s: float = lerpf(0.38, 1.0, 1.0 - inv_u * inv_u * inv_u) + sin(u * PI) * 0.06
+		scale = Vector2(s, s)
+		if not _despawning and not _waiting_lingering_despawn:
+			modulate = Color(1.0, 1.0, 1.0, clampf(u * 1.25, 0.0, 1.0))
+
+	# 2. 等待派生持续特效结束后的退场衔接
+	if _waiting_lingering_despawn:
+		_overclock_player_inside = false
+		_wish_player_inside = false
+		if not has_active_lingering_effects():
+			_waiting_lingering_despawn = false
+			_despawning = true
+			_despawn_elapsed = 0.0
+		queue_redraw()
+		return false
+
+	# 3. 平滑淡出缩容销毁
+	if _despawning:
+		_overclock_player_inside = false
+		_wish_player_inside = false
+		_despawn_elapsed += dt
+		var du: float = clampf(_despawn_elapsed / DESPAWN_DURATION_SEC, 0.0, 1.0)
+		var ds: float = lerpf(1.0, 0.52, du * du)
+		scale = Vector2(ds, ds)
+		modulate = Color(1.0, 1.0, 1.0, clampf(1.0 - du, 0.0, 1.0))
+		queue_redraw()
+		if _despawn_elapsed >= DESPAWN_DURATION_SEC:
+			queue_free()
+		return false
+
 	if cooldown_remaining > 0.0:
 		cooldown_remaining = maxf(cooldown_remaining - dt, 0.0)
 		_overclock_player_inside = false
 		_wish_player_inside = false
+		_tick_dynamic_lifetime(dt)
 		queue_redraw()
 		return false
 
@@ -309,6 +402,7 @@ func step_prop(combat_delta: float) -> bool:
 		if windup_remaining <= 0.001:
 			_detonate_coffee_bomb()
 			triggered_now = true
+			_on_dynamic_use_consumed()
 		return triggered_now
 
 	if _player != null and is_instance_valid(_player) and not _player.is_dead:
@@ -355,8 +449,35 @@ func step_prop(combat_delta: float) -> bool:
 			PropKind.WISH_LANTERN_ANCHOR:
 				triggered_now = _step_wish_lantern_altar(dt, dist)
 
+	if triggered_now:
+		_on_dynamic_use_consumed()
+	else:
+		_tick_dynamic_lifetime(dt)
+
 	queue_redraw()
 	return triggered_now
+
+func _on_dynamic_use_consumed() -> void:
+	if not dynamic_lifecycle_enabled or uses_remaining < 0:
+		return
+	uses_remaining = maxi(uses_remaining - 1, 0)
+	if kind == PropKind.FIBER_PORTAL and paired_portal != null and is_instance_valid(paired_portal):
+		paired_portal.uses_remaining = uses_remaining
+	if uses_remaining <= 0:
+		begin_despawn()
+		if kind == PropKind.FIBER_PORTAL and paired_portal != null and is_instance_valid(paired_portal):
+			paired_portal.begin_despawn()
+
+func _tick_dynamic_lifetime(dt: float) -> void:
+	if not dynamic_lifecycle_enabled or lifetime_remaining < 0.0:
+		return
+	if windup_remaining > 0.001 or _overclock_player_inside or _wish_player_inside:
+		return
+	lifetime_remaining = maxf(lifetime_remaining - dt, 0.0)
+	if lifetime_remaining <= 0.001:
+		begin_despawn()
+		if kind == PropKind.FIBER_PORTAL and paired_portal != null and is_instance_valid(paired_portal):
+			paired_portal.begin_despawn()
 
 # ==============================================================================
 # 一关 / 二关 机关与新锚点逻辑
@@ -376,7 +497,12 @@ func _trigger_portal_warp() -> void:
 	cooldown_remaining = PORTAL_COOLDOWN_SEC
 	paired_portal.cooldown_remaining = PORTAL_COOLDOWN_SEC
 	var origin: Vector2 = _player.global_position
-	var dest: Vector2 = paired_portal.global_position + Vector2(0.0, 12.0)
+	var dest: Vector2 = StageWallObstacle.find_safe_open_position(
+		paired_portal.global_position + Vector2(0.0, 12.0),
+		24.0,
+		paired_portal.global_position,
+		1320.0
+	)
 	_player.global_position = dest
 	_player.grant_shield_invuln(0.35)
 	_player.apply_vent_speed_boost(1.25, 1.30)

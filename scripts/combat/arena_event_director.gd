@@ -886,6 +886,7 @@ func _start_overtime_rush() -> void:
 		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * _rng.randf_range(360.0, 450.0)
 		pos.x = clampf(pos.x, -limit, limit)
 		pos.y = clampf(pos.y, -limit, limit)
+		pos = StageWallObstacle.find_safe_open_position(pos, enemy.get_hit_radius_px() + 14.0, _player.global_position, limit)
 		enemy.position = pos
 		enemy.move_speed *= RUSH_SPEED_MULT
 		if enemy.body_sprite != null:
@@ -1294,7 +1295,7 @@ func _spawn_watermelon_challenge() -> void:
 			var cand: Vector2 = _player.global_position + Vector2.from_angle(base_ang) * dist
 			cand.x = clampf(cand.x, -limit, limit)
 			cand.y = clampf(cand.y, -limit, limit)
-			var spaced_ok: bool = cand.distance_to(_player.global_position) >= 210.0
+			var spaced_ok: bool = cand.distance_to(_player.global_position) >= 210.0 and not StageWallObstacle.is_point_blocked_by_wall(cand, 52.0)
 			if spaced_ok:
 				for prev_p: Vector2 in chosen_positions:
 					if cand.distance_to(prev_p) < 210.0:
@@ -1307,8 +1308,7 @@ func _spawn_watermelon_challenge() -> void:
 		if not placed:
 			var fallback_ang: float = TAU * float(idx) / float(WATERMELON_COUNT)
 			pos = _player.global_position + Vector2.from_angle(fallback_ang) * 420.0
-			pos.x = clampf(pos.x, -limit, limit)
-			pos.y = clampf(pos.y, -limit, limit)
+			pos = StageWallObstacle.find_safe_open_position(pos, 52.0, _player.global_position, limit)
 		chosen_positions.append(pos)
 
 		var melon: WatermelonTarget = WatermelonTarget.new()
@@ -1932,13 +1932,18 @@ func _schedule_next_event() -> void:
 	_next_event_timer = _rng.randf_range(MIN_INTERVAL_SEC, MAX_INTERVAL_SEC)
 
 func _pick_nearby_pos(min_r: float, max_r: float) -> Vector2:
-	var ang: float = _rng.randf_range(0.0, TAU)
-	var dist: float = _rng.randf_range(min_r, max_r)
-	var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
 	var limit: float = maxf(arena_half_px - 190.0, 180.0)
-	pos.x = clampf(pos.x, -limit, limit)
-	pos.y = clampf(pos.y, -limit, limit)
-	return pos
+	var pos: Vector2 = _player.global_position
+	for _attempt: int in range(24):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(min_r, max_r)
+		var cand: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
+		cand.x = clampf(cand.x, -limit, limit)
+		cand.y = clampf(cand.y, -limit, limit)
+		pos = cand
+		if not StageWallObstacle.is_point_blocked_by_wall(cand, 72.0):
+			return cand
+	return StageWallObstacle.find_safe_open_position(pos, 72.0, _player.global_position, limit)
 
 func _on_capture_zone_draw(node: Node2D) -> void:
 	var prog: float = clampf(_capture_progress / CAPTURE_REQUIRED_SEC, 0.0, 1.0)
@@ -2081,6 +2086,7 @@ func _spawn_new_year_firecrackers() -> void:
 		var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
 		pos.x = clampf(pos.x, -limit, limit)
 		pos.y = clampf(pos.y, -limit, limit)
+		pos = StageWallObstacle.find_safe_open_position(pos, 52.0, _player.global_position, limit)
 		var fc: Node2D = Node2D.new()
 		fc.name = "NewYearFirecracker_%d" % (i + 1)
 		fc.position = pos
@@ -2189,6 +2195,7 @@ func _spawn_one_red_envelope() -> void:
 	var pos: Vector2 = _player.global_position + Vector2.from_angle(ang) * dist
 	pos.x = clampf(pos.x, -limit, limit)
 	pos.y = clampf(pos.y, -limit, limit)
+	pos = StageWallObstacle.find_safe_open_position(pos, 40.0, _player.global_position, limit)
 	var env: Node2D = Node2D.new()
 	env.name = "NewYearRedEnvelope_%d" % _rng.randi_range(1000, 9999)
 	env.position = pos

@@ -87,7 +87,17 @@ func step_motion(combat_delta: float) -> void:
 	if combat_delta <= 0.0:
 		return
 	if velocity != Vector2.ZERO:
+		var prev_world: Vector2 = global_position if is_inside_tree() else position
 		position += velocity * combat_delta
+		if not is_contact_hazard and visible:
+			var next_world: Vector2 = global_position if is_inside_tree() else position
+			var wall_hit: Vector2 = StageWallObstacle.get_segment_hit_point(prev_world, next_world, maxf(radius * 0.40, 2.0))
+			if wall_hit.is_finite():
+				if is_inside_tree():
+					var spark_col: Color = Color(1.65, 0.24, 1.45, 0.90) if is_boss else Color(1.65, 0.28, 0.36, 0.88)
+					VFXManager.spawn_hit_spark(wall_hit, spark_col, 0.45)
+				_despawn()
+				return
 	if lifetime_sec > 0.0:
 		_age_sec += combat_delta
 		if _age_sec >= lifetime_sec:

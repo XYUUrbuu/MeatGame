@@ -460,7 +460,10 @@ func _detonate_single_meteor(idx: int) -> void:
 	if idx < 0 or idx >= _stomp_targets.size():
 		return
 	var pos: Vector2 = _stomp_targets[idx]
-	global_position = global_position.lerp(pos, 0.42)
+	var next_boss_pos: Vector2 = global_position.lerp(pos, 0.42)
+	if StageWallObstacle.is_point_blocked_by_wall(next_boss_pos, hit_radius_px):
+		next_boss_pos = StageWallObstacle.resolve_circle_collision(next_boss_pos, hit_radius_px)
+	global_position = next_boss_pos
 	trigger_squash(Vector2(1.42, 0.66))
 	if is_inside_tree():
 		VFXManager.spawn_hit_spark(pos, Color(2.40, 1.55, 0.20, 1.0), 1.50)

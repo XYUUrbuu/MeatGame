@@ -133,12 +133,23 @@ func step_projectile(
 		return 0
 	var step_dist: float = speed_px * combat_delta
 	var prev_pos: Vector2 = global_position
-	global_position += direction * step_dist
-	_traveled_px += step_dist
+	var next_pos: Vector2 = prev_pos + direction * step_dist
+	# 普通子弹（W02 键帽弹）撞击不可通行掩体墙后产生微火花并回收；穿透剑气与大运卡车无视墙体飞越
+	var wall_hit: Vector2 = Vector2.INF
+	if mode == Mode.KEYCAP:
+		wall_hit = StageWallObstacle.get_segment_hit_point(prev_pos, next_pos, maxf(hit_radius_px * 0.42, 2.0))
+	global_position = wall_hit if wall_hit.is_finite() else next_pos
+	_traveled_px += prev_pos.distance_to(global_position)
 	_record_trail_point(global_position)
 
 	var hits: int = _resolve_hits(prev_pos, global_position, candidate_enemies, use_override_enemies)
 	if not _active:
+		return hits
+
+	if wall_hit.is_finite():
+		if is_inside_tree():
+			VFXManager.spawn_hit_spark(wall_hit, Color(accent_color.r, accent_color.g, accent_color.b, 0.85), 0.38)
+		_recycle()
 		return hits
 
 	if _traveled_px >= max_range_px:

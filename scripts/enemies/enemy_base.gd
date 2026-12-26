@@ -660,6 +660,18 @@ func step_ai(
 			body_sprite.flip_h = lure_dir.x < 0.0
 	else:
 		_update_behavior(dt, separation)
+		if ai_velocity.length_squared() > 25.0:
+			var speed_mag: float = ai_velocity.length()
+			var desired_dir: Vector2 = ai_velocity / speed_mag
+			var prefer_sgn: float = 1.0 if ((get_instance_id() & 1) == 0) else -1.0
+			var steered_dir: Vector2 = StageWallObstacle.compute_wall_avoidance_steering(
+				global_position,
+				desired_dir,
+				hit_radius_px,
+				prefer_sgn
+			)
+			if steered_dir.length_squared() > _EPSILON and steered_dir.dot(desired_dir) < 0.995:
+				ai_velocity = ai_velocity.move_toward(steered_dir * speed_mag, maxf(move_speed, speed_mag) * 10.0 * dt)
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, _KNOCKBACK_DECAY * dt)
 	_integrate_motion((ai_velocity * get_effective_speed_multiplier() + knockback_velocity), dt, physics_base_delta)
 
@@ -829,8 +841,14 @@ func _integrate_motion(total_velocity: Vector2, entity_delta: float, physics_bas
 	if displacement == Vector2.ZERO:
 		return
 	var next_pos: Vector2 = position + displacement
-	# 竞技场开阔内区远离边界墙时直接积分位移，避免 150 只怪同帧执行 PhysicsServer2D move_and_slide 扫掠造成卡顿
-	if absf(next_pos.x) < _INTERIOR_FAST_MOVE_LIMIT_PX and absf(next_pos.y) < _INTERIOR_FAST_MOVE_LIMIT_PX:
+	var probe_margin: float = hit_radius_px + 24.0
+	var near_interior_wall: bool = (
+		StageWallObstacle.is_point_blocked_by_wall(next_pos, probe_margin)
+		or StageWallObstacle.is_point_blocked_by_wall(position, probe_margin)
+		or StageWallObstacle.does_segment_hit_wall(position, next_pos, hit_radius_px + 4.0)
+	)
+	# 竞技场开阔内区远离边界墙与障碍墙时直接积分位移，避免 150 只怪同帧执行 PhysicsServer2D move_and_slide 扫掠造成卡顿
+	if not near_interior_wall and absf(next_pos.x) < _INTERIOR_FAST_MOVE_LIMIT_PX and absf(next_pos.y) < _INTERIOR_FAST_MOVE_LIMIT_PX:
 		position = next_pos
 		return
 	var base_dt: float = physics_base_delta if physics_base_delta > _EPSILON else get_physics_process_delta_time()
@@ -844,6 +862,9 @@ func _integrate_motion(total_velocity: Vector2, entity_delta: float, physics_bas
 			move_and_collide(col.get_remainder().slide(col.get_normal()))
 	else:
 		position = next_pos
+	# 二次几何兜底：任何击退或非物理帧步进都不得把敌人压入不可通行墙体内部
+	if StageWallObstacle.is_point_blocked_by_wall(position, hit_radius_px - 1.0):
+		position = StageWallObstacle.resolve_circle_collision(position, hit_radius_px)
 
 func _draw() -> void:
 	# 接地椭圆阴影

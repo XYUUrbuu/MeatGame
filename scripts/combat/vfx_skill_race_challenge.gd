@@ -249,22 +249,26 @@ func _clamp_inside_arena(pos: Vector2) -> Vector2:
 	return Vector2(clampf(pos.x, -limit, limit), clampf(pos.y, -limit, limit))
 
 func _pick_random_finish_pos(origin: Vector2) -> Vector2:
+	var limit: float = maxf(_arena_half_px - 200.0, 220.0)
 	var best_pos: Vector2 = origin + Vector2(RACE_MIN_DIST_PX, 0.0)
 	var best_dist: float = 0.0
-	for _attempt: int in range(20):
+	for _attempt: int in range(28):
 		var ang: float = _rng.randf_range(0.0, TAU)
 		var dist: float = _rng.randf_range(RACE_MIN_DIST_PX, RACE_MAX_DIST_PX)
 		var cand: Vector2 = _clamp_inside_arena(origin + Vector2.from_angle(ang) * dist)
+		if StageWallObstacle.is_point_blocked_by_wall(cand, FINISH_RADIUS_PX + 16.0):
+			continue
 		var real_d: float = cand.distance_to(origin)
 		if real_d >= RACE_MIN_DIST_PX * 0.88:
 			return cand
 		if real_d > best_dist:
 			best_dist = real_d
 			best_pos = cand
-	# 贴角兜底：向场地反方向奔跑
+	# 贴角兜底：向场地反方向奔跑并确保终点不落在不可通行墙体内
 	var fallback_dir: Vector2 = (-origin).normalized() if origin.length_squared() > 16.0 else Vector2.RIGHT
 	var fb: Vector2 = _clamp_inside_arena(origin + fallback_dir * RACE_MIN_DIST_PX)
-	return fb if fb.distance_to(origin) >= best_dist else best_pos
+	var chosen: Vector2 = fb if fb.distance_to(origin) >= best_dist else best_pos
+	return StageWallObstacle.find_safe_open_position(chosen, FINISH_RADIUS_PX + 16.0, origin, limit)
 
 func _draw() -> void:
 	if _player == null or not is_instance_valid(_player):

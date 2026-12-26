@@ -458,6 +458,7 @@ func relocate_distant_enemies() -> int:
 		var target_pos: Vector2 = player_pos + Vector2.from_angle(ang) * dist
 		target_pos.x = clampf(target_pos.x, -limit, limit)
 		target_pos.y = clampf(target_pos.y, -limit, limit)
+		target_pos = StageWallObstacle.find_safe_open_position(target_pos, enemy.get_hit_radius_px() + 14.0, player_pos, limit)
 		enemy.global_position = target_pos
 		relocated += 1
 	return relocated
@@ -595,13 +596,27 @@ func spawn_enemy_data(data: EnemyData, explicit_pos: Vector2 = Vector2(INF, INF)
 		enemy = inst as EnemyBase
 		enemy.enemy_data = data
 	var limit: float = maxf(arena_half_px - ARENA_MARGIN_PX, 120.0)
+	var wall_margin: float = enemy.get_hit_radius_px() + 14.0
 	var pos: Vector2 = explicit_pos
 	if is_inf(pos.x) or is_inf(pos.y):
-		var angle: float = _rng.randf_range(0.0, TAU)
-		var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MAX_RADIUS_PX)
-		pos = _player.global_position + Vector2.from_angle(angle) * dist
-	pos.x = clampf(pos.x, -limit, limit)
-	pos.y = clampf(pos.y, -limit, limit)
+		var found_clear: bool = false
+		for _try_i: int in range(8):
+			var angle: float = _rng.randf_range(0.0, TAU)
+			var dist: float = _rng.randf_range(SPAWN_MIN_RADIUS_PX, SPAWN_MAX_RADIUS_PX)
+			var cand: Vector2 = _player.global_position + Vector2.from_angle(angle) * dist
+			cand.x = clampf(cand.x, -limit, limit)
+			cand.y = clampf(cand.y, -limit, limit)
+			pos = cand
+			if not StageWallObstacle.is_point_blocked_by_wall(cand, wall_margin):
+				found_clear = true
+				break
+		if not found_clear:
+			pos = StageWallObstacle.find_safe_open_position(pos, wall_margin, _player.global_position, limit)
+	else:
+		pos.x = clampf(pos.x, -limit, limit)
+		pos.y = clampf(pos.y, -limit, limit)
+		if StageWallObstacle.is_point_blocked_by_wall(pos, enemy.get_hit_radius_px() + 6.0):
+			pos = StageWallObstacle.find_safe_open_position(pos, wall_margin, _player.global_position, limit)
 	enemy.position = pos
 	enemy.set_target(_player)
 	if enemy is EnemyDanmakuTurret and _hazards_container != null:
@@ -843,6 +858,7 @@ func _on_boss_summon_requested(world_pos: Vector2, count: int) -> void:
 		var p: Vector2 = world_pos + Vector2.from_angle(ang) * 120.0
 		p.x = clampf(p.x, -limit, limit)
 		p.y = clampf(p.y, -limit, limit)
+		p = StageWallObstacle.find_safe_open_position(p, 34.0, world_pos, limit)
 		var minion: EnemyBase = spawn_enemy_data(data, p)
 		if minion != null:
 			live += 1

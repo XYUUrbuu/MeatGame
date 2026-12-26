@@ -35,6 +35,16 @@ const BULLET_CULL_MARGIN_PX: float = 48.0
 const TEST_WAVE_SIZE: int = 15
 const TEST_WAVE_MIN_RADIUS_PX: float = 330.0
 const TEST_WAVE_MAX_RADIUS_PX: float = 470.0
+const BUILDING_FIRST_SPAWN_MIN_SEC: float = 8.0
+const BUILDING_FIRST_SPAWN_MAX_SEC: float = 12.0
+const BUILDING_INTERVAL_MIN_SEC: float = 18.0
+const BUILDING_INTERVAL_MAX_SEC: float = 26.0
+const BUILDING_MIN_DIST_PX: float = 360.0
+const BUILDING_MAX_DIST_PX: float = 960.0
+const BUILDING_WALL_CLEARANCE_PX: float = 104.0
+const BUILDING_PROP_CLEARANCE_PX: float = 280.0
+const BUILDING_DYNAMIC_LIFETIME_SEC: float = 56.0
+const MAX_ACTIVE_STAGE_BUILDINGS: int = 3
 const _PAUSE_REASON: StringName = &"greybox_pause"
 const _LOG_MODULE: String = "GreyboxArena"
 
@@ -111,6 +121,9 @@ var _last_graze_note: String = "无"
 var _player_diamond_cell: Vector2i = Vector2i(99999, 99999)
 var _step_trail: Dictionary = {}
 var _vending_spawn_timer: float = 18.0
+var _building_spawn_timer: float = 10.0
+var _building_kind_bag: Array[StageInteractiveProp.PropKind] = []
+var _last_spawned_building_kind: int = -1
 var _thermal_vents: Array[_ThermalVent] = []
 var _lantern_tethers: Array[_LanternTether] = []
 var _last_ny_anchor_pos: Vector2 = Vector2(INF, INF)
@@ -126,6 +139,7 @@ var _deferred_modals: Array[StringName] = []
 var floor_fx_overlay: Node2D = null
 var stage_env_layer: StageEnvironmentLayer = null
 var viewport_frame_layer: StageViewportFrameLayer = null
+var walls_container: Node2D = null
 var fever_system: FeverSystem = null
 var proc_chain_engine: ProcChainEngine = null
 var gamble_altar_screen: GambleAltarScreen = null
@@ -150,6 +164,10 @@ func _ready() -> void:
 	stage_env_layer.name = "StageEnvironmentLayer"
 	stage_env_layer.arena_half_px = ARENA_HALF_PX
 	add_child(stage_env_layer)
+	walls_container = Node2D.new()
+	walls_container.name = "StageWallsContainer"
+	walls_container.z_index = StageWallObstacle.WALL_Z_INDEX
+	add_child(walls_container)
 	viewport_frame_layer = StageViewportFrameLayer.new()
 	viewport_frame_layer.name = "StageViewportFrameLayer"
 	add_child(viewport_frame_layer)
@@ -292,6 +310,7 @@ func _exit_tree() -> void:
 		EventBus.player_damaged.disconnect(_on_player_damaged)
 	DamagePipeline.bind_run_state(null)
 	EnemyBase.clear_spatial_grid_cache()
+	StageWallObstacle.clear_active_walls()
 	AudioManager.set_boss_bgm_mode(false)
 	VFXManager.register_camera(null)
 	WaveDirector.release_all_enemy_pools()
@@ -408,6 +427,7 @@ func _process(delta: float) -> void:
 			floor_fx_overlay.queue_redraw()
 		_update_thermal_vents(combat_delta)
 		_update_new_year_map_mechanics(combat_delta)
+		step_dynamic_buildings(combat_delta)
 		_update_vending_spawner(combat_delta)
 
 	paused_label.visible = false
@@ -496,6 +516,7 @@ func spawn_test_wave(count: int = TEST_WAVE_SIZE) -> int:
 		var spawn_pos: Vector2 = player.global_position + Vector2.from_angle(angle) * dist
 		spawn_pos.x = clampf(spawn_pos.x, -limit, limit)
 		spawn_pos.y = clampf(spawn_pos.y, -limit, limit)
+		spawn_pos = StageWallObstacle.find_safe_open_position(spawn_pos, enemy.get_hit_radius_px() + 14.0, player.global_position, limit)
 		enemy.position = spawn_pos
 		enemy.set_target(player)
 		enemies_container.add_child(enemy)
@@ -1102,6 +1123,9 @@ func _init_stage_hazards() -> void:
 	_thermal_vents.clear()
 	_lantern_tethers.clear()
 	_last_ny_anchor_pos = Vector2(INF, INF)
+	_building_kind_bag.clear()
+	_last_spawned_building_kind = -1
+	_building_spawn_timer = _rng.randf_range(BUILDING_FIRST_SPAWN_MIN_SEC, BUILDING_FIRST_SPAWN_MAX_SEC)
 	if stage_env_layer != null and is_instance_valid(stage_env_layer):
 		stage_env_layer.reset_visuals()
 	if floor_fx_overlay != null and is_instance_valid(floor_fx_overlay):
@@ -1113,60 +1137,242 @@ func _init_stage_hazards() -> void:
 		for child: Node in props_container.get_children():
 			if child is StageInteractiveProp:
 				child.queue_free()
+	_rebuild_stage_walls()
 
-	match RunConfig.selected_stage:
-		RunConfig.StageId.STAGE2_SERVER_ROOM:
-			# 二关专属：服务器过热喷口 + 2 组成对光纤传送门 + 2 座量子超频散热锚点
-			var positions: Array[Vector2] = [
-				Vector2(-420.0, -260.0),
-				Vector2(420.0, -260.0),
-				Vector2(0.0, 0.0),
-				Vector2(-420.0, 320.0),
-				Vector2(420.0, 320.0),
-			]
-			for i: int in range(positions.size()):
-				var v: _ThermalVent = _ThermalVent.new()
-				v.position = positions[i]
-				v.radius = 88.0
-				v.phase = _VentPhase.IDLE
-				v.timer = 2.0 + float(i) * 1.15
-				_thermal_vents.append(v)
-			var p1a: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(-620.0, -320.0), Color(0.24, 0.96, 1.0, 1.0))
-			var p1b: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(620.0, 320.0), Color(0.24, 0.96, 1.0, 1.0))
-			if p1a != null and p1b != null:
-				p1a.paired_portal = p1b
-				p1b.paired_portal = p1a
-			var p2a: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(-620.0, 320.0), Color(0.84, 0.36, 1.0, 1.0))
-			var p2b: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, Vector2(620.0, -320.0), Color(0.84, 0.36, 1.0, 1.0))
-			if p2a != null and p2b != null:
-				p2a.paired_portal = p2b
-				p2b.paired_portal = p2a
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR, Vector2(-470.0, 0.0), Color(0.24, 0.96, 1.0, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR, Vector2(470.0, 0.0), Color(0.24, 0.96, 1.0, 1.0))
-		RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
-			# 三关《赛博春节不夜城》6 大定制高清立绘特色建筑/锚点（环绕中央迎春广场六方落位）
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE, Vector2(-470.0, -240.0), Color(1.0, 0.28, 0.20, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FORTUNE_PAGODA, Vector2(470.0, -240.0), Color(1.0, 0.84, 0.24, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DUMPLING_STALL, Vector2(-470.0, 260.0), Color(0.36, 0.98, 0.62, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.LION_DRUM_STAGE, Vector2(470.0, 260.0), Color(1.0, 0.56, 0.20, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR, Vector2(0.0, -455.0), Color(1.0, 0.78, 0.22, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR, Vector2(0.0, 455.0), Color(1.0, 0.72, 0.24, 1.0))
-		_:
-			# 一关专属互动机关：4 台过载咖啡机 + 2 座弹跳踏板 + 2 座 996 打卡考勤锚点
-			for pos: Vector2 in [
-				Vector2(-460.0, -340.0),
-				Vector2(460.0, -340.0),
-				Vector2(-460.0, 340.0),
-				Vector2(460.0, 340.0),
-			]:
-				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.COFFEE_BOMB, pos, Color(1.0, 0.62, 0.20, 1.0))
-			for pad_pos: Vector2 in [
-				Vector2(-520.0, 0.0),
-				Vector2(520.0, 0.0),
-			]:
-				_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.BOUNCE_PAD, pad_pos, Color(1.0, 0.84, 0.24, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR, Vector2(0.0, -420.0), Color(1.0, 0.34, 0.82, 1.0))
-			_spawn_stage_interactive_prop(StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR, Vector2(0.0, 420.0), Color(1.0, 0.34, 0.82, 1.0))
+	# 开局保持出生点附近自然开阔（不再在 t=0 堆放静态固定建筑，所有主题交互建筑改为局内动态随机刷出）
+	if RunConfig.selected_stage == RunConfig.StageId.STAGE2_SERVER_ROOM:
+		var positions: Array[Vector2] = [
+			Vector2(-420.0, -260.0),
+			Vector2(420.0, -260.0),
+			Vector2(0.0, 0.0),
+			Vector2(-420.0, 320.0),
+			Vector2(420.0, 320.0),
+		]
+		for i: int in range(positions.size()):
+			var v: _ThermalVent = _ThermalVent.new()
+			v.position = positions[i]
+			v.radius = 88.0
+			v.phase = _VentPhase.IDLE
+			v.timer = 2.0 + float(i) * 1.15
+			_thermal_vents.append(v)
+
+func _rebuild_stage_walls() -> void:
+	if walls_container == null or not is_instance_valid(walls_container):
+		return
+	for child: Node in walls_container.get_children():
+		walls_container.remove_child(child)
+		child.queue_free()
+	StageWallObstacle.clear_active_walls()
+	var stage: RunConfig.StageId = RunConfig.selected_stage
+	var specs: Array[Dictionary] = StageWallObstacle.get_stage_wall_specs(stage)
+	for idx: int in range(specs.size()):
+		var spec: Dictionary = specs[idx]
+		var wall: StageWallObstacle = StageWallObstacle.new()
+		wall.name = "StageWall_%d" % idx
+		wall.position = spec.get("pos", Vector2.ZERO) as Vector2
+		var sz: Vector2 = spec.get("size", Vector2(200.0, 48.0)) as Vector2
+		var arch: StageWallObstacle.WallArchetype = int(spec.get("archetype", StageWallObstacle.WallArchetype.PARTITION)) as StageWallObstacle.WallArchetype
+		wall.configure(sz, stage, arch)
+		walls_container.add_child(wall)
+
+## 返回当前场地中所有不可通行主题墙体障碍物（供测试与空间查询使用）。
+func get_stage_walls() -> Array[StageWallObstacle]:
+	var list: Array[StageWallObstacle] = []
+	if walls_container == null or not is_instance_valid(walls_container):
+		return list
+	for child: Node in walls_container.get_children():
+		if child is StageWallObstacle and not child.is_queued_for_deletion():
+			list.append(child as StageWallObstacle)
+	return list
+
+## 查询指定世界坐标（含圆形外扩边距 margin）是否被当前场内不可通行墙体阻挡。
+func is_point_blocked_by_wall(pos: Vector2, margin: float = 0.0) -> bool:
+	return StageWallObstacle.is_point_blocked_by_wall(pos, margin)
+
+## 就近查找不与任何不可通行墙体重叠的安全开阔坐标。
+func find_safe_open_position(desired_pos: Vector2, margin: float = 36.0, fallback_center: Vector2 = Vector2.ZERO) -> Vector2:
+	return StageWallObstacle.find_safe_open_position(desired_pos, margin, fallback_center, ARENA_HALF_PX - 120.0)
+
+## 返回当前场内活跃动态建筑占用的槽位数（成对光纤传送门合记为 1 槽）。
+func get_active_building_slot_count() -> int:
+	var props: Array[StageInteractiveProp] = get_stage_interactive_props()
+	var slots: int = 0
+	var counted_portal_ids: Dictionary = {}
+	for p: StageInteractiveProp in props:
+		if p.is_despawning():
+			continue
+		if p.kind == StageInteractiveProp.PropKind.FIBER_PORTAL:
+			var pid: int = p.get_instance_id()
+			if counted_portal_ids.has(pid):
+				continue
+			counted_portal_ids[pid] = true
+			if p.paired_portal != null and is_instance_valid(p.paired_portal):
+				counted_portal_ids[p.paired_portal.get_instance_id()] = true
+			slots += 1
+		else:
+			slots += 1
+	return slots
+
+## 返回下一次动态主题建筑刷新剩余计时（秒，供测试验证）。
+func get_next_building_spawn_timer() -> float:
+	return _building_spawn_timer
+
+## 按战斗逻辑时间步长推进主题建筑周期性动态刷出（返回本步新刷出的建筑，未刷出返回 null）。
+func step_dynamic_buildings(dt: float) -> StageInteractiveProp:
+	if dt <= 0.0 or props_container == null or player == null or player.is_dead:
+		return null
+	if get_active_building_slot_count() >= MAX_ACTIVE_STAGE_BUILDINGS:
+		return null
+	_building_spawn_timer -= dt
+	if _building_spawn_timer > 0.0:
+		return null
+	_building_spawn_timer = _rng.randf_range(BUILDING_INTERVAL_MIN_SEC, BUILDING_INTERVAL_MAX_SEC)
+	return spawn_random_stage_building(-1)
+
+## 在玩家周边 360–960px 的有效非重叠随机空位动态生成一座当前关卡主题互动建筑（kind_override >= 0 时指定建筑类型，供测试稳定调用）。
+func spawn_random_stage_building(kind_override: int = -1) -> StageInteractiveProp:
+	if props_container == null or player == null:
+		return null
+	var chosen_kind: StageInteractiveProp.PropKind = _pick_next_stage_building_kind() if kind_override < 0 else (kind_override as StageInteractiveProp.PropKind)
+	var accent: Color = _get_accent_for_prop_kind(chosen_kind)
+
+	if chosen_kind == StageInteractiveProp.PropKind.FIBER_PORTAL:
+		var pos_a: Vector2 = find_random_building_position(BUILDING_MIN_DIST_PX, BUILDING_MAX_DIST_PX)
+		var pos_b: Vector2 = find_random_building_position(BUILDING_MIN_DIST_PX, BUILDING_MAX_DIST_PX, pos_a, 420.0)
+		var portal_col: Color = Color(0.24, 0.96, 1.0, 1.0) if (_rng.randi() & 1) == 0 else Color(0.84, 0.36, 1.0, 1.0)
+		var pa: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, pos_a, portal_col)
+		var pb: StageInteractiveProp = _spawn_stage_interactive_prop(StageInteractiveProp.PropKind.FIBER_PORTAL, pos_b, portal_col)
+		if pa != null and pb != null:
+			pa.paired_portal = pb
+			pb.paired_portal = pa
+			pa.enable_dynamic_lifecycle(BUILDING_DYNAMIC_LIFETIME_SEC, 2)
+			pb.enable_dynamic_lifecycle(BUILDING_DYNAMIC_LIFETIME_SEC, 2)
+		return pa
+
+	var spawn_pos: Vector2 = find_random_building_position(BUILDING_MIN_DIST_PX, BUILDING_MAX_DIST_PX)
+	var spawned: StageInteractiveProp = _spawn_stage_interactive_prop(chosen_kind, spawn_pos, accent)
+	if spawned != null:
+		spawned.enable_dynamic_lifecycle(BUILDING_DYNAMIC_LIFETIME_SEC, 1)
+	return spawned
+
+## 在合法范围内随机采样一座动态建筑的落点（满足距玩家 360–960px、场内边距、避开全部墙体/其他建筑/喷口与初始出生点）。
+func find_random_building_position(
+	min_dist_from_player: float = BUILDING_MIN_DIST_PX,
+	max_dist_from_player: float = BUILDING_MAX_DIST_PX,
+	extra_exclude_pos: Vector2 = Vector2(INF, INF),
+	extra_min_sep: float = 360.0
+) -> Vector2:
+	var limit: float = ARENA_HALF_PX - 180.0
+	var p_pos: Vector2 = player.global_position if (player != null and is_instance_valid(player)) else PLAYER_SPAWN_POS
+	var avoid_start_spot: bool = _run_state != null and _run_state.elapsed_sec < 20.0
+	for _attempt: int in range(56):
+		var ang: float = _rng.randf_range(0.0, TAU)
+		var dist: float = _rng.randf_range(min_dist_from_player, max_dist_from_player)
+		var cand: Vector2 = p_pos + Vector2.from_angle(ang) * dist
+		if absf(cand.x) > limit or absf(cand.y) > limit:
+			continue
+		if _is_valid_building_spot(cand, extra_exclude_pos, extra_min_sep, avoid_start_spot):
+			return cand
+	# 贴边或拥挤兜底：扩大扫描环同时严守不压墙体与场内边界
+	for ring_i: int in range(1, 10):
+		var r: float = clampf(min_dist_from_player + float(ring_i) * 72.0, min_dist_from_player, max_dist_from_player + 180.0)
+		for seg: int in range(16):
+			var ang2: float = (TAU * float(seg) / 16.0) + float(ring_i) * 0.21
+			var cand2: Vector2 = p_pos + Vector2.from_angle(ang2) * r
+			if absf(cand2.x) > limit or absf(cand2.y) > limit:
+				continue
+			if _is_valid_building_spot(cand2, extra_exclude_pos, extra_min_sep * 0.75, false):
+				return cand2
+	var fb_dir: Vector2 = (-p_pos).normalized() if p_pos.length_squared() > 16.0 else Vector2.RIGHT
+	return StageWallObstacle.find_safe_open_position(p_pos + fb_dir * min_dist_from_player, BUILDING_WALL_CLEARANCE_PX, Vector2.ZERO, limit)
+
+func _is_valid_building_spot(
+	cand: Vector2,
+	extra_exclude_pos: Vector2,
+	extra_min_sep: float,
+	avoid_start_spot: bool
+) -> bool:
+	if StageWallObstacle.is_point_blocked_by_wall(cand, BUILDING_WALL_CLEARANCE_PX):
+		return false
+	if avoid_start_spot and cand.distance_to(PLAYER_SPAWN_POS) < 260.0:
+		return false
+	if extra_exclude_pos.is_finite() and cand.distance_to(extra_exclude_pos) < extra_min_sep:
+		return false
+	for vent: _ThermalVent in _thermal_vents:
+		if cand.distance_to(vent.position) < vent.radius + 92.0:
+			return false
+	if props_container != null:
+		for child: Node in props_container.get_children():
+			if child is Node2D and is_instance_valid(child) and not child.is_queued_for_deletion():
+				if child is StageInteractiveProp or child is VendingMachine or child is CyberChest:
+					if cand.distance_to((child as Node2D).global_position) < BUILDING_PROP_CLEARANCE_PX:
+						return false
+	return true
+
+func _pick_next_stage_building_kind() -> StageInteractiveProp.PropKind:
+	if _building_kind_bag.is_empty():
+		var pool: Array[StageInteractiveProp.PropKind] = []
+		match RunConfig.selected_stage:
+			RunConfig.StageId.STAGE2_SERVER_ROOM:
+				pool = [
+					StageInteractiveProp.PropKind.FIBER_PORTAL,
+					StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR,
+				]
+			RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+				pool = [
+					StageInteractiveProp.PropKind.FIRECRACKER_SHRINE,
+					StageInteractiveProp.PropKind.FORTUNE_PAGODA,
+					StageInteractiveProp.PropKind.DUMPLING_STALL,
+					StageInteractiveProp.PropKind.LION_DRUM_STAGE,
+					StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR,
+					StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR,
+				]
+			_:
+				pool = [
+					StageInteractiveProp.PropKind.COFFEE_BOMB,
+					StageInteractiveProp.PropKind.BOUNCE_PAD,
+					StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR,
+				]
+		# Fisher-Yates 洗牌，确保同轮囊括本关所有特色建筑且首尾不连续重复
+		for i: int in range(pool.size() - 1, 0, -1):
+			var j: int = _rng.randi_range(0, i)
+			var tmp: StageInteractiveProp.PropKind = pool[i]
+			pool[i] = pool[j]
+			pool[j] = tmp
+		if pool.size() > 1 and int(pool[0]) == _last_spawned_building_kind:
+			var swap_tmp: StageInteractiveProp.PropKind = pool[0]
+			pool[0] = pool[pool.size() - 1]
+			pool[pool.size() - 1] = swap_tmp
+		_building_kind_bag = pool
+	var picked: StageInteractiveProp.PropKind = _building_kind_bag.pop_front() as StageInteractiveProp.PropKind
+	_last_spawned_building_kind = int(picked)
+	return picked
+
+static func _get_accent_for_prop_kind(kind: StageInteractiveProp.PropKind) -> Color:
+	match kind:
+		StageInteractiveProp.PropKind.COFFEE_BOMB:
+			return Color(1.0, 0.62, 0.20, 1.0)
+		StageInteractiveProp.PropKind.BOUNCE_PAD:
+			return Color(1.0, 0.84, 0.24, 1.0)
+		StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR:
+			return Color(1.0, 0.34, 0.82, 1.0)
+		StageInteractiveProp.PropKind.FIBER_PORTAL:
+			return Color(0.24, 0.96, 1.0, 1.0)
+		StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR:
+			return Color(0.24, 0.96, 1.0, 1.0)
+		StageInteractiveProp.PropKind.FIRECRACKER_SHRINE:
+			return Color(1.0, 0.28, 0.20, 1.0)
+		StageInteractiveProp.PropKind.FORTUNE_PAGODA:
+			return Color(1.0, 0.84, 0.24, 1.0)
+		StageInteractiveProp.PropKind.DUMPLING_STALL:
+			return Color(0.36, 0.98, 0.62, 1.0)
+		StageInteractiveProp.PropKind.LION_DRUM_STAGE:
+			return Color(1.0, 0.56, 0.20, 1.0)
+		StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR:
+			return Color(1.0, 0.78, 0.22, 1.0)
+		StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR:
+			return Color(1.0, 0.72, 0.24, 1.0)
+	return Color(0.24, 0.94, 1.0, 1.0)
 
 func _spawn_stage_interactive_prop(kind: StageInteractiveProp.PropKind, world_pos: Vector2, accent: Color) -> StageInteractiveProp:
 	if props_container == null:
@@ -1536,7 +1742,8 @@ func spawn_cyber_chest(world_pos: Vector2) -> CyberChest:
 	if props_container == null:
 		return null
 	var chest: CyberChest = CyberChest.new()
-	chest.position = world_pos
+	var safe_pos: Vector2 = find_safe_open_position(world_pos, 48.0, player.global_position if player != null else Vector2.ZERO)
+	chest.position = safe_pos
 	chest.setup(player)
 	chest.opened.connect(_on_cyber_chest_opened)
 	props_container.add_child(chest)
@@ -1651,12 +1858,7 @@ func _update_vending_spawner(dt: float) -> void:
 			live_vending += 1
 	if live_vending >= 2:
 		return
-	var ang: float = _rng.randf_range(0.0, TAU)
-	var dist: float = _rng.randf_range(340.0, 560.0)
-	var limit: float = ARENA_HALF_PX - 140.0
-	var pos: Vector2 = player.global_position + Vector2.from_angle(ang) * dist
-	pos.x = clampf(pos.x, -limit, limit)
-	pos.y = clampf(pos.y, -limit, limit)
+	var pos: Vector2 = find_random_building_position(340.0, 560.0)
 	spawn_vending_machine(pos)
 
 ## 预热高频透明抠图纹理与常规敌人/特效对象池，消除首波突发怪潮或首次触发绝技的单帧解码尖峰。
@@ -1674,7 +1876,8 @@ func spawn_vending_machine(world_pos: Vector2) -> VendingMachine:
 	if props_container == null:
 		return null
 	var vm: VendingMachine = VendingMachine.new()
-	vm.global_position = world_pos
+	var safe_pos: Vector2 = find_safe_open_position(world_pos, 64.0, player.global_position if player != null else Vector2.ZERO)
+	vm.global_position = safe_pos
 	vm.setup(player, _run_state)
 	vm.interacted.connect(_on_vending_interacted)
 	props_container.add_child(vm)
@@ -1687,7 +1890,8 @@ func spawn_field_pickup(kind: FieldPickup.PickupKind, world_pos: Vector2) -> Fie
 	if props_container == null:
 		return null
 	var pickup: FieldPickup = FieldPickup.new()
-	pickup.global_position = world_pos
+	var safe_pos: Vector2 = find_safe_open_position(world_pos, 42.0, player.global_position if player != null else Vector2.ZERO)
+	pickup.global_position = safe_pos
 	pickup.setup(kind, player)
 	pickup.collected.connect(_on_field_pickup_collected)
 	props_container.add_child(pickup)

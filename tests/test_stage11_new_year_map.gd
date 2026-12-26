@@ -147,38 +147,29 @@ func _test_four_new_year_buildings() -> String:
 	wc.clear_weapons()
 	wd.enabled = false
 
-	var props: Array[StageInteractiveProp] = arena.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	if props.size() != 6:
+	var initial_props: Array[StageInteractiveProp] = arena.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
+	if not initial_props.is_empty():
 		await _dispose_node(arena)
-		return "赛博春节不夜城应刷新 6 座高清立绘特色建筑/锚点，实际=%d" % props.size()
+		return "赛博春节不夜城开局 t=0 不应堆放固定建筑，实际=%d" % initial_props.size()
 
-	var shrine: StageInteractiveProp = null
-	var pagoda: StageInteractiveProp = null
-	var dumpling: StageInteractiveProp = null
-	var drum: StageInteractiveProp = null
-	var dragon_p: StageInteractiveProp = null
-	var wish_a: StageInteractiveProp = null
+	var shrine: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE)) as StageInteractiveProp
+	var pagoda: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.FORTUNE_PAGODA)) as StageInteractiveProp
+	var dumpling: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.DUMPLING_STALL)) as StageInteractiveProp
+	var drum: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.LION_DRUM_STAGE)) as StageInteractiveProp
+	var dragon_p: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR)) as StageInteractiveProp
+	var wish_a: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR)) as StageInteractiveProp
+	var props: Array[StageInteractiveProp] = [shrine, pagoda, dumpling, drum, dragon_p, wish_a]
 	for p: StageInteractiveProp in props:
+		if p == null:
+			await _dispose_node(arena)
+			return "六大新春特色建筑/锚点动态生成失败"
 		var tex: Texture2D = StageInteractiveProp.get_prop_texture(p.kind)
 		if tex == null or tex.get_width() < 256:
 			await _dispose_node(arena)
 			return "新春特色建筑缺少高清定制立绘 (kind=%d)" % int(p.kind)
-		match p.kind:
-			StageInteractiveProp.PropKind.FIRECRACKER_SHRINE:
-				shrine = p
-			StageInteractiveProp.PropKind.FORTUNE_PAGODA:
-				pagoda = p
-			StageInteractiveProp.PropKind.DUMPLING_STALL:
-				dumpling = p
-			StageInteractiveProp.PropKind.LION_DRUM_STAGE:
-				drum = p
-			StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR:
-				dragon_p = p
-			StageInteractiveProp.PropKind.WISH_LANTERN_ANCHOR:
-				wish_a = p
-	if shrine == null or pagoda == null or dumpling == null or drum == null or dragon_p == null or wish_a == null:
-		await _dispose_node(arena)
-		return "六大新春特色建筑/锚点类型不完整"
+		if StageWallObstacle.is_point_blocked_by_wall(p.global_position, 40.0):
+			await _dispose_node(arena)
+			return "新春特色建筑落点与不可通行墙体重叠 (kind=%d pos=%s)" % [int(p.kind), str(p.global_position)]
 
 	# 1. 天雷烟花炮楼：重创敌人 + 清弹幕 + 发射 3 枚自导烟花火箭
 	var e1: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, shrine.global_position + Vector2(60.0, 0.0))
@@ -247,12 +238,7 @@ func _test_stage1_and_stage2_new_anchors() -> String:
 	add_child(a1)
 	var p1: PlayerController = a1.get_node("Player") as PlayerController
 	var rs1: RunState = a1.call(&"get_run_state") as RunState
-	var props1: Array[StageInteractiveProp] = a1.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	var punch: StageInteractiveProp = null
-	for pr: StageInteractiveProp in props1:
-		if pr.kind == StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR:
-			punch = pr
-			break
+	var punch: StageInteractiveProp = a1.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.PUNCH_CLOCK_ANCHOR)) as StageInteractiveProp
 	var s1_ok: bool = false
 	if punch != null and StageInteractiveProp.get_prop_texture(punch.kind) != null:
 		var g0: int = rs1.gold
@@ -272,12 +258,7 @@ func _test_stage1_and_stage2_new_anchors() -> String:
 	var wd2: WaveDirector = a2.get_node("WaveDirector") as WaveDirector
 	wc2.clear_weapons()
 	wd2.enabled = false
-	var props2: Array[StageInteractiveProp] = a2.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	var tower: StageInteractiveProp = null
-	for pr2: StageInteractiveProp in props2:
-		if pr2.kind == StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR:
-			tower = pr2
-			break
+	var tower: StageInteractiveProp = a2.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.OVERCLOCK_TOWER_ANCHOR)) as StageInteractiveProp
 	var s2_ok: bool = false
 	if tower != null and StageInteractiveProp.get_prop_texture(tower.kind) != null:
 		var target_e: EnemyBase = wd2.spawn_enemy_data(_DATA_SLIME, tower.global_position + Vector2(95.0, 0.0))
@@ -478,18 +459,15 @@ func _capture_visual_screenshots() -> void:
 
 	ed.trigger_event(ArenaEventDirector.EventKind.NEW_YEAR_FIRECRACKERS)
 
-	# 激活赛博舞龙巡游 + 彩灯连线，让实机截图同时呈现高清 6 建筑、发光舞龙、彩灯连线、鞭炮与高清年兽机甲！
-	var all_props: Array[StageInteractiveProp] = arena.call(&"get_stage_interactive_props") as Array[StageInteractiveProp]
-	var dp_node: StageInteractiveProp = null
-	var sh_node: StageInteractiveProp = null
-	var pa_node: StageInteractiveProp = null
-	for pr: StageInteractiveProp in all_props:
-		if pr.kind == StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR:
-			dp_node = pr
-		elif pr.kind == StageInteractiveProp.PropKind.FIRECRACKER_SHRINE:
-			sh_node = pr
-		elif pr.kind == StageInteractiveProp.PropKind.FORTUNE_PAGODA:
-			pa_node = pr
+	# 动态生成 3 座新春建筑并激活舞龙与彩灯连线，呈现自然散布的动态建筑、舞龙、墙体与年兽机甲！
+	var sh_node: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.FIRECRACKER_SHRINE)) as StageInteractiveProp
+	var pa_node: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.FORTUNE_PAGODA)) as StageInteractiveProp
+	var dp_node: StageInteractiveProp = arena.call(&"spawn_random_stage_building", int(StageInteractiveProp.PropKind.DRAGON_PARADE_ANCHOR)) as StageInteractiveProp
+	for b_node: StageInteractiveProp in [sh_node, pa_node, dp_node]:
+		if b_node != null:
+			b_node.dynamic_lifecycle_enabled = false
+			b_node.scale = Vector2.ONE
+			b_node.modulate = Color.WHITE
 	if sh_node != null and pa_node != null:
 		player.position = sh_node.global_position
 		sh_node.step_prop(0.05)
