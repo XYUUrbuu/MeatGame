@@ -74,6 +74,15 @@
 | `S18_NO_SUCH_PERSON` | `S18_NO_SUCH_PERSON.png`（已实装 `512×268` + 抠图特效 `vfx_s18_no_such_person.png`） | 查无此人 | 传说（金） | 西装大佬「查无此人」档案注销（锁定 3→7 目标盖章处决/重创易伤 + 赋予主角 1.0→1.65s 隐匿无敌相位与加速） |
 | `S24_DAYUN_TRUCK` | `S24_DAYUN_TRUCK.png`（已实装 `512×268` + 抠图特效 `vfx_w04_dayun_truck.png`） | 次元裂隙大运卡车 | 史诗（紫） | Doro 驾驶大运重卡直线全穿透碾压（Lv.1–Lv.5，满级 + R04 触发【双车联运】） |
 | `S25_READ_NO_REPLY` | `S25_READ_NO_REPLY.png`（已实装 `512×268` + 抠图特效 `vfx_w05_ding_chain.png`） | 已读不回 · 夺命连环钉 | 史诗（紫） | 红色「@所有人/99+」未读气泡连环点名弹射 + 焦虑易伤（Lv.5 觉醒 9 连【赛博钉钉网】全网引爆） |
+| `S26_GAZI_STEAL_DOG` | `S26_GAZI_STEAL_DOG.png`（已实装 `512×268` + 抠图特效 `vfx_s26_gazi.png`） | 嘎子偷狗 | 稀有（青蓝） | 抱哈士奇狂奔嘎子哥弧线横穿敌群穿透撞击 + 顺手牵羊偷金币与掉经验球 |
+| `S27_FLIP_TABLE` | `S27_FLIP_TABLE.png`（已实装 `512×268` + 抠图特效 `vfx_s27_flip_table.png`） | 难办？那就别办了！ | 史诗（紫） | 乌鸦哥掀翻霓虹酒席圆桌高速旋飞碾压 + 清扫沿途非 Boss 敌弹（Lv.5 爆裂菜盘二段波） |
+| `S28_XIONGDA_HOLD` | `S28_XIONGDA_HOLD.png`（已实装 `512×268` + 抠图特效 `vfx_s28_xiongda.png`） | 熊大大绷住时代 | 稀有（青蓝） | 盘腿端坐熊大 3s 轻松绷住护盾结界 + 震退贴脸怪 + 结束引爆范围冲击波 |
+| `S29_JIAHAO_MASK` | `S29_JIAHAO_MASK.png`（已实装 `512×268` + 抠图特效 `vfx_s29_jiahao.png`） | 厕所口罩嘉豪 | 稀有（青蓝） | 4s 暗紫电音嘉豪独处领域：持续震荡伤害 + -40% 缓速 + 圈内主角高额暴击加成 |
+| `S30_CHINESE_CAN_FLY` | `S30_CHINESE_CAN_FLY.png`（已实装 `512×268` + 抠图特效 `vfx_s30_fly.png`） | 中国人能飞 | 史诗（紫） | 墨镜揽佬斜掠长空连续投下 4→6 发红金重低音音爆 + 赋予主角腾空移速/攻速增幅 |
+| `S31_CHUYING_GO` | `S31_CHUYING_GO.png`（已实装 `512×268` + 抠图特效 `vfx_s31_chuying.png`） | 老叟戏顽童 | 史诗（紫） | 褚赢比嘘展开水墨赛博 19×19 棋局，落子聚拢敌群 + 劫杀爆发 + 3s +18% 易伤 |
+| `S32_MJ_SPIDER_DROP` | `S32_MJ_SPIDER_DROP.png`（已实装 `512×268` + 抠图特效 `vfx_s32_mj.png`） | MJ 特效 | 稀有（青蓝） | 抖音挂丝倒挂 Q 版小蜘蛛侠 3→5 只空降砸击 + 原地留存 2.2s -55% 蛛网减速陷阱 |
+| `S33_FAT_COURAGE` | `S33_FAT_COURAGE.png`（已实装 `512×268` + 抠图特效 `vfx_s33_feidudu.png`） | 你的胆子真是肥嘟嘟的 | 稀有（青蓝） | 眼罩吐舌肥嘟嘟黄袋鼠凌空充气膨胀 2.2× Q 弹重压砸地 + 易伤 + 爆金币（Lv.3 二连压） |
+| `S34_ZHOUXIAOQI_LOOKBACK` | `S34_ZHOUXIAOQI_LOOKBACK.png`（已实装 `512×268` + 抠图特效 `vfx_s34_zhouxiaoqi.png`） | 周潇齐回头 | 史诗（紫） | 暖金胶片光晕定格回头荡开时光涟漪（-70% 深度缓速）+ 0.55s 后触发必定暴击遗憾爆裂 |
 
 ### 四、基础强化卡（Base Stat Boosts，共 4 张）
 

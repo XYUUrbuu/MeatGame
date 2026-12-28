@@ -80,6 +80,15 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_s23_cant_outrun_me.tres",
 	"res://data/relics/res_relic_s24_dayun_truck.tres",
 	"res://data/relics/res_relic_s25_read_no_reply.tres",
+	"res://data/relics/res_relic_s26_gazi_steal_dog.tres",
+	"res://data/relics/res_relic_s27_flip_table.tres",
+	"res://data/relics/res_relic_s28_xiongda_hold.tres",
+	"res://data/relics/res_relic_s29_jiahao_mask.tres",
+	"res://data/relics/res_relic_s30_chinese_can_fly.tres",
+	"res://data/relics/res_relic_s31_chuying_go.tres",
+	"res://data/relics/res_relic_s32_mj_spider_drop.tres",
+	"res://data/relics/res_relic_s33_fat_courage.tres",
+	"res://data/relics/res_relic_s34_zhouxiaoqi_lookback.tres",
 ]
 
 ## 稀有度抽取权重：0=普通灰 / 1=稀有青蓝 / 2=史诗紫 / 3=传说金。
@@ -1065,6 +1074,33 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 		&"S25_READ_NO_REPLY":
 			if _weapon_controller != null:
 				_weapon_controller.set_ding_chain_level(get_relic_stacks(&"S25_READ_NO_REPLY"))
+		&"S26_GAZI_STEAL_DOG":
+			if _weapon_controller != null:
+				_weapon_controller.set_gazi_level(get_relic_stacks(&"S26_GAZI_STEAL_DOG"))
+		&"S27_FLIP_TABLE":
+			if _weapon_controller != null:
+				_weapon_controller.set_flip_table_level(get_relic_stacks(&"S27_FLIP_TABLE"))
+		&"S28_XIONGDA_HOLD":
+			if _weapon_controller != null:
+				_weapon_controller.set_xiongda_level(get_relic_stacks(&"S28_XIONGDA_HOLD"))
+		&"S29_JIAHAO_MASK":
+			if _weapon_controller != null:
+				_weapon_controller.set_jiahao_level(get_relic_stacks(&"S29_JIAHAO_MASK"))
+		&"S30_CHINESE_CAN_FLY":
+			if _weapon_controller != null:
+				_weapon_controller.set_chinese_can_fly_level(get_relic_stacks(&"S30_CHINESE_CAN_FLY"))
+		&"S31_CHUYING_GO":
+			if _weapon_controller != null:
+				_weapon_controller.set_chuying_level(get_relic_stacks(&"S31_CHUYING_GO"))
+		&"S32_MJ_SPIDER_DROP":
+			if _weapon_controller != null:
+				_weapon_controller.set_mj_spider_level(get_relic_stacks(&"S32_MJ_SPIDER_DROP"))
+		&"S33_FAT_COURAGE":
+			if _weapon_controller != null:
+				_weapon_controller.set_fat_courage_level(get_relic_stacks(&"S33_FAT_COURAGE"))
+		&"S34_ZHOUXIAOQI_LOOKBACK":
+			if _weapon_controller != null:
+				_weapon_controller.set_zhouxiaoqi_level(get_relic_stacks(&"S34_ZHOUXIAOQI_LOOKBACK"))
 	# 全部实拍/梗图被动遗物与保命秘技（排除 R07 独立节点、程序生成图 R08 及发动期自带特效的 S06/S22）在选中时立即弹出 1.5s 主题特效
 	if relic_id != &"R07" and relic_id != &"S06_MEETING_PULL" and relic_id != &"S22_CRAZY_THURSDAY":
 		if MemeShowcaseVFX.has_showcase_for(relic_id):
@@ -1259,9 +1295,9 @@ func _build_relic_card(relic: RelicData, current_stacks: int) -> DraftCard:
 		card.badge_text = "×%d (竞速)" % current_stacks
 		card.category_label = "竞速梗技"
 	elif relic.id == &"S24_DAYUN_TRUCK" or relic.id == &"S25_READ_NO_REPLY":
-		card.badge_text = "Lv.%d → Lv.%d" % [current_stacks, current_stacks + 1] if current_stacks > 0 else "Lv.1"
+		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "自动绝技"
-	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON" or relic.id == &"S21_HANDCUFF_LINK" or relic.id == &"S22_CRAZY_THURSDAY":
+	elif relic.id == &"S04_HUPOWANG" or relic.id == &"S05_SUPER_PIE" or relic.id == &"S06_MEETING_PULL" or relic.id == &"S11_COME_HERE" or relic.id == &"S12_LOVE_MYSELF" or relic.id == &"S13_TIME_ALMOST_UP" or relic.id == &"S14_RUN_AWAY_BRO" or relic.id == &"S16_WINTER_IS_COMING" or relic.id == &"S17_DAIPAI" or relic.id == &"S18_NO_SUCH_PERSON" or relic.id == &"S21_HANDCUFF_LINK" or relic.id == &"S22_CRAZY_THURSDAY" or relic.id == &"S26_GAZI_STEAL_DOG" or relic.id == &"S27_FLIP_TABLE" or relic.id == &"S28_XIONGDA_HOLD" or relic.id == &"S29_JIAHAO_MASK" or relic.id == &"S30_CHINESE_CAN_FLY" or relic.id == &"S31_CHUYING_GO" or relic.id == &"S32_MJ_SPIDER_DROP" or relic.id == &"S33_FAT_COURAGE" or relic.id == &"S34_ZHOUXIAOQI_LOOKBACK":
 		card.badge_text = "×%d (Lv.%d)" % [current_stacks, current_stacks + 1]
 		card.category_label = "梗图绝技"
 	elif relic.id == &"S10_DRAGON_DANMAKU_CARP":

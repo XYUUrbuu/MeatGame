@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S26_GAZI_STEAL_DOG"
+rarity = 1
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"meme", &"summon", &"rapid"])
+display_name = "嘎子偷狗"
+description_bbcode = "周期召唤抱哈士奇狂奔的[color=#ffd84d]嘎子哥[/color]斜穿敌群，边撞边顺手摸走战利品！\n• 穿透撞击：[color=#4dff88]42 → 102[/color] 伤害 + 沿途击退\n• 顺手牵羊：单次最多偷取 [color=#4dff88]+4 → +12 金币[/color]并掉落额外经验球\n• 触发冷却：[color=#4dff88]11.5s → 8.3s[/color]"
+evolution_preview = "Lv.3 起顺手偷取金币上限大幅提升；Lv.5 质变：狂奔提速并额外爆出 2 颗高额翠绿经验球"

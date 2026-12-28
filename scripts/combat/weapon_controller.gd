@@ -78,6 +78,15 @@ signal no_such_person_spawned(entity: SkillNoSuchPersonEntity)
 signal ding_chain_spawned(entity: WeaponDingChainEntity)
 signal handcuff_link_spawned(entity: SkillHandcuffLinkEntity)
 signal crazy_thursday_spawned(entity: SkillCrazyThursdayEntity)
+signal gazi_spawned(entity: SkillGaziStealDogEntity)
+signal flip_table_spawned(entity: SkillFlipTableEntity)
+signal xiongda_spawned(entity: SkillXiongdaHoldEntity)
+signal jiahao_spawned(entity: SkillJiahaoMaskEntity)
+signal chinese_can_fly_spawned(entity: SkillChineseCanFlyEntity)
+signal chuying_spawned(entity: SkillChuyingGoEntity)
+signal mj_spider_spawned(entity: SkillMjSpiderDropEntity)
+signal fat_courage_spawned(entity: SkillFatCourageEntity)
+signal zhouxiaoqi_spawned(entity: SkillZhouxiaoqiLookbackEntity)
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
 var bonus_damage_multiplier: float = 1.0
@@ -146,6 +155,15 @@ func _ensure_auto_skill_director() -> void:
 	auto_skill_director.crazy_thursday_spawned.connect(func(e: SkillCrazyThursdayEntity) -> void: crazy_thursday_spawned.emit(e))
 	auto_skill_director.truck_spawned.connect(func(p: PlayerProjectile, c: AttackContext) -> void: truck_spawned.emit(p, c))
 	auto_skill_director.ding_chain_spawned.connect(func(e: WeaponDingChainEntity) -> void: ding_chain_spawned.emit(e))
+	auto_skill_director.gazi_spawned.connect(func(e: SkillGaziStealDogEntity) -> void: gazi_spawned.emit(e))
+	auto_skill_director.flip_table_spawned.connect(func(e: SkillFlipTableEntity) -> void: flip_table_spawned.emit(e))
+	auto_skill_director.xiongda_spawned.connect(func(e: SkillXiongdaHoldEntity) -> void: xiongda_spawned.emit(e))
+	auto_skill_director.jiahao_spawned.connect(func(e: SkillJiahaoMaskEntity) -> void: jiahao_spawned.emit(e))
+	auto_skill_director.chinese_can_fly_spawned.connect(func(e: SkillChineseCanFlyEntity) -> void: chinese_can_fly_spawned.emit(e))
+	auto_skill_director.chuying_spawned.connect(func(e: SkillChuyingGoEntity) -> void: chuying_spawned.emit(e))
+	auto_skill_director.mj_spider_spawned.connect(func(e: SkillMjSpiderDropEntity) -> void: mj_spider_spawned.emit(e))
+	auto_skill_director.fat_courage_spawned.connect(func(e: SkillFatCourageEntity) -> void: fat_courage_spawned.emit(e))
+	auto_skill_director.zhouxiaoqi_spawned.connect(func(e: SkillZhouxiaoqiLookbackEntity) -> void: zhouxiaoqi_spawned.emit(e))
 	auto_skill_director.grin_cat_proc_spawned.connect(func(v: RelicGrinCatVFX) -> void: grin_cat_proc_spawned.emit(v))
 
 func _sync_auto_skill_context() -> void:
@@ -702,6 +720,141 @@ func is_ding_chain_max_evo() -> bool:
 func trigger_ding_chain_cast(forced_crit_roll: float = -1.0, forced_super_crit_roll: float = -1.0, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> bool:
 	_sync_auto_skill_context()
 	return auto_skill_director.trigger_ding_chain_cast(forced_crit_roll, forced_super_crit_roll, candidate_enemies, use_override_enemies)
+
+func set_gazi_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_gazi_level(lv)
+func get_gazi_level() -> int:
+	return auto_skill_director.get_gazi_level()
+func get_gazi_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_gazi_cooldown()
+func get_gazi_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_gazi_damage()
+func trigger_gazi_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillGaziStealDogEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_gazi_cast(dir_override, candidate_enemies, use_override_enemies)
+
+func set_flip_table_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_flip_table_level(lv)
+func get_flip_table_level() -> int:
+	return auto_skill_director.get_flip_table_level()
+func get_flip_table_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_flip_table_cooldown()
+func get_flip_table_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_flip_table_damage()
+func trigger_flip_table_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillFlipTableEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_flip_table_cast(dir_override, candidate_enemies, use_override_enemies)
+
+func set_xiongda_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_xiongda_level(lv)
+func get_xiongda_level() -> int:
+	return auto_skill_director.get_xiongda_level()
+func get_xiongda_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_xiongda_cooldown()
+func get_xiongda_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_xiongda_damage()
+func trigger_xiongda_cast() -> SkillXiongdaHoldEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_xiongda_cast()
+
+func set_jiahao_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_jiahao_level(lv)
+func get_jiahao_level() -> int:
+	return auto_skill_director.get_jiahao_level()
+func get_jiahao_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_jiahao_cooldown()
+func get_jiahao_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_jiahao_damage()
+func trigger_jiahao_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillJiahaoMaskEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_jiahao_cast(center_override, candidate_enemies, use_override_enemies)
+
+func set_chinese_can_fly_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_chinese_can_fly_level(lv)
+func get_chinese_can_fly_level() -> int:
+	return auto_skill_director.get_chinese_can_fly_level()
+func get_chinese_can_fly_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_chinese_can_fly_cooldown()
+func get_chinese_can_fly_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_chinese_can_fly_damage()
+func trigger_chinese_can_fly_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillChineseCanFlyEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_chinese_can_fly_cast(dir_override, candidate_enemies, use_override_enemies)
+
+func set_chuying_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_chuying_level(lv)
+func get_chuying_level() -> int:
+	return auto_skill_director.get_chuying_level()
+func get_chuying_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_chuying_cooldown()
+func get_chuying_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_chuying_damage()
+func trigger_chuying_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillChuyingGoEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_chuying_cast(center_override, candidate_enemies, use_override_enemies)
+
+func set_mj_spider_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_mj_spider_level(lv)
+func get_mj_spider_level() -> int:
+	return auto_skill_director.get_mj_spider_level()
+func get_mj_spider_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_mj_spider_cooldown()
+func get_mj_spider_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_mj_spider_damage()
+func trigger_mj_spider_cast(drop_points_override: Array[Vector2] = [], candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillMjSpiderDropEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_mj_spider_cast(drop_points_override, candidate_enemies, use_override_enemies)
+
+func set_fat_courage_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_fat_courage_level(lv)
+func get_fat_courage_level() -> int:
+	return auto_skill_director.get_fat_courage_level()
+func get_fat_courage_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_fat_courage_cooldown()
+func get_fat_courage_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_fat_courage_damage()
+func trigger_fat_courage_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillFatCourageEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_fat_courage_cast(center_override, candidate_enemies, use_override_enemies)
+
+func set_zhouxiaoqi_level(lv: int) -> void:
+	_sync_auto_skill_context()
+	auto_skill_director.set_zhouxiaoqi_level(lv)
+func get_zhouxiaoqi_level() -> int:
+	return auto_skill_director.get_zhouxiaoqi_level()
+func get_zhouxiaoqi_cooldown() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_zhouxiaoqi_cooldown()
+func get_zhouxiaoqi_damage() -> float:
+	_sync_auto_skill_context()
+	return auto_skill_director.get_zhouxiaoqi_damage()
+func trigger_zhouxiaoqi_cast() -> SkillZhouxiaoqiLookbackEntity:
+	_sync_auto_skill_context()
+	return auto_skill_director.trigger_zhouxiaoqi_cast()
 
 func set_grin_cat_stacks(stacks: int) -> void:
 	_sync_auto_skill_context()

@@ -496,6 +496,24 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "次元裂隙大运卡车"
 		&"S25_READ_NO_REPLY":
 			return "已读不回 · 夺命连环钉"
+		&"S26_GAZI_STEAL_DOG":
+			return "嘎子偷狗"
+		&"S27_FLIP_TABLE":
+			return "难办？那就别办了！"
+		&"S28_XIONGDA_HOLD":
+			return "熊大大绷住时代"
+		&"S29_JIAHAO_MASK":
+			return "厕所口罩嘉豪"
+		&"S30_CHINESE_CAN_FLY":
+			return "中国人能飞"
+		&"S31_CHUYING_GO":
+			return "老叟戏顽童"
+		&"S32_MJ_SPIDER_DROP":
+			return "MJ 特效"
+		&"S33_FAT_COURAGE":
+			return "你的胆子真是肥嘟嘟的"
+		&"S34_ZHOUXIAOQI_LOOKBACK":
+			return "周潇齐回头"
 		&"R19_grin_cat":
 			return "咧嘴暴击猫"
 		&"S03_REVIVE_FUSION":

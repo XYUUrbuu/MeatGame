@@ -1,0 +1,212 @@
+class_name SkillFlipTableEntity
+extends Node2D
+## 《难办？那就别办了！》（S27_FLIP_TABLE）乌鸦哥掀桌清弹碾压绝技实体：
+## - 起手位置闪现乌鸦哥透明抠图与红金爆发线，随后将一张发光霓虹酒席圆桌向前高速旋飞砸出；
+## - 沿途宽幅碾压敌人造成高额伤害、强击退与失衡削减，并直接震碎路径上全部非 Boss 普通敌弹；
+## - Lv.3 起飞桌更宽且附加 2.0s -40% 震慑减速；Lv.5 质变在终点爆裂菜盘二次冲击波。
+
+const SOURCE_ID: StringName = &"S27_FLIP_TABLE"
+const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s27_flip_table.png"
+const TRAVEL_DURATION_SEC: float = 0.90
+const TOTAL_DURATION_SEC: float = 1.32
+const TRAVEL_DISTANCE_PX: float = 610.0
+const KNOCKBACK_FORCE: float = 390.0
+const STAGGER_DAMAGE: float = 28.0
+const LV5_SHATTER_RATIO: float = 0.42
+
+static var _cached_vfx_tex: Texture2D = null
+
+static func get_wuya_vfx_texture() -> Texture2D:
+	if _cached_vfx_tex != null:
+		return _cached_vfx_tex
+	var prewarmed: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(VFX_TEXTURE_PATH)
+	if prewarmed != null:
+		_cached_vfx_tex = prewarmed
+		return _cached_vfx_tex
+	_cached_vfx_tex = PlaceholderArt.resolve_card_art(SOURCE_ID, 2, null, null)
+	return _cached_vfx_tex
+
+signal completed(hit_count: int, bullets_cleared: int)
+
+var skill_level: int = 1
+var table_damage: float = 54.0
+var table_radius_px: float = 84.0
+var crit_chance: float = 0.14
+
+var _vfx_tex: Texture2D = null
+var _origin_pos: Vector2 = Vector2.ZERO
+var _dir: Vector2 = Vector2.RIGHT
+var _table_pos: Vector2 = Vector2.ZERO
+var _elapsed: float = 0.0
+var _finished: bool = false
+var _lv5_exploded: bool = false
+var _hit_ids: Dictionary = {}
+var _hit_count: int = 0
+var _bullets_cleared: int = 0
+
+func configure(
+	p_origin: Vector2,
+	p_dir: Vector2,
+	p_level: int,
+	p_damage: float,
+	p_radius: float,
+	p_crit_chance: float = 0.14
+) -> void:
+	skill_level = clampi(p_level, 1, 5)
+	table_damage = maxf(p_damage, 20.0)
+	table_radius_px = maxf(p_radius, 70.0)
+	crit_chance = maxf(p_crit_chance, 0.0)
+	_origin_pos = p_origin
+	_dir = p_dir.normalized() if p_dir.length_squared() > 0.001 else Vector2.RIGHT
+	_table_pos = _origin_pos + _dir * 42.0
+	global_position = _origin_pos
+	z_index = 67
+	_vfx_tex = get_wuya_vfx_texture()
+
+func _ready() -> void:
+	if _vfx_tex == null:
+		_vfx_tex = get_wuya_vfx_texture()
+	if is_inside_tree():
+		VFXManager.spawn_comic_pop(_origin_pos + Vector2(0.0, -108.0), "难办?那就别办了!", Color(1.0, 0.36, 0.44, 1.0), 30)
+		VFXManager.add_camera_trauma(0.18)
+		AudioManager.play_sfx(&"sfx_skill_daipai_stomp", 0.06, 0.0, 0.06)
+	queue_redraw()
+
+func _exit_tree() -> void:
+	_hit_ids.clear()
+
+func _process(delta: float) -> void:
+	var engine_scale: float = Engine.time_scale
+	var real_delta: float = delta / engine_scale if engine_scale > 0.0 else delta
+	var dt: float = TimeManager.get_combat_delta(real_delta)
+	if dt <= 0.0:
+		return
+	step_flip_table(dt)
+
+func step_flip_table(dt: float) -> bool:
+	if _finished or dt <= 0.0:
+		return _finished
+	_elapsed += dt
+	var u: float = clampf(_elapsed / TRAVEL_DURATION_SEC, 0.0, 1.0)
+	var eased: float = 1.0 - pow(1.0 - u, 2.2)
+	_table_pos = _origin_pos + _dir * (42.0 + TRAVEL_DISTANCE_PX * eased)
+	if _elapsed <= TRAVEL_DURATION_SEC + 0.02:
+		_sweep_enemies_and_bullets()
+	elif skill_level >= 5 and not _lv5_exploded:
+		_trigger_lv5_shatter()
+	if _elapsed >= TOTAL_DURATION_SEC:
+		_finished = true
+		completed.emit(_hit_count, _bullets_cleared)
+		queue_free()
+		return true
+	queue_redraw()
+	return false
+
+func get_hit_count() -> int:
+	return _hit_count
+
+func get_cleared_bullet_count() -> int:
+	return _bullets_cleared
+
+func _sweep_enemies_and_bullets() -> void:
+	if not is_inside_tree():
+		return
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		SOURCE_ID,
+		table_damage,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	var nearby: Array[EnemyBase] = EnemyBase.query_nearby_enemies(get_tree(), _table_pos, table_radius_px + 42.0)
+	for eb: EnemyBase in nearby:
+		if eb == null or not is_instance_valid(eb) or not eb.is_alive():
+			continue
+		var iid: int = eb.get_instance_id()
+		if _hit_ids.has(iid):
+			continue
+		if _table_pos.distance_to(eb.global_position) > table_radius_px + eb.get_hit_radius_px():
+			continue
+		_hit_ids[iid] = true
+		var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, eb)
+		if res.accepted:
+			_hit_count += 1
+			eb.apply_knockback(_dir * KNOCKBACK_FORCE)
+			if skill_level >= 3:
+				eb.apply_frost_slow(0.60, 2.0)
+			if eb.stagger_enabled:
+				eb.add_stagger_damage(STAGGER_DAMAGE)
+			VFXManager.spawn_hit_spark(eb.global_position, Color(2.25, 0.44, 0.36, 1.0), 0.85)
+
+	# 掀飞清扫沿途所有非 Boss 普通敌弹
+	var clear_r_sq: float = (table_radius_px + 24.0) * (table_radius_px + 24.0)
+	for node: Node in get_tree().get_nodes_in_group(HazardBase.HAZARD_GROUP):
+		if not (node is HazardBase) or not is_instance_valid(node):
+			continue
+		var hb: HazardBase = node as HazardBase
+		if hb.is_boss or hb.is_contact_hazard or not hb.monitorable:
+			continue
+		if _table_pos.distance_squared_to(hb.global_position) > clear_r_sq:
+			continue
+		VFXManager.spawn_hit_spark(hb.global_position, Color(2.30, 1.72, 0.38, 1.0), 0.45)
+		if PoolManager.is_managed_node(hb):
+			PoolManager.release_node(hb)
+		else:
+			hb.queue_free()
+		_bullets_cleared += 1
+
+func _trigger_lv5_shatter() -> void:
+	_lv5_exploded = true
+	if not is_inside_tree():
+		return
+	var blast_r: float = table_radius_px * 1.55
+	var ctx: AttackContext = DamagePipeline.create_primary_context(
+		SOURCE_ID,
+		table_damage * LV5_SHATTER_RATIO,
+		crit_chance,
+		DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+		true
+	)
+	for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), _table_pos, blast_r + 36.0):
+		if eb == null or not is_instance_valid(eb) or not eb.is_alive():
+			continue
+		if _table_pos.distance_to(eb.global_position) <= blast_r + eb.get_hit_radius_px():
+			var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, eb)
+			if res.accepted:
+				_hit_count += 1
+				var push: Vector2 = (eb.global_position - _table_pos).normalized()
+				eb.apply_knockback((push if push.length_squared() > 0.01 else _dir) * 260.0)
+	VFXManager.spawn_aura_pulse(_table_pos, blast_r, Color(2.25, 0.38, 0.42, 0.94), Color(2.35, 1.80, 0.34, 0.92), 0.32)
+
+func _draw() -> void:
+	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
+
+	# 1. 起手处乌鸦哥透明抠图（0.72s 霸气亮相淡出）
+	if _vfx_tex != null and _elapsed < 0.78:
+		var actor_a: float = clampf(1.0 - maxf(_elapsed - 0.36, 0.0) / 0.42, 0.0, 1.0) * op
+		var pop: float = clampf(_elapsed / 0.12, 0.0, 1.0)
+		var sz: float = lerpf(88.0, 146.0, 1.0 - pow(1.0 - pop, 3.0))
+		var dst: Rect2 = Rect2(-sz * 0.5, -52.0 - sz * 0.5, sz, sz)
+		draw_texture_rect(_vfx_tex, dst.grow(3.5), false, Color(2.25, 0.34, 0.40, 0.42 * actor_a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.04, 1.02, actor_a))
+
+	# 2. 旋转飞出的霓虹酒席大圆桌 + 飞溅白瓷碗碟
+	var local_tbl: Vector2 = _table_pos - global_position
+	var tbl_fade: float = 1.0 if _elapsed < TRAVEL_DURATION_SEC else clampf(1.0 - (_elapsed - TRAVEL_DURATION_SEC) / (TOTAL_DURATION_SEC - TRAVEL_DURATION_SEC), 0.0, 1.0)
+	var ta: float = tbl_fade * op
+	if ta <= 0.01:
+		return
+
+	# 桌体高速拖尾弧光
+	draw_line(Vector2.ZERO, local_tbl, Color(2.15, 0.36, 0.44, 0.24 * ta), table_radius_px * 1.25, true)
+	draw_set_transform(local_tbl, _elapsed * 11.5, Vector2(1.0, 0.78))
+	# 发光外圈 + 红金桌布 + 白瓷碗盘剪影
+	draw_circle(Vector2.ZERO, table_radius_px, Color(0.95, 0.94, 0.92, 0.88 * ta))
+	draw_circle(Vector2.ZERO, table_radius_px * 0.84, Color(0.86, 0.18, 0.24, 0.86 * ta))
+	draw_arc(Vector2.ZERO, table_radius_px, 0.0, TAU, 32, Color(2.35, 1.82, 0.36, 0.96 * ta), 4.5, true)
+	for i: int in range(6):
+		var ang: float = float(i) * (TAU / 6.0)
+		var dish_pos: Vector2 = Vector2.from_angle(ang) * (table_radius_px * 0.56)
+		draw_circle(dish_pos, 11.0, Color(1.0, 0.98, 0.94, 0.94 * ta))
+		draw_circle(dish_pos, 6.0, Color(0.95, 0.58, 0.22, 0.90 * ta))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

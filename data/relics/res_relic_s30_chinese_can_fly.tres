@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RelicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/relic_data.gd" id="1_relic"]
+
+[resource]
+script = ExtResource("1_relic")
+id = &"S30_CHINESE_CAN_FLY"
+rarity = 2
+max_stacks = 5
+internal_cooldown = 0.0
+tags = Array[StringName]([&"meme", &"rapid", &"lightning"])
+display_name = "中国人能飞"
+description_bbcode = "召唤墨镜[color=#4dffb8]揽佬[/color]斜掠战场腾空起飞，沿飞行走廊倾泻孟菲斯重低音轰炸！\n• 音爆轰炸：连落 [color=#4dff88]4 → 6 发[/color]范围冲击，每发 [color=#4dff88]36 → 84[/color] 伤害\n• 腾空提速：主角获得 3.2s 移速 [color=#4dff88]+22%[/color] 与攻速 [color=#4dff88]+16%[/color]\n• 触发冷却：[color=#4dff88]12.0s → 8.8s[/color]"
+evolution_preview = "Lv.3 起音爆增至 5 发；Lv.5 质变：腾空增幅延长至 4.2s 且附带暴击率 +12%"

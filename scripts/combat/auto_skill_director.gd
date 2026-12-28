@@ -87,6 +87,44 @@ const _DING_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 9]
 const _DING_RANGE_PX: float = 540.0
 const _DING_EVO_RANGE_PX: float = 580.0
 
+const _GAZI_COOLDOWNS: Array[float] = [11.5, 10.7, 9.9, 9.1, 8.3]
+const _GAZI_DAMAGES: Array[float] = [42.0, 56.0, 70.0, 86.0, 102.0]
+const _GAZI_GOLD_CAPS: Array[int] = [4, 6, 8, 10, 12]
+
+const _FLIP_TABLE_COOLDOWNS: Array[float] = [13.5, 12.6, 11.7, 10.8, 9.9]
+const _FLIP_TABLE_DAMAGES: Array[float] = [54.0, 70.0, 88.0, 108.0, 128.0]
+const _FLIP_TABLE_RADII: Array[float] = [84.0, 90.0, 98.0, 105.0, 112.0]
+
+const _XIONGDA_COOLDOWNS: Array[float] = [12.5, 11.7, 10.9, 10.1, 9.3]
+const _XIONGDA_SHIELDS: Array[float] = [16.0, 21.0, 26.0, 31.0, 36.0]
+const _XIONGDA_DAMAGES: Array[float] = [44.0, 58.0, 74.0, 90.0, 108.0]
+const _XIONGDA_RADII: Array[float] = [168.0, 178.0, 188.0, 198.0, 208.0]
+
+const _JIAHAO_COOLDOWNS: Array[float] = [13.0, 12.1, 11.2, 10.4, 9.6]
+const _JIAHAO_DAMAGES: Array[float] = [18.0, 24.0, 30.0, 36.0, 42.0]
+const _JIAHAO_RADII: Array[float] = [215.0, 230.0, 245.0, 260.0, 275.0]
+
+const _FLY_COOLDOWNS: Array[float] = [12.0, 11.2, 10.4, 9.6, 8.8]
+const _FLY_DAMAGES: Array[float] = [36.0, 47.0, 59.0, 71.0, 84.0]
+const _FLY_BLAST_COUNTS: Array[int] = [4, 4, 5, 5, 6]
+
+const _CHUYING_COOLDOWNS: Array[float] = [11.5, 10.7, 9.9, 9.2, 8.5]
+const _CHUYING_DAMAGES: Array[float] = [52.0, 68.0, 86.0, 104.0, 124.0]
+const _CHUYING_RADII: Array[float] = [195.0, 208.0, 220.0, 232.0, 245.0]
+
+const _MJ_COOLDOWNS: Array[float] = [10.0, 9.3, 8.6, 8.0, 7.4]
+const _MJ_DAMAGES: Array[float] = [30.0, 40.0, 50.0, 61.0, 72.0]
+const _MJ_COUNTS: Array[int] = [3, 3, 4, 4, 5]
+
+const _FAT_COURAGE_COOLDOWNS: Array[float] = [11.0, 10.3, 9.6, 8.9, 8.2]
+const _FAT_COURAGE_DAMAGES: Array[float] = [48.0, 64.0, 81.0, 99.0, 118.0]
+const _FAT_COURAGE_RADII: Array[float] = [165.0, 178.0, 190.0, 202.0, 215.0]
+const _FAT_COURAGE_GOLD_CAPS: Array[int] = [2, 3, 4, 5, 6]
+
+const _ZHOUXIAOQI_COOLDOWNS: Array[float] = [14.0, 13.1, 12.2, 11.3, 10.4]
+const _ZHOUXIAOQI_DAMAGES: Array[float] = [56.0, 74.0, 93.0, 113.0, 134.0]
+const _ZHOUXIAOQI_RADII: Array[float] = [280.0, 300.0, 340.0, 360.0, 385.0]
+
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.60
 const _GRIN_CAT_SPLASH_DMG_PER_STACK: float = 16.0
 
@@ -139,6 +177,15 @@ signal handcuff_link_spawned(entity: SkillHandcuffLinkEntity)
 signal crazy_thursday_spawned(entity: SkillCrazyThursdayEntity)
 signal truck_spawned(projectile: PlayerProjectile, ctx: AttackContext)
 signal ding_chain_spawned(entity: WeaponDingChainEntity)
+signal gazi_spawned(entity: SkillGaziStealDogEntity)
+signal flip_table_spawned(entity: SkillFlipTableEntity)
+signal xiongda_spawned(entity: SkillXiongdaHoldEntity)
+signal jiahao_spawned(entity: SkillJiahaoMaskEntity)
+signal chinese_can_fly_spawned(entity: SkillChineseCanFlyEntity)
+signal chuying_spawned(entity: SkillChuyingGoEntity)
+signal mj_spider_spawned(entity: SkillMjSpiderDropEntity)
+signal fat_courage_spawned(entity: SkillFatCourageEntity)
+signal zhouxiaoqi_spawned(entity: SkillZhouxiaoqiLookbackEntity)
 signal grin_cat_proc_spawned(vfx: RelicGrinCatVFX)
 
 ## 控制流羁绊等系统赋予的自动绝技专属冷却倍率（常规 1.0，控场摸鱼 2 阶为 0.85）。
@@ -191,6 +238,24 @@ var _dayun_truck_cooldown: float = 0.0
 var _dayun_truck_cast_count: int = 0
 var _ding_chain_level: int = 0
 var _ding_chain_cooldown: float = 0.0
+var _gazi_level: int = 0
+var _gazi_cooldown: float = 0.0
+var _flip_table_level: int = 0
+var _flip_table_cooldown: float = 0.0
+var _xiongda_level: int = 0
+var _xiongda_cooldown: float = 0.0
+var _jiahao_level: int = 0
+var _jiahao_cooldown: float = 0.0
+var _fly_level: int = 0
+var _fly_cooldown: float = 0.0
+var _chuying_level: int = 0
+var _chuying_cooldown: float = 0.0
+var _mj_level: int = 0
+var _mj_cooldown: float = 0.0
+var _fat_courage_level: int = 0
+var _fat_courage_cooldown: float = 0.0
+var _zhouxiaoqi_level: int = 0
+var _zhouxiaoqi_cooldown: float = 0.0
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _auto_skill_stagger_timer: float = 0.0
@@ -278,6 +343,24 @@ func reset_all() -> void:
 	_dayun_truck_cast_count = 0
 	_ding_chain_level = 0
 	_ding_chain_cooldown = 0.0
+	_gazi_level = 0
+	_gazi_cooldown = 0.0
+	_flip_table_level = 0
+	_flip_table_cooldown = 0.0
+	_xiongda_level = 0
+	_xiongda_cooldown = 0.0
+	_jiahao_level = 0
+	_jiahao_cooldown = 0.0
+	_fly_level = 0
+	_fly_cooldown = 0.0
+	_chuying_level = 0
+	_chuying_cooldown = 0.0
+	_mj_level = 0
+	_mj_cooldown = 0.0
+	_fat_courage_level = 0
+	_fat_courage_cooldown = 0.0
+	_zhouxiaoqi_level = 0
+	_zhouxiaoqi_cooldown = 0.0
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	_auto_skill_stagger_timer = 0.0
@@ -354,6 +437,24 @@ func get_hud_cooldown_snapshots() -> Array[Dictionary]:
 		out.append({"id": &"S24_DAYUN_TRUCK", "label": "大运", "level": _dayun_truck_level, "remaining": _dayun_truck_cooldown, "total": get_dayun_truck_cooldown(), "accent": Color(0.32, 0.90, 1.0, 1.0)})
 	if _ding_chain_level > 0:
 		out.append({"id": &"S25_READ_NO_REPLY", "label": "连环钉", "level": _ding_chain_level, "remaining": _ding_chain_cooldown, "total": get_ding_chain_cooldown(), "accent": Color(1.0, 0.32, 0.44, 1.0)})
+	if _gazi_level > 0:
+		out.append({"id": &"S26_GAZI_STEAL_DOG", "label": "嘎子", "level": _gazi_level, "remaining": _gazi_cooldown, "total": get_gazi_cooldown(), "accent": Color(1.0, 0.86, 0.30, 1.0)})
+	if _flip_table_level > 0:
+		out.append({"id": &"S27_FLIP_TABLE", "label": "掀桌", "level": _flip_table_level, "remaining": _flip_table_cooldown, "total": get_flip_table_cooldown(), "accent": Color(1.0, 0.34, 0.40, 1.0)})
+	if _xiongda_level > 0:
+		out.append({"id": &"S28_XIONGDA_HOLD", "label": "绷住", "level": _xiongda_level, "remaining": _xiongda_cooldown, "total": get_xiongda_cooldown(), "accent": Color(1.0, 0.76, 0.32, 1.0)})
+	if _jiahao_level > 0:
+		out.append({"id": &"S29_JIAHAO_MASK", "label": "嘉豪", "level": _jiahao_level, "remaining": _jiahao_cooldown, "total": get_jiahao_cooldown(), "accent": Color(0.82, 0.42, 1.0, 1.0)})
+	if _fly_level > 0:
+		out.append({"id": &"S30_CHINESE_CAN_FLY", "label": "能飞", "level": _fly_level, "remaining": _fly_cooldown, "total": get_chinese_can_fly_cooldown(), "accent": Color(1.0, 0.56, 0.24, 1.0)})
+	if _chuying_level > 0:
+		out.append({"id": &"S31_CHUYING_GO", "label": "棋局", "level": _chuying_level, "remaining": _chuying_cooldown, "total": get_chuying_cooldown(), "accent": Color(0.36, 0.92, 1.0, 1.0)})
+	if _mj_level > 0:
+		out.append({"id": &"S32_MJ_SPIDER_DROP", "label": "MJ", "level": _mj_level, "remaining": _mj_cooldown, "total": get_mj_spider_cooldown(), "accent": Color(1.0, 0.44, 0.62, 1.0)})
+	if _fat_courage_level > 0:
+		out.append({"id": &"S33_FAT_COURAGE", "label": "肥嘟嘟", "level": _fat_courage_level, "remaining": _fat_courage_cooldown, "total": get_fat_courage_cooldown(), "accent": Color(1.0, 0.88, 0.26, 1.0)})
+	if _zhouxiaoqi_level > 0:
+		out.append({"id": &"S34_ZHOUXIAOQI_LOOKBACK", "label": "回头", "level": _zhouxiaoqi_level, "remaining": _zhouxiaoqi_cooldown, "total": get_zhouxiaoqi_cooldown(), "accent": Color(1.0, 0.82, 0.46, 1.0)})
 	return out
 
 ## 返回当前已拥有的自动绝技种类数（用于流派统计与测试校验）。
@@ -364,6 +465,8 @@ func get_owned_auto_skill_count() -> int:
 		_come_here_level, _love_myself_level, _time_stop_level, _run_away_level,
 		_winter_domain_level, _daipai_level, _no_such_level, _handcuff_level,
 		_crazy_thursday_level, _dayun_truck_level, _ding_chain_level,
+		_gazi_level, _flip_table_level, _xiongda_level, _jiahao_level,
+		_fly_level, _chuying_level, _mj_level, _fat_courage_level, _zhouxiaoqi_level,
 	]:
 		if lv > 0:
 			n += 1
@@ -1356,6 +1459,433 @@ func trigger_ding_chain_cast(
 	return true
 
 # ------------------------------------------------------------------------------
+# S26–S34 新一代爆梗自动绝技群（嘎子偷狗 / 乌鸦掀桌 / 熊大绷住 / 口罩嘉豪 / 中国人能飞 / 老叟戏顽童 / MJ特效 / 肥嘟嘟 / 周潇齐回头）
+# ------------------------------------------------------------------------------
+func set_gazi_level(lv: int) -> void:
+	var prev: int = _gazi_level
+	_gazi_level = clampi(lv, 0, _GAZI_COOLDOWNS.size())
+	if _gazi_level > 0 and prev <= 0:
+		_gazi_cooldown = 0.28
+	elif _gazi_level > 0:
+		_gazi_cooldown = minf(_gazi_cooldown, get_gazi_cooldown())
+
+func get_gazi_level() -> int:
+	return _gazi_level
+
+func get_gazi_cooldown() -> float:
+	if _gazi_level <= 0:
+		return 0.0
+	var idx: int = clampi(_gazi_level - 1, 0, _GAZI_COOLDOWNS.size() - 1)
+	return maxf(_GAZI_COOLDOWNS[idx] * _cd_scale(), 2.4)
+
+func get_gazi_damage() -> float:
+	if _gazi_level <= 0:
+		return 0.0
+	var idx: int = clampi(_gazi_level - 1, 0, _GAZI_DAMAGES.size() - 1)
+	return _GAZI_DAMAGES[idx] * _dmg_scale()
+
+func trigger_gazi_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillGaziStealDogEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _gazi_level <= 0:
+		return null
+	var dir: Vector2 = dir_override.normalized() if dir_override.length_squared() > 0.001 else Vector2.ZERO
+	if dir.length_squared() <= 0.001:
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var target_pos: Vector2 = _pick_dense_target(enemies)
+		var dv: Vector2 = target_pos - _player.global_position
+		dir = dv.normalized() if dv.length_squared() > 1.0 else (_player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.001 else Vector2.RIGHT)
+	var idx: int = clampi(_gazi_level - 1, 0, _GAZI_GOLD_CAPS.size() - 1)
+	var entity: SkillGaziStealDogEntity = SkillGaziStealDogEntity.new()
+	entity.configure(
+		_player.global_position,
+		dir,
+		_gazi_level,
+		get_gazi_damage(),
+		_GAZI_GOLD_CAPS[idx],
+		_player.get_base_crit_chance(),
+		_run_state,
+		_level_up_manager
+	)
+	_resolve_spawn_host().add_child(entity)
+	_gazi_cooldown = get_gazi_cooldown()
+	gazi_spawned.emit(entity)
+	return entity
+
+func set_flip_table_level(lv: int) -> void:
+	var prev: int = _flip_table_level
+	_flip_table_level = clampi(lv, 0, _FLIP_TABLE_COOLDOWNS.size())
+	if _flip_table_level > 0 and prev <= 0:
+		_flip_table_cooldown = 0.30
+	elif _flip_table_level > 0:
+		_flip_table_cooldown = minf(_flip_table_cooldown, get_flip_table_cooldown())
+
+func get_flip_table_level() -> int:
+	return _flip_table_level
+
+func get_flip_table_cooldown() -> float:
+	if _flip_table_level <= 0:
+		return 0.0
+	var idx: int = clampi(_flip_table_level - 1, 0, _FLIP_TABLE_COOLDOWNS.size() - 1)
+	return maxf(_FLIP_TABLE_COOLDOWNS[idx] * _cd_scale(), 3.0)
+
+func get_flip_table_damage() -> float:
+	if _flip_table_level <= 0:
+		return 0.0
+	var idx: int = clampi(_flip_table_level - 1, 0, _FLIP_TABLE_DAMAGES.size() - 1)
+	return _FLIP_TABLE_DAMAGES[idx] * _dmg_scale()
+
+func trigger_flip_table_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillFlipTableEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _flip_table_level <= 0:
+		return null
+	var dir: Vector2 = dir_override.normalized() if dir_override.length_squared() > 0.001 else Vector2.ZERO
+	if dir.length_squared() <= 0.001:
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var target_pos: Vector2 = _pick_dense_target(enemies)
+		var dv: Vector2 = target_pos - _player.global_position
+		dir = dv.normalized() if dv.length_squared() > 1.0 else (_player.aim_direction.normalized() if _player.aim_direction.length_squared() > 0.001 else Vector2.RIGHT)
+	var idx: int = clampi(_flip_table_level - 1, 0, _FLIP_TABLE_RADII.size() - 1)
+	var entity: SkillFlipTableEntity = SkillFlipTableEntity.new()
+	entity.configure(
+		_player.global_position,
+		dir,
+		_flip_table_level,
+		get_flip_table_damage(),
+		_FLIP_TABLE_RADII[idx] * _range_scale(0.75),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_flip_table_cooldown = get_flip_table_cooldown()
+	flip_table_spawned.emit(entity)
+	return entity
+
+func set_xiongda_level(lv: int) -> void:
+	var prev: int = _xiongda_level
+	_xiongda_level = clampi(lv, 0, _XIONGDA_COOLDOWNS.size())
+	if _xiongda_level > 0 and prev <= 0:
+		_xiongda_cooldown = 0.25
+	elif _xiongda_level > 0:
+		_xiongda_cooldown = minf(_xiongda_cooldown, get_xiongda_cooldown())
+
+func get_xiongda_level() -> int:
+	return _xiongda_level
+
+func get_xiongda_cooldown() -> float:
+	if _xiongda_level <= 0:
+		return 0.0
+	var idx: int = clampi(_xiongda_level - 1, 0, _XIONGDA_COOLDOWNS.size() - 1)
+	return maxf(_XIONGDA_COOLDOWNS[idx] * _cd_scale(), 4.0)
+
+func get_xiongda_damage() -> float:
+	if _xiongda_level <= 0:
+		return 0.0
+	var idx: int = clampi(_xiongda_level - 1, 0, _XIONGDA_DAMAGES.size() - 1)
+	return _XIONGDA_DAMAGES[idx] * _dmg_scale()
+
+func trigger_xiongda_cast() -> SkillXiongdaHoldEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _xiongda_level <= 0:
+		return null
+	var idx: int = clampi(_xiongda_level - 1, 0, _XIONGDA_SHIELDS.size() - 1)
+	var entity: SkillXiongdaHoldEntity = SkillXiongdaHoldEntity.new()
+	entity.configure(
+		_player,
+		_xiongda_level,
+		_XIONGDA_SHIELDS[idx],
+		get_xiongda_damage(),
+		_XIONGDA_RADII[idx] * _range_scale(0.75),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_xiongda_cooldown = get_xiongda_cooldown()
+	xiongda_spawned.emit(entity)
+	return entity
+
+func set_jiahao_level(lv: int) -> void:
+	var prev: int = _jiahao_level
+	_jiahao_level = clampi(lv, 0, _JIAHAO_COOLDOWNS.size())
+	if _jiahao_level > 0 and prev <= 0:
+		_jiahao_cooldown = 0.30
+	elif _jiahao_level > 0:
+		_jiahao_cooldown = minf(_jiahao_cooldown, get_jiahao_cooldown())
+
+func get_jiahao_level() -> int:
+	return _jiahao_level
+
+func get_jiahao_cooldown() -> float:
+	if _jiahao_level <= 0:
+		return 0.0
+	var idx: int = clampi(_jiahao_level - 1, 0, _JIAHAO_COOLDOWNS.size() - 1)
+	return maxf(_JIAHAO_COOLDOWNS[idx] * _cd_scale(), 4.2)
+
+func get_jiahao_damage() -> float:
+	if _jiahao_level <= 0:
+		return 0.0
+	var idx: int = clampi(_jiahao_level - 1, 0, _JIAHAO_DAMAGES.size() - 1)
+	return _JIAHAO_DAMAGES[idx] * _dmg_scale()
+
+func trigger_jiahao_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillJiahaoMaskEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _jiahao_level <= 0:
+		return null
+	var center: Vector2 = center_override
+	if not center.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var dense: Vector2 = _select_densest_enemy_position(_player.global_position, 440.0, enemies)
+		center = dense if dense.is_finite() else _player.global_position
+	var idx: int = clampi(_jiahao_level - 1, 0, _JIAHAO_RADII.size() - 1)
+	var entity: SkillJiahaoMaskEntity = SkillJiahaoMaskEntity.new()
+	entity.configure(
+		center,
+		_player,
+		_jiahao_level,
+		get_jiahao_damage(),
+		_JIAHAO_RADII[idx] * _range_scale(0.75),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_jiahao_cooldown = get_jiahao_cooldown()
+	jiahao_spawned.emit(entity)
+	return entity
+
+func set_chinese_can_fly_level(lv: int) -> void:
+	var prev: int = _fly_level
+	_fly_level = clampi(lv, 0, _FLY_COOLDOWNS.size())
+	if _fly_level > 0 and prev <= 0:
+		_fly_cooldown = 0.28
+	elif _fly_level > 0:
+		_fly_cooldown = minf(_fly_cooldown, get_chinese_can_fly_cooldown())
+
+func get_chinese_can_fly_level() -> int:
+	return _fly_level
+
+func get_chinese_can_fly_cooldown() -> float:
+	if _fly_level <= 0:
+		return 0.0
+	var idx: int = clampi(_fly_level - 1, 0, _FLY_COOLDOWNS.size() - 1)
+	return maxf(_FLY_COOLDOWNS[idx] * _cd_scale(), 3.2)
+
+func get_chinese_can_fly_damage() -> float:
+	if _fly_level <= 0:
+		return 0.0
+	var idx: int = clampi(_fly_level - 1, 0, _FLY_DAMAGES.size() - 1)
+	return _FLY_DAMAGES[idx] * _dmg_scale()
+
+func trigger_chinese_can_fly_cast(dir_override: Vector2 = Vector2.ZERO, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillChineseCanFlyEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _fly_level <= 0:
+		return null
+	var dir: Vector2 = dir_override.normalized() if dir_override.length_squared() > 0.001 else Vector2.ZERO
+	if dir.length_squared() <= 0.001:
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var target_pos: Vector2 = _pick_dense_target(enemies)
+		var dv: Vector2 = target_pos - _player.global_position
+		dir = dv.normalized() if dv.length_squared() > 1.0 else Vector2(0.86, -0.50).normalized()
+	var idx: int = clampi(_fly_level - 1, 0, _FLY_BLAST_COUNTS.size() - 1)
+	var entity: SkillChineseCanFlyEntity = SkillChineseCanFlyEntity.new()
+	entity.configure(
+		_player,
+		_owner_wc,
+		_player.global_position,
+		dir,
+		_fly_level,
+		get_chinese_can_fly_damage(),
+		_FLY_BLAST_COUNTS[idx],
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_fly_cooldown = get_chinese_can_fly_cooldown()
+	chinese_can_fly_spawned.emit(entity)
+	return entity
+
+func set_chuying_level(lv: int) -> void:
+	var prev: int = _chuying_level
+	_chuying_level = clampi(lv, 0, _CHUYING_COOLDOWNS.size())
+	if _chuying_level > 0 and prev <= 0:
+		_chuying_cooldown = 0.28
+	elif _chuying_level > 0:
+		_chuying_cooldown = minf(_chuying_cooldown, get_chuying_cooldown())
+
+func get_chuying_level() -> int:
+	return _chuying_level
+
+func get_chuying_cooldown() -> float:
+	if _chuying_level <= 0:
+		return 0.0
+	var idx: int = clampi(_chuying_level - 1, 0, _CHUYING_COOLDOWNS.size() - 1)
+	return maxf(_CHUYING_COOLDOWNS[idx] * _cd_scale(), 2.8)
+
+func get_chuying_damage() -> float:
+	if _chuying_level <= 0:
+		return 0.0
+	var idx: int = clampi(_chuying_level - 1, 0, _CHUYING_DAMAGES.size() - 1)
+	return _CHUYING_DAMAGES[idx] * _dmg_scale()
+
+func trigger_chuying_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillChuyingGoEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _chuying_level <= 0:
+		return null
+	var center: Vector2 = center_override
+	if not center.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var dense: Vector2 = _select_densest_enemy_position(_player.global_position, 560.0, enemies)
+		center = dense if dense.is_finite() else (_player.global_position + _player.aim_direction * 160.0)
+	var idx: int = clampi(_chuying_level - 1, 0, _CHUYING_RADII.size() - 1)
+	var entity: SkillChuyingGoEntity = SkillChuyingGoEntity.new()
+	entity.configure(
+		center,
+		_chuying_level,
+		get_chuying_damage(),
+		_CHUYING_RADII[idx] * _range_scale(0.75),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_chuying_cooldown = get_chuying_cooldown()
+	chuying_spawned.emit(entity)
+	return entity
+
+func set_mj_spider_level(lv: int) -> void:
+	var prev: int = _mj_level
+	_mj_level = clampi(lv, 0, _MJ_COOLDOWNS.size())
+	if _mj_level > 0 and prev <= 0:
+		_mj_cooldown = 0.26
+	elif _mj_level > 0:
+		_mj_cooldown = minf(_mj_cooldown, get_mj_spider_cooldown())
+
+func get_mj_spider_level() -> int:
+	return _mj_level
+
+func get_mj_spider_cooldown() -> float:
+	if _mj_level <= 0:
+		return 0.0
+	var idx: int = clampi(_mj_level - 1, 0, _MJ_COOLDOWNS.size() - 1)
+	return maxf(_MJ_COOLDOWNS[idx] * _cd_scale(), 2.6)
+
+func get_mj_spider_damage() -> float:
+	if _mj_level <= 0:
+		return 0.0
+	var idx: int = clampi(_mj_level - 1, 0, _MJ_DAMAGES.size() - 1)
+	return _MJ_DAMAGES[idx] * _dmg_scale()
+
+func trigger_mj_spider_cast(drop_points_override: Array[Vector2] = [], candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillMjSpiderDropEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _mj_level <= 0:
+		return null
+	var idx: int = clampi(_mj_level - 1, 0, _MJ_COUNTS.size() - 1)
+	var want_cnt: int = _MJ_COUNTS[idx]
+	var pts: Array[Vector2] = drop_points_override.duplicate()
+	if pts.is_empty():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		for e: Node2D in enemies:
+			if pts.size() >= want_cnt:
+				break
+			if e == null or not is_instance_valid(e):
+				continue
+			if _player.global_position.distance_squared_to(e.global_position) > 540.0 * 540.0:
+				continue
+			var too_close: bool = false
+			for ex: Vector2 in pts:
+				if ex.distance_squared_to(e.global_position) < 92.0 * 92.0:
+					too_close = true
+					break
+			if not too_close:
+				pts.append(e.global_position)
+		while pts.size() < want_cnt:
+			var ang: float = float(pts.size()) * (TAU / float(want_cnt)) + _rng.randf_range(-0.2, 0.2)
+			pts.append(_player.global_position + Vector2.from_angle(ang) * _rng.randf_range(120.0, 240.0))
+	var entity: SkillMjSpiderDropEntity = SkillMjSpiderDropEntity.new()
+	entity.configure(
+		_player.global_position,
+		pts,
+		_mj_level,
+		get_mj_spider_damage(),
+		_player.get_base_crit_chance()
+	)
+	_resolve_spawn_host().add_child(entity)
+	_mj_cooldown = get_mj_spider_cooldown()
+	mj_spider_spawned.emit(entity)
+	return entity
+
+func set_fat_courage_level(lv: int) -> void:
+	var prev: int = _fat_courage_level
+	_fat_courage_level = clampi(lv, 0, _FAT_COURAGE_COOLDOWNS.size())
+	if _fat_courage_level > 0 and prev <= 0:
+		_fat_courage_cooldown = 0.28
+	elif _fat_courage_level > 0:
+		_fat_courage_cooldown = minf(_fat_courage_cooldown, get_fat_courage_cooldown())
+
+func get_fat_courage_level() -> int:
+	return _fat_courage_level
+
+func get_fat_courage_cooldown() -> float:
+	if _fat_courage_level <= 0:
+		return 0.0
+	var idx: int = clampi(_fat_courage_level - 1, 0, _FAT_COURAGE_COOLDOWNS.size() - 1)
+	return maxf(_FAT_COURAGE_COOLDOWNS[idx] * _cd_scale(), 2.8)
+
+func get_fat_courage_damage() -> float:
+	if _fat_courage_level <= 0:
+		return 0.0
+	var idx: int = clampi(_fat_courage_level - 1, 0, _FAT_COURAGE_DAMAGES.size() - 1)
+	return _FAT_COURAGE_DAMAGES[idx] * _dmg_scale()
+
+func trigger_fat_courage_cast(center_override: Vector2 = Vector2.INF, candidate_enemies: Array[Node2D] = [], use_override_enemies: bool = false) -> SkillFatCourageEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _fat_courage_level <= 0:
+		return null
+	var center: Vector2 = center_override
+	if not center.is_finite():
+		var enemies: Array[Node2D] = _gather_enemies(candidate_enemies, use_override_enemies)
+		var dense: Vector2 = _select_densest_enemy_position(_player.global_position, 560.0, enemies)
+		center = dense if dense.is_finite() else (_player.global_position + _player.aim_direction * 150.0)
+	var idx: int = clampi(_fat_courage_level - 1, 0, _FAT_COURAGE_RADII.size() - 1)
+	var entity: SkillFatCourageEntity = SkillFatCourageEntity.new()
+	entity.configure(
+		center,
+		_fat_courage_level,
+		get_fat_courage_damage(),
+		_FAT_COURAGE_RADII[idx] * _range_scale(0.75),
+		_FAT_COURAGE_GOLD_CAPS[idx],
+		_player.get_base_crit_chance(),
+		_run_state
+	)
+	_resolve_spawn_host().add_child(entity)
+	_fat_courage_cooldown = get_fat_courage_cooldown()
+	fat_courage_spawned.emit(entity)
+	return entity
+
+func set_zhouxiaoqi_level(lv: int) -> void:
+	var prev: int = _zhouxiaoqi_level
+	_zhouxiaoqi_level = clampi(lv, 0, _ZHOUXIAOQI_COOLDOWNS.size())
+	if _zhouxiaoqi_level > 0 and prev <= 0:
+		_zhouxiaoqi_cooldown = 0.32
+	elif _zhouxiaoqi_level > 0:
+		_zhouxiaoqi_cooldown = minf(_zhouxiaoqi_cooldown, get_zhouxiaoqi_cooldown())
+
+func get_zhouxiaoqi_level() -> int:
+	return _zhouxiaoqi_level
+
+func get_zhouxiaoqi_cooldown() -> float:
+	if _zhouxiaoqi_level <= 0:
+		return 0.0
+	var idx: int = clampi(_zhouxiaoqi_level - 1, 0, _ZHOUXIAOQI_COOLDOWNS.size() - 1)
+	return maxf(_ZHOUXIAOQI_COOLDOWNS[idx] * _cd_scale(), 3.6)
+
+func get_zhouxiaoqi_damage() -> float:
+	if _zhouxiaoqi_level <= 0:
+		return 0.0
+	var idx: int = clampi(_zhouxiaoqi_level - 1, 0, _ZHOUXIAOQI_DAMAGES.size() - 1)
+	return _ZHOUXIAOQI_DAMAGES[idx] * _dmg_scale()
+
+func trigger_zhouxiaoqi_cast() -> SkillZhouxiaoqiLookbackEntity:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead or _zhouxiaoqi_level <= 0:
+		return null
+	var idx: int = clampi(_zhouxiaoqi_level - 1, 0, _ZHOUXIAOQI_RADII.size() - 1)
+	var entity: SkillZhouxiaoqiLookbackEntity = SkillZhouxiaoqiLookbackEntity.new()
+	entity.configure(
+		_player,
+		_zhouxiaoqi_level,
+		get_zhouxiaoqi_damage(),
+		_ZHOUXIAOQI_RADII[idx] * _range_scale(0.75)
+	)
+	_resolve_spawn_host().add_child(entity)
+	_zhouxiaoqi_cooldown = get_zhouxiaoqi_cooldown()
+	zhouxiaoqi_spawned.emit(entity)
+	return entity
+
+# ------------------------------------------------------------------------------
 # R19 《咧嘴暴击猫》与 EventBus 暴击/擦弹联动
 # ------------------------------------------------------------------------------
 func set_grin_cat_stacks(stacks: int) -> void:
@@ -1545,6 +2075,78 @@ func step_auto_skills(dt: float, enemies: Array[Node2D]) -> int:
 			_crazy_thursday_cooldown = maxf(_crazy_thursday_cooldown - dt, 0.0)
 		if _crazy_thursday_cooldown <= 0.00001 and get_active_crazy_thursday_crate() == null:
 			if trigger_crazy_thursday_airdrop() != null:
+				fired_count += 1
+
+	if _gazi_level > 0:
+		if _gazi_cooldown > 0.0:
+			_gazi_cooldown = maxf(_gazi_cooldown - dt, 0.0)
+		if _gazi_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_gazi_cast(Vector2.ZERO, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _flip_table_level > 0:
+		if _flip_table_cooldown > 0.0:
+			_flip_table_cooldown = maxf(_flip_table_cooldown - dt, 0.0)
+		if _flip_table_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_flip_table_cast(Vector2.ZERO, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _xiongda_level > 0:
+		if _xiongda_cooldown > 0.0:
+			_xiongda_cooldown = maxf(_xiongda_cooldown - dt, 0.0)
+		if _xiongda_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_xiongda_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _jiahao_level > 0:
+		if _jiahao_cooldown > 0.0:
+			_jiahao_cooldown = maxf(_jiahao_cooldown - dt, 0.0)
+		if _jiahao_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_jiahao_cast(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _fly_level > 0:
+		if _fly_cooldown > 0.0:
+			_fly_cooldown = maxf(_fly_cooldown - dt, 0.0)
+		if _fly_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_chinese_can_fly_cast(Vector2.ZERO, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _chuying_level > 0:
+		if _chuying_cooldown > 0.0:
+			_chuying_cooldown = maxf(_chuying_cooldown - dt, 0.0)
+		if _chuying_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_chuying_cast(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _mj_level > 0:
+		if _mj_cooldown > 0.0:
+			_mj_cooldown = maxf(_mj_cooldown - dt, 0.0)
+		if _mj_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_mj_spider_cast([], enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _fat_courage_level > 0:
+		if _fat_courage_cooldown > 0.0:
+			_fat_courage_cooldown = maxf(_fat_courage_cooldown - dt, 0.0)
+		if _fat_courage_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_fat_courage_cast(Vector2.INF, enemies, true) != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				fired_count += 1
+
+	if _zhouxiaoqi_level > 0:
+		if _zhouxiaoqi_cooldown > 0.0:
+			_zhouxiaoqi_cooldown = maxf(_zhouxiaoqi_cooldown - dt, 0.0)
+		if _zhouxiaoqi_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
+			if trigger_zhouxiaoqi_cast() != null:
+				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
 				fired_count += 1
 
 	return fired_count
