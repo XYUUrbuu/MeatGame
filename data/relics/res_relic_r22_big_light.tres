@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"martial", &"meme"])
+meme_year = 1979
+meme_era = &"era_classic"
 display_name = "哆啦放大灯"
 description_bbcode = "哆啦放大灯照耀弹道：每层令全部投射物与范围判定体积扩大 [color=#4dff88]+25%[/color]（叠满 3 层 +75%）。"
 evolution_preview = "叠满 3 层子弹膨胀至 205% 巨无霸体格，配合影分身连射一发横扫整排怪潮。"

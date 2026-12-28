@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"ranged", &"chain", &"meme"])
+meme_year = 2020
+meme_era = &"era_classic"
 display_name = "已读不回 · 夺命连环钉"
 description_bbcode = "周期向最近敌人发射高速红色「@所有人 / 99+」未读弹窗，在 [color=#4dff88]340px[/color] 内连环点名弹射 [color=#4dff88]3 / 4 / 5 / 6 → 9[/color] 次（冷却 [color=#4dff88]2.05s → 1.35s[/color]）。
 • 每次弹射伤害递增 [color=#4dff88]+8%[/color]，并施加 [color=#ff6677]2.5s +15% 焦虑易伤[/color]（重复命中刷新时长）

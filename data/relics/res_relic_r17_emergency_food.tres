@@ -9,6 +9,8 @@ rarity = 0
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"sustain", &"utility"])
+meme_year = 2020
+meme_era = &"era_classic"
 display_name = "应急食品储备"
 description_bbcode = "危机时刻补充热量：每层最大生命 [color=#4dff88]+20[/color]、拾取半径 [color=#4dff88]+40px[/color]、击杀回血 [color=#4dff88]+1[/color]。"
 evolution_preview = "叠满 3 层常驻额外 +60 生命上限与 +135px 搜刮半径，摸鱼续航双拉满。"

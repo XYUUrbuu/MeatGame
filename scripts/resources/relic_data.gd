@@ -14,6 +14,10 @@ extends Resource
 @export var tags: Array[StringName] = []
 ## 遗物运行时效果脚本。
 @export var effect_script: Script = null
+## 热梗出圈/爆火年份（例如 2021、2024、2025；0 表示未标定年份）。
+@export var meme_year: int = 0
+## 热梗所属年份分池 ID（&"era_classic" / &"era_2022_2023" / &"era_2024" / &"era_2025_2026"，空值表示全池通用）。
+@export var meme_era: StringName = &""
 
 @export_group("UI Display")
 ## UI 展示中文名称。

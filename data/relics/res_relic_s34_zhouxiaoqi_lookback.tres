@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"control", &"crit"])
+meme_year = 2026
+meme_era = &"era_2025_2026"
 display_name = "周潇齐回头"
 description_bbcode = "暖金胶片光晕定格瞬间，[color=#ffd275]周潇齐[/color]深情回头荡开青春时光涟漪！\n• 追忆定格：大范围敌军陷入 2.0s [color=#4dff88]-70% 深度缓速[/color]\n• 遗憾必暴：0.55s 后引爆[color=#ffd84d]必定暴击[/color]的 [color=#4dff88]56 → 134[/color] 伤害（近身最高 +35%）\n• 触发冷却：[color=#4dff88]14.0s → 10.4s[/color]"
 evolution_preview = "Lv.3 起时光涟漪半径扩大至 340px；Lv.5 质变：清扫近身普通敌弹并赋予主角 3.0s 移速 +20%"

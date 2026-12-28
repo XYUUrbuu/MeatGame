@@ -15,11 +15,12 @@ enum SelectStep {
 	STAGE = 1,
 }
 
-## 选定战场后的两步悬浮小窗状态：无弹窗 → 模式选择小窗 → 加班热度小窗。
+## 选定战场后的悬浮小窗状态：无弹窗 → 模式选择小窗 → 加班热度小窗；另含本地图技能年份池配置小窗。
 enum PopupStage {
 	NONE = 0,
 	MODE_SELECT = 1,
 	HEAT_SELECT = 2,
+	ERA_SELECT = 3,
 }
 
 const _ATMOSPHERIC_BG_SHADER_PATH: String = "res://assets/shaders/atmospheric_loadout_bg.gdshader"
@@ -62,6 +63,8 @@ class _StageCardView extends RefCounted:
 	var boss_label: Label = null
 	var gimmick_label: Label = null
 	var badge_label: Label = null
+	var era_badge_pill: PanelContainer = null
+	var era_badge_label: Label = null
 	var current_brightness: float = 1.0
 	var current_alpha: float = 1.0
 
@@ -152,11 +155,13 @@ var _pose_preview_buttons: Array[Button] = []
 var _ju_fufu_preview_pose: int = 0
 var _stage_confirm_button: Button = null
 var _stage_confirm_sheen: Control = null
+var _stage_era_button: Button = null
 var _stage_info_code_label: Label = null
 var _stage_info_name_label: Label = null
 var _stage_info_status_label: Label = null
 var _stage_info_boss_label: Label = null
 var _stage_info_gimmick_label: Label = null
+var _stage_info_era_label: Label = null
 
 var _popup_backdrop: ColorRect = null
 var _mode_modal_panel: PanelContainer = null
@@ -166,6 +171,7 @@ var _mode_duration_note_label: Label = null
 var _mode_normal_button: Button = null
 var _mode_weapon_pure_button: Button = null
 var _mode_back_button: Button = null
+var _mode_era_button: Button = null
 var _mode_next_button: Button = null
 var _duration_card_widgets: Dictionary = {}
 var _gameplay_card_widgets: Dictionary = {}
@@ -179,6 +185,22 @@ var _heat_card_widgets: Dictionary = {}
 var _heat_desc_label: Label = null
 var _heat_badge_pill: PanelContainer = null
 var _hovered_heat_id: String = ""
+
+var _era_modal_panel: PanelContainer = null
+var _era_modal_title_label: Label = null
+var _era_count_pill: PanelContainer = null
+var _era_count_label: Label = null
+var _era_status_hint_label: Label = null
+var _era_all_button: Button = null
+var _era_single_buttons: Dictionary = {}
+var _era_stage_switch_buttons: Dictionary = {}
+var _era_card_widgets: Dictionary = {}
+var _era_preview_header_label: Label = null
+var _era_preview_grid: GridContainer = null
+var _era_footer_overview_label: Label = null
+var _era_confirm_button: Button = null
+var _era_return_to_mode: bool = false
+var _era_last_warning_text: String = ""
 var _step_tween: Tween = null
 var _popup_tween: Tween = null
 
@@ -325,6 +347,12 @@ func _input(event: InputEvent) -> void:
 						_on_stage_primary_pressed()
 						get_viewport().set_input_as_handled()
 				return
+			if _popup_stage == PopupStage.ERA_SELECT:
+				match k.physical_keycode:
+					KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER:
+						close_era_popup()
+						get_viewport().set_input_as_handled()
+				return
 			match k.physical_keycode:
 				KEY_ESCAPE:
 					_on_top_back_pressed()
@@ -421,10 +449,85 @@ func open_heat_popup() -> void:
 
 ## 关闭小窗返回干净的地图选择界面。
 func close_popups() -> void:
+	_era_return_to_mode = false
+	_era_last_warning_text = ""
 	_set_popup_stage(PopupStage.NONE, false)
 	refresh_view()
 	if _is_open and _active_step == SelectStep.STAGE and _stage_confirm_button != null:
 		_stage_confirm_button.grab_focus()
+
+## 打开当前聚焦地图的独立「技能年份池」配置小窗。
+func open_era_popup() -> void:
+	_era_return_to_mode = (_popup_stage == PopupStage.MODE_SELECT)
+	_era_last_warning_text = ""
+	_set_popup_stage(PopupStage.ERA_SELECT, true)
+	refresh_view()
+	if _era_confirm_button != null:
+		_era_confirm_button.grab_focus()
+
+## 关闭「技能年份池」配置小窗（若从模式弹窗进入则退回模式弹窗，否则退回选图界面）。
+func close_era_popup() -> void:
+	var back_to_mode: bool = _era_return_to_mode
+	_era_return_to_mode = false
+	_era_last_warning_text = ""
+	if back_to_mode:
+		open_mode_popup()
+	else:
+		close_popups()
+
+func is_era_popup_open() -> bool:
+	return _popup_stage == PopupStage.ERA_SELECT
+
+## 返回指定地图（默认当前聚焦地图）卡片上的技能年份池徽章文案。
+func get_stage_era_badge_text(stage_id: int = -1) -> String:
+	var target_sid: RunConfig.StageId = _preview_stage if stage_id < 0 else (stage_id as RunConfig.StageId)
+	for sv: _StageCardView in _stage_cards:
+		if sv.stage_id == target_sid and sv.era_badge_label != null:
+			return sv.era_badge_label.text
+	return ""
+
+func get_stage_era_button() -> Button:
+	return _stage_era_button
+
+func get_era_all_button() -> Button:
+	return _era_all_button
+
+func get_era_toggle_button(era_id: StringName) -> Button:
+	if _era_card_widgets.has(era_id):
+		var info: Dictionary = _era_card_widgets[era_id] as Dictionary
+		return info.get("btn", null) as Button
+	return null
+
+func get_era_preview_card_count() -> int:
+	return _era_preview_grid.get_child_count() if _era_preview_grid != null else 0
+
+## 切换当前聚焦地图的指定年份开关并立即持久化至 SaveManager。
+func toggle_preview_stage_era(era_id: StringName) -> bool:
+	var was_enabled: bool = RunConfig.is_era_enabled_for_stage(_preview_stage, era_id)
+	var after_enabled: bool = RunConfig.toggle_stage_era(_preview_stage, era_id)
+	if was_enabled and after_enabled:
+		_era_last_warning_text = "⚠ 每张地图至少保留 1 个热梗年份，无法全部关闭！"
+	else:
+		_era_last_warning_text = ""
+	SaveManager.set_stage_skill_eras(_preview_stage, RunConfig.get_stage_selected_eras(_preview_stage), true)
+	refresh_view()
+	return after_enabled
+
+## 为当前聚焦地图一键设置为单一热梗年份并立即持久化。
+func select_single_preview_stage_era(era_id: StringName) -> void:
+	if not RunConfig.is_valid_meme_era(era_id):
+		return
+	_era_last_warning_text = ""
+	var single: Array[StringName] = [era_id]
+	SaveManager.set_stage_skill_eras(_preview_stage, single, true)
+	refresh_view()
+
+## 将当前聚焦地图恢复为“全年份开启”并立即持久化。
+func reset_preview_stage_eras() -> void:
+	_era_last_warning_text = ""
+	var empty_eras: Array[StringName] = []
+	SaveManager.set_stage_skill_eras(_preview_stage, empty_eras, true)
+	refresh_view()
 
 func _set_popup_stage(stage: PopupStage, animate: bool) -> void:
 	_popup_stage = stage
@@ -436,8 +539,16 @@ func _set_popup_stage(stage: PopupStage, animate: bool) -> void:
 		_mode_modal_panel.visible = (stage == PopupStage.MODE_SELECT)
 	if _heat_modal_panel != null:
 		_heat_modal_panel.visible = (stage == PopupStage.HEAT_SELECT)
+	if _era_modal_panel != null:
+		_era_modal_panel.visible = (stage == PopupStage.ERA_SELECT)
 	if animate and show_any and is_inside_tree():
-		var active_panel: PanelContainer = _mode_modal_panel if stage == PopupStage.MODE_SELECT else _heat_modal_panel
+		var active_panel: PanelContainer = null
+		if stage == PopupStage.MODE_SELECT:
+			active_panel = _mode_modal_panel
+		elif stage == PopupStage.HEAT_SELECT:
+			active_panel = _heat_modal_panel
+		elif stage == PopupStage.ERA_SELECT:
+			active_panel = _era_modal_panel
 		if active_panel != null:
 			if _popup_tween != null and _popup_tween.is_valid():
 				_popup_tween.kill()
@@ -616,6 +727,7 @@ func refresh_view() -> void:
 	_refresh_stage_panel()
 	_refresh_mode_segments()
 	_refresh_heat_chips()
+	_refresh_era_modal()
 	_refresh_brief_summary()
 	_layout_char_cards()
 	_layout_stage_cards()
@@ -841,22 +953,52 @@ func _build_clean_stage_dock_and_popups() -> void:
 		options_left.add_child(_stage_info_boss_label)
 
 		_stage_info_gimmick_label = Label.new()
+		_stage_info_gimmick_label.clip_text = true
+		_stage_info_gimmick_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_stage_info_gimmick_label.add_theme_font_size_override(&"font_size", 13)
 		_stage_info_gimmick_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.94, 0.84))
 		options_left.add_child(_stage_info_gimmick_label)
 
-	# 2. 在战场界面右下角放入「选定战场 · 选择模式 →」主按钮（与 Step 1 干员页视觉完全对齐）
+		_stage_info_era_label = Label.new()
+		_stage_info_era_label.name = "StageInfoEraLabel"
+		_stage_info_era_label.clip_text = true
+		_stage_info_era_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_stage_info_era_label.add_theme_font_size_override(&"font_size", 13)
+		_stage_info_era_label.add_theme_color_override(&"font_color", Color(0.46, 0.92, 1.0, 0.94))
+		options_left.add_child(_stage_info_era_label)
+
+	# 2. 在战场界面右下角放入「🗓 本地图技能年份池」与「选定战场 · 选择模式 →」双操作按钮
 	var launch_right: VBoxContainer = launch_button.get_parent() as VBoxContainer
 	if launch_right != null:
 		launch_right.size_flags_stretch_ratio = 4.4
+		var action_row: HBoxContainer = HBoxContainer.new()
+		action_row.name = "StageActionButtonsRow"
+		action_row.alignment = BoxContainer.ALIGNMENT_END
+		action_row.add_theme_constant_override(&"separation", 12)
+		launch_right.add_child(action_row)
+
+		_stage_era_button = Button.new()
+		_stage_era_button.name = "StageEraPoolButton"
+		_stage_era_button.custom_minimum_size = Vector2(218.0, 66.0)
+		_stage_era_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		_stage_era_button.add_theme_font_size_override(&"font_size", 16)
+		_stage_era_button.text = "🗓 本地图技能年份池"
+		_stage_era_button.tooltip_text = "为当前地图独立配置可刷出的热梗年份技能池"
+		_stage_era_button.pressed.connect(func() -> void:
+			AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+			open_era_popup()
+		)
+		_apply_minimal_ghost_button(_stage_era_button, Color(0.36, 0.88, 1.0, 1.0), false, 12)
+		action_row.add_child(_stage_era_button)
+
 		_stage_confirm_button = Button.new()
 		_stage_confirm_button.name = "StageConfirmButton"
-		_stage_confirm_button.custom_minimum_size = Vector2(320.0, 66.0)
+		_stage_confirm_button.custom_minimum_size = Vector2(296.0, 66.0)
 		_stage_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 		_stage_confirm_button.add_theme_font_size_override(&"font_size", 19)
 		_stage_confirm_button.text = "选定战场 · 选择模式  →"
 		_stage_confirm_button.pressed.connect(_on_stage_confirm_pressed)
-		launch_right.add_child(_stage_confirm_button)
+		action_row.add_child(_stage_confirm_button)
 
 		_stage_confirm_sheen = Control.new()
 		_stage_confirm_sheen.name = "StageConfirmSheen"
@@ -866,7 +1008,7 @@ func _build_clean_stage_dock_and_popups() -> void:
 		_stage_confirm_sheen.draw.connect(_on_sheen_draw.bind(_stage_confirm_sheen))
 		_stage_confirm_button.add_child(_stage_confirm_sheen)
 
-	# 3. 搭建居中半透明遮罩层，承载两步递进悬浮小窗（小窗 1：模式选择 → 小窗 2：加班热度）
+	# 3. 搭建居中半透明遮罩层，承载悬浮小窗（模式选择 / 加班热度 / 本地图技能年份池）
 	_popup_backdrop = ColorRect.new()
 	_popup_backdrop.name = "PopupBackdrop"
 	_popup_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -884,6 +1026,7 @@ func _build_clean_stage_dock_and_popups() -> void:
 
 	_build_mode_select_modal(center_box)
 	_build_heat_select_modal(center_box)
+	_build_era_select_modal(center_box)
 
 func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 	_mode_modal_panel = PanelContainer.new()
@@ -1028,6 +1171,18 @@ func _build_mode_select_modal(parent_center: CenterContainer) -> void:
 	_apply_minimal_ghost_button(_mode_back_button, Color(0.74, 0.84, 0.96, 1.0), false, 12)
 	footer_r.add_child(_mode_back_button)
 
+	_mode_era_button = Button.new()
+	_mode_era_button.name = "ModeEraPoolButton"
+	_mode_era_button.custom_minimum_size = Vector2(236.0, 54.0)
+	_mode_era_button.add_theme_font_size_override(&"font_size", 14)
+	_mode_era_button.text = "🗓 技能年份池 · 全年份"
+	_mode_era_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		open_era_popup()
+	)
+	_apply_minimal_ghost_button(_mode_era_button, Color(0.36, 0.88, 1.0, 1.0), false, 12)
+	footer_r.add_child(_mode_era_button)
+
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer_r.add_child(spacer)
@@ -1141,6 +1296,290 @@ func _build_heat_select_modal(parent_center: CenterContainer) -> void:
 		launch_button.reparent(footer_r, false)
 		launch_button.custom_minimum_size = Vector2(290.0, 62.0)
 		launch_button.add_theme_font_size_override(&"font_size", 20)
+
+func _build_era_select_modal(parent_center: CenterContainer) -> void:
+	_era_modal_panel = PanelContainer.new()
+	_era_modal_panel.name = "EraSelectModal"
+	_era_modal_panel.custom_minimum_size = Vector2(1260.0, 820.0)
+	_era_modal_panel.add_theme_stylebox_override(&"panel", _make_modal_shell_style(Color(0.32, 0.90, 1.0, 0.96)))
+	_era_modal_panel.visible = false
+	parent_center.add_child(_era_modal_panel)
+
+	var root_vb: VBoxContainer = VBoxContainer.new()
+	root_vb.add_theme_constant_override(&"separation", 14)
+	_era_modal_panel.add_child(root_vb)
+
+	# 1. 顶栏：当前配置地图标题 + 3 地图快捷切换胶囊 + 生效技能总数徽章
+	var head_row: HBoxContainer = HBoxContainer.new()
+	head_row.add_theme_constant_override(&"separation", 12)
+	root_vb.add_child(head_row)
+
+	var title_col: VBoxContainer = VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override(&"separation", 3)
+	head_row.add_child(title_col)
+
+	var step_tag: Label = Label.new()
+	step_tag.text = "PER-MAP SKILL POOL  ·  独立地图技能年份池设置"
+	step_tag.add_theme_font_size_override(&"font_size", 12)
+	step_tag.add_theme_color_override(&"font_color", Color(0.42, 0.92, 1.0, 0.94))
+	title_col.add_child(step_tag)
+
+	_era_modal_title_label = Label.new()
+	_era_modal_title_label.name = "EraModalTitleLabel"
+	_era_modal_title_label.text = "🗓 赛博写字楼 · 技能年份池设置"
+	_era_modal_title_label.add_theme_font_size_override(&"font_size", 26)
+	_era_modal_title_label.add_theme_color_override(&"font_color", Color(0.99, 0.99, 1.0, 1.0))
+	title_col.add_child(_era_modal_title_label)
+
+	var map_switch_row: HBoxContainer = HBoxContainer.new()
+	map_switch_row.name = "EraMapSwitchRow"
+	map_switch_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	map_switch_row.add_theme_constant_override(&"separation", 6)
+	head_row.add_child(map_switch_row)
+
+	_era_stage_switch_buttons.clear()
+	var map_short_titles: Dictionary = {
+		int(RunConfig.StageId.STAGE1_CYBER_OFFICE): "01 写字楼",
+		int(RunConfig.StageId.STAGE2_SERVER_ROOM): "02 机房",
+		int(RunConfig.StageId.STAGE3_NEW_YEAR_CITY): "03 春节城",
+	}
+	for sid: RunConfig.StageId in RunConfig.ALL_PLAYABLE_STAGE_IDS:
+		var sw_btn: Button = Button.new()
+		sw_btn.custom_minimum_size = Vector2(106.0, 36.0)
+		sw_btn.add_theme_font_size_override(&"font_size", 13)
+		sw_btn.text = String(map_short_titles.get(int(sid), "地图"))
+		sw_btn.pressed.connect(_on_era_modal_switch_stage.bind(sid))
+		map_switch_row.add_child(sw_btn)
+		_era_stage_switch_buttons[int(sid)] = sw_btn
+
+	_era_count_pill = PanelContainer.new()
+	_era_count_pill.name = "EraCountPill"
+	_era_count_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_row.add_child(_era_count_pill)
+
+	_era_count_label = Label.new()
+	_era_count_label.name = "EraCountLabel"
+	_era_count_label.add_theme_font_size_override(&"font_size", 15)
+	_era_count_label.text = "已启用 46 / 46 技能"
+	_era_count_pill.add_child(_era_count_label)
+
+	# 分割细线
+	var sep_top: ColorRect = ColorRect.new()
+	sep_top.custom_minimum_size = Vector2(0.0, 1.0)
+	sep_top.color = Color(0.45, 0.65, 0.96, 0.24)
+	root_vb.add_child(sep_top)
+
+	# 2. 快捷操作栏：说明提示 + 「全年份开启」 + 「只选单年份」快捷按钮
+	var quick_row: HBoxContainer = HBoxContainer.new()
+	quick_row.name = "EraQuickActionRow"
+	quick_row.add_theme_constant_override(&"separation", 8)
+	root_vb.add_child(quick_row)
+
+	_era_status_hint_label = Label.new()
+	_era_status_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_era_status_hint_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_era_status_hint_label.clip_text = true
+	_era_status_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_era_status_hint_label.add_theme_font_size_override(&"font_size", 13)
+	_era_status_hint_label.add_theme_color_override(&"font_color", Color(0.78, 0.86, 0.98, 0.90))
+	_era_status_hint_label.text = "点击下方年份卡片多选组合（各图独立保存，主武器不受限制）"
+	quick_row.add_child(_era_status_hint_label)
+
+	_era_all_button = Button.new()
+	_era_all_button.name = "EraEnableAllButton"
+	_era_all_button.custom_minimum_size = Vector2(126.0, 34.0)
+	_era_all_button.add_theme_font_size_override(&"font_size", 13)
+	_era_all_button.text = "✦ 全年份开启"
+	_era_all_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		reset_preview_stage_eras()
+	)
+	quick_row.add_child(_era_all_button)
+
+	var single_tag: Label = Label.new()
+	single_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	single_tag.add_theme_font_size_override(&"font_size", 12)
+	single_tag.add_theme_color_override(&"font_color", Color(0.68, 0.76, 0.90, 0.85))
+	single_tag.text = "只选单年份："
+	quick_row.add_child(single_tag)
+
+	_era_single_buttons.clear()
+	for spec: Dictionary in RunConfig.MEME_ERA_CATALOG:
+		var era_id: StringName = spec.get("id", &"") as StringName
+		var s_btn: Button = Button.new()
+		s_btn.name = "EraSingle_%s" % String(era_id)
+		s_btn.custom_minimum_size = Vector2(88.0, 34.0)
+		s_btn.add_theme_font_size_override(&"font_size", 12)
+		s_btn.text = String(spec.get("short_label", ""))
+		s_btn.pressed.connect(_on_era_single_clicked.bind(era_id))
+		quick_row.add_child(s_btn)
+		_era_single_buttons[era_id] = s_btn
+
+	# 3. 4 张霓虹年份切换大卡
+	var era_cards_row: HBoxContainer = HBoxContainer.new()
+	era_cards_row.name = "EraToggleCardsRow"
+	era_cards_row.add_theme_constant_override(&"separation", 14)
+	root_vb.add_child(era_cards_row)
+
+	_era_card_widgets.clear()
+	for spec: Dictionary in RunConfig.MEME_ERA_CATALOG:
+		var era_id: StringName = spec.get("id", &"") as StringName
+		var accent: Color = spec.get("accent", Color(0.32, 0.88, 1.0, 1.0)) as Color
+		var range_txt: String = String(spec.get("year_range", ""))
+		var title_txt: String = String(spec.get("label", ""))
+		var desc_txt: String = String(spec.get("desc", ""))
+		var count_in_era: int = LevelUpManager.get_relics_for_era(era_id).size()
+
+		var btn: Button = Button.new()
+		btn.name = "EraToggle_%s" % String(era_id)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0.0, 128.0)
+		btn.clip_contents = true
+		btn.text = ""
+		btn.pressed.connect(_on_era_card_clicked.bind(era_id))
+		era_cards_row.add_child(btn)
+
+		var stripe: ColorRect = ColorRect.new()
+		stripe.anchor_bottom = 1.0
+		stripe.offset_right = 6.0
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stripe.color = accent
+		btn.add_child(stripe)
+
+		var mg: MarginContainer = MarginContainer.new()
+		mg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mg.add_theme_constant_override(&"margin_left", 16)
+		mg.add_theme_constant_override(&"margin_right", 12)
+		mg.add_theme_constant_override(&"margin_top", 10)
+		mg.add_theme_constant_override(&"margin_bottom", 10)
+		btn.add_child(mg)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_theme_constant_override(&"separation", 4)
+		mg.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(top_r)
+
+		var range_l: Label = Label.new()
+		range_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		range_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		range_l.add_theme_font_size_override(&"font_size", 19)
+		range_l.text = range_txt
+		top_r.add_child(range_l)
+
+		var state_l: Label = Label.new()
+		state_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		state_l.add_theme_font_size_override(&"font_size", 12)
+		state_l.text = "✓ 已启用"
+		top_r.add_child(state_l)
+
+		var label_l: Label = Label.new()
+		label_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label_l.add_theme_font_size_override(&"font_size", 14)
+		label_l.text = title_txt
+		vb.add_child(label_l)
+
+		var desc_l: Label = Label.new()
+		desc_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_l.add_theme_font_size_override(&"font_size", 11)
+		desc_l.text = desc_txt
+		vb.add_child(desc_l)
+
+		var cnt_l: Label = Label.new()
+		cnt_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cnt_l.add_theme_font_size_override(&"font_size", 12)
+		cnt_l.text = "含 %d 项技能/遗物" % count_in_era
+		vb.add_child(cnt_l)
+
+		_era_card_widgets[era_id] = {
+			"btn": btn,
+			"stripe": stripe,
+			"range": range_l,
+			"state": state_l,
+			"title": label_l,
+			"desc": desc_l,
+			"count": cnt_l,
+			"accent": accent,
+		}
+
+	# 4. 实时技能/遗物预览网格区
+	var preview_head: HBoxContainer = HBoxContainer.new()
+	preview_head.add_theme_constant_override(&"separation", 12)
+	root_vb.add_child(preview_head)
+
+	_era_preview_header_label = Label.new()
+	_era_preview_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_era_preview_header_label.add_theme_font_size_override(&"font_size", 14)
+	_era_preview_header_label.add_theme_color_override(&"font_color", Color(0.86, 0.94, 1.0, 0.96))
+	_era_preview_header_label.text = "🎴 本地图生效技能预览"
+	preview_head.add_child(_era_preview_header_label)
+
+	var preview_tip: Label = Label.new()
+	preview_tip.add_theme_font_size_override(&"font_size", 12)
+	preview_tip.add_theme_color_override(&"font_color", Color(0.66, 0.76, 0.92, 0.82))
+	preview_tip.text = "局内升级 4 选 1 仅从此年份池中抽取技能与遗物"
+	preview_head.add_child(preview_tip)
+
+	var preview_frame: PanelContainer = PanelContainer.new()
+	preview_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_frame.add_theme_stylebox_override(
+		&"panel",
+		_make_glass_style(Color(0.026, 0.036, 0.078, 0.94), Color(0.32, 0.48, 0.78, 0.42), 1, 12, 12.0, 10.0)
+	)
+	root_vb.add_child(preview_frame)
+
+	var preview_scroll: ScrollContainer = ScrollContainer.new()
+	preview_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	preview_frame.add_child(preview_scroll)
+
+	_era_preview_grid = GridContainer.new()
+	_era_preview_grid.name = "EraPreviewGrid"
+	_era_preview_grid.columns = 4
+	_era_preview_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_era_preview_grid.add_theme_constant_override(&"h_separation", 10)
+	_era_preview_grid.add_theme_constant_override(&"v_separation", 10)
+	preview_scroll.add_child(_era_preview_grid)
+
+	# 5. 底栏：三张地图当前独立配置总览 + 确认返回按钮
+	var footer_r: HBoxContainer = HBoxContainer.new()
+	footer_r.add_theme_constant_override(&"separation", 16)
+	root_vb.add_child(footer_r)
+
+	var overview_pill: PanelContainer = PanelContainer.new()
+	overview_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overview_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	overview_pill.add_theme_stylebox_override(
+		&"panel",
+		_make_glass_style(Color(0.08, 0.11, 0.21, 0.90), Color(0.36, 0.52, 0.80, 0.45), 1, 10, 14.0, 8.0)
+	)
+	footer_r.add_child(overview_pill)
+
+	_era_footer_overview_label = Label.new()
+	_era_footer_overview_label.clip_text = true
+	_era_footer_overview_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_era_footer_overview_label.add_theme_font_size_override(&"font_size", 13)
+	_era_footer_overview_label.add_theme_color_override(&"font_color", Color(0.84, 0.90, 1.0, 0.92))
+	overview_pill.add_child(_era_footer_overview_label)
+
+	_era_confirm_button = Button.new()
+	_era_confirm_button.name = "EraConfirmButton"
+	_era_confirm_button.custom_minimum_size = Vector2(228.0, 52.0)
+	_era_confirm_button.add_theme_font_size_override(&"font_size", 17)
+	_era_confirm_button.text = "✓  完成并返回"
+	_era_confirm_button.pressed.connect(func() -> void:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		close_era_popup()
+	)
+	footer_r.add_child(_era_confirm_button)
 
 func _decorate_duration_card(btn: Button, dur: RunConfig.RunDuration, title_txt: String, sub_txt: String, accent: Color) -> void:
 	if btn == null:
@@ -1469,10 +1908,10 @@ func _build_stage_cards() -> void:
 		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		vb.offset_left = 20.0
 		vb.offset_right = -20.0
-		vb.offset_top = 18.0
-		vb.offset_bottom = -20.0
+		vb.offset_top = 16.0
+		vb.offset_bottom = -16.0
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override(&"separation", 8)
+		vb.add_theme_constant_override(&"separation", 6)
 		root_c.add_child(vb)
 
 		var top_row: HBoxContainer = HBoxContainer.new()
@@ -1524,6 +1963,19 @@ func _build_stage_cards() -> void:
 		gimmick_l.text = _short_stage_gimmick(sid)
 		vb.add_child(gimmick_l)
 
+		var era_pill: PanelContainer = PanelContainer.new()
+		era_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		era_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(era_pill)
+
+		var era_l: Label = Label.new()
+		era_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		era_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		era_l.clip_text = true
+		era_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		era_l.add_theme_font_size_override(&"font_size", 12)
+		era_pill.add_child(era_l)
+
 		var sv: _StageCardView = _StageCardView.new()
 		sv.index = i
 		sv.stage_id = sid
@@ -1538,6 +1990,8 @@ func _build_stage_cards() -> void:
 		sv.boss_label = boss_l
 		sv.gimmick_label = gimmick_l
 		sv.badge_label = badge_l
+		sv.era_badge_pill = era_pill
+		sv.era_badge_label = era_l
 		_stage_cards.append(sv)
 
 		var dot: ColorRect = ColorRect.new()
@@ -1820,9 +2274,25 @@ func _refresh_stage_panel() -> void:
 		else:
 			sv.badge_label.text = "解锁 %d G" % sv.unlock_cost
 			sv.badge_label.add_theme_color_override(&"font_color", Color(0.98, 0.84, 0.44, 0.92))
+		var sv_all_eras: bool = RunConfig.is_stage_all_eras_enabled(sv.stage_id)
+		var sv_summary: String = RunConfig.get_stage_era_summary(sv.stage_id)
+		var sv_allowed_cnt: int = LevelUpManager.get_allowed_relics_for_stage(sv.stage_id).size()
+		if sv.era_badge_label != null:
+			sv.era_badge_label.text = "🗓 %s · %d 技能" % [sv_summary, sv_allowed_cnt]
+			sv.era_badge_label.add_theme_color_override(
+				&"font_color",
+				Color(1.0, 0.92, 0.52, 0.98) if not sv_all_eras else Color(0.78, 0.92, 1.0, 0.90)
+			)
+		if sv.era_badge_pill != null:
+			var pill_bg: Color = Color(0.28, 0.16, 0.06, 0.86) if not sv_all_eras else Color(0.08, 0.14, 0.24, 0.72)
+			var pill_bd: Color = Color(1.0, 0.76, 0.28, 0.92) if not sv_all_eras else Color(sv.accent.r, sv.accent.g, sv.accent.b, 0.44)
+			sv.era_badge_pill.add_theme_stylebox_override(&"panel", _make_glass_style(pill_bg, pill_bd, 1, 10, 10.0, 4.0))
 
 	var cur_key: String = RunConfig.get_stage_key(_preview_stage)
 	var cur_unlocked: bool = SaveManager.is_stage_unlocked(cur_key)
+	var cur_all_eras: bool = RunConfig.is_stage_all_eras_enabled(_preview_stage)
+	var cur_era_summary: String = RunConfig.get_stage_era_summary(_preview_stage)
+	var cur_allowed_cnt: int = LevelUpManager.get_allowed_relics_for_stage(_preview_stage).size()
 
 	# 刷新战场页左下角极简地图简报
 	if _stage_info_code_label != null:
@@ -1841,6 +2311,16 @@ func _refresh_stage_panel() -> void:
 		_stage_info_boss_label.text = "终局 Boss：%s" % String(scfg.get("boss_name", ""))
 	if _stage_info_gimmick_label != null:
 		_stage_info_gimmick_label.text = "战场特性：%s" % String(scfg.get("theme", _short_stage_gimmick(_preview_stage)))
+	if _stage_info_era_label != null:
+		_stage_info_era_label.text = "🗓 本地图技能年份池：%s（共 %d 项技能与遗物）" % [cur_era_summary, cur_allowed_cnt]
+		_stage_info_era_label.add_theme_color_override(
+			&"font_color",
+			Color(1.0, 0.88, 0.42, 0.98) if not cur_all_eras else Color(0.46, 0.92, 1.0, 0.94)
+		)
+	if _stage_era_button != null:
+		var era_btn_accent: Color = Color(1.0, 0.74, 0.28, 1.0) if not cur_all_eras else stage_accent
+		_stage_era_button.text = "🗓 本地图技能年份池"
+		_apply_minimal_ghost_button(_stage_era_button, era_btn_accent, not cur_all_eras, 12)
 
 	# 刷新战场页主确认按钮（选定地图 → 弹出模式小窗；未解锁则先解锁）
 	if _stage_confirm_button != null:
@@ -1938,6 +2418,12 @@ func _refresh_mode_segments() -> void:
 			pill_l.visible = active
 			pill_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25))
 
+	if _mode_era_button != null:
+		var m_all: bool = RunConfig.is_stage_all_eras_enabled(_preview_stage)
+		var m_sum: String = RunConfig.get_stage_era_summary(_preview_stage)
+		_mode_era_button.text = "🗓 技能年份池 · %s" % m_sum
+		_apply_minimal_ghost_button(_mode_era_button, Color(1.0, 0.76, 0.28, 1.0) if not m_all else Color(0.36, 0.88, 1.0, 1.0), not m_all, 12)
+
 	if _mode_next_button != null:
 		_apply_primary_cta_style(_mode_next_button, next_accent, true)
 
@@ -2033,14 +2519,227 @@ func _refresh_brief_summary() -> void:
 	var ccfg: Dictionary = RunConfig.get_character_config(RunConfig.selected_character)
 	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
 	var heat_lv: int = RunConfig.get_heat_level()
-	var suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
-	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s" % [
+	var era_suffix: String = "  ·  🗓 %s" % RunConfig.get_stage_era_summary(_preview_stage)
+	var heat_suffix: String = "  ·  HEAT Lv.%d" % heat_lv if heat_lv > 0 else ""
+	brief_hint_label.text = "%s  ·  %s  ·  %s · %s%s%s" % [
 		String(ccfg.get("name", "蝴蝶忍")),
 		_short_stage_name(_preview_stage, String(scfg.get("name", ""))),
 		RunConfig.get_duration_short_label(),
 		RunConfig.get_gameplay_mode_short_label(),
-		suffix,
+		era_suffix,
+		heat_suffix,
 	]
+
+func _refresh_era_modal() -> void:
+	if _era_modal_panel == null:
+		return
+	var stage_accent: Color = _stage_palette_accent(_preview_stage)
+	var scfg: Dictionary = RunConfig.get_stage_config(_preview_stage)
+	var stage_name: String = _short_stage_name(_preview_stage, String(scfg.get("name", "")))
+	var all_relics_total: int = LevelUpManager.get_default_relics().size()
+	var allowed_relics: Array[RelicData] = LevelUpManager.get_allowed_relics_for_stage(_preview_stage)
+	var is_all_eras: bool = RunConfig.is_stage_all_eras_enabled(_preview_stage)
+	var selected_eras: Array[StringName] = RunConfig.get_stage_selected_eras(_preview_stage)
+
+	_era_modal_panel.add_theme_stylebox_override(&"panel", _make_modal_shell_style(stage_accent))
+	if _era_modal_title_label != null:
+		_era_modal_title_label.text = "🗓 %s · 技能年份池设置" % stage_name
+
+	# 顶部三地图快捷切换胶囊
+	for sid: RunConfig.StageId in RunConfig.ALL_PLAYABLE_STAGE_IDS:
+		if not _era_stage_switch_buttons.has(int(sid)):
+			continue
+		var sw_btn: Button = _era_stage_switch_buttons[int(sid)] as Button
+		var is_cur_map: bool = (sid == _preview_stage)
+		var map_custom: bool = not RunConfig.is_stage_all_eras_enabled(sid)
+		var base_name: String = "01 写字楼"
+		if sid == RunConfig.StageId.STAGE2_SERVER_ROOM:
+			base_name = "02 机房"
+		elif sid == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
+			base_name = "03 春节城"
+		sw_btn.text = ("%s ●" % base_name) if map_custom else base_name
+		_apply_minimal_ghost_button(sw_btn, _stage_palette_accent(sid), is_cur_map, 10)
+
+	# 生效技能数胶囊
+	if _era_count_label != null:
+		_era_count_label.text = "已启用 %d / %d 技能" % [allowed_relics.size(), all_relics_total]
+		_era_count_label.add_theme_color_override(
+			&"font_color",
+			Color(1.0, 0.92, 0.46, 1.0) if not is_all_eras else Color(0.56, 0.96, 1.0, 1.0)
+		)
+	if _era_count_pill != null:
+		var p_bg: Color = Color(0.28, 0.16, 0.06, 0.95) if not is_all_eras else Color(0.08, 0.14, 0.26, 0.94)
+		var p_bd: Color = Color(1.0, 0.76, 0.28, 0.96) if not is_all_eras else Color(0.38, 0.84, 1.0, 0.80)
+		_era_count_pill.add_theme_stylebox_override(&"panel", _make_glass_style(p_bg, p_bd, 2 if not is_all_eras else 1, 14, 14.0, 6.0))
+
+	# 提示文字与快捷按钮状态
+	if _era_status_hint_label != null:
+		if not _era_last_warning_text.is_empty():
+			_era_status_hint_label.text = _era_last_warning_text
+			_era_status_hint_label.add_theme_color_override(&"font_color", Color(1.0, 0.74, 0.34, 1.0))
+		else:
+			_era_status_hint_label.text = "当前地图：%s（%s）· 各图独立保存，点击年份卡自由开关" % [stage_name, RunConfig.get_stage_era_summary(_preview_stage)]
+			_era_status_hint_label.add_theme_color_override(&"font_color", Color(0.78, 0.88, 0.98, 0.92))
+
+	if _era_all_button != null:
+		_apply_minimal_ghost_button(_era_all_button, Color(0.36, 0.92, 1.0, 1.0), is_all_eras, 10)
+
+	for spec: Dictionary in RunConfig.MEME_ERA_CATALOG:
+		var era_id: StringName = spec.get("id", &"") as StringName
+		var accent: Color = spec.get("accent", Color(0.36, 0.88, 1.0, 1.0)) as Color
+		var is_single_active: bool = (selected_eras.size() == 1 and selected_eras[0] == era_id)
+		if _era_single_buttons.has(era_id):
+			var s_btn: Button = _era_single_buttons[era_id] as Button
+			_apply_minimal_ghost_button(s_btn, accent, is_single_active, 9)
+
+		if not _era_card_widgets.has(era_id):
+			continue
+		var enabled: bool = RunConfig.is_era_enabled_for_stage(_preview_stage, era_id)
+		var info: Dictionary = _era_card_widgets[era_id] as Dictionary
+		var btn: Button = info.get("btn", null) as Button
+		var stripe: ColorRect = info.get("stripe", null) as ColorRect
+		var range_l: Label = info.get("range", null) as Label
+		var state_l: Label = info.get("state", null) as Label
+		var title_l: Label = info.get("title", null) as Label
+		var desc_l: Label = info.get("desc", null) as Label
+		var cnt_l: Label = info.get("count", null) as Label
+		_apply_tactical_card_button_style(btn, accent, enabled, 12)
+		if stripe != null:
+			stripe.color = accent if enabled else Color(accent.r, accent.g, accent.b, 0.30)
+		if range_l != null:
+			range_l.add_theme_color_override(&"font_color", Color(1.0, 1.0, 1.0, 1.0) if enabled else Color(0.64, 0.70, 0.82, 0.76))
+		if state_l != null:
+			state_l.text = "✓ 已启用" if enabled else "○ 已关闭"
+			state_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.25) if enabled else Color(0.54, 0.60, 0.74, 0.72))
+		if title_l != null:
+			title_l.add_theme_color_override(&"font_color", accent.lerp(Color.WHITE, 0.28) if enabled else Color(0.60, 0.66, 0.78, 0.74))
+		if desc_l != null:
+			desc_l.add_theme_color_override(&"font_color", Color(0.90, 0.95, 1.0, 0.90) if enabled else Color(0.56, 0.62, 0.74, 0.68))
+		if cnt_l != null:
+			cnt_l.add_theme_color_override(&"font_color", Color(1.0, 0.90, 0.48, 0.98) if enabled else Color(0.56, 0.62, 0.74, 0.68))
+
+	# 底栏三图配置总览与确认按钮
+	if _era_footer_overview_label != null:
+		var parts: PackedStringArray = PackedStringArray()
+		parts.append("写字楼: %s" % RunConfig.get_stage_era_summary(RunConfig.StageId.STAGE1_CYBER_OFFICE))
+		parts.append("机房: %s" % RunConfig.get_stage_era_summary(RunConfig.StageId.STAGE2_SERVER_ROOM))
+		parts.append("春节城: %s" % RunConfig.get_stage_era_summary(RunConfig.StageId.STAGE3_NEW_YEAR_CITY))
+		_era_footer_overview_label.text = "各地图独立池  |  " + "   ·   ".join(parts)
+	if _era_confirm_button != null:
+		_apply_primary_cta_style(_era_confirm_button, stage_accent, true)
+
+	# 仅当弹窗处于打开态时重建实时技能预览卡片网格，避免选图滑动时无谓创建节点
+	if _popup_stage == PopupStage.ERA_SELECT:
+		_rebuild_era_preview_grid(allowed_relics)
+
+func _rebuild_era_preview_grid(allowed_relics: Array[RelicData]) -> void:
+	if _era_preview_grid == null:
+		return
+	for child: Node in _era_preview_grid.get_children():
+		child.free()
+
+	var skill_cnt: int = 0
+	var passive_cnt: int = 0
+	var sorted_items: Array[RelicData] = allowed_relics.duplicate()
+	sorted_items.sort_custom(_compare_preview_relics)
+
+	for r: RelicData in sorted_items:
+		var is_skill: bool = String(r.id).begins_with("S")
+		if is_skill:
+			skill_cnt += 1
+		else:
+			passive_cnt += 1
+		_era_preview_grid.add_child(_make_era_preview_card(r, is_skill))
+
+	if _era_preview_header_label != null:
+		_era_preview_header_label.text = "🎴 本地图生效技能预览（绝技 %d · 遗物 %d · 共 %d 项）" % [skill_cnt, passive_cnt, sorted_items.size()]
+
+func _compare_preview_relics(a: RelicData, b: RelicData) -> bool:
+	var a_skill: int = 0 if String(a.id).begins_with("S") else 1
+	var b_skill: int = 0 if String(b.id).begins_with("S") else 1
+	if a_skill != b_skill:
+		return a_skill < b_skill
+	if a.meme_year != b.meme_year:
+		return a.meme_year > b.meme_year
+	return String(a.id) < String(b.id)
+
+func _make_era_preview_card(r: RelicData, is_skill: bool) -> PanelContainer:
+	var era_info: Dictionary = RunConfig.get_meme_era_info(r.meme_era)
+	var era_accent: Color = era_info.get("accent", Color(0.46, 0.86, 1.0, 1.0)) as Color
+
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(0.0, 64.0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override(
+		&"panel",
+		_make_glass_style(Color(0.075, 0.098, 0.185, 0.96), Color(era_accent.r, era_accent.g, era_accent.b, 0.42), 1, 10, 8.0, 6.0)
+	)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 9)
+	card.add_child(hbox)
+
+	var icon_frame: PanelContainer = PanelContainer.new()
+	icon_frame.custom_minimum_size = Vector2(48.0, 48.0)
+	icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_frame.add_theme_stylebox_override(
+		&"panel",
+		_make_glass_style(Color(0.04, 0.05, 0.10, 0.96), Color(era_accent.r, era_accent.g, era_accent.b, 0.65), 1, 8, 2.0, 2.0)
+	)
+	hbox.add_child(icon_frame)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(42.0, 42.0)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.texture = PlaceholderArt.resolve_item_icon(r.id, r.rarity, r.icon)
+	icon_frame.add_child(icon_rect)
+
+	var text_col: VBoxContainer = VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_col.add_theme_constant_override(&"separation", 3)
+	hbox.add_child(text_col)
+
+	var tag_row: HBoxContainer = HBoxContainer.new()
+	tag_row.add_theme_constant_override(&"separation", 6)
+	text_col.add_child(tag_row)
+
+	var year_lbl: Label = Label.new()
+	year_lbl.text = "[%d]" % r.meme_year if r.meme_year > 0 else "[通用]"
+	year_lbl.add_theme_font_size_override(&"font_size", 11)
+	year_lbl.add_theme_color_override(&"font_color", era_accent.lerp(Color.WHITE, 0.18))
+	tag_row.add_child(year_lbl)
+
+	var kind_lbl: Label = Label.new()
+	kind_lbl.text = "自动绝技" if is_skill else "梗图遗物"
+	kind_lbl.add_theme_font_size_override(&"font_size", 11)
+	kind_lbl.add_theme_color_override(&"font_color", Color(1.0, 0.86, 0.36, 0.92) if is_skill else Color(0.76, 0.66, 1.0, 0.90))
+	tag_row.add_child(kind_lbl)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.text = r.display_name if not r.display_name.is_empty() else String(r.id)
+	name_lbl.add_theme_font_size_override(&"font_size", 13)
+	name_lbl.add_theme_color_override(&"font_color", Color(0.96, 0.98, 1.0, 0.98))
+	text_col.add_child(name_lbl)
+
+	return card
+
+func _on_era_card_clicked(era_id: StringName) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	toggle_preview_stage_era(era_id)
+
+func _on_era_single_clicked(era_id: StringName) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	select_single_preview_stage_era(era_id)
+
+func _on_era_modal_switch_stage(sid: RunConfig.StageId) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	_era_last_warning_text = ""
+	focus_stage(sid, false)
 
 func _on_carousel_gui_input(event: InputEvent, step: SelectStep) -> void:
 	if not _is_open or step != _active_step or _popup_stage != PopupStage.NONE:
@@ -2132,7 +2831,10 @@ func _sync_preview_from_stage_scroll(use_target: bool) -> void:
 		refresh_view()
 
 func _on_top_back_pressed() -> void:
-	if _popup_stage == PopupStage.HEAT_SELECT:
+	if _popup_stage == PopupStage.ERA_SELECT:
+		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+		close_era_popup()
+	elif _popup_stage == PopupStage.HEAT_SELECT:
 		AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
 		open_mode_popup()
 	elif _popup_stage == PopupStage.MODE_SELECT:

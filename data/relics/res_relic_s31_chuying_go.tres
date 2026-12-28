@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"control", &"crit"])
+meme_year = 2026
+meme_era = &"era_2025_2026"
 display_name = "老叟戏顽童"
 description_bbcode = "[color=#ffe066]褚赢[/color]魔性比嘘显灵，在密集敌群脚下展开水墨赛博[color=#4de8ff]19×19 棋局[/color]！\n• 黑白劫杀：牵引敌群向天元聚拢并引爆 [color=#4dff88]52 → 124[/color] 伤害\n• 棋势压制：附加 3.0s [color=#4dff88]+18% 易伤[/color]与高额失衡削减\n• 触发冷却：[color=#4dff88]11.5s → 8.5s[/color]"
 evolution_preview = "Lv.3 起黑白棋二连劫杀（+38% 追加伤害）；Lv.5 质变：棋局扩大 22% 并附加 1.6s 缓速定身"

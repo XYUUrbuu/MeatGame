@@ -44,6 +44,52 @@ const STAGE_KEY_SERVER: String = "stage2_server_room"
 const STAGE_KEY_NAILONG: String = "stage3_nailong_arena"
 const STAGE_KEY_NEW_YEAR: String = "stage3_new_year_city"
 
+const ALL_PLAYABLE_STAGE_IDS: Array[StageId] = [
+	StageId.STAGE1_CYBER_OFFICE,
+	StageId.STAGE2_SERVER_ROOM,
+	StageId.STAGE3_NEW_YEAR_CITY,
+]
+
+const ERA_CLASSIC: StringName = &"era_classic"
+const ERA_2022_2023: StringName = &"era_2022_2023"
+const ERA_2024: StringName = &"era_2024"
+const ERA_2025_2026: StringName = &"era_2025_2026"
+
+const MEME_ERA_CATALOG: Array[Dictionary] = [
+	{
+		"id": &"era_classic",
+		"label": "经典老梗",
+		"year_range": "≤2021",
+		"short_label": "≤2021",
+		"desc": "2021 及以前的经典互联网与影视名场面热梗",
+		"accent": Color(1.0, 0.78, 0.26, 1.0),
+	},
+	{
+		"id": &"era_2022_2023",
+		"label": "2022–2023 爆梗",
+		"year_range": "2022–2023",
+		"short_label": "2022–2023",
+		"desc": "2022 至 2023 年爆火的现象级弹幕与热词技能",
+		"accent": Color(0.28, 0.92, 1.0, 1.0),
+	},
+	{
+		"id": &"era_2024",
+		"label": "2024 年度热梗",
+		"year_range": "2024",
+		"short_label": "2024",
+		"desc": "2024 年全网刷屏的年度名梗与高频鬼畜绝技",
+		"accent": Color(0.84, 0.44, 1.0, 1.0),
+	},
+	{
+		"id": &"era_2025_2026",
+		"label": "2025–2026 最新热梗",
+		"year_range": "2025–2026",
+		"short_label": "2025–2026",
+		"desc": "2025 至 2026 年最新出圈热梗与高燃新番绝技",
+		"accent": Color(1.0, 0.36, 0.62, 1.0),
+	},
+]
+
 const HEAT_GOLD_BONUS_PER_LEVEL: float = 0.25
 
 const HEAT_AFFIX_CATALOG: Array[Dictionary] = [
@@ -94,6 +140,8 @@ static var selected_character: CharacterId = CharacterId.LIN_JIABAN
 static var selected_stage: StageId = StageId.STAGE1_CYBER_OFFICE
 ## 当前勾选的加班热度词缀 ID 列表（默认空数组，确保既有测试热度为 0）。
 static var selected_heat_affixes: Array[String] = []
+## 分地图技能年份池配置：key 为 get_stage_key(stage_id)，value 为启用的 Array[StringName]；缺失或空数组代表全年份开启。
+static var stage_skill_eras: Dictionary = {}
 
 ## 返回当前模式下 Boss 降临的目标时间（秒）。
 static func get_boss_spawn_sec() -> float:
@@ -446,3 +494,167 @@ static func get_heat_modifiers() -> Dictionary:
 		"boss_cooldown_mult": 0.80 if boss_frenzy else 1.0,
 		"gold_mult": get_heat_gold_multiplier(),
 	}
+
+## 返回全部 4 个梗年份分池的规范 ID 列表（严格按 MEME_ERA_CATALOG 顺序）。
+static func get_all_meme_era_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for item: Dictionary in MEME_ERA_CATALOG:
+		var eid: StringName = StringName(String(item.get("id", "")))
+		if eid != &"":
+			ids.append(eid)
+	return ids
+
+## 校验给定 era_id 是否为 MEME_ERA_CATALOG 中的有效年份分池 ID。
+static func is_valid_meme_era(era_id: StringName) -> bool:
+	if era_id == &"":
+		return false
+	for item: Dictionary in MEME_ERA_CATALOG:
+		if StringName(String(item.get("id", ""))) == era_id:
+			return true
+	return false
+
+## 返回指定年份分池的只读配置副本（id/label/year_range/short_label/desc/accent）；无效 ID 返回空字典。
+static func get_meme_era_info(era_id: StringName) -> Dictionary:
+	for item: Dictionary in MEME_ERA_CATALOG:
+		if StringName(String(item.get("id", ""))) == era_id:
+			return item.duplicate(true)
+	return {}
+
+## 返回指定地图显式勾选的年份分池子集；空数组表示“全年份开启”（默认状态）。
+static func get_stage_selected_eras(stage_id: StageId) -> Array[StringName]:
+	var stage_key: String = get_stage_key(stage_id)
+	if not stage_skill_eras.has(stage_key):
+		return []
+	var raw_val: Variant = stage_skill_eras.get(stage_key, null)
+	if not (raw_val is Array):
+		return []
+	var normalized: Array[StringName] = _normalize_era_variant_array(raw_val as Array)
+	var all_ids: Array[StringName] = get_all_meme_era_ids()
+	if normalized.is_empty() or normalized.size() >= all_ids.size():
+		return []
+	return normalized
+
+## 查询指定地图是否处于“全年份开启”状态。
+static func is_stage_all_eras_enabled(stage_id: StageId) -> bool:
+	return get_stage_selected_eras(stage_id).is_empty()
+
+## 查询指定年份分池在指定地图下是否启用。
+static func is_era_enabled_for_stage(stage_id: StageId, era_id: StringName) -> bool:
+	if not is_valid_meme_era(era_id):
+		return false
+	var selected: Array[StringName] = get_stage_selected_eras(stage_id)
+	if selected.is_empty():
+		return true
+	return selected.has(era_id)
+
+## 为指定地图设置启用的年份分池列表（自动去重、按目录排序；空数组或全选 4 个时归一化为“全年份开启”）。
+static func set_stage_selected_eras(stage_id: StageId, eras: Array[StringName]) -> void:
+	var stage_key: String = get_stage_key(stage_id)
+	var normalized: Array[StringName] = _normalize_era_list(eras)
+	var all_ids: Array[StringName] = get_all_meme_era_ids()
+	if normalized.is_empty() or normalized.size() >= all_ids.size():
+		stage_skill_eras.erase(stage_key)
+		return
+	stage_skill_eras[stage_key] = normalized
+
+## 切换指定地图的某个年份分池开关，返回切换后该年份的激活状态：
+## - 若当前为“全年份开启”，关闭某 1 个年份会自动保留其余 3 个年份并返回 false；
+## - 若某年份是当前仅剩的最后 1 个启用年份，禁止取消勾选以保证地图至少有 1 个年份可用，保持启用并返回 true。
+static func toggle_stage_era(stage_id: StageId, era_id: StringName) -> bool:
+	if not is_valid_meme_era(era_id):
+		return false
+	var all_ids: Array[StringName] = get_all_meme_era_ids()
+	var current: Array[StringName] = get_stage_selected_eras(stage_id)
+	if current.is_empty():
+		var remaining: Array[StringName] = []
+		for eid: StringName in all_ids:
+			if eid != era_id:
+				remaining.append(eid)
+		set_stage_selected_eras(stage_id, remaining)
+		return false
+	if current.has(era_id):
+		if current.size() <= 1:
+			return true
+		var next_off: Array[StringName] = []
+		for eid: StringName in current:
+			if eid != era_id:
+				next_off.append(eid)
+		set_stage_selected_eras(stage_id, next_off)
+		return false
+	var next_on: Array[StringName] = current.duplicate()
+	next_on.append(era_id)
+	set_stage_selected_eras(stage_id, next_on)
+	return true
+
+## 将指定地图的年份分池重置为“全年份开启”。
+static func reset_stage_eras(stage_id: StageId) -> void:
+	stage_skill_eras.erase(get_stage_key(stage_id))
+
+## 清空全部地图的自定义年份分池（全部恢复为“全年份开启”）。
+static func clear_all_stage_eras() -> void:
+	stage_skill_eras.clear()
+
+## 判断某件遗物/技能是否允许在指定地图的年份池中出现（未标定 meme_era 的遗物始终允许）。
+static func is_relic_allowed_for_stage(relic: RelicData, stage_id: StageId) -> bool:
+	if relic == null:
+		return false
+	if relic.meme_era == &"":
+		return true
+	return is_era_enabled_for_stage(stage_id, relic.meme_era)
+
+## 判断某件遗物/技能是否允许在当前选中地图的年份池中出现。
+static func is_relic_allowed_for_current_stage(relic: RelicData) -> bool:
+	return is_relic_allowed_for_stage(relic, sanitize_selected_stage())
+
+## 返回指定地图年份分池的简洁摘要文案（例如 "全年份" 或 "2024 · 2025–2026"）。
+static func get_stage_era_summary(stage_id: StageId) -> String:
+	var selected: Array[StringName] = get_stage_selected_eras(stage_id)
+	if selected.is_empty():
+		return "全年份"
+	var parts: PackedStringArray = PackedStringArray()
+	for era_id: StringName in selected:
+		var info: Dictionary = get_meme_era_info(era_id)
+		var short_lbl: String = String(info.get("short_label", info.get("year_range", String(era_id))))
+		parts.append(short_lbl)
+	return " · ".join(parts)
+
+## 导出适合 JSON 存档的地图年份池字典（仅包含存在显式子集的地图，格式 stage_key -> Array[String]）。
+static func export_stage_skill_eras_dict() -> Dictionary:
+	var out: Dictionary = {}
+	for sid: StageId in ALL_PLAYABLE_STAGE_IDS:
+		var sel: Array[StringName] = get_stage_selected_eras(sid)
+		if not sel.is_empty():
+			var arr: Array[String] = []
+			for eid: StringName in sel:
+				arr.append(String(eid))
+			out[get_stage_key(sid)] = arr
+	return out
+
+## 从 JSON 存档字典恢复各地图年份池配置（自动过滤无效 key/era 并做归一化）。
+static func import_stage_skill_eras_dict(raw_dict: Dictionary) -> void:
+	stage_skill_eras.clear()
+	for sid: StageId in ALL_PLAYABLE_STAGE_IDS:
+		var skey: String = get_stage_key(sid)
+		if not raw_dict.has(skey):
+			continue
+		var raw_val: Variant = raw_dict.get(skey, null)
+		if raw_val is Array:
+			var normalized: Array[StringName] = _normalize_era_variant_array(raw_val as Array)
+			set_stage_selected_eras(sid, normalized)
+
+static func _normalize_era_list(eras: Array[StringName]) -> Array[StringName]:
+	var result: Array[StringName] = []
+	for eid: StringName in get_all_meme_era_ids():
+		if eras.has(eid):
+			result.append(eid)
+	return result
+
+static func _normalize_era_variant_array(raw_arr: Array) -> Array[StringName]:
+	var parsed: Array[StringName] = []
+	for item: Variant in raw_arr:
+		var s: String = String(item).strip_edges()
+		if not s.is_empty():
+			var sn: StringName = StringName(s)
+			if not parsed.has(sn):
+				parsed.append(sn)
+	return _normalize_era_list(parsed)

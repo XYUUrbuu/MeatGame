@@ -9,6 +9,8 @@ rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"summon", &"control"])
+meme_year = 2026
+meme_era = &"era_2025_2026"
 display_name = "MJ 特效"
 description_bbcode = "触发爆火「MJ」彩蛋，从天顶射下蛛丝空降[color=#ff6484]倒挂 Q 版小蜘蛛[/color]砸向敌群！\n• 空降砸击：同时掉落 [color=#4dff88]3 → 5 只[/color]，每只造成 [color=#4dff88]30 → 72[/color] 范围伤害\n• 蛛网禁锢：原地留存 2.2s 蛛网陷阱，敌军移速 [color=#4dff88]-55%[/color]\n• 触发冷却：[color=#4dff88]10.0s → 7.4s[/color]"
 evolution_preview = "Lv.3 起空降小蜘蛛增至 4 只；Lv.5 质变：5 只齐降且蛛网附加 2.5s +12% 易伤"

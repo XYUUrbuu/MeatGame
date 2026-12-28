@@ -9,6 +9,8 @@ rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"martial", &"sustain"])
+meme_year = 2026
+meme_era = &"era_2025_2026"
 display_name = "你的胆子真是肥嘟嘟的"
 description_bbcode = "召唤眼罩吐舌[color=#ffdf4d]肥嘟嘟黄袋鼠[/color]凌空膨胀 2.2 倍后 Q 弹重压砸地！\n• 肥肚重压：[color=#4dff88]48 → 118[/color] 范围伤害 + 强击退 + 3.0s [color=#4dff88]+15% 易伤[/color]\n• 肥嘟嘟爆金：命中压倒敌群额外掉落 [color=#4dff88]+2 → +6 金币[/color]\n• 触发冷却：[color=#4dff88]11.0s → 8.2s[/color]"
 evolution_preview = "Lv.3 起落地触发二次 Q 弹回弹重压（+40% 伤害）；Lv.5 质变：压扁范围扩大 22% 并金币加倍"

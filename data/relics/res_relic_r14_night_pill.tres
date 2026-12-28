@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"sustain", &"defense"])
+meme_year = 2021
+meme_era = &"era_classic"
 display_name = "熬夜护心丸"
 description_bbcode = "硬扛通宵赶工：每层最大生命 [color=#4dff88]+30[/color] 并立即回血，每击杀 1 名敌人回复 [color=#4dff88]+2.0 HP[/color]；与名刀司命触发隐藏融合。"
 evolution_preview = "叠满 3 层提供 +120 最大生命与每次击杀 +9 HP 强效续航，硬抗密集怪潮毫无压力。"

@@ -9,6 +9,8 @@ rarity = 0
 max_stacks = 3
 internal_cooldown = 0.0
 tags = Array[StringName]([&"mobility", &"haste", &"meme"])
+meme_year = 2024
+meme_era = &"era_2024"
 display_name = "曼波 · 魔性加速舞"
 description_bbcode = "魔性曼波步伐：每层移速 [color=#4dff88]+22[/color]、拾取半径 [color=#4dff88]+35px[/color]、全局武器冷却 [color=#4dff88]-7%[/color]。"
 evolution_preview = "叠满 3 层开启鬼畜加速模式，走位如风、技能狂倾泻，全图经验一键收割。"

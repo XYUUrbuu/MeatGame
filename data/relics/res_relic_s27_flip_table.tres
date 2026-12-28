@@ -9,6 +9,8 @@ rarity = 2
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"martial", &"control"])
+meme_year = 1996
+meme_era = &"era_classic"
 display_name = "难办？那就别办了！"
 description_bbcode = "[color=#ff5c72]乌鸦哥[/color]暴躁登场，掀翻霓虹酒席大桌向前旋飞清场！\n• 飞桌碾压：[color=#4dff88]54 → 128[/color] 宽幅伤害 + 强击退 + 失衡削减\n• 掀桌清弹：直接震碎路径上全部[color=#4dff88]非 Boss 普通敌弹[/color]\n• 触发冷却：[color=#4dff88]13.5s → 9.9s[/color]"
 evolution_preview = "Lv.3 起酒桌加宽并附带 2.0s -40% 震慑减速；Lv.5 质变：终点翻桌爆裂二次菜盘冲击波"

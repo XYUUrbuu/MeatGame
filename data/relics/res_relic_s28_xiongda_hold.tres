@@ -9,6 +9,8 @@ rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"sustain", &"control"])
+meme_year = 2026
+meme_era = &"era_2025_2026"
 display_name = "熊大大绷住时代"
 description_bbcode = "召唤盘腿端坐稳如泰山的[color=#ffba52]熊大[/color]展开 3.0s 轻松绷住结界！\n• 泰山护盾：立即获得 [color=#4dff88]16 → 36[/color] 临时护盾并温和震退贴脸怪\n• 绷住爆破：结界结束释放范围冲击波造成 [color=#4dff88]44 → 108[/color] 伤害\n• 触发冷却：[color=#4dff88]12.5s → 9.3s[/color]"
 evolution_preview = "Lv.3 起结界展开时震碎近身普通敌弹；Lv.5 质变：收尾冲击波扩大 25% 并回复 6% 最大生命"

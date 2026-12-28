@@ -30,6 +30,10 @@ signal closed()
 
 var _is_open: bool = false
 var _active_tab: TabKind = TabKind.WEAPONS
+var _selected_era_filter: StringName = &""
+var _era_filter_bar: HBoxContainer = null
+var _era_filter_buttons: Dictionary = {}
+var _era_filter_count_label: Label = null
 var _weapons_cache: Array[WeaponData] = []
 var _relics_cache: Array[RelicData] = []
 var _skills_cache: Array[RelicData] = []
@@ -47,6 +51,7 @@ func _ready() -> void:
 	close_button.pressed.connect(hide_codex)
 	CyberUITheme.apply_modal_panel(main_panel, CyberUITheme.VIOLET_NEON)
 	CyberUITheme.apply_secondary_button(close_button, CyberUITheme.CYAN_NEON)
+	_build_era_filter_bar()
 	if not SaveManager.data_changed.is_connected(_refresh_if_open):
 		SaveManager.data_changed.connect(_refresh_if_open)
 	_load_catalogs()
@@ -70,6 +75,7 @@ func is_open() -> bool:
 func show_codex(initial_tab: TabKind = TabKind.WEAPONS) -> void:
 	_is_open = true
 	_active_tab = initial_tab
+	_selected_era_filter = &""
 	refresh_codex()
 	root_control.visible = true
 	close_button.grab_focus()
@@ -85,6 +91,24 @@ func hide_codex() -> void:
 func select_tab(tab: TabKind) -> void:
 	_active_tab = tab
 	refresh_codex()
+
+## 切换图鉴的年份筛选条件（&"" 表示全部年份，或传入 RunConfig.ERA_* 常量）。
+func select_era_filter(era_id: StringName) -> void:
+	if era_id != &"" and not RunConfig.is_valid_meme_era(era_id):
+		return
+	_selected_era_filter = era_id
+	refresh_codex()
+
+func get_selected_era_filter() -> StringName:
+	return _selected_era_filter
+
+func get_era_filter_button(era_id: StringName) -> Button:
+	if _era_filter_buttons.has(era_id):
+		return _era_filter_buttons[era_id] as Button
+	return null
+
+func is_era_filter_bar_visible() -> bool:
+	return _era_filter_bar != null and _era_filter_bar.visible
 
 func get_displayed_entry_count() -> int:
 	return content_grid.get_child_count() if content_grid != null else 0
@@ -106,6 +130,7 @@ func refresh_codex() -> void:
 		return
 	_update_summary()
 	_update_tab_highlights()
+	_update_era_filter_bar()
 	for child: Node in content_grid.get_children():
 		child.free()
 
@@ -122,6 +147,107 @@ func refresh_codex() -> void:
 		TabKind.ENEMIES:
 			content_grid.columns = 2
 			_populate_enemies()
+
+func _build_era_filter_bar() -> void:
+	var tab_row: Node = weapons_tab_btn.get_parent() if weapons_tab_btn != null else null
+	var vbox: Node = tab_row.get_parent() if tab_row != null else null
+	if vbox == null:
+		return
+	_era_filter_bar = HBoxContainer.new()
+	_era_filter_bar.name = "EraFilterBar"
+	_era_filter_bar.add_theme_constant_override(&"separation", 8)
+	_era_filter_bar.visible = false
+	vbox.add_child(_era_filter_bar)
+	vbox.move_child(_era_filter_bar, tab_row.get_index() + 1)
+
+	var lead_lbl: Label = Label.new()
+	lead_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lead_lbl.add_theme_font_size_override(&"font_size", 13)
+	lead_lbl.add_theme_color_override(&"font_color", Color(0.56, 0.90, 1.0, 0.95))
+	lead_lbl.text = "🗓 年份筛选："
+	_era_filter_bar.add_child(lead_lbl)
+
+	_era_filter_buttons.clear()
+	var all_btn: Button = _make_era_filter_button(&"", "全部")
+	_era_filter_bar.add_child(all_btn)
+	_era_filter_buttons[&""] = all_btn
+
+	for spec: Dictionary in RunConfig.MEME_ERA_CATALOG:
+		var era_id: StringName = spec.get("id", &"") as StringName
+		var short_lbl: String = String(spec.get("short_label", String(era_id)))
+		var btn: Button = _make_era_filter_button(era_id, short_lbl)
+		_era_filter_bar.add_child(btn)
+		_era_filter_buttons[era_id] = btn
+
+	_era_filter_count_label = Label.new()
+	_era_filter_count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_era_filter_count_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_era_filter_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_era_filter_count_label.add_theme_font_size_override(&"font_size", 12)
+	_era_filter_count_label.add_theme_color_override(&"font_color", Color(0.76, 0.84, 0.96, 0.88))
+	_era_filter_bar.add_child(_era_filter_count_label)
+
+func _make_era_filter_button(era_id: StringName, text_label: String) -> Button:
+	var btn: Button = Button.new()
+	btn.name = "EraFilter_%s" % ("all" if era_id == &"" else String(era_id))
+	btn.custom_minimum_size = Vector2(110.0, 34.0)
+	btn.add_theme_font_size_override(&"font_size", 13)
+	btn.text = text_label
+	btn.pressed.connect(_on_era_filter_clicked.bind(era_id))
+	return btn
+
+func _on_era_filter_clicked(era_id: StringName) -> void:
+	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
+	select_era_filter(era_id)
+
+func _update_era_filter_bar() -> void:
+	if _era_filter_bar == null:
+		return
+	var show_bar: bool = (_active_tab == TabKind.SKILLS or _active_tab == TabKind.RELICS)
+	_era_filter_bar.visible = show_bar
+	if not show_bar:
+		return
+	var source_list: Array[RelicData] = _skills_cache if _active_tab == TabKind.SKILLS else _passive_relics_cache
+	var total_cnt: int = source_list.size()
+	var shown_cnt: int = total_cnt
+
+	if _era_filter_buttons.has(&""):
+		var all_btn: Button = _era_filter_buttons[&""] as Button
+		all_btn.text = "全部 (%d)" % total_cnt
+		_apply_compact_era_pill(all_btn, _selected_era_filter == &"", CyberUITheme.CYAN_NEON)
+
+	for spec: Dictionary in RunConfig.MEME_ERA_CATALOG:
+		var era_id: StringName = spec.get("id", &"") as StringName
+		if not _era_filter_buttons.has(era_id):
+			continue
+		var era_cnt: int = 0
+		for item: RelicData in source_list:
+			if item.meme_era == era_id:
+				era_cnt += 1
+		if _selected_era_filter == era_id:
+			shown_cnt = era_cnt
+		var btn: Button = _era_filter_buttons[era_id] as Button
+		var short_lbl: String = String(spec.get("short_label", String(era_id)))
+		var accent: Color = spec.get("accent", CyberUITheme.CYAN_NEON) as Color
+		btn.text = "%s (%d)" % [short_lbl, era_cnt]
+		_apply_compact_era_pill(btn, _selected_era_filter == era_id, accent)
+
+	if _era_filter_count_label != null:
+		_era_filter_count_label.text = "当前显示 %d / %d 项" % [shown_cnt, total_cnt]
+
+func _apply_compact_era_pill(btn: Button, selected: bool, accent: Color) -> void:
+	if btn == null:
+		return
+	CyberUITheme.apply_segment_button(btn, selected, accent)
+	for sb_key: StringName in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+		if btn.has_theme_stylebox_override(sb_key):
+			var sb: StyleBox = btn.get_theme_stylebox(sb_key)
+			if sb is StyleBoxFlat:
+				var flat: StyleBoxFlat = sb as StyleBoxFlat
+				flat.content_margin_left = 12.0
+				flat.content_margin_right = 12.0
+				flat.content_margin_top = 5.0
+				flat.content_margin_bottom = 5.0
 
 func _select_tab(tab: TabKind) -> void:
 	AudioManager.play_sfx(&"sfx_ui_click", 0.04, 0.0, 0.03)
@@ -205,10 +331,14 @@ func _populate_weapons() -> void:
 
 func _populate_relic_list(list: Array[RelicData], is_skill_tab: bool) -> void:
 	for r: RelicData in list:
+		if _selected_era_filter != &"" and r.meme_era != _selected_era_filter:
+			continue
 		var discovered: bool = SaveManager.is_relic_discovered(r.id)
 		var art: Texture2D = PlaceholderArt.resolve_card_art(r.id, r.rarity, r.card_art, r.icon)
 		var r_name: String = r.display_name if not r.display_name.is_empty() else String(r.id)
 		var accent: Color = _rarity_color(r.rarity)
+		var era_info: Dictionary = RunConfig.get_meme_era_info(r.meme_era)
+		var era_accent: Color = era_info.get("accent", CyberUITheme.CYAN_NEON) as Color
 		var panel: PanelContainer = _make_card_shell(accent if discovered else Color(0.32, 0.34, 0.42, 0.72), discovered)
 		panel.custom_minimum_size = Vector2(340.0, 296.0)
 		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -227,8 +357,29 @@ func _populate_relic_list(list: Array[RelicData], is_skill_tab: bool) -> void:
 		vbox.add_child(art_rect)
 
 		var head: HBoxContainer = HBoxContainer.new()
-		head.add_theme_constant_override(&"separation", 8)
+		head.add_theme_constant_override(&"separation", 6)
 		vbox.add_child(head)
+
+		if r.meme_year > 0:
+			var year_pill: PanelContainer = PanelContainer.new()
+			year_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var year_sb: StyleBoxFlat = StyleBoxFlat.new()
+			year_sb.bg_color = Color(era_accent.r * 0.22, era_accent.g * 0.22, era_accent.b * 0.22, 0.92) if discovered else Color(0.14, 0.16, 0.22, 0.86)
+			year_sb.border_color = Color(era_accent.r, era_accent.g, era_accent.b, 0.85) if discovered else Color(0.42, 0.46, 0.56, 0.65)
+			year_sb.set_border_width_all(1)
+			year_sb.set_corner_radius_all(6)
+			year_sb.content_margin_left = 5.0
+			year_sb.content_margin_right = 5.0
+			year_sb.content_margin_top = 1.0
+			year_sb.content_margin_bottom = 1.0
+			year_pill.add_theme_stylebox_override(&"panel", year_sb)
+			head.add_child(year_pill)
+
+			var year_lbl: Label = Label.new()
+			year_lbl.text = "[%d]" % r.meme_year
+			year_lbl.add_theme_font_size_override(&"font_size", 11)
+			year_lbl.add_theme_color_override(&"font_color", era_accent.lerp(Color.WHITE, 0.20) if discovered else Color(0.68, 0.72, 0.82, 0.88))
+			year_pill.add_child(year_lbl)
 
 		var name_lbl: Label = Label.new()
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

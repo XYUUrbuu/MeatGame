@@ -9,6 +9,8 @@ rarity = 1
 max_stacks = 5
 internal_cooldown = 0.0
 tags = Array[StringName]([&"meme", &"control", &"crit"])
+meme_year = 2025
+meme_era = &"era_2025_2026"
 display_name = "厕所口罩嘉豪"
 description_bbcode = "在敌群核心展开 4.0s 暗紫电音[color=#c278ff]嘉豪独处领域[/color]，质疑嘉豪、成为嘉豪！\n• 电音震荡：半径 [color=#4dff88]215 → 275px[/color]，每 0.65s 造成 [color=#4dff88]18 → 42[/color] 伤害并减速 [color=#4dff88]-40%[/color]\n• 孤勇暴击：主角身处领域内暴击率 [color=#4dff88]+18%[/color]\n• 触发冷却：[color=#4dff88]13.0s → 9.6s[/color]"
 evolution_preview = "Lv.3 起圈内暴击率加成提升至 +25%；Lv.5 质变：领域结束引爆全范围重低音终结波"

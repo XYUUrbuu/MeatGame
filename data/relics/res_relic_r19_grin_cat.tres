@@ -9,6 +9,8 @@ rarity = 1
 max_stacks = 3
 internal_cooldown = 1.15
 tags = Array[StringName]([&"crit", &"mobility"])
+meme_year = 2024
+meme_era = &"era_2024"
 display_name = "咧嘴暴击猫"
 description_bbcode = "每层暴击率 [color=#4dff88]+8%[/color]、移速 [color=#4dff88]+12[/color]；暴击时召唤咧嘴暴击猫显灵，造成 [color=#4dff88]16×层数[/color] 范围溅射（内置冷却 1.6s）。"
 evolution_preview = "叠满 3 层坐拥 +30% 常驻暴击率与 72 伤嚣张猫扑爆破，醒目清屏不糊眼！"

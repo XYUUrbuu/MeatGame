@@ -265,6 +265,8 @@ var discovered_relics: Array[String] = []
 var enemy_kills_by_id: Dictionary = {}
 var unlocked_achievements: Array[String] = []
 var hupowang_kills: int = 0
+## 分地图技能年份池配置缓存（stage_key -> Array[String]，与 RunConfig.stage_skill_eras 保持双向同步）。
+var stage_skill_eras: Dictionary = {}
 
 var bgm_volume: float = 0.70
 var sfx_volume: float = 0.80
@@ -609,6 +611,18 @@ func apply_runtime_settings() -> void:
 	VFXManager.set_camera_shake_intensity(camera_shake_intensity)
 	_apply_window_mode()
 
+## 设置指定地图的技能年份池并同步至 RunConfig，可选立即落盘。
+func set_stage_skill_eras(stage_id: RunConfig.StageId, eras: Array[StringName], persist: bool = true) -> void:
+	RunConfig.set_stage_selected_eras(stage_id, eras)
+	stage_skill_eras = RunConfig.export_stage_skill_eras_dict()
+	if persist:
+		save_now()
+	data_changed.emit()
+
+## 查询指定地图当前启用的技能年份池子集（空数组表示全年份开启）。
+func get_stage_skill_eras(stage_id: RunConfig.StageId) -> Array[StringName]:
+	return RunConfig.get_stage_selected_eras(stage_id)
+
 ## 重置全部存档与设置至初始默认值（可选是否立即落盘）。
 func reset_save(persist: bool = true) -> void:
 	_reset_memory_only()
@@ -665,6 +679,13 @@ func load_save() -> bool:
 			if not ek.is_empty():
 				enemy_kills_by_id[ek] = maxi(int(kills_dict[k]), 0)
 
+	var saved_stage_eras: Variant = data.get("stage_skill_eras", {})
+	if saved_stage_eras is Dictionary:
+		RunConfig.import_stage_skill_eras_dict(saved_stage_eras as Dictionary)
+	else:
+		RunConfig.clear_all_stage_eras()
+	stage_skill_eras = RunConfig.export_stage_skill_eras_dict()
+
 	var settings_var: Variant = data.get("settings", data)
 	var settings_dict: Dictionary = settings_var as Dictionary if settings_var is Dictionary else data
 	bgm_volume = clampf(float(settings_dict.get("bgm_volume", data.get("bgm_volume", 0.70))), 0.0, 1.0)
@@ -680,6 +701,7 @@ func load_save() -> bool:
 
 ## 将当前存档状态以可读 JSON 持久化到 _save_path。
 func save_now() -> bool:
+	stage_skill_eras = RunConfig.export_stage_skill_eras_dict()
 	var payload: Dictionary = {
 		"version": SAVE_SCHEMA_VERSION,
 		"total_gold": total_gold,
@@ -695,6 +717,7 @@ func save_now() -> bool:
 		"enemy_kills_by_id": enemy_kills_by_id.duplicate(),
 		"unlocked_achievements": unlocked_achievements.duplicate(),
 		"hupowang_kills": hupowang_kills,
+		"stage_skill_eras": stage_skill_eras.duplicate(true),
 		"bgm_volume": bgm_volume,
 		"sfx_volume": sfx_volume,
 		"muted": muted,
@@ -730,6 +753,8 @@ func _reset_memory_only() -> void:
 	enemy_kills_by_id = {}
 	unlocked_achievements = []
 	hupowang_kills = 0
+	stage_skill_eras = {}
+	RunConfig.clear_all_stage_eras()
 	bgm_volume = 0.70
 	sfx_volume = 0.80
 	muted = false

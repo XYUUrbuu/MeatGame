@@ -250,6 +250,35 @@ func setup(
 static var _cached_default_weapons: Array[WeaponData] = []
 static var _cached_default_relics: Array[RelicData] = []
 
+## 返回静态缓存的全量默认遗物与绝技列表（全会话仅首次读取磁盘一次）。
+static func get_default_relics() -> Array[RelicData]:
+	if _cached_default_relics.is_empty():
+		for path: String in DEFAULT_RELIC_PATHS:
+			var res: Resource = ResourceLoader.load(path)
+			if res is RelicData:
+				_cached_default_relics.append(res as RelicData)
+	return _cached_default_relics.duplicate()
+
+## 返回指定年份分池 ID 下的全部技能与遗物列表（空 ID 返回全量默认遗物；基于静态缓存零磁盘开销）。
+static func get_relics_for_era(era_id: StringName) -> Array[RelicData]:
+	var all_relics: Array[RelicData] = get_default_relics()
+	if era_id == &"":
+		return all_relics
+	var result: Array[RelicData] = []
+	for relic: RelicData in all_relics:
+		if relic != null and relic.meme_era == era_id:
+			result.append(relic)
+	return result
+
+## 返回指定地图当前年份分池设置下允许出现的全部技能与遗物列表（基于静态缓存零磁盘开销）。
+static func get_allowed_relics_for_stage(stage_id: RunConfig.StageId) -> Array[RelicData]:
+	var all_relics: Array[RelicData] = get_default_relics()
+	var result: Array[RelicData] = []
+	for relic: RelicData in all_relics:
+		if RunConfig.is_relic_allowed_for_stage(relic, stage_id):
+			result.append(relic)
+	return result
+
 ## 从 res://data/ 加载默认测试期武器池与遗物池（静态缓存，全会话仅首次读取磁盘一次）。
 func load_default_pools() -> void:
 	if _cached_default_weapons.is_empty():
@@ -257,13 +286,8 @@ func load_default_pools() -> void:
 			var res: Resource = ResourceLoader.load(path)
 			if res is WeaponData:
 				_cached_default_weapons.append(res as WeaponData)
-	if _cached_default_relics.is_empty():
-		for path: String in DEFAULT_RELIC_PATHS:
-			var res: Resource = ResourceLoader.load(path)
-			if res is RelicData:
-				_cached_default_relics.append(res as RelicData)
 	_weapon_pool = _cached_default_weapons.duplicate()
-	_relic_pool = _cached_default_relics.duplicate()
+	_relic_pool = get_default_relics()
 
 ## 显式注入自定义武器与遗物候选池（便于单元测试或扩展阶段替换）。
 func set_card_pools(weapons: Array[WeaponData], relics: Array[RelicData]) -> void:
@@ -362,6 +386,8 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 
 	for relic: RelicData in _relic_pool:
 		if relic == null or relic.id == &"" or seen_ids.has(relic.id) or _banished_ids.has(relic.id):
+			continue
+		if not RunConfig.is_relic_allowed_for_current_stage(relic):
 			continue
 		var cur_stacks: int = get_relic_stacks(relic.id)
 		var max_s: int = get_effective_relic_max_stacks(relic)
