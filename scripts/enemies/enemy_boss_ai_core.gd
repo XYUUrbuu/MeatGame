@@ -1,13 +1,13 @@
 class_name EnemyBossAICore
 extends EnemyBase
-## 第二关终局 Boss：《AI 降本增效核心》
+## 第二关终局 Boss：《月半猫 · 蓝胖大帝》
 ##
-## 两阶段（<=50% HP 进入 P2 过载）三大独特超算机制：
-## - 招式 A（全图防火墙网格封锁）：以主角为中心展开横纵交错的霓虹激光走廊网格（留出清晰安全方格），0.90s 扫瞄预警后瞬爆；
-## - 招式 B（浮游棱镜卫星阵 · 交叉合围）：在主角周身部署 3/4 枚浮游棱镜节点，拉出瞄准激光线并从多方向同步齐射 Boss 交叉弹幕；
-## - 招式 C（算法黑洞奇点 + 404 无人机群）：释放缓慢追踪的暗紫黑洞奇点（温和牵引并周期脉冲 6 向 Boss 弹）同时召唤 404 无人机群。
+## 两阶段（<=50% HP 进入 P2 过载）三大专属机制（常态为戴黑框眼镜 A2，蓄力/施技切换怒目圆瞪 A4）：
+## - 招式 A（全图蓝光网格封锁）：以主角为中心展开横纵交错的霓虹激光走廊网格（留出清晰安全方格），0.90s 扫瞄预警后瞬爆；
+## - 招式 B（胖猫棱镜卫星阵 · 交叉合围）：在主角周身部署 3/4 枚浮游棱镜节点，拉出瞄准激光线并从多方向同步齐射 Boss 交叉弹幕；
+## - 招式 C（吃货黑洞引力 + 404 无人机群）：释放缓慢追踪的暗紫黑洞奇点（温和牵引并周期脉冲 6 向 Boss 弹）同时召唤 404 无人机群。
 
-const BOSS_DISPLAY_NAME: String = "AI 降本增效核心"
+const BOSS_DISPLAY_NAME: String = "月半猫 · 蓝胖大帝"
 const ART_PATH_BOSS_AI_CORE: String = "res://assets/art/spr_enemy_boss_ai_core.png"
 
 const PHASE2_HP_RATIO: float = 0.50
@@ -258,6 +258,8 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 	var to_target: Vector2 = _target.global_position - global_position
 	var dist: float = to_target.length()
 	var dir_to_target: Vector2 = (to_target / dist) if dist > 0.001 else Vector2.RIGHT
+	if body_sprite != null and absf(dir_to_target.x) > 0.12:
+		body_sprite.flip_h = dir_to_target.x < 0.0
 
 	match state:
 		BehaviorState.CHASE:
@@ -345,16 +347,16 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 			_state_timer = GRID_WINDUP_SEC
 			_grid_waves_left = 2 if phase >= 2 else 1
 			_plan_firewall_grid(false)
-			boss_telegraph.emit("AI 核心：全图防火墙激光网格封锁！")
+			boss_telegraph.emit("月半猫：全图蓝光网格封锁！")
 		1:
 			state = BehaviorState.FAN_WINDUP
 			_state_timer = PRISM_WINDUP_SEC
 			_deploy_orbital_prisms()
-			boss_telegraph.emit("AI 核心：浮游棱镜卫星阵 · 交叉合围！")
+			boss_telegraph.emit("月半猫：胖猫棱镜阵 · 交叉合围！")
 		_:
 			state = BehaviorState.SWARM_WINDUP
 			_state_timer = SWARM_WINDUP_SEC
-			boss_telegraph.emit("AI 核心：算法黑洞奇点 + 404 无人机群！")
+			boss_telegraph.emit("月半猫：吃货黑洞引力 + 404 无人机群！")
 	queue_redraw()
 
 func _finish_attack() -> void:
@@ -566,7 +568,7 @@ func _ensure_boss_badge() -> void:
 		return
 	var badge: Label = Label.new()
 	badge.name = "BossBadge"
-	badge.text = "🤖 AI BOSS"
+	badge.text = "🐱 月半猫"
 	badge.position = Vector2(-54.0, -98.0)
 	badge.size = Vector2(108.0, 24.0)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

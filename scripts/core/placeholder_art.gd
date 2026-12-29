@@ -1432,7 +1432,7 @@ static func prewarm_common_textures() -> int:
 		if get_character_portrait(cid) != null:
 			loaded_count += 1
 
-	# 2. 预热基础敌人、精英与终局 Boss 双形态精灵（含奶龙、AI 核心与年兽 512×512 PNG）
+	# 2. 预热基础敌人、精英与终局 Boss 双形态精灵（含奶龙、月半猫与圆头耄耋 512×512 PNG）
 	if get_slime_texture() != null:
 		loaded_count += 1
 	if get_keyboard_warrior_texture() != null:

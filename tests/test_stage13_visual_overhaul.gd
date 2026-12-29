@@ -212,7 +212,13 @@ func _test_boss_dual_form_switching() -> String:
 	player.position = Vector2(260.0, 0.0)
 	host.add_child(player)
 
-	# 1. AI 核心 Boss 双形态切换校验
+	# 1. 第二关 Boss（月半猫 A2/A4）名称与双形态切换校验
+	if not EnemyBossAICore.BOSS_DISPLAY_NAME.contains("月半猫"):
+		host.free()
+		return "第二关 Boss 名称应包含 月半猫，实际: %s" % EnemyBossAICore.BOSS_DISPLAY_NAME
+	if not String(RunConfig.get_stage_config(RunConfig.StageId.STAGE2_SERVER_ROOM).get("boss_name", "")).contains("月半猫"):
+		host.free()
+		return "RunConfig 第二关 boss_name 应包含 月半猫"
 	var ai_boss: EnemyBossAICore = _BOSS_AI_SCENE.instantiate() as EnemyBossAICore
 	ai_boss.position = Vector2.ZERO
 	ai_boss.set_target(player)
@@ -220,7 +226,7 @@ func _test_boss_dual_form_switching() -> String:
 	host.add_child(ai_boss)
 	if ai_boss.is_attack_sprite_active():
 		host.free()
-		return "AI 核心初始应为常态立绘"
+		return "月半猫初始应为常态 A2 立绘"
 	var ai_switched: bool = false
 	for _i: int in range(45):
 		ai_boss.step_ai(0.05)
@@ -229,9 +235,15 @@ func _test_boss_dual_form_switching() -> String:
 			break
 	if not ai_switched:
 		host.free()
-		return "AI 核心进入蓄力/施技状态时未切换至超频暴走攻击态立绘"
+		return "月半猫进入蓄力/施技状态时未切换至怒目攻击态 A4 立绘"
 
-	# 2. 年兽机甲 Boss 双形态切换校验
+	# 2. 第三关 Boss（圆头耄耋 C2/A2）名称与双形态切换校验
+	if not EnemyBossNian.BOSS_DISPLAY_NAME.contains("耄耋"):
+		host.free()
+		return "第三关 Boss 名称应包含 耄耋，实际: %s" % EnemyBossNian.BOSS_DISPLAY_NAME
+	if not String(RunConfig.get_stage_config(RunConfig.StageId.STAGE3_NEW_YEAR_CITY).get("boss_name", "")).contains("耄耋"):
+		host.free()
+		return "RunConfig 第三关 boss_name 应包含 耄耋"
 	var nian_boss: EnemyBossNian = _BOSS_NIAN_SCENE.instantiate() as EnemyBossNian
 	nian_boss.position = Vector2(-240.0, 0.0)
 	nian_boss.set_target(player)
@@ -239,7 +251,7 @@ func _test_boss_dual_form_switching() -> String:
 	host.add_child(nian_boss)
 	if nian_boss.is_attack_sprite_active():
 		host.free()
-		return "年兽机甲初始应为常态立绘"
+		return "圆头耄耋初始应为常态 C2 立绘"
 	var nian_switched: bool = false
 	for _j: int in range(45):
 		nian_boss.step_ai(0.05)
@@ -248,7 +260,7 @@ func _test_boss_dual_form_switching() -> String:
 			break
 	host.free()
 	if not nian_switched:
-		return "年兽机甲进入蓄力/施技状态时未切换至喷火狂暴攻击态立绘"
+		return "圆头耄耋进入蓄力/施技状态时未切换至尖牙哈气攻击态 A2 立绘"
 	return ""
 
 func _test_four_heroes_ui_and_vfx() -> String:

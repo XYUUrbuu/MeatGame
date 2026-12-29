@@ -1675,11 +1675,11 @@ func _play_boss_warning_banner(boss_name: String) -> void:
 	if boss_warning_overlay == null:
 		return
 	var boss_tex: Texture2D = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
-	if boss_name.contains("年兽"):
+	if boss_name.contains("耄耋") or boss_name.contains("年兽"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_nian_texture()
 	elif boss_name.contains("奶龙"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_nailong_idle_texture()
-	elif boss_name.contains("AI") or boss_name.contains("降本"):
+	elif boss_name.contains("月半猫") or boss_name.contains("AI") or boss_name.contains("降本"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ai_core_texture()
 	elif boss_name.contains("DDL") or boss_name.contains("甲方"):
 		boss_tex = PlaceholderArtEnemiesExt.get_boss_ddl_texture()

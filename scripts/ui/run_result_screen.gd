@@ -566,12 +566,12 @@ func _resolve_source_display_name(sid: StringName) -> String:
 			return "精英 KPI 监工"
 		&"boss_ddl", &"boss_ddl_bullet", &"boss_ddl_mine":
 			return "DDL 裁决机"
-		&"boss_ai_core", &"boss_ai_laser", &"boss_ai_bullet":
-			return "AI 降本增效核心"
+		&"boss_ai_core", &"boss_ai_laser", &"boss_ai_bullet", &"boss_ai_firewall_grid", &"boss_ai_prism_crossfire", &"boss_ai_core_fan", &"boss_ai_singularity":
+			return "月半猫 · 蓝胖大帝"
 		&"boss_nailong", &"boss_nailong_laugh", &"boss_nailong_belly", &"boss_nailong_stomp":
 			return "暴走奶龙·摸鱼大帝"
 		&"boss_nian", &"boss_nian_firework", &"boss_nian_ingot", &"boss_nian_leap", &"boss_nian_firecracker":
-			return "年兽机甲·岁末裁决者"
+			return "圆头耄耋 · 哈气猫爹"
 		_:
 			return String(sid)
 

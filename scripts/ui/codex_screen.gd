@@ -493,18 +493,18 @@ func _populate_enemies() -> void:
 		},
 		{
 			"id": &"boss_ai_core",
-			"name": "AI 降本增效核心",
+			"name": "月半猫 · 蓝胖大帝",
 			"role": "二关终局 Boss",
 			"tex": PlaceholderArtEnemiesExt.get_boss_ai_core_texture(),
-			"bio": "第二关终局 Boss：全图防火墙霓虹激光网格、浮游棱镜卫星三角交叉合围火力、算法黑洞奇点与 404 无人机群协同封锁。",
+			"bio": "第二关终局 Boss：常态戴黑框眼镜淡定巡场，施技瞬间切换怒目圆瞪态！招牌三连：全图蓝光网格封锁、胖猫棱镜卫星交叉合围、吃货黑洞引力奇点与 404 无人机群。",
 			"accent": Color(0.24, 0.94, 1.0, 1.0),
 		},
 		{
 			"id": &"boss_nian",
-			"name": "年兽机甲 · 岁末裁决者",
+			"name": "圆头耄耋 · 哈气猫爹",
 			"role": "三关新春 Boss",
 			"tex": PlaceholderArtEnemiesExt.get_boss_nian_texture(),
-			"bio": "第三关《赛博春节不夜城》终局 Boss：发射冲天烟花爆出缤纷菊花弹环、召唤天降元宝雨（躲开砸击可捡招财元宝回能赚金）、发动醒狮爆竹莲步震岁三连！",
+			"bio": "第三关《赛博春节不夜城》终局 Boss：常态冷漠飞机耳圆头压迫感拉满，出手秒切尖牙哈气暴走态！招牌三连：怒哈烟花菊花弹环、天降猫粮元宝雨（可捡招财元宝回能赚金）、飞机耳三连扑跃震地红鞭炮！",
 			"accent": Color(1.0, 0.30, 0.24, 1.0),
 		},
 		{

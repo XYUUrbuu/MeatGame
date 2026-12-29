@@ -928,9 +928,9 @@ func _build_scaled_waves(total_sec: float) -> void:
 			_DATA_WARRIOR: 12.0,
 		}
 		_waves.append(s2_w3)
-		_wave_titles.append("Wave 4 · AI 核心觉醒前夜")
+		_wave_titles.append("Wave 4 · 月半猫降临前夜")
 	elif RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY:
-		# 第三关《赛博春节不夜城》专属红围巾年节怪潮生态，终局迎战《年兽机甲 · 岁末裁决者》
+		# 第三关《赛博春节不夜城》专属红围巾年节怪潮生态，终局迎战《圆头耄耋 · 哈气猫爹》
 		var ny_w0: WaveData = WaveData.new()
 		ny_w0.start_sec = 0.0
 		ny_w0.end_sec = t1
@@ -975,7 +975,7 @@ func _build_scaled_waves(total_sec: float) -> void:
 			_DATA_VORTEX: 13.0,
 		}
 		_waves.append(ny_w3)
-		_wave_titles.append("Wave 4 · 除夕年兽觉醒前夜")
+		_wave_titles.append("Wave 4 · 圆头耄耋炸毛前夜")
 	else:
 		# 第一关《赛博写字楼》：循序渐进的写字楼怪潮，终局迎战《暴走奶龙 · 摸鱼大帝》
 		var w0: WaveData = WaveData.new()

@@ -237,7 +237,7 @@ static func get_boss_ddl_texture() -> ImageTexture:
 	_boss_ddl_tex = ImageTexture.create_from_image(img)
 	return _boss_ddl_tex
 
-## 获取第二关终局 Boss《AI 降本增效核心》常态高清贴图（优先加载 spr_enemy_boss_ai_core.png 512×512）。
+## 获取第二关终局 Boss《月半猫 · 蓝胖大帝》常态高清贴图（优先加载 spr_enemy_boss_ai_core.png 512×512，戴黑框眼镜 A2）。
 static func get_boss_ai_core_texture() -> Texture2D:
 	if _boss_ai_core_tex != null:
 		return _boss_ai_core_tex
@@ -296,7 +296,7 @@ static func get_boss_ai_core_texture() -> Texture2D:
 	_boss_ai_core_tex = ImageTexture.create_from_image(img)
 	return _boss_ai_core_tex
 
-## 获取第二关终局 Boss《AI 降本增效核心》超频暴走攻击态高清贴图（512×512，缺失时安全回退常态贴图）。
+## 获取第二关终局 Boss《月半猫 · 蓝胖大帝》怒目攻击态高清贴图（512×512 A4，缺失时安全回退常态贴图）。
 static func get_boss_ai_core_attack_texture() -> Texture2D:
 	if _boss_ai_core_attack_tex != null:
 		return _boss_ai_core_attack_tex
@@ -570,7 +570,7 @@ static func get_boss_nailong_attack_texture() -> Texture2D:
 	_boss_nailong_attack_tex = _load_cutout_or_fallback(BOSS_NAILONG_ATTACK_PATH, true)
 	return _boss_nailong_attack_tex
 
-## 获取新春主题 Boss《年兽机甲 · 岁末裁决者》高清赛璐璐立绘（支持热加载 spr_enemy_boss_nian.png，缺省程序绘制）。
+## 获取第三关终局 Boss《圆头耄耋 · 哈气猫爹》常态高清立绘（优先加载 spr_enemy_boss_nian.png 512×512 C2，缺省程序绘制）。
 static func get_boss_nian_texture() -> Texture2D:
 	if _boss_nian_tex != null:
 		return _boss_nian_tex
@@ -672,7 +672,7 @@ static func get_boss_nian_texture() -> Texture2D:
 	_boss_nian_tex = ImageTexture.create_from_image(img)
 	return _boss_nian_tex
 
-## 获取新春主题 Boss《年兽机甲 · 岁末裁决者》喷火狂暴二态高清立绘（512×512，缺失时安全回退常态立绘）。
+## 获取第三关终局 Boss《圆头耄耋 · 哈气猫爹》尖牙哈气攻击态高清立绘（512×512 A2，缺失时安全回退常态立绘）。
 static func get_boss_nian_attack_texture() -> Texture2D:
 	if _boss_nian_attack_tex != null:
 		return _boss_nian_attack_tex

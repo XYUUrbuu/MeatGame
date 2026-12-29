@@ -167,8 +167,8 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "boss_ai_slayer",
-		"title": "赛博拔电源",
-		"desc": "击杀第二关终局 Boss「AI 降本增效核心」",
+		"title": "降服蓝胖猫",
+		"desc": "击杀第二关终局 Boss「月半猫 · 蓝胖大帝」",
 		"reward_gold": 80,
 		"accent": Color(0.22, 0.94, 1.0, 1.0),
 		"category": "boss",
@@ -191,8 +191,8 @@ const ACHIEVEMENT_CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "boss_nian_slayer",
-		"title": "岁末驱年兽",
-		"desc": "在赛博春节不夜城击败终局 Boss「年兽机甲 · 岁末裁决者」",
+		"title": "驯服哈气猫爹",
+		"desc": "在赛博春节不夜城击败终局 Boss「圆头耄耋 · 哈气猫爹」",
 		"reward_gold": 100,
 		"accent": Color(1.0, 0.28, 0.24, 1.0),
 		"category": "boss",

@@ -1,13 +1,13 @@
 class_name EnemyBossNian
 extends EnemyBase
-## 第三关《赛博春节不夜城》终局 Boss：《年兽机甲 · 岁末裁决者》
+## 第三关《赛博春节不夜城》终局 Boss：《圆头耄耋 · 哈气猫爹》
 ##
-## 两阶段（<=50% HP 进入 P2 狂欢过载态）三大新春专属特色机制：
-## - 招式 A（烟花齐放 · 盛世绽放）：发射 3/5 枚冲天赛博烟花火箭，落地后盛放 10 向缤纷 HDR 菊花 Boss 弹环（可冲刺擦弹 +12 能量）；
-## - 招式 B（天降元宝雨 · 红包陷阱）：在主角周围依次标定 5/8 处金元宝轰炸区，躲开砸击后地面会留下可拾取招财金元宝（+5 金 / +4 奥义 / +4 血）；
-## - 招式 C（醒狮爆竹莲步 · 震岁三连）：2/3 段高速醒狮折线扑跃，每次落地激起 155px 战鼓震荡波并沿途撒下延迟引爆的串联红鞭炮（P2 末跳额外召唤 3 名红围巾年兽护卫）。
+## 两阶段（<=50% HP 进入 P2 哈气狂暴态）三大新春专属特色机制（常态为冷漠飞机耳 C2，蓄力/施技切换尖牙哈气 A2）：
+## - 招式 A（怒哈烟花弹幕 · 全屏炸毛）：发射 3/5 枚冲天赛博烟花火箭，落地后盛放 10 向缤纷 HDR 菊花 Boss 弹环（可冲刺擦弹 +12 能量）；
+## - 招式 B（天降猫粮元宝雨 · 红包陷阱）：在主角周围依次标定 5/8 处金元宝轰炸区，躲开砸击后地面会留下可拾取招财金元宝（+5 金 / +4 奥义 / +4 血）；
+## - 招式 C（飞机耳暴走三连扑 · 震地鞭炮）：2/3 段高速折线扑跃，每次落地激起 155px 震荡波并沿途撒下延迟引爆的串联红鞭炮（P2 末跳额外召唤 3 名护卫）。
 
-const BOSS_DISPLAY_NAME: String = "年兽机甲 · 岁末裁决者"
+const BOSS_DISPLAY_NAME: String = "圆头耄耋 · 哈气猫爹"
 const ART_PATH_BOSS_NIAN: String = "res://assets/art/spr_enemy_boss_nian.png"
 
 const PHASE2_HP_RATIO: float = 0.50
@@ -125,7 +125,7 @@ func _ready() -> void:
 	_set_attack_pose(false)
 	_ensure_boss_badge()
 
-## 查询当前是否处于年兽机甲喷火狂暴二态立绘（供自动化测试与视觉同步校验）。
+## 查询当前是否处于圆头耄耋尖牙哈气攻击态立绘（供自动化测试与视觉同步校验）。
 func is_attack_sprite_active() -> bool:
 	return _attack_pose_active
 
@@ -332,18 +332,18 @@ func _start_next_attack(dir_to_target: Vector2) -> void:
 		0:
 			state = BehaviorState.FIREWORK_WINDUP
 			_state_timer = FIREWORK_WINDUP_SEC
-			boss_telegraph.emit("年兽机甲：烟花齐放 · 盛世绽放！")
+			boss_telegraph.emit("圆头耄耋：怒哈烟花弹幕 · 全屏炸毛！")
 		1:
 			state = BehaviorState.INGOT_WINDUP
 			_state_timer = INGOT_WINDUP_SEC + 0.35
 			_spawn_ingot_rain_zones()
-			boss_telegraph.emit("年兽机甲：天降元宝雨 · 躲开砸击捡红包！")
+			boss_telegraph.emit("圆头耄耋：天降猫粮元宝雨 · 躲开砸击捡红包！")
 		_:
 			state = BehaviorState.LION_LEAP_WINDUP
 			_state_timer = LEAP_WINDUP_SEC
 			_leaps_left = 3 if phase >= 2 else 2
 			_leap_dir = dir_to_target
-			boss_telegraph.emit("年兽机甲：醒狮爆竹莲步 · 震岁三连！")
+			boss_telegraph.emit("圆头耄耋：飞机耳暴走三连扑 · 震地鞭炮！")
 	queue_redraw()
 
 func _finish_attack() -> void:
@@ -505,7 +505,7 @@ func _get_drop_in_art_path() -> String:
 func _get_hazard_source_id() -> StringName:
 	return &"boss_nian"
 
-## 年兽机甲 512×512 定制高清立绘已自带华丽刺绣红围巾，无需叠加通用几何围巾块以免遮挡机甲细节。
+## 圆头耄耋 512×512 高清立绘保持整洁轮廓，无需叠加通用几何围巾块以免遮挡表情细节。
 func refresh_new_year_scarf() -> void:
 	_new_year_scarf_visible = RunConfig.selected_stage == RunConfig.StageId.STAGE3_NEW_YEAR_CITY
 	if _new_year_scarf_overlay != null:
@@ -520,7 +520,7 @@ func _ensure_boss_badge() -> void:
 		return
 	var lbl: Label = Label.new()
 	lbl.name = "BossBadgeLabel"
-	lbl.text = "🧧 年兽机甲"
+	lbl.text = "😾 圆头耄耋"
 	lbl.position = Vector2(-58.0, -96.0)
 	lbl.custom_minimum_size = Vector2(116.0, 22.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

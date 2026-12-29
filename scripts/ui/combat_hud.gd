@@ -329,7 +329,7 @@ func _on_player_damaged_hud(_amount: float, _remaining_hp: float, _source_id: St
 	if bars_canvas != null:
 		bars_canvas.queue_redraw()
 
-## 设置当前存活的终局 Boss（支持一关 DDL 裁决机与二关 AI 降本增效核心；传 null 隐藏 Boss 血条）。
+## 设置当前存活的终局 Boss（支持一关暴走奶龙 / DDL、二关月半猫与三关圆头耄耋；传 null 隐藏 Boss 血条）。
 func set_active_boss(boss: EnemyBase) -> void:
 	_active_boss = boss
 	if _active_boss != null and is_instance_valid(_active_boss):
