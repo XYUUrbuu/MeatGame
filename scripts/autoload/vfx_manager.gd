@@ -12,8 +12,13 @@ const _SPEEDLINES_SHADER: Shader = preload("res://assets/vfx/shaders/shd_screen_
 const _SLASH_SHADER: Shader = preload("res://assets/vfx/shaders/shd_slash_dissolve.gdshader")
 const _IMPACT_SHADER: Shader = preload("res://assets/vfx/shaders/shd_screen_impact.gdshader")
 
-## 默认受击闪白持续时长（秒，对齐 GDD 9.1）。
+## 默认受击全身爆红持续时长（秒；普通命中 0.07s，暴击/超暴击 0.10s，配合高饱和保持曲线让全身红光一眼清晰）。
 const HIT_FLASH_DURATION_SEC: float = 0.07
+const HIT_FLASH_DURATION_CRIT_SEC: float = 0.10
+## 敌人受击全身爆红色板（鲜明高对比炽红 / 暴击猩红 / 超暴击炽焰红）。
+const HIT_FLASH_COLOR_NORMAL: Color = Color(2.15, 0.12, 0.10, 1.0)
+const HIT_FLASH_COLOR_CRIT: Color = Color(2.55, 0.24, 0.12, 1.0)
+const HIT_FLASH_COLOR_SUPER_CRIT: Color = Color(2.85, 0.34, 0.14, 1.0)
 ## 普通主攻击局部顿帧时长（秒）。
 const HITSTOP_NORMAL_SEC: float = 0.035
 ## 暴击主攻击局部顿帧时长（秒）。
@@ -24,12 +29,12 @@ const HITSTOP_SUPER_CRIT_SEC: float = 0.050
 const GHOST_TRAIL_DURATION_SEC: float = 0.22
 ## 默认极坐标速度线闪现时长（秒）。
 const SPEEDLINES_DURATION_SEC: float = 0.18
-## 轻度打击震屏 Trauma 基准值（普通命中零震屏，暴击/击杀微量反馈，避免大范围 AOE 震屏过载）。
-const TRAUMA_HIT_NORMAL: float = 0.0
-const TRAUMA_HIT_CRIT_BONUS: float = 0.025
-const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.06
-const TRAUMA_ENEMY_KILL: float = 0.015
-const TRAUMA_MAJOR_KILL: float = 0.14
+## 轻度打击震屏 Trauma 基准值（微震增强刀刀到肉手感，仍受单帧上限 0.12 严密保护绝不晃晕）。
+const TRAUMA_HIT_NORMAL: float = 0.012
+const TRAUMA_HIT_CRIT_BONUS: float = 0.042
+const TRAUMA_HIT_SUPER_CRIT_BONUS: float = 0.075
+const TRAUMA_ENEMY_KILL: float = 0.025
+const TRAUMA_MAJOR_KILL: float = 0.16
 ## 单帧 Trauma 预算与上限（防止多目标 AOE / 怪潮爆炸瞬间把震屏打满至 1.0）。
 const _TRAUMA_FRAME_CAP_NORMAL: float = 0.12
 const _TRAUMA_FRAME_CAP_MAJOR: float = 0.32
@@ -167,38 +172,38 @@ class _DamageNumberNode extends Node2D:
 		var style_changed: bool = style_tier != _applied_style_tier
 		_applied_style_tier = style_tier
 		if is_super_crit:
-			duration = 0.78
-			peak_scale = 1.70
-			jitter_px = 4.2
-			drift_velocity.y = -126.0
+			duration = 0.80
+			peak_scale = 1.78
+			jitter_px = 4.6
+			drift_velocity.y = -132.0
 			label.text = "%d!!" % display_value
 			if style_changed:
-				label.add_theme_font_size_override(&"font_size", 30)
-				label.add_theme_color_override(&"font_color", Color(2.15, 0.34, 0.20, 1.0))
-				label.add_theme_color_override(&"font_outline_color", Color(1.90, 1.48, 0.24, 1.0))
+				label.add_theme_font_size_override(&"font_size", 31)
+				label.add_theme_color_override(&"font_color", Color(2.25, 0.30, 0.18, 1.0))
+				label.add_theme_color_override(&"font_outline_color", Color(1.95, 1.52, 0.24, 1.0))
 				label.add_theme_constant_override(&"outline_size", 6)
 		elif is_crit:
-			duration = 0.66
-			peak_scale = 1.35
-			jitter_px = 1.4
-			drift_velocity.y = -112.0
+			duration = 0.68
+			peak_scale = 1.42
+			jitter_px = 1.8
+			drift_velocity.y = -118.0
 			label.text = "%d!" % display_value
 			if style_changed:
-				label.add_theme_font_size_override(&"font_size", 25)
-				label.add_theme_color_override(&"font_color", Color(1.75, 1.38, 0.26, 1.0))
-				label.add_theme_color_override(&"font_outline_color", Color(0.10, 0.08, 0.06, 1.0))
+				label.add_theme_font_size_override(&"font_size", 26)
+				label.add_theme_color_override(&"font_color", Color(1.88, 1.46, 0.24, 1.0))
+				label.add_theme_color_override(&"font_outline_color", Color(0.10, 0.06, 0.05, 1.0))
 				label.add_theme_constant_override(&"outline_size", 5)
 		else:
-			duration = 0.52
-			peak_scale = 1.0
+			duration = 0.54
+			peak_scale = 1.05
 			jitter_px = 0.0
 			label.text = "%d" % display_value
 			if style_changed:
-				label.add_theme_font_size_override(&"font_size", 19)
-				label.add_theme_color_override(&"font_color", Color(0.96, 0.98, 1.0, 1.0))
-				label.add_theme_color_override(&"font_outline_color", Color(0.06, 0.08, 0.12, 1.0))
+				label.add_theme_font_size_override(&"font_size", 20)
+				label.add_theme_color_override(&"font_color", Color(1.0, 0.96, 0.94, 1.0))
+				label.add_theme_color_override(&"font_outline_color", Color(0.08, 0.05, 0.08, 1.0))
 				label.add_theme_constant_override(&"outline_size", 4)
-		scale = Vector2.ONE * (peak_scale * 0.55)
+		scale = Vector2.ONE * (peak_scale * 0.48)
 		modulate = Color.WHITE
 
 	func _process(delta: float) -> void:
@@ -208,16 +213,16 @@ class _DamageNumberNode extends Node2D:
 		age += dt
 		var t: float = clampf(age / duration, 0.0, 1.0)
 		base_pos += drift_velocity * dt
-		drift_velocity.y += 220.0 * dt
+		drift_velocity.y += 225.0 * dt
 		drift_velocity.x = move_toward(drift_velocity.x, 0.0, 80.0 * dt)
 
 		var s: float = peak_scale
-		if t < 0.18:
-			var p: float = t / 0.18
-			s = lerpf(peak_scale * 0.45, peak_scale * 1.18, 1.0 - pow(1.0 - p, 3.0))
-		elif t < 0.38:
-			var p: float = (t - 0.18) / 0.20
-			s = lerpf(peak_scale * 1.18, peak_scale, p)
+		if t < 0.16:
+			var p: float = t / 0.16
+			s = lerpf(peak_scale * 0.42, peak_scale * 1.28, 1.0 - pow(1.0 - p, 3.2))
+		elif t < 0.36:
+			var p: float = (t - 0.16) / 0.20
+			s = lerpf(peak_scale * 1.28, peak_scale, p)
 		scale = Vector2.ONE * s
 
 		var jitter: Vector2 = Vector2.ZERO
@@ -267,23 +272,37 @@ class _HitSparkNode extends Node2D:
 
 	func _draw() -> void:
 		var t: float = clampf(age / max_age, 0.0, 1.0)
-		var eased: float = 1.0 - pow(1.0 - t, 2.6)
+		var eased: float = 1.0 - pow(1.0 - t, 2.8)
 		var fade: float = (1.0 - t * t) * VFXManager.player_vfx_opacity
 		if fade <= 0.02:
 			return
 		var line_col: Color = Color(tint_color.r, tint_color.g, tint_color.b, tint_color.a * fade)
-		var core_col: Color = Color(1.95, 2.05, 2.15, 0.92 * fade)
-		var inner_r: float = reach_px * eased * 0.42
-		var outer_r: float = reach_px * (0.30 + 0.78 * eased)
-		var width: float = lerpf(3.4, 1.0, t)
+		var core_col: Color = Color(2.15, 2.10, 2.05, 0.96 * fade)
+		# 1. 瞬扩打击冲击波环（前 55% 生命内迅猛张开，一眼强化“打实了”的拳拳到肉反馈）
+		if t < 0.55:
+			var rt: float = t / 0.55
+			var ring_r: float = lerpf(6.0, reach_px * 0.72, 1.0 - pow(1.0 - rt, 2.6))
+			draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 18, Color(tint_color.r, tint_color.g, tint_color.b, 0.82 * (1.0 - rt) * VFXManager.player_vfx_opacity), lerpf(4.2, 1.0, rt), true)
+		# 2. 锐利迸射打击射线火花
+		var inner_r: float = reach_px * eased * 0.38
+		var outer_r: float = reach_px * (0.34 + 0.86 * eased)
+		var width: float = lerpf(4.2, 1.0, t)
 		var step_ang: float = TAU / float(ray_count)
 		for i: int in range(ray_count):
 			var ang: float = base_angle + float(i) * step_ang + (0.22 if (i & 1) == 1 else -0.14)
 			var dir: Vector2 = Vector2.from_angle(ang)
-			var len_mul: float = 1.0 if (i & 1) == 0 else 0.72
+			var len_mul: float = 1.12 if (i & 1) == 0 else 0.74
 			draw_line(dir * (inner_r * len_mul), dir * (outer_r * len_mul), line_col, width, false)
-		if t < 0.45:
-			draw_circle(Vector2.ZERO, lerpf(8.5, 2.0, t / 0.45), core_col)
+		# 3. 命中中心白热十字星闪核心
+		if t < 0.48:
+			var ct: float = t / 0.48
+			var core_r: float = lerpf(11.5, 2.0, ct)
+			var cross_r: float = core_r * 1.9
+			var cdir: Vector2 = Vector2.from_angle(base_angle)
+			var cperp: Vector2 = Vector2(-cdir.y, cdir.x)
+			draw_line(-cdir * cross_r, cdir * cross_r, core_col, lerpf(3.6, 1.0, ct), false)
+			draw_line(-cperp * cross_r, cperp * cross_r, core_col, lerpf(3.6, 1.0, ct), false)
+			draw_circle(Vector2.ZERO, core_r * 0.78, core_col)
 
 ## W01 UV 滚动溶解弧形刀光池节点（受 TimeManager.get_entity_delta 驱动，支持随命中一起顿帧）。
 class _SlashArcNode extends Sprite2D:
@@ -642,9 +661,13 @@ class _KillShatterNode extends Node2D:
 		if fade <= 0.01:
 			return
 
-		# 1. 地面灵魂爆裂扩散环
-		var ring_r: float = lerpf(14.0, 96.0 if is_major else 58.0, eased)
-		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 24, Color(base_color.r, base_color.g, base_color.b, 0.85 * fade), lerpf(4.8, 1.0, eased), true)
+		# 1. 地面灵魂爆裂扩散环 + 斩杀瞬闪红核（清脆炸裂爽感）
+		var ring_r: float = lerpf(16.0, 108.0 if is_major else 66.0, eased)
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 24, Color(base_color.r, base_color.g, base_color.b, 0.90 * fade), lerpf(5.8, 1.2, eased), true)
+		if t < 0.30:
+			var pt: float = t / 0.30
+			draw_circle(Vector2.ZERO, lerpf(26.0 if is_major else 17.0, 4.0, pt), Color(2.35, 0.36, 0.24, 0.62 * (1.0 - pt) * VFXManager.player_vfx_opacity))
+			draw_arc(Vector2.ZERO, ring_r * 0.62, 0.0, TAU, 18, Color(2.35, 2.25, 2.15, 0.85 * (1.0 - pt) * VFXManager.player_vfx_opacity), lerpf(3.6, 0.8, pt), true)
 
 		# 2. 精英 / Boss 专属冲天金色升华光柱
 		if is_major:
@@ -1119,7 +1142,8 @@ func step_vfx(real_delta: float) -> void:
 					entry.material.set_shader_parameter(&"flash_mix", 0.0)
 				expired.append(mat_id)
 			else:
-				entry.material.set_shader_parameter(&"flash_mix", ratio)
+				# 高饱和保持衰减曲线：前段强保红光一眼清晰，尾部利落收回
+				entry.material.set_shader_parameter(&"flash_mix", clampf(pow(ratio, 0.45), 0.0, 1.0))
 		for mat_id: int in expired:
 			_active_flashes.erase(mat_id)
 
@@ -1209,8 +1233,12 @@ func register_attack_vfx(attack_id: int, vfx_node: Node) -> void:
 		return
 	_attack_vfx_map[attack_id] = vfx_node
 
-## 为目标节点触发 0.07s 受击纯白闪白回落（读取 get_hit_flash_material() 或 BodySprite.material，并兼容敌人懒加载材质合批）。
-func trigger_hit_flash(target: Object, duration: float = HIT_FLASH_DURATION_SEC) -> bool:
+## 为目标节点触发受击全身炽红闪烁回落（读取 get_hit_flash_material() 或 BodySprite.material，并兼容敌人懒加载材质合批）。
+func trigger_hit_flash(
+	target: Object,
+	duration: float = HIT_FLASH_DURATION_SEC,
+	flash_color: Color = HIT_FLASH_COLOR_NORMAL
+) -> bool:
 	var mat: ShaderMaterial = _resolve_flash_material(target)
 	if mat == null:
 		return false
@@ -1222,6 +1250,7 @@ func trigger_hit_flash(target: Object, duration: float = HIT_FLASH_DURATION_SEC)
 	entry.duration = dur
 	entry.remaining = dur
 	_active_flashes[mat_id] = entry
+	mat.set_shader_parameter(&"flash_color", flash_color)
 	if target.has_method(&"set_flash_mix_visual"):
 		target.call(&"set_flash_mix_visual", 1.0)
 	else:
@@ -1778,7 +1807,11 @@ func _on_enemy_hit(enemy: Node2D, ctx: AttackContext, final_damage: float, is_cr
 	var flash_cap: int = 12 if heavy_swarm else _MAX_EVENT_FLASHES_PER_FRAME
 	if _frame_flash_count < flash_cap:
 		_frame_flash_count += 1
-		trigger_hit_flash(enemy, HIT_FLASH_DURATION_SEC)
+		var flash_dur: float = HIT_FLASH_DURATION_CRIT_SEC if is_crit else HIT_FLASH_DURATION_SEC
+		var flash_col: Color = HIT_FLASH_COLOR_CRIT if is_crit else HIT_FLASH_COLOR_NORMAL
+		trigger_hit_flash(enemy, flash_dur, flash_col)
+	if enemy is EnemyBase:
+		(enemy as EnemyBase).trigger_hit_impact(is_crit, false)
 	var dmg_limit: int = (6 if is_crit else 4) if heavy_swarm else (_MAX_EVENT_CRIT_DMG_NUMBERS_PER_FRAME if is_crit else _MAX_EVENT_DMG_NUMBERS_PER_FRAME)
 	var active_dmg: int = PoolManager.get_active_count(PoolManager.KEY_DAMAGE_NUMBER)
 	var conc_dmg_cap: int = _MAX_CONCURRENT_CRIT_DMG_LABELS if is_crit else (_MAX_CONCURRENT_SWARM_NORMAL_DMG_LABELS if heavy_swarm else _MAX_CONCURRENT_NORMAL_DMG_LABELS)
@@ -1800,8 +1833,8 @@ func _on_enemy_hit(enemy: Node2D, ctx: AttackContext, final_damage: float, is_cr
 	var spark_limit: int = (4 if is_crit else 2) if heavy_swarm else (_MAX_EVENT_PRIORITY_SPARKS_PER_FRAME if is_crit else _MAX_EVENT_SPARKS_PER_FRAME)
 	if _frame_spark_count < spark_limit:
 		_frame_spark_count += 1
-		var spark_color: Color = Color(1.95, 1.55, 0.35, 1.0) if is_crit else Color(1.15, 2.05, 2.45, 1.0)
-		spawn_hit_spark(enemy.global_position, spark_color, 0.90 if is_crit else 0.55)
+		var spark_color: Color = Color(2.45, 1.55, 0.24, 1.0) if is_crit else Color(2.35, 0.42, 0.22, 1.0)
+		spawn_hit_spark(enemy.global_position, spark_color, 1.05 if is_crit else 0.72)
 	if TRAUMA_HIT_NORMAL > 0.0:
 		add_camera_trauma(TRAUMA_HIT_NORMAL)
 
@@ -1814,6 +1847,10 @@ func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool)
 		var label_node: Variant = _last_damage_label_by_attack[ctx.attack_id]
 		if is_instance_valid(label_node) and label_node is _DamageNumberNode:
 			(label_node as _DamageNumberNode).apply_style(true, true)
+	if is_super_crit:
+		trigger_hit_flash(target, HIT_FLASH_DURATION_CRIT_SEC + 0.02, HIT_FLASH_COLOR_SUPER_CRIT)
+	if target is EnemyBase:
+		(target as EnemyBase).trigger_hit_impact(true, is_super_crit)
 	var stop_sec: float = HITSTOP_SUPER_CRIT_SEC if is_super_crit else HITSTOP_CRIT_SEC
 	TimeManager.apply_hitstop(target, stop_sec)
 	_apply_hitstop_to_attack_vfx(ctx.attack_id, stop_sec)
@@ -1857,7 +1894,7 @@ func _on_enemy_killed(enemy: Node2D, _ctx: AttackContext, world_pos: Vector2) ->
 		spawn_hit_spark(world_pos, Color(2.15, 1.68, 0.42, 1.0), 1.0)
 	if is_major or _frame_shatter_count < shatter_limit:
 		_frame_shatter_count += 1
-		var shatter_col: Color = Color(1.95, 1.55, 0.30, 1.0) if is_major else Color(0.36, 1.85, 2.25, 1.0)
+		var shatter_col: Color = Color(2.35, 1.58, 0.28, 1.0) if is_major else Color(2.25, 0.32, 0.26, 1.0)
 		spawn_kill_shatter(world_pos, shatter_col, is_major)
 	if is_major:
 		trigger_screen_shockwave(world_pos, 0.056, 0.38, Color(1.95, 1.55, 0.30, 1.0))

@@ -236,7 +236,7 @@ func _on_crit_triggered(target: Node2D, ctx: AttackContext, is_super_crit: bool)
 	# 2. 暴击感电连锁（经 DamagePipeline 规则 5/6/7/8/9/10/11 严密保护）
 	var has_elec_relic: bool = false
 	if _level_up_manager != null:
-		has_elec_relic = (_level_up_manager.get_relic_stacks(&"R02") > 0 or _level_up_manager.get_relic_stacks(&"R01") > 0)
+		has_elec_relic = _level_up_manager.get_relic_stacks(&"R02") > 0
 	var chance: float = 1.0 if (force_deterministic_procs or is_super_crit) else (LIGHTNING_RELIC_CHANCE if has_elec_relic else LIGHTNING_BASE_CHANCE)
 	if _rng.randf() > chance:
 		return

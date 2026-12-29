@@ -70,9 +70,9 @@ static func has_showcase_for(p_id: StringName) -> bool:
 ## 返回全部已注册实拍/梗图特效 ID 列表（供自动化覆盖率测试校验）。
 static func get_supported_ids() -> Array[StringName]:
 	return [
-		&"R01", &"R02", &"R03", &"R04",
+		&"R02", &"R03", &"R04",
 		&"R14", &"R15", &"R16", &"R17", &"R18", &"R19",
-		&"R20", &"R21", &"R22", &"R23", &"R24", &"R25", &"R26",
+		&"R20", &"R21", &"R22", &"R23", &"R24", &"R26",
 		&"boost_overclock",
 		&"S01", &"S02", &"S03_DEATH_DEFY",
 		&"S06_MEETING_PULL", &"S22_CRAZY_THURSDAY",
@@ -112,16 +112,6 @@ static func _load_texture_direct(res_path: String) -> Texture2D:
 
 static func _get_spec(p_id: StringName) -> Dictionary:
 	match p_id:
-		&"R01":
-			return {
-				"vfx_path": "res://assets/art/vfx_r01_gpu_cooler.png",
-				"is_cutout": true,
-				"style": EffectStyle.TECH_FAN,
-				"shout": "RTX 4090 超频!",
-				"primary": Color(0.32, 2.20, 1.52, 1.0),
-				"secondary": Color(0.36, 1.92, 2.45, 1.0),
-				"duration": 1.50,
-			}
 		&"R02":
 			return {
 				"vfx_path": "",
@@ -260,16 +250,6 @@ static func _get_spec(p_id: StringName) -> Dictionary:
 				"shout": "吗喽也要上班!",
 				"primary": Color(2.05, 0.38, 2.35, 1.0),
 				"secondary": Color(2.35, 0.44, 0.52, 1.0),
-				"duration": 1.50,
-			}
-		&"R25":
-			return {
-				"vfx_path": "",
-				"is_cutout": false,
-				"style": EffectStyle.MANGA_BURST,
-				"shout": "曼波~!",
-				"primary": Color(2.35, 0.62, 1.48, 1.0),
-				"secondary": Color(0.42, 2.15, 2.48, 1.0),
 				"duration": 1.50,
 			}
 		&"R26":

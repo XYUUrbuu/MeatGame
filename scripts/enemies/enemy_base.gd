@@ -12,6 +12,8 @@ const ENEMY_GROUP: StringName = &"enemies"
 
 const _KNOCKBACK_DECAY: float = 920.0
 const _SQUASH_RECOVER_SPEED: float = 15.0
+const _HIT_JITTER_DURATION_NORMAL: float = 0.095
+const _HIT_JITTER_DURATION_CRIT: float = 0.135
 const _EPSILON: float = 1e-6
 ## 2D 空间哈希网格单元边长（px）：用于 O(1) 邻域分离力、弹道命中与连锁查询，彻底消除 O(N^2) 群体卡顿。
 const SPATIAL_CELL_SIZE_PX: float = 64.0
@@ -111,8 +113,14 @@ var _active_flash_mix: float = 0.0
 var _active_tint_mix: float = 0.0
 var _base_body_modulate: Color = Color.WHITE
 var _squash_scale: Vector2 = Vector2.ONE
+var _base_sprite_pos: Vector2 = Vector2.ZERO
 var _base_sprite_offset: Vector2 = Vector2(0.0, -8.0)
 var _sprite_base_scale: float = 0.5
+var _hit_jitter_timer: float = 0.0
+var _hit_jitter_duration: float = _HIT_JITTER_DURATION_NORMAL
+var _hit_jitter_amp: float = 0.0
+var _hit_recoil_tilt: float = 0.0
+var _hit_shake_sign: float = 1.0
 var _walk_wobble_phase: float = 0.0
 var _cached_separation: Vector2 = Vector2.ZERO
 var _separation_tick: int = 0
@@ -126,6 +134,7 @@ func _ready() -> void:
 	collision_layer = LAYER_ENEMY_BODY
 	collision_mask = LAYER_ENVIRONMENT
 	z_index = ENEMY_Z_INDEX
+	set_process(false)
 	add_to_group(ENEMY_GROUP)
 	add_to_group(PlayerController.AIM_TARGET_GROUP)
 	_spatial_grid_frame = -1
@@ -133,6 +142,29 @@ func _ready() -> void:
 	_setup_visual_slot()
 	_setup_contact_hazard()
 	queue_redraw()
+
+## 仅在受击顿帧与微震回弹窗口内按真实时间运行（其余时间关闭 _process 保持零额外 CPU 开销）。
+func _process(delta: float) -> void:
+	if is_dead or body_sprite == null:
+		_clear_hit_jitter_state()
+		return
+	if TimeManager.is_paused():
+		return
+	var engine_scale: float = Engine.time_scale
+	var dt: float = delta / engine_scale if engine_scale > 0.0 else delta
+	_hit_jitter_timer = maxf(_hit_jitter_timer - dt, 0.0)
+	var decay: float = clampf(_hit_jitter_timer / maxf(_hit_jitter_duration, 0.001), 0.0, 1.0)
+	if _hit_jitter_timer <= _EPSILON:
+		_clear_hit_jitter_state()
+		return
+	var phase: float = (_hit_jitter_duration - _hit_jitter_timer) * 165.0
+	var amp: float = _hit_jitter_amp * decay
+	body_sprite.position = _base_sprite_pos + Vector2(
+		sin(phase) * amp * _hit_shake_sign,
+		cos(phase * 1.37) * amp * 0.42
+	)
+	if absf(_hit_recoil_tilt) > 0.001:
+		body_sprite.rotation = _hit_recoil_tilt * decay * decay
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -261,6 +293,43 @@ func apply_knockback(impulse: Vector2) -> void:
 func trigger_squash(target_scale: Vector2) -> void:
 	_squash_scale = target_scale
 
+## 触发受击实体震颤微抖 + 弹力挤压 + 轻微受击后仰倾角（在顿帧冻结期间依然高频震颤以显著强化打击感）。
+func trigger_hit_impact(is_crit: bool = false, is_super_crit: bool = false) -> void:
+	if is_dead:
+		return
+	_hit_shake_sign = -_hit_shake_sign
+	var boss_damp: float = 0.72 if is_boss_enemy else 1.0
+	var target_dur: float = _HIT_JITTER_DURATION_CRIT if (is_crit or is_super_crit) else _HIT_JITTER_DURATION_NORMAL
+	var target_amp: float = (9.5 if is_super_crit else (7.4 if is_crit else 5.2)) * boss_damp
+	_hit_jitter_duration = maxf(_hit_jitter_duration, target_dur) if _hit_jitter_timer > _EPSILON else target_dur
+	_hit_jitter_timer = maxf(_hit_jitter_timer, target_dur)
+	_hit_jitter_amp = maxf(_hit_jitter_amp, target_amp)
+	var tilt_mag: float = (0.22 if is_super_crit else (0.18 if is_crit else 0.12)) * (0.45 if is_boss_enemy else 1.0)
+	_hit_recoil_tilt = _hit_shake_sign * tilt_mag
+	if is_super_crit:
+		trigger_squash(Vector2(1.48, 0.58))
+	elif is_crit:
+		trigger_squash(Vector2(1.40, 0.64))
+	else:
+		trigger_squash(Vector2(1.32, 0.70))
+	if body_sprite != null:
+		body_sprite.position = _base_sprite_pos + Vector2(_hit_shake_sign * target_amp * 0.75, -target_amp * 0.25)
+		body_sprite.rotation = _hit_recoil_tilt
+	set_process(true)
+
+## 查询当前是否正处于受击高频震颤状态（供打击感自动化测试校验）。
+func is_hit_jitter_active() -> bool:
+	return _hit_jitter_timer > _EPSILON
+
+func _clear_hit_jitter_state() -> void:
+	_hit_jitter_timer = 0.0
+	_hit_jitter_amp = 0.0
+	_hit_recoil_tilt = 0.0
+	if body_sprite != null:
+		body_sprite.position = _base_sprite_pos
+		body_sprite.rotation = 0.0
+	set_process(false)
+
 ## 查询当前是否处于失衡破防晕眩状态（承受 1.8x 易伤）。
 func is_stagger_broken() -> bool:
 	return stagger_broken_timer > _EPSILON
@@ -372,6 +441,7 @@ func apply_damage(amount: float, ctx: AttackContext) -> bool:
 
 	current_hp = maxf(current_hp - eff_amount, 0.0)
 	_on_damaged_feedback()
+	trigger_hit_impact(false, false)
 	if stagger_enabled and not is_stagger_broken() and current_hp > _EPSILON:
 		var stag_mult: float = 0.34 if is_boss_enemy else 0.42
 		if ctx != null:
@@ -416,6 +486,7 @@ func on_pool_released() -> void:
 	ai_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	stagger_broken_timer = 0.0
+	_clear_hit_jitter_state()
 	collision_layer = 0
 	collision_mask = 0
 	if contact_hazard != null:
@@ -463,6 +534,7 @@ func reset_for_pool(data: EnemyData = null) -> void:
 	_active_flash_mix = 0.0
 	_active_tint_mix = 0.0
 	_base_body_modulate = Color.WHITE
+	_clear_hit_jitter_state()
 	rotation = 0.0
 	scale = Vector2.ONE
 	modulate = Color.WHITE
@@ -893,6 +965,7 @@ func _setup_visual_slot() -> void:
 		_get_drop_in_art_path(),
 		_get_default_placeholder_texture()
 	)
+	_base_sprite_pos = body_sprite.position
 	_base_sprite_offset = body_sprite.offset
 	if body_sprite.texture != null and body_sprite.texture.get_width() > 0:
 		var tex_w: int = body_sprite.texture.get_width()

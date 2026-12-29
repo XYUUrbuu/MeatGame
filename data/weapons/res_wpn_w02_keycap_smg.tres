@@ -13,9 +13,9 @@ range_px = 520.0
 max_level = 5
 tags = Array[StringName]([&"rapid", &"lightning"])
 evolution_key_relic_id = &"R02"
-evolution_alt_relic_ids = Array[StringName]([&"R01"])
+evolution_alt_relic_ids = Array[StringName]([])
 evolved_weapon_data = ExtResource("2_evo")
 display_name = "弹幕键帽冲锋枪"
 description_bbcode = "高速连射发光机械 RGB 键帽，单发造成 [color=#4dff88]11[/color] 点基础伤害，射程 [color=#4dff88]520px[/color]。
 支持自动索敌与左键/右摇杆手动压枪。"
-evolution_preview = "Lv.5 配合【想吃电了 (R02)】（或【祖传显卡散热器 (R01)】）超进化为「全键无冲·赛博青轴加特林」，三联高穿霓虹键帽暴雨 + 暴击青轴电爆！"
+evolution_preview = "Lv.5 配合【想吃电了 (R02)】超进化为「全键无冲·赛博青轴加特林」，三联高穿霓虹键帽暴雨 + 暴击青轴电爆！"

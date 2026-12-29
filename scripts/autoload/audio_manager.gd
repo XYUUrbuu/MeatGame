@@ -347,16 +347,16 @@ func _on_weapon_cast(weapon_id: StringName, _origin: Vector2, _direction: Vector
 
 func _on_enemy_hit(_enemy: Node2D, _ctx: AttackContext, _final_damage: float, is_crit: bool) -> void:
 	if not is_crit:
-		play_sfx(&"sfx_hit_normal", 0.10, -4.0, 0.045)
+		play_sfx(&"sfx_hit_normal", 0.14, -2.0, 0.038)
 
 func _on_crit_triggered(_target: Node2D, _ctx: AttackContext, is_super_crit: bool) -> void:
 	if is_super_crit:
-		play_sfx(&"sfx_hit_super_crit", 0.05, 1.5, 0.07)
+		play_sfx(&"sfx_hit_super_crit", 0.06, 2.5, 0.06)
 	else:
-		play_sfx(&"sfx_hit_crit", 0.08, 0.0, 0.055)
+		play_sfx(&"sfx_hit_crit", 0.10, 1.2, 0.048)
 
 func _on_enemy_killed(_enemy: Node2D, _ctx: AttackContext, _world_pos: Vector2) -> void:
-	play_sfx(&"sfx_enemy_kill", 0.12, -3.5, 0.055)
+	play_sfx(&"sfx_enemy_kill", 0.15, -1.5, 0.045)
 
 func _on_player_damaged(_amount: float, _remaining_hp: float, _source_id: StringName) -> void:
 	play_sfx(&"sfx_player_hurt", 0.04, 1.0, 0.10)

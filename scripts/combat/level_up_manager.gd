@@ -27,8 +27,8 @@ const WEAPON_PURE_UPGRADE_HEAL_RATIO: float = 0.12
 const WEAPON_PURE_UPGRADE_CLEAR_RADIUS_PX: float = 140.0
 ## 《纯粹武器流》重点强化的武器攻速/弹体/暴击/增伤核心遗物集合（其余无关遗物权重压缩 ×0.45）。
 const WEAPON_PURE_CORE_RELIC_IDS: Array[StringName] = [
-	&"R01", &"R02", &"R03", &"R04", &"R07",
-	&"R18", &"R19", &"R20", &"R21", &"R22", &"R24", &"R25",
+	&"R02", &"R03", &"R04", &"R07",
+	&"R18", &"R19", &"R20", &"R21", &"R22", &"R24",
 ]
 ## R21（子弹数量 +1）在常规与纯粹武器流模式下的抽取权重倍率。
 const R21_WEIGHT_BOOST_NORMAL: float = 2.0
@@ -44,7 +44,6 @@ const DEFAULT_WEAPON_PATHS: Array[String] = [
 ]
 const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r07_red_scarf.tres",
-	"res://data/relics/res_relic_r01_gpu_cooler.tres",
 	"res://data/relics/res_relic_r02_arc_coil.tres",
 	"res://data/relics/res_relic_r03_cyber_beads.tres",
 	"res://data/relics/res_relic_r04_isekai_form.tres",
@@ -60,7 +59,6 @@ const DEFAULT_RELIC_PATHS: Array[String] = [
 	"res://data/relics/res_relic_r22_big_light.tres",
 	"res://data/relics/res_relic_r23_capybara.tres",
 	"res://data/relics/res_relic_r24_malou.tres",
-	"res://data/relics/res_relic_r25_mambo.tres",
 	"res://data/relics/res_relic_r26_opossum.tres",
 	"res://data/relics/res_relic_s03_death_defy.tres",
 	"res://data/relics/res_relic_s04_hupowang.tres",
@@ -951,11 +949,6 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			if _weapon_controller != null:
 				_weapon_controller.add_damage_multiplier_bonus(0.08)
 			spawn_r07_pickup_vfx(maxi(get_relic_stacks(&"R07"), 1))
-		&"R01":
-			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.08)
-			if _player != null:
-				_player.add_dash_cooldown_reduction_ratio(0.07)
 		&"R02":
 			if _weapon_controller != null:
 				_weapon_controller.add_cooldown_reduction_ratio(0.12)
@@ -1032,12 +1025,6 @@ func _apply_relic_stat_effect(relic_id: StringName) -> void:
 			if _player != null:
 				_player.add_dash_cooldown_reduction_ratio(0.10)
 			gold_gain_multiplier += 0.18
-		&"R25":
-			if _player != null:
-				_player.add_move_speed_delta(22.0)
-				_player.add_pickup_radius_bonus(35.0)
-			if _weapon_controller != null:
-				_weapon_controller.add_cooldown_reduction_ratio(0.07)
 		&"R26":
 			if _player != null:
 				_player.add_crit_chance_bonus(0.07)

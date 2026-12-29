@@ -1,12 +1,12 @@
 shader_type canvas_item;
-// 统一角色与怪物材质：2.5px 深炭色赛璐璐外描边 + 状态预警染色 + 0.07s 受击纯白 HDR 闪白。
+// 统一角色与怪物材质：2.5px 深炭色赛璐璐外描边 + 状态预警染色 + 高对比全身爆红受击闪烁。
 // 后续替换 res://assets/art/ 中的正式 2.5 头身赛璐璐 PNG（四周预留 >= 4px 透明边）即可直接复用。
 
 uniform vec4 outline_color : source_color = vec4(0.08, 0.09, 0.13, 1.0);
 uniform float outline_width : hint_range(0.0, 6.0) = 2.5;
 uniform vec4 tint_color : source_color = vec4(1.4, 0.18, 0.28, 1.0);
 uniform float tint_mix : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 flash_color : source_color = vec4(1.95, 2.0, 2.1, 1.0);
+uniform vec4 flash_color : source_color = vec4(2.15, 0.12, 0.10, 1.0);
 uniform float flash_mix : hint_range(0.0, 1.0) = 0.0;
 
 varying vec4 v_modulate;
@@ -45,7 +45,7 @@ void fragment() {
 		max_a = max(max_a, texture(TEXTURE, uv7).a * in_bounds(uv7));
 
 		if (max_a >= 0.35) {
-			vec3 edge_rgb = mix(outline_color.rgb, flash_color.rgb, flash_mix * 0.85);
+			vec3 edge_rgb = mix(outline_color.rgb, flash_color.rgb, flash_mix * 0.90);
 			COLOR = vec4(edge_rgb, outline_color.a * v_modulate.a);
 		} else {
 			COLOR = vec4(0.0);
@@ -53,7 +53,10 @@ void fragment() {
 	} else {
 		vec3 rgb = base.rgb * v_modulate.rgb;
 		rgb = mix(rgb, tint_color.rgb, tint_mix);
-		rgb = mix(rgb, flash_color.rgb, flash_mix);
+		// 全身受击炽红染色：保留 20% 原始明暗轮廓立体感，让整个受击剪影清晰爆红不糊屏
+		float luma = clamp(dot(base.rgb, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+		vec3 hit_body = flash_color.rgb * mix(0.74, 1.16, luma);
+		rgb = mix(rgb, hit_body, flash_mix);
 		COLOR = vec4(rgb, base.a * v_modulate.a);
 	}
 }

@@ -230,8 +230,8 @@ func _test_synergy_tier2_and_control_slacker() -> String:
 	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
 	wd.enabled = false
 
-	# 1) 雷电弹幕流 2 阶（W02 + R01 + R02 + R21 = 4 标签）-> 冲刺触发连锁青雷弧光
-	lvl.grant_relic_by_id(&"R01")
+	# 1) 雷电弹幕流 2 阶（W02 + R16 + R02 + R21 = 4 标签）-> 冲刺触发连锁青雷弧光
+	lvl.grant_relic_by_id(&"R16")
 	lvl.grant_relic_by_id(&"R02")
 	lvl.grant_relic_by_id(&"R21")
 	var e_near: EnemyBase = wd.spawn_enemy_data(_DATA_SLIME, player.global_position + Vector2(110.0, 0.0))
@@ -325,7 +325,7 @@ func _test_balance_rarity_and_boss_anti_melt() -> String:
 			if r.id == &"R21":
 				r21_ok = (r.rarity == 3 and r.max_stacks == 2)
 	var pyramid_ok: bool = (
-		int(counts[0]) >= 6
+		int(counts[0]) >= 5
 		and int(counts[1]) >= 10
 		and int(counts[2]) >= 6
 		and int(counts[3]) >= 5
@@ -439,9 +439,9 @@ func _test_r07_card_and_cutout_vfx() -> String:
 
 func _test_all_meme_vfx_coverage() -> String:
 	MemeShowcaseVFX.clear_texture_cache()
-	# 1) 验证全部 10 张新增透明底抠图可正常加载且具备有效透明通道
+	# 1) 验证全部 9 张透明底抠图可正常加载且具备有效透明通道（已下线 R01）
 	var cutout_ids: Array[StringName] = [
-		&"R01", &"R03", &"R14", &"R15", &"R16", &"R20", &"R22", &"R23",
+		&"R03", &"R14", &"R15", &"R16", &"R20", &"R22", &"R23",
 		&"S06_MEETING_PULL", &"S22_CRAZY_THURSDAY",
 	]
 	for cid: StringName in cutout_ids:
@@ -481,11 +481,11 @@ func _test_all_meme_vfx_coverage() -> String:
 		arena.free()
 		return "程序生成图 R08 选中时不应生成 MemeShowcaseVFX"
 
-	# 3) 验证全部非生成图被动遗物与保命秘技在选中时均弹出 1.5s 主题特效
+	# 3) 验证全部非生成图被动遗物与保命秘技在选中时均弹出 1.5s 主题特效（已下线 R01 与 R25）
 	var pickup_relics: Array[StringName] = [
-		&"R01", &"R02", &"R03", &"R04", &"R07",
+		&"R02", &"R03", &"R04", &"R07",
 		&"R14", &"R15", &"R16", &"R17", &"R18", &"R19",
-		&"R20", &"R21", &"R22", &"R23", &"R24", &"R25", &"R26",
+		&"R20", &"R21", &"R22", &"R23", &"R24", &"R26",
 		&"S03_DEATH_DEFY",
 	]
 	for rid: StringName in pickup_relics:

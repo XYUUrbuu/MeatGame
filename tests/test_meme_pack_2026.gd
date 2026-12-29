@@ -1,7 +1,7 @@
 extends Node
 ## 2026 潮流梗图与武器视觉素材包自动化验收套件（4 组用例）：
 ## 1. 校验 19 张全新联网下载并规范裁切（512×268）的武器/绝技/梗图遗物卡面零回退热加载及 HUD 方图自动裁切；
-## 2. 校验 4 件全新近几年爆梗遗物（R23 卡皮巴拉 / R24 打工人吗喽 / R25 曼波 / R26 赚大钱负鼠）资源注册与图鉴收录；
+## 2. 校验 3 件近几年爆梗遗物（R23 卡皮巴拉 / R24 打工人吗喽 / R26 赚大钱负鼠）资源注册与图鉴收录（已移除 R01/R25）；
 ## 3. 校验 R23–R26 局内授予后真实改变主角/武器/经济数值并同步写入图鉴发现记录；
 ## 4. 校验 CodexScreen 与 4 选 1 LevelUpScreen 票据卡完整渲染（支持 MEATGAME_CAPTURE_DIR 实机 Vulkan 截图核验）。
 
@@ -21,7 +21,6 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S24_DAYUN_TRUCK",
 	&"S25_READ_NO_REPLY",
 	&"S01",
-	&"R01",
 	&"S05_SUPER_PIE",
 	&"S06_MEETING_PULL",
 	&"S10_DRAGON_DANMAKU_CARP",
@@ -35,14 +34,12 @@ const _EXPECTED_19_CARD_IDS: Array[StringName] = [
 	&"S18_NO_SUCH_PERSON",
 	&"R23",
 	&"R24",
-	&"R25",
 	&"R26",
 ]
 
 const _NEW_RELIC_IDS: Array[StringName] = [
 	&"R23",
 	&"R24",
-	&"R25",
 	&"R26",
 ]
 
@@ -142,7 +139,6 @@ func _test_r23_r26_catalog_and_codex() -> String:
 	var expected_paths: Dictionary = {
 		&"R23": "res://data/relics/res_relic_r23_capybara.tres",
 		&"R24": "res://data/relics/res_relic_r24_malou.tres",
-		&"R25": "res://data/relics/res_relic_r25_mambo.tres",
 		&"R26": "res://data/relics/res_relic_r26_opossum.tres",
 	}
 	for rid: StringName in _NEW_RELIC_IDS:
@@ -878,17 +874,6 @@ func _test_r23_r26_combat_stats() -> String:
 		await _dispose_node(arena)
 		return err_r24
 
-	var spd0: float = player.get_effective_move_speed()
-	var cd0: float = wc.bonus_cooldown_multiplier
-	var pr1: float = player.get_pickup_radius_px()
-	if not lum.grant_relic_by_id(&"R25"):
-		await _dispose_node(arena)
-		return "grant_relic_by_id(R25) 失败"
-	if player.get_effective_move_speed() < spd0 + 21.0 or wc.bonus_cooldown_multiplier >= cd0 - 0.01 or player.get_pickup_radius_px() < pr1 + 34.0:
-		var err_r25: String = "R25 属性未生效（spd=%.1f->%.1f, cd_mult=%.3f->%.3f, pickup=%.1f->%.1f）" % [spd0, player.get_effective_move_speed(), cd0, wc.bonus_cooldown_multiplier, pr1, player.get_pickup_radius_px()]
-		await _dispose_node(arena)
-		return err_r25
-
 	var crit0: float = player.get_base_crit_chance()
 	var xp0: float = lum.xp_gain_multiplier
 	var gold1: float = lum.gold_gain_multiplier
@@ -943,7 +928,7 @@ func _test_ui_render_and_capture() -> String:
 	var paths: Array[String] = [
 		"res://data/relics/res_relic_r23_capybara.tres",
 		"res://data/relics/res_relic_r24_malou.tres",
-		"res://data/relics/res_relic_r25_mambo.tres",
+		"res://data/relics/res_relic_r21_shadow_clone.tres",
 		"res://data/relics/res_relic_r26_opossum.tres",
 	]
 	for p: String in paths:

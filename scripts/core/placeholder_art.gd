@@ -61,7 +61,6 @@ static var _common_textures_prewarmed: bool = false
 const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/vfx_w04_dayun_truck.png",
 	"res://assets/art/vfx_w05_ding_chain.png",
-	"res://assets/art/vfx_r01_gpu_cooler.png",
 	"res://assets/art/vfx_r03_cyber_beads.png",
 	"res://assets/art/vfx_r07_red_scarf.png",
 	"res://assets/art/vfx_r14_night_pill.png",
@@ -1317,18 +1316,6 @@ static func _build_card_art(card_id: StringName, rarity: int) -> ImageTexture:
 			_fill_ellipse(img, 114.0, 58.0, 26.0, 20.0, OUTLINE_COLOR)
 			_fill_ellipse(img, 114.0, 58.0, 21.0, 15.0, Color(1.0, 0.28, 0.40))
 			_fill_rect(img, 98, 52, 32, 4, Color(1.0, 0.82, 0.34))
-		&"R01":
-			# 双风扇祖传显卡散热器
-			_fill_rect(img, 36, 30, 168, 76, OUTLINE_COLOR)
-			_fill_rect(img, 42, 36, 156, 64, Color(0.24, 0.29, 0.38))
-			_fill_rect(img, 42, 36, 156, 6, Color(0.30, 0.95, 1.0))
-			for fx: float in [86.0, 154.0]:
-				_fill_ellipse(img, fx, 70.0, 26.0, 26.0, OUTLINE_COLOR)
-				_fill_ellipse(img, fx, 70.0, 22.0, 22.0, Color(0.11, 0.18, 0.28))
-				for k: int in range(6):
-					var ang: float = float(k) * TAU / 6.0 + 0.35
-					_draw_segment(img, Vector2(fx, 70.0), Vector2(fx, 70.0) + Vector2.from_angle(ang) * 19.0, 5.5, Color(0.34, 0.94, 1.0))
-				_fill_ellipse(img, fx, 70.0, 7.0, 7.0, Color(0.92, 0.98, 1.0))
 		&"R08":
 			# 电子榨菜磁盒 + 被吸附的翠绿经验粒
 			_fill_rect(img, 80, 28, 80, 82, OUTLINE_COLOR)

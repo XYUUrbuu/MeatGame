@@ -84,7 +84,7 @@ func _test_card_art_dropin_and_fallback() -> void:
 			"W01", "W02", "W01_EVO", "W02_EVO",
 			"S24_DAYUN_TRUCK", "S25_READ_NO_REPLY",
 			"S01", "S02",
-			"R01", "R07", "R08", "R14",
+			"R02", "R07", "R08", "R14",
 			"boost_power", "boost_charge", "boost_magnet", "boost_overclock",
 		]:
 			_expect(guide.contains(token), "README_梗图投放指南.md 缺少条目对照: %s" % token)
@@ -418,7 +418,7 @@ func _test_meme_assets_and_new_relics() -> void:
 			"实装梗图 %s 复用 HUD 图标必须为 64×64" % String(cid))
 
 	# 2. 校验 6 件新遗物 R15–R20 均已注册在 DEFAULT_RELIC_PATHS 且选中后产生真实数值加成
-	_expect(LevelUpManager.DEFAULT_RELIC_PATHS.size() >= 10, "DEFAULT_RELIC_PATHS 应至少包含 R01/R07/R08/R14 与 R15–R20 共 10 件遗物 (actual=%d)" % LevelUpManager.DEFAULT_RELIC_PATHS.size())
+	_expect(LevelUpManager.DEFAULT_RELIC_PATHS.size() >= 10, "DEFAULT_RELIC_PATHS 应至少包含 R02/R07/R08/R14 与 R15–R20 共 10 件遗物 (actual=%d)" % LevelUpManager.DEFAULT_RELIC_PATHS.size())
 	var new_relic_paths: Array[String] = [
 		"res://data/relics/res_relic_r15_iron_shoulder.tres",
 		"res://data/relics/res_relic_r16_wisdom_siphon.tres",

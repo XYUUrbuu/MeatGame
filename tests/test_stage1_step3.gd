@@ -260,9 +260,12 @@ func _test_weapons_and_vfx() -> void:
 	_expect_eq(PoolManager.get_active_count(PoolManager.KEY_HIT_SPARK), 1, "受击应生成 1 个受击火花粒子")
 
 	var slime_mat: ShaderMaterial = slime_near.get_hit_flash_material()
-	_expect(slime_mat != null, "敌人必须挂载统一外描边 + 受击闪白材质")
+	_expect(slime_mat != null, "敌人必须挂载统一外描边 + 受击全身爆红材质")
 	if slime_mat != null:
+		var fc: Color = slime_mat.get_shader_parameter(&"flash_color") as Color
+		_expect(fc.r > 1.8 and fc.g < 0.35 and fc.b < 0.35, "受击瞬间 flash_color 必须为鲜明全身炽红 (actual=%s)" % str(fc))
 		_expect_approx(float(slime_mat.get_shader_parameter(&"flash_mix")), 1.0, 0.01, "受击瞬间 flash_mix 必须置为 1.0")
+		_expect(slime_near.is_hit_jitter_active(), "受击瞬间敌人应进入高频受击微震打击感状态")
 		VFXManager.step_vfx(0.07)
 		_expect_approx(float(slime_mat.get_shader_parameter(&"flash_mix")), 0.0, 0.01, "0.07s 后 flash_mix 必须回落至 0.0")
 

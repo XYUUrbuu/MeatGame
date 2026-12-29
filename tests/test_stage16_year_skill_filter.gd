@@ -1,7 +1,7 @@
 extends Node
 ## Stage 16 分地图固定年份梗池 + 图鉴年份筛选自动化验收套件（5 组核心用例）：
-## 1. 全部 46 份遗物/技能 `.tres` 拥有有效 `meme_year > 0` 与有效 `meme_era`，四大年份分池数量完整；
-## 2. RunConfig 固定三图年份绑定：第一关=经典老梗(≤2021, 13)、第二关=2022–2023+2024(18)、第三关=2025–2026(15)；
+## 1. 全部 44 份遗物/技能 `.tres` 拥有有效 `meme_year > 0` 与有效 `meme_era`，四大年份分池数量完整（已下线 R01 显卡散热器与 R25 曼波）；
+## 2. RunConfig 固定三图年份绑定：第一关=经典老梗(14)、第二关=2022–2023+2024(19)、第三关=2025–2026(19)；
 ## 3. LevelUpManager 局内抽卡严格遵守当前地图专属年份池（三图各自连续 20 次抽卡零跨年份泄露，保留超进化与自定义池直测兼容）；
 ## 4. LoadoutSelectScreen 极简战场卡只读年份徽章展示（无多余年份配置弹窗干扰，且既有模式→热度流程完好）；
 ## 5. CodexScreen 年份筛选条与 `[YYYY]` 年份徽章展示，且不破坏全量图鉴统计接口。
@@ -28,7 +28,7 @@ func _ready() -> void:
 	SaveManager.set_save_path(_TMP_SAVE_PATH, false)
 	SaveManager.reset_save(true)
 
-	await _run_case("Catalog_46_Relics_MemeYear_And_Era_Population", _test_catalog_years_and_eras)
+	await _run_case("Catalog_44_Relics_MemeYear_And_Era_Population", _test_catalog_years_and_eras)
 	await _run_case("RunConfig_Fixed_Three_Map_Era_Bindings", _test_run_config_fixed_map_eras)
 	await _run_case("LevelUpManager_Runtime_Draft_Filtering_Per_Map", _test_level_up_draft_filtering)
 	await _run_case("LoadoutSelectScreen_Clean_Stage_Era_Badges_And_Flow", _test_loadout_clean_badges)
@@ -91,8 +91,14 @@ func _test_catalog_years_and_eras() -> String:
 			return "年份分池元数据缺失: %s" % String(eid)
 
 	var total_paths: int = LevelUpManager.DEFAULT_RELIC_PATHS.size()
-	if total_paths != 46:
-		return "DEFAULT_RELIC_PATHS 预期 46 项，实际 %d" % total_paths
+	if total_paths != 44:
+		return "DEFAULT_RELIC_PATHS 预期 44 项（已移除 R01/R25），实际 %d" % total_paths
+	for removed_path: String in [
+		"res://data/relics/res_relic_r01_gpu_cooler.tres",
+		"res://data/relics/res_relic_r25_mambo.tres",
+	]:
+		if LevelUpManager.DEFAULT_RELIC_PATHS.has(removed_path):
+			return "已下线遗物仍残留于 DEFAULT_RELIC_PATHS: %s" % removed_path
 
 	for path: String in LevelUpManager.DEFAULT_RELIC_PATHS:
 		var res: Resource = ResourceLoader.load(path)
@@ -129,9 +135,9 @@ func _test_run_config_fixed_map_eras() -> String:
 	var s1_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s1).size()
 	var s2_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s2).size()
 	var s3_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s3).size()
-	# 含全地图通用项（R08/S21 自生成图 + R21 影分身连射 + R17 应急食品储备）：一关 13+1=14，二关 18+3=21，三关 15+4=19
-	if s1_cnt != 14 or s2_cnt != 21 or s3_cnt != 19:
-		return "三张地图分池数量预期 14 / 21 / 19（含全图通用 R08/S21/R21/R17），实际 %d / %d / %d" % [s1_cnt, s2_cnt, s3_cnt]
+	# 含全地图通用项（R08/S21 自生成图 + R21 影分身连射 + R17 应急食品储备）：一关 13+1=14，二关 16+3=19（已删 R01/R25），三关 15+4=19
+	if s1_cnt != 14 or s2_cnt != 19 or s3_cnt != 19:
+		return "三张地图分池数量预期 14 / 19 / 19（含全图通用 R08/S21/R21/R17），实际 %d / %d / %d" % [s1_cnt, s2_cnt, s3_cnt]
 
 	var universal_ids: Array[StringName] = [&"R08", &"S21_HANDCUFF_LINK", &"R21", &"R17"]
 	for uid: StringName in universal_ids:
@@ -247,7 +253,7 @@ func _test_loadout_clean_badges() -> String:
 	if not b1.contains("经典老梗") or not b1.contains("14"):
 		await _dispose_node(loadout)
 		return "第一关战场卡年份徽章异常: %s" % b1
-	if not b2.contains("2022–2023") or not b2.contains("2024") or not b2.contains("21"):
+	if not b2.contains("2022–2023") or not b2.contains("2024") or not b2.contains("19"):
 		await _dispose_node(loadout)
 		return "第二关战场卡年份徽章异常: %s" % b2
 	if not b3.contains("2025–2026") or not b3.contains("19"):
@@ -276,7 +282,7 @@ func _test_codex_year_filter() -> String:
 
 	var full_skills: int = codex.get_skill_catalog_count()
 	var full_relics: int = codex.get_relic_catalog_count()
-	if full_relics != 46 or full_skills < 26:
+	if full_relics != 44 or full_skills < 26:
 		await _dispose_node(codex)
 		return "图鉴全量统计异常 (relics=%d, skills=%d)" % [full_relics, full_skills]
 	if codex.is_era_filter_bar_visible():
