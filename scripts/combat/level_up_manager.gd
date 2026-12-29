@@ -178,6 +178,7 @@ var _run_state: RunState = null
 var _orb_parent: Node = null
 var _weapon_pool: Array[WeaponData] = []
 var _relic_pool: Array[RelicData] = []
+var _use_custom_card_pool: bool = false
 var _boost_specs: Array[_BoostSpec] = []
 var _fallback_specs: Array[_BoostSpec] = []
 var _boost_stacks: Dictionary = {}
@@ -288,11 +289,13 @@ func load_default_pools() -> void:
 				_cached_default_weapons.append(res as WeaponData)
 	_weapon_pool = _cached_default_weapons.duplicate()
 	_relic_pool = get_default_relics()
+	_use_custom_card_pool = false
 
-## 显式注入自定义武器与遗物候选池（便于单元测试或扩展阶段替换）。
+## 显式注入自定义武器与遗物候选池（便于单元测试或扩展阶段替换；显式注入时跳过地图年份池裁剪）。
 func set_card_pools(weapons: Array[WeaponData], relics: Array[RelicData]) -> void:
 	_weapon_pool = weapons.duplicate()
 	_relic_pool = relics.duplicate()
+	_use_custom_card_pool = true
 
 ## 返回当前武器候选池副本（供宝箱老虎机与图鉴查询）。
 func get_weapon_pool() -> Array[WeaponData]:
@@ -387,7 +390,7 @@ func generate_draft_choices(count: int = DRAFT_CHOICE_COUNT) -> Array[DraftCard]
 	for relic: RelicData in _relic_pool:
 		if relic == null or relic.id == &"" or seen_ids.has(relic.id) or _banished_ids.has(relic.id):
 			continue
-		if not RunConfig.is_relic_allowed_for_current_stage(relic):
+		if not _use_custom_card_pool and not RunConfig.is_relic_allowed_for_current_stage(relic):
 			continue
 		var cur_stacks: int = get_relic_stacks(relic.id)
 		var max_s: int = get_effective_relic_max_stacks(relic)
