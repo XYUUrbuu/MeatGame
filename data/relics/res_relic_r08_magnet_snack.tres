@@ -11,6 +11,7 @@ internal_cooldown = 0.0
 tags = Array[StringName]([&"utility", &"sustain"])
 meme_year = 2022
 meme_era = &"era_2022_2023"
+universal_stage_pool = true
 display_name = "电子榨菜磁盒"
 description_bbcode = "边摸鱼边自动吸尘：每层拾取磁吸半径 [color=#4dff88]+45px[/color]，经验获取倍率提升 [color=#4dff88]+20%[/color]。"
 evolution_preview = "叠满 3 层磁吸圈扩展至 275px，大幅加快前期 4 选 1 票据抽卡成型节奏。"

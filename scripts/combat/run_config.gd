@@ -537,11 +537,11 @@ static func is_era_enabled_for_stage(stage_id: StageId, era_id: StringName) -> b
 		return false
 	return get_stage_meme_eras(stage_id).has(era_id)
 
-## 判断某件遗物/技能是否允许在指定地图的专属年份池中出现（未标定 meme_era 的遗物始终允许）。
+## 判断某件遗物/技能是否允许在指定地图的专属年份池中出现（全地图通用项或未标定 meme_era 的遗物始终允许）。
 static func is_relic_allowed_for_stage(relic: RelicData, stage_id: StageId) -> bool:
 	if relic == null:
 		return false
-	if relic.meme_era == &"":
+	if relic.universal_stage_pool or relic.meme_era == &"":
 		return true
 	return is_era_enabled_for_stage(stage_id, relic.meme_era)
 

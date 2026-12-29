@@ -129,8 +129,22 @@ func _test_run_config_fixed_map_eras() -> String:
 	var s1_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s1).size()
 	var s2_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s2).size()
 	var s3_cnt: int = LevelUpManager.get_allowed_relics_for_stage(s3).size()
-	if s1_cnt != 13 or s2_cnt != 18 or s3_cnt != 15 or (s1_cnt + s2_cnt + s3_cnt) != 46:
-		return "三张地图分池数量预期 13 / 18 / 15（合计 46），实际 %d / %d / %d" % [s1_cnt, s2_cnt, s3_cnt]
+	# 含全地图通用项（R08/S21 自生成图 + R21 影分身连射 + R17 应急食品储备）：一关 13+1=14，二关 18+3=21，三关 15+4=19
+	if s1_cnt != 14 or s2_cnt != 21 or s3_cnt != 19:
+		return "三张地图分池数量预期 14 / 21 / 19（含全图通用 R08/S21/R21/R17），实际 %d / %d / %d" % [s1_cnt, s2_cnt, s3_cnt]
+
+	var universal_ids: Array[StringName] = [&"R08", &"S21_HANDCUFF_LINK", &"R21", &"R17"]
+	for uid: StringName in universal_ids:
+		var found_r: RelicData = null
+		for rd: RelicData in LevelUpManager.get_default_relics():
+			if rd.id == uid:
+				found_r = rd
+				break
+		if found_r == null or not found_r.universal_stage_pool:
+			return "全图通用项 %s 未标记 universal_stage_pool = true" % String(uid)
+		for st_check: RunConfig.StageId in [s1, s2, s3]:
+			if not RunConfig.is_relic_allowed_for_stage(found_r, st_check):
+				return "全图通用项 %s 应在全部 3 张地图开放 (blocked on stage %d)" % [String(uid), int(st_check)]
 
 	if not RunConfig.get_stage_era_summary(s1).contains("经典老梗"):
 		return "第一关年份摘要异常: %s" % RunConfig.get_stage_era_summary(s1)
@@ -181,7 +195,7 @@ func _test_level_up_draft_filtering() -> String:
 				ids_seen[card.id] = true
 				if card.kind == LevelUpManager.CardKind.RELIC and card.relic_data != null:
 					relic_seen += 1
-					if not allowed_eras.has(card.relic_data.meme_era):
+					if not card.relic_data.universal_stage_pool and not allowed_eras.has(card.relic_data.meme_era):
 						await _dispose_node(arena)
 						return "地图 %d 抽卡泄露了非本地图年份技能: %s (era=%s)" % [int(st), String(card.id), String(card.relic_data.meme_era)]
 		if relic_seen == 0:
@@ -230,13 +244,13 @@ func _test_loadout_clean_badges() -> String:
 	var b1: String = loadout.get_stage_era_badge_text(int(RunConfig.StageId.STAGE1_CYBER_OFFICE))
 	var b2: String = loadout.get_stage_era_badge_text(int(RunConfig.StageId.STAGE2_SERVER_ROOM))
 	var b3: String = loadout.get_stage_era_badge_text(int(RunConfig.StageId.STAGE3_NEW_YEAR_CITY))
-	if not b1.contains("经典老梗") or not b1.contains("13"):
+	if not b1.contains("经典老梗") or not b1.contains("14"):
 		await _dispose_node(loadout)
 		return "第一关战场卡年份徽章异常: %s" % b1
-	if not b2.contains("2022–2023") or not b2.contains("2024") or not b2.contains("18"):
+	if not b2.contains("2022–2023") or not b2.contains("2024") or not b2.contains("21"):
 		await _dispose_node(loadout)
 		return "第二关战场卡年份徽章异常: %s" % b2
-	if not b3.contains("2025–2026") or not b3.contains("15"):
+	if not b3.contains("2025–2026") or not b3.contains("19"):
 		await _dispose_node(loadout)
 		return "第三关战场卡年份徽章异常: %s" % b3
 

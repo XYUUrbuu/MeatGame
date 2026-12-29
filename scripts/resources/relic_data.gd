@@ -18,6 +18,8 @@ extends Resource
 @export var meme_year: int = 0
 ## 热梗所属年份分池 ID（&"era_classic" / &"era_2022_2023" / &"era_2024" / &"era_2025_2026"，空值表示全池通用）。
 @export var meme_era: StringName = &""
+## 是否为全地图通用技能/遗物（true 时忽略地图年份池限制，三张地图均可抽到；如自生成图与影分身/应急食品）。
+@export var universal_stage_pool: bool = false
 
 @export_group("UI Display")
 ## UI 展示中文名称。

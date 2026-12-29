@@ -11,6 +11,7 @@ internal_cooldown = 0.0
 tags = Array[StringName]([&"rapid", &"meme"])
 meme_year = 2019
 meme_era = &"era_classic"
+universal_stage_pool = true
 display_name = "影分身连射"
 description_bbcode = "【传说乘区】黑衣分身同步齐射：每层令所有投射物武器单次[color=#4dff88]子弹数量 +1[/color]（上限 2 层，最多额外 +2 弹道）。"
 evolution_preview = "叠满 2 层单次额外齐射 +2 发并行弹道，质变全屏弹幕覆盖率。"
