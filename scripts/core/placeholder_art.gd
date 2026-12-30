@@ -111,6 +111,7 @@ const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/bld_s1_coffee_bomb.png",
 	"res://assets/art/bld_s1_bounce_pad.png",
 	"res://assets/art/bld_s2_fiber_portal.png",
+	"res://assets/art/vfx_boss_maodie_poison_gas.png",
 ]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。

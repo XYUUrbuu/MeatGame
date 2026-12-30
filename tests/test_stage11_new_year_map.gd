@@ -303,8 +303,11 @@ func _test_nian_boss_kit_and_victory() -> String:
 		SaveManager.set_save_path(orig_path, true)
 		return "第三关新春地图终局 Boss 应为 EnemyBossNian"
 	var nian: EnemyBossNian = boss_raw as EnemyBossNian
+	var rs: RunState = arena.call(&"get_run_state") as RunState
 
-	# 验证烟花 Boss 弹环发射 is_boss = true
+	# 1. 验证正式紫色毒气云贴图加载 + 保留烟花 Boss 弹环发射 is_boss = true
+	var tex_ok: bool = nian.has_poison_gas_texture()
+	var init_idle_ok: bool = (not nian.is_attack_sprite_active()) and (nian.get_max_poison_clouds() == 6)
 	var salvo_cnt: int = nian.fire_firework_salvo()
 	var saw_boss_bullet: bool = false
 	for h: Node in hazards.get_children():
@@ -312,23 +315,98 @@ func _test_nian_boss_kit_and_victory() -> String:
 			saw_boss_bullet = true
 			break
 
-	# 步进 AI，观测三大招牌机制：烟花火箭、天降元宝雨、醒狮爆竹莲步
-	var saw_rocket: bool = false
-	var saw_ingot: bool = false
-	var saw_firecracker: bool = false
-	for _i: int in range(340):
+	# 2. 验证 A2 尖牙哈气态从嘴部哈出巨型紫色毒气云（嘴部坐标对齐 + 膨胀半径 >=80px + 回 CHASE 切回 C2 常态）
+	nian.global_position = Vector2(280.0, 0.0)
+	player.global_position = Vector2(-340.0, 0.0)
+	var saw_windup_a2: bool = false
+	var saw_exhale_a2: bool = false
+	var mouth_spawn_ok: bool = false
+	for _f1: int in range(120):
+		var prev_cnt: int = nian.get_active_poison_cloud_count()
 		nian.step_ai(0.05)
-		if nian.get_active_rocket_count() > 0:
-			saw_rocket = true
-		if nian.get_active_ingot_count() > 0:
-			saw_ingot = true
-		if nian.get_active_firecracker_count() > 0:
-			saw_firecracker = true
+		if nian.state == EnemyBossNian.BehaviorState.POISON_WINDUP and nian.is_attack_sprite_active():
+			saw_windup_a2 = true
+		if prev_cnt == 0 and nian.get_active_poison_cloud_count() == 1:
+			saw_exhale_a2 = nian.is_attack_sprite_active()
+			var snap0: Array[Dictionary] = nian.get_poison_clouds_snapshot()
+			var c0_pos: Vector2 = snap0[0].get("pos", Vector2.ZERO) as Vector2
+			mouth_spawn_ok = c0_pos.distance_to(nian.get_mouth_world_position()) <= 64.0
+			break
+	# 再推进 0.65s 让第一团毒气完成膨胀且 Boss 收招回 CHASE
+	for _bl: int in range(14):
+		nian.step_ai(0.05)
+	var snap_bloom: Array[Dictionary] = nian.get_poison_clouds_snapshot()
+	var big_radius_ok: bool = (not snap_bloom.is_empty()) and float(snap_bloom[0].get("radius", 0.0)) >= 80.0
+	var back_to_idle_ok: bool = nian.state == EnemyBossNian.BehaviorState.CHASE and (not nian.is_attack_sprite_active())
 
-	# 半血进入 P2，随后击杀触发通关与驱逐年兽成就
+	# 3. 验证持续追踪移动中的主角
+	player.global_position = Vector2(-680.0, 480.0)
+	var c0_before: Vector2 = snap_bloom[0].get("pos", Vector2.ZERO) as Vector2 if not snap_bloom.is_empty() else Vector2.ZERO
+	var dist_before: float = c0_before.distance_to(player.global_position)
+	for _hm: int in range(40):
+		nian.step_ai(0.05)
+	var snap_homed: Array[Dictionary] = nian.get_poison_clouds_snapshot()
+	var c0_after: Vector2 = snap_homed[0].get("pos", Vector2.ZERO) as Vector2 if not snap_homed.is_empty() else Vector2.ZERO
+	var homing_ok: bool = c0_after.distance_to(player.global_position) < dist_before - 120.0
+
+	# 4. 验证永不消失 + 满上限(6 团)不删旧云反触发过载加速 + 多云柔和排斥绝不重合到同一点
+	var never_expired: bool = true
+	var saw_empowered: bool = false
+	var last_cnt: int = nian.get_active_poison_cloud_count()
+	for _lt: int in range(560):
+		nian.step_ai(0.05)
+		var cur_cnt: int = nian.get_active_poison_cloud_count()
+		if cur_cnt < last_cnt:
+			never_expired = false
+		last_cnt = cur_cnt
+		if cur_cnt >= 6:
+			for cdict: Dictionary in nian.get_poison_clouds_snapshot():
+				if bool(cdict.get("empowered", false)):
+					saw_empowered = true
+					break
+	var snap_cap: Array[Dictionary] = nian.get_poison_clouds_snapshot()
+	var oldest_age: float = float(snap_cap[0].get("age", 0.0)) if not snap_cap.is_empty() else 0.0
+	var p1_cap_ok: bool = snap_cap.size() == 6 and oldest_age >= 24.0
+	var min_pair_dist: float = 99999.0
+	for ci: int in range(snap_cap.size()):
+		var pi: Vector2 = snap_cap[ci].get("pos", Vector2.ZERO) as Vector2
+		for cj: int in range(ci + 1, snap_cap.size()):
+			var pj: Vector2 = snap_cap[cj].get("pos", Vector2.ZERO) as Vector2
+			min_pair_dist = minf(min_pair_dist, pi.distance_to(pj))
+	var anti_stack_ok: bool = snap_cap.size() >= 6 and min_pair_dist >= 55.0
+
+	# 5. 验证公平持续毒伤（boss_nian_poison 来源 + 跨云共享 0.45s 受击冷却不单帧叠伤）
+	player.global_position = Vector2(950.0, -950.0)
+	for _cd: int in range(25):
+		player.step_simulation(0.05, Vector2.ZERO)
+		nian.step_ai(0.05)
+	var snap_dot: Array[Dictionary] = nian.get_poison_clouds_snapshot()
+	var hp_pre_dot: float = player.current_hp
+	if not snap_dot.is_empty():
+		player.global_position = snap_dot[0].get("pos", Vector2.ZERO) as Vector2
+	nian.step_ai(0.05)
+	var hp_post_hit1: float = player.current_hp
+	var dmg1: float = hp_pre_dot - hp_post_hit1
+	# 0.05s 后仍在毒雾内：受共享 0.45s CD 保护不应二次扣血
+	nian.step_ai(0.05)
+	var no_instant_double: bool = is_equal_approx(player.current_hp, hp_post_hit1)
+	var saw_poison_src: bool = false
+	for rec: Dictionary in rs.recent_damage_log:
+		if (rec.get("source_id", &"") as StringName) == &"boss_nian_poison":
+			saw_poison_src = true
+			break
+	var fair_dot_ok: bool = dmg1 >= 13.5 and dmg1 <= 14.5 and no_instant_double and saw_poison_src
+
+	# 6. 半血进入 P2（上限升至 8 团、毒云更大），随后击杀触发通关、成就与全图毒雾瞬清
 	nian.take_damage(nian.max_hp * 0.55)
-	var entered_p2: bool = nian.get_phase() == 2
+	var entered_p2: bool = nian.get_phase() == 2 and nian.get_max_poison_clouds() == 8
+	for _p2w: int in range(90):
+		nian.step_ai(0.05)
+		if nian.get_active_poison_cloud_count() >= 7:
+			break
+	var p2_grew_ok: bool = nian.get_active_poison_cloud_count() >= 7
 	nian.take_damage(nian.max_hp * 2.0)
+	var cleared_on_death: bool = nian.get_active_poison_cloud_count() == 0
 	var victory_open: bool = res_screen.is_open() and res_screen.was_victory()
 	var ach_ok: bool = SaveManager.is_achievement_unlocked("boss_nian_slayer")
 
@@ -339,11 +417,21 @@ func _test_nian_boss_kit_and_victory() -> String:
 	SaveManager.set_save_path(orig_path, true)
 
 	if salvo_cnt < 10 or not saw_boss_bullet:
-		return "年兽烟花 Boss 弹环异常 (cnt=%d is_boss=%s)" % [salvo_cnt, str(saw_boss_bullet)]
-	if not (saw_rocket and saw_ingot and saw_firecracker):
-		return "年兽三大新春招牌技未完整触发 (rocket=%s ingot=%s cracker=%s)" % [str(saw_rocket), str(saw_ingot), str(saw_firecracker)]
-	if not (entered_p2 and victory_open and ach_ok):
-		return "年兽 P2 或击杀通关成就异常 (p2=%s victory=%s ach=%s)" % [str(entered_p2), str(victory_open), str(ach_ok)]
+		return "圆头耄耋烟花 Boss 弹环兼容接口异常 (cnt=%d is_boss=%s)" % [salvo_cnt, str(saw_boss_bullet)]
+	if not (tex_ok and init_idle_ok and saw_windup_a2 and saw_exhale_a2 and mouth_spawn_ok and big_radius_ok and back_to_idle_ok):
+		return "圆头耄耋嘴部哈气紫毒起手与双态切换异常 (tex=%s idle=%s wA2=%s eA2=%s mouth=%s rad=%s back=%s)" % [
+			str(tex_ok), str(init_idle_ok), str(saw_windup_a2), str(saw_exhale_a2),
+			str(mouth_spawn_ok), str(big_radius_ok), str(back_to_idle_ok)
+		]
+	if not (homing_ok and never_expired and p1_cap_ok and saw_empowered and anti_stack_ok and fair_dot_ok):
+		return "圆头耄耋永久追踪毒气核心机制异常 (homing=%s persist=%s cap=%s age=%.1f surge=%s minPair=%.1f dot=%s dmg=%.1f)" % [
+			str(homing_ok), str(never_expired), str(p1_cap_ok), oldest_age,
+			str(saw_empowered), min_pair_dist, str(fair_dot_ok), dmg1
+		]
+	if not (entered_p2 and p2_grew_ok and cleared_on_death and victory_open and ach_ok):
+		return "圆头耄耋 P2 扩容或击杀清毒/通关成就异常 (p2=%s grew=%s clear=%s victory=%s ach=%s)" % [
+			str(entered_p2), str(p2_grew_ok), str(cleared_on_death), str(victory_open), str(ach_ok)
+		]
 	return ""
 
 func _test_new_year_random_events() -> String:

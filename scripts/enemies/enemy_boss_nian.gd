@@ -2,80 +2,115 @@ class_name EnemyBossNian
 extends EnemyBase
 ## 第三关《赛博春节不夜城》终局 Boss：《圆头耄耋 · 哈气猫爹》
 ##
-## 两阶段（<=50% HP 进入 P2 哈气狂暴态）三大新春专属特色机制（常态为冷漠飞机耳 C2，蓄力/施技切换尖牙哈气 A2）：
-## - 招式 A（怒哈烟花弹幕 · 全屏炸毛）：发射 3/5 枚冲天赛博烟花火箭，落地后盛放 10 向缤纷 HDR 菊花 Boss 弹环（可冲刺擦弹 +12 能量）；
-## - 招式 B（天降猫粮元宝雨 · 红包陷阱）：在主角周围依次标定 5/8 处金元宝轰炸区，躲开砸击后地面会留下可拾取招财金元宝（+5 金 / +4 奥义 / +4 血）；
-## - 招式 C（飞机耳暴走三连扑 · 震地鞭炮）：2/3 段高速折线扑跃，每次落地激起 155px 震荡波并沿途撒下延迟引爆的串联红鞭炮（P2 末跳额外召唤 3 名护卫）。
+## 常态为冷漠飞机耳 C2 立绘，蓄力吸气与哈气施技期间无缝切换尖牙哈气 A2 立绘：
+## - 招牌机制（哈气剧毒追踪雾）：蓄力吸气后从尖牙大嘴正面哈出一团体积庞大的紫色毒气云；
+##   毒气自嘴部喷涌而出并迅速膨胀至巨型尺寸，随后持续追踪主角且在 Boss 存活期间永不消失；
+## - 群体防叠与过载狂暴：多团毒气之间带有柔和排斥力以形成包夹阵型，避免重合成单点；
+##   达到同屏永久上限（P1: 6 团 / P2: 8 团）后，后续每次哈气绝不销毁旧毒雾，而是令全场毒雾进入 1.8s 暴走加速并从嘴部喷吐短程毒息；
+## - 公平判定与生命周期：所有毒气共享 0.45s 受击冷却并尊重主角冲刺/受击无敌帧；Boss 击杀退场瞬间清空全部毒雾，零残留、零泄漏。
 
 const BOSS_DISPLAY_NAME: String = "圆头耄耋 · 哈气猫爹"
 const ART_PATH_BOSS_NIAN: String = "res://assets/art/spr_enemy_boss_nian.png"
+const ART_PATH_POISON_GAS: String = "res://assets/art/vfx_boss_maodie_poison_gas.png"
 
 const PHASE2_HP_RATIO: float = 0.50
-const ABILITY_COOLDOWN_P1: float = 2.05
-const ABILITY_COOLDOWN_P2: float = 1.45
+const INITIAL_ATTACK_DELAY_SEC: float = 1.15
+const POISON_COOLDOWN_P1: float = 3.20
+const POISON_COOLDOWN_P2: float = 2.30
+const POISON_WINDUP_P1_SEC: float = 0.55
+const POISON_WINDUP_P2_SEC: float = 0.42
+const POISON_EXHALE_SEC: float = 0.48
+const EXHALE_PLUME_SEC: float = 0.42
 
-# 招式 A：冲天烟花火箭
-const FIREWORK_WINDUP_SEC: float = 0.65
-const ROCKET_FLIGHT_SEC: float = 0.68
+## 尖牙哈气 A2 立绘（512×512，渲染宽度 184px，offset.y=-14）张大嘴部中心相对本体的偏移坐标。
+const MOUTH_OFFSET_X: float = 4.0
+const MOUTH_OFFSET_Y: float = 22.0
+
+## 紫色追踪毒气云动力学与体积参数（巨型体积 + 永不消失 + 可靠走位拉扯）。
+const CLOUD_LAUNCH_SCALE: float = 0.42
+const CLOUD_LAUNCH_SPEED_PX: float = 340.0
+const CLOUD_BLOOM_SEC: float = 0.34
+const CLOUD_VISUAL_DIAMETER_P1_PX: float = 256.0
+const CLOUD_VISUAL_DIAMETER_P2_PX: float = 286.0
+const CLOUD_HIT_RADIUS_P1_PX: float = 88.0
+const CLOUD_HIT_RADIUS_P2_PX: float = 98.0
+const CLOUD_HOMING_SPEED_P1_PX: float = 118.0
+const CLOUD_HOMING_SPEED_P2_PX: float = 138.0
+const CLOUD_STEER_ACCEL_PX: float = 360.0
+const CLOUD_ARENA_LIMIT_PX: float = 1280.0
+const CLOUD_REPULSION_DIST_PX: float = 188.0
+const CLOUD_REPULSION_STRENGTH_PX: float = 205.0
+const MAX_POISON_CLOUDS_P1: int = 6
+const MAX_POISON_CLOUDS_P2: int = 8
+const CLOUD_SURGE_DURATION_SEC: float = 1.80
+const CLOUD_SURGE_SPEED_MULT: float = 1.45
+const CLOUD_SURGE_SCALE_MULT: float = 1.12
+const CLOUD_TRAIL_MAX_POINTS: int = 3
+const CLOUD_TRAIL_SAMPLE_SEC: float = 0.11
+
+## 满上限过载哈气时的短程喷吐毒息参数（不计入永久毒雾上限，持续 0.55s）。
+const BREATH_PUFF_DURATION_SEC: float = 0.55
+const BREATH_PUFF_SPEED_PX: float = 420.0
+const BREATH_PUFF_VISUAL_DIAMETER_PX: float = 196.0
+const BREATH_PUFF_HIT_RADIUS_PX: float = 74.0
+
+## 毒气持续伤害（跨全部毒雾共享 0.45s 命中冷却，杜绝单帧多团叠伤瞬秒）。
+const POISON_DAMAGE_P1: float = 14.0
+const POISON_DAMAGE_P2: float = 18.0
+const POISON_HIT_COOLDOWN_SEC: float = 0.45
+
+## 兼容旧版擦弹测试的菊花烟花弹环参数（仅通过 fire_firework_salvo() 公开辅助接口调用）。
 const ROCKET_BURST_BULLETS_P1: int = 10
 const ROCKET_BURST_BULLETS_P2: int = 12
 const FIREWORK_BULLET_SPEED_PX: float = 255.0
 const FIREWORK_BULLET_RADIUS_PX: float = 12.0
 const FIREWORK_BULLET_DAMAGE: float = 24.0
 
-# 招式 B：天降元宝雨 + 地面可拾取招财金元宝
-const INGOT_WINDUP_SEC: float = 0.78
-const INGOT_DROP_RADIUS_PX: float = 78.0
-const INGOT_DROP_DAMAGE: float = 28.0
-const LUCKY_INGOT_LIFETIME_SEC: float = 6.50
-const LUCKY_INGOT_PICKUP_RADIUS_PX: float = 46.0
-const LUCKY_INGOT_GOLD_REWARD: int = 5
-const LUCKY_INGOT_ULT_REWARD: float = 4.0
-const LUCKY_INGOT_HEAL_REWARD: float = 4.0
-
-# 招式 C：醒狮爆竹莲步 + 延迟红鞭炮串
-const LEAP_WINDUP_SEC: float = 0.42
-const LEAP_DASH_SEC: float = 0.34
-const LEAP_SPEED_P1: float = 560.0
-const LEAP_SPEED_P2: float = 670.0
-const LEAP_SHOCKWAVE_RADIUS_PX: float = 155.0
-const LEAP_SHOCKWAVE_DAMAGE: float = 26.0
-const FIRECRACKER_FUSE_SEC: float = 0.70
-const FIRECRACKER_BLAST_RADIUS_PX: float = 76.0
-const FIRECRACKER_BLAST_DAMAGE: float = 22.0
+## 毒雾图层绝对渲染层级（位于地面之上、主角 z=50 与 Boss z=56 之下）；嘴部吐息层位于 Boss 脸部正前方。
+const POISON_LAYER_Z_INDEX: int = 46
+const MOUTH_VFX_LAYER_Z_INDEX: int = 58
 
 enum BehaviorState {
 	CHASE = 0,
-	FIREWORK_WINDUP = 1,
-	INGOT_WINDUP = 2,
-	LION_LEAP_WINDUP = 3,
-	LION_LEAP_DASH = 4,
+	POISON_WINDUP = 1,
+	POISON_EXHALE = 2,
 }
 
-class _FireworkRocket extends RefCounted:
-	var start_pos: Vector2 = Vector2.ZERO
-	var target_pos: Vector2 = Vector2.ZERO
-	var current_pos: Vector2 = Vector2.ZERO
+class _PoisonGasCloud extends RefCounted:
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
+	var visual_diameter: float = CLOUD_VISUAL_DIAMETER_P1_PX
+	var base_hit_radius: float = CLOUD_HIT_RADIUS_P1_PX
+	var bloom_elapsed: float = 0.0
+	var bloom_scale: float = CLOUD_LAUNCH_SCALE
+	var age: float = 0.0
+	var empowered_timer: float = 0.0
+	var rotation: float = 0.0
+	var rot_speed: float = 0.36
+	var phase_seed: float = 0.0
+	var trail_tick: float = 0.0
+	var trail: Array[Vector2] = []
+
+	func get_surge_scale() -> float:
+		if empowered_timer <= 0.0:
+			return 1.0
+		var w: float = clampf(empowered_timer / CLOUD_SURGE_DURATION_SEC, 0.0, 1.0)
+		return 1.0 + (CLOUD_SURGE_SCALE_MULT - 1.0) * sin(w * PI)
+
+	func get_effective_radius() -> float:
+		return base_hit_radius * bloom_scale * get_surge_scale()
+
+class _BreathPuff extends RefCounted:
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
 	var elapsed: float = 0.0
-	var duration: float = 0.68
-	var color: Color = Color(1.0, 0.30, 0.24, 1.0)
-
-class _IngotZone extends RefCounted:
-	var pos: Vector2 = Vector2.ZERO
-	var elapsed: float = 0.0
-	var delay: float = 0.78
-	var detonated: bool = false
-
-class _LuckyIngot extends RefCounted:
-	var pos: Vector2 = Vector2.ZERO
-	var remaining: float = 6.50
-
-class _TrailFirecracker extends RefCounted:
-	var pos: Vector2 = Vector2.ZERO
-	var fuse: float = 0.70
+	var duration: float = BREATH_PUFF_DURATION_SEC
+	var rotation: float = 0.0
+	var rot_speed: float = 0.85
 
 signal phase_changed(new_phase: int)
 signal boss_telegraph(label: String)
+@warning_ignore("unused_signal")
 signal summon_requested(world_pos: Vector2, count: int)
 
 var hazards_container: Node2D = null
@@ -84,18 +119,18 @@ var phase: int = 1
 
 var _idle_tex: Texture2D = null
 var _attack_tex: Texture2D = null
+var _poison_gas_tex: Texture2D = null
 var _attack_pose_active: bool = false
-var _ability_timer: float = 1.25
+var _ability_timer: float = INITIAL_ATTACK_DELAY_SEC
 var _state_timer: float = 0.0
-var _pattern_cursor: int = 0
-var _rockets: Array[_FireworkRocket] = []
-var _ingot_zones: Array[_IngotZone] = []
-var _lucky_ingots: Array[_LuckyIngot] = []
-var _trail_firecrackers: Array[_TrailFirecracker] = []
-var _collected_lucky_ingots: int = 0
-var _leaps_left: int = 0
-var _leap_dir: Vector2 = Vector2.RIGHT
-var _leap_cracker_tick: float = 0.0
+var _windup_duration: float = POISON_WINDUP_P1_SEC
+var _exhale_dir: Vector2 = Vector2.RIGHT
+var _exhale_plume_timer: float = 0.0
+var _poison_hit_cooldown: float = 0.0
+var _poison_clouds: Array[_PoisonGasCloud] = []
+var _breath_puffs: Array[_BreathPuff] = []
+var _poison_layer: Node2D = null
+var _mouth_vfx_layer: Node2D = null
 var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -112,6 +147,7 @@ func _init() -> void:
 func _ready() -> void:
 	_idle_tex = PlaceholderArtEnemiesExt.get_boss_nian_texture()
 	_attack_tex = PlaceholderArtEnemiesExt.get_boss_nian_attack_texture()
+	_poison_gas_tex = _load_poison_gas_texture()
 	super._ready()
 	_rng.randomize()
 	z_index = ENEMY_Z_INDEX + 8
@@ -120,10 +156,63 @@ func _ready() -> void:
 		_sprite_base_scale = clampf(184.0 / float(_idle_tex.get_width()), 0.15, 1.5)
 		body_sprite.scale = Vector2(_sprite_base_scale, _sprite_base_scale)
 	if _flash_material != null:
-		_flash_material.set_shader_parameter(&"outline_color", Color(2.35, 0.38, 0.22, 1.0))
-		_flash_material.set_shader_parameter(&"outline_width", 3.4)
+		_flash_material.set_shader_parameter(&"outline_color", Color(1.65, 0.42, 2.05, 1.0))
+		_flash_material.set_shader_parameter(&"outline_width", 3.2)
 	_set_attack_pose(false)
+	_ensure_vfx_layers()
 	_ensure_boss_badge()
+	if not stagger_broken.is_connected(_on_stagger_broken):
+		stagger_broken.connect(_on_stagger_broken)
+
+func _exit_tree() -> void:
+	if stagger_broken.is_connected(_on_stagger_broken):
+		stagger_broken.disconnect(_on_stagger_broken)
+	_clear_poison_clouds()
+	_poison_gas_tex = null
+
+func _on_stagger_broken(_duration_sec: float) -> void:
+	if state == BehaviorState.POISON_WINDUP or state == BehaviorState.POISON_EXHALE:
+		state = BehaviorState.CHASE
+		_state_timer = 0.0
+		_set_attack_pose(false)
+		var base_cd: float = POISON_COOLDOWN_P2 if phase >= 2 else POISON_COOLDOWN_P1
+		_ability_timer = maxf(base_cd * 0.65 * ability_cooldown_multiplier, 0.85)
+	_exhale_plume_timer = 0.0
+	_queue_all_visual_redraws()
+
+func _ensure_vfx_layers() -> void:
+	if _poison_layer == null:
+		_poison_layer = Node2D.new()
+		_poison_layer.name = "PoisonGasLayer"
+		_poison_layer.z_as_relative = false
+		_poison_layer.z_index = POISON_LAYER_Z_INDEX
+		_poison_layer.draw.connect(_on_poison_layer_draw)
+		add_child(_poison_layer)
+	if _mouth_vfx_layer == null:
+		_mouth_vfx_layer = Node2D.new()
+		_mouth_vfx_layer.name = "MouthBreathVfxLayer"
+		_mouth_vfx_layer.z_as_relative = false
+		_mouth_vfx_layer.z_index = MOUTH_VFX_LAYER_Z_INDEX
+		_mouth_vfx_layer.draw.connect(_on_mouth_vfx_layer_draw)
+		add_child(_mouth_vfx_layer)
+
+func _load_poison_gas_texture() -> Texture2D:
+	if _poison_gas_tex != null:
+		return _poison_gas_tex
+	if ResourceLoader.exists(ART_PATH_POISON_GAS):
+		var loaded: Resource = ResourceLoader.load(ART_PATH_POISON_GAS)
+		if loaded is Texture2D:
+			var tex: Texture2D = loaded as Texture2D
+			if tex.get_width() > 0 and tex.get_height() > 0:
+				_poison_gas_tex = tex
+				return _poison_gas_tex
+	var abs_path: String = ProjectSettings.globalize_path(ART_PATH_POISON_GAS)
+	if FileAccess.file_exists(abs_path):
+		var disk_img: Image = Image.load_from_file(abs_path)
+		if disk_img != null and not disk_img.is_empty() and disk_img.get_width() > 0:
+			_poison_gas_tex = ImageTexture.create_from_image(disk_img)
+			return _poison_gas_tex
+	return null
 
 ## 查询当前是否处于圆头耄耋尖牙哈气攻击态立绘（供自动化测试与视觉同步校验）。
 func is_attack_sprite_active() -> bool:
@@ -150,21 +239,40 @@ func get_phase() -> int:
 func get_hp_ratio() -> float:
 	return clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
 
-func get_active_rocket_count() -> int:
-	return _rockets.size()
+## 返回当前场上存活的永久追踪毒气云数量（供自动化测试与视觉审查）。
+func get_active_poison_cloud_count() -> int:
+	return _poison_clouds.size()
 
-func get_active_ingot_count() -> int:
-	return _ingot_zones.size() + _lucky_ingots.size()
+## 返回当前全部追踪毒气云的实时状态快照（pos / radius / age / empowered）。
+func get_poison_clouds_snapshot() -> Array[Dictionary]:
+	var snap: Array[Dictionary] = []
+	for c: _PoisonGasCloud in _poison_clouds:
+		snap.append({
+			"pos": c.pos,
+			"radius": c.get_effective_radius(),
+			"age": c.age,
+			"empowered": c.empowered_timer > 0.0,
+		})
+	return snap
 
-func get_active_firecracker_count() -> int:
-	return _trail_firecrackers.size()
+## 返回当前阶段允许存在的最大永久毒气云数量（P1: 6 / P2: 8）。
+func get_max_poison_clouds() -> int:
+	return MAX_POISON_CLOUDS_P2 if phase >= 2 else MAX_POISON_CLOUDS_P1
 
-func get_collected_lucky_ingots() -> int:
-	return _collected_lucky_ingots
+## 返回尖牙哈气立绘张大嘴部的实时世界坐标（供发射点对齐校验与自动化测试）。
+func get_mouth_world_position() -> Vector2:
+	var flip_sign: float = -1.0 if (body_sprite != null and body_sprite.flip_h) else 1.0
+	return global_position + Vector2(flip_sign * MOUTH_OFFSET_X, MOUTH_OFFSET_Y)
+
+## 查询当前是否已成功加载正式紫色毒气云贴图资源。
+func has_poison_gas_texture() -> bool:
+	return _poison_gas_tex != null
 
 func apply_damage(amount: float, ctx: AttackContext) -> bool:
 	var killed: bool = super.apply_damage(amount, ctx)
-	if not killed and not is_dead and phase == 1 and get_hp_ratio() <= PHASE2_HP_RATIO:
+	if killed or is_dead:
+		_clear_poison_clouds()
+	elif phase == 1 and get_hp_ratio() <= PHASE2_HP_RATIO:
 		_enter_phase_2()
 	return killed
 
@@ -183,21 +291,49 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ctx: AttackCo
 		EventBus.enemy_killed.emit(self, eff_ctx, global_position)
 	return dealt
 
+func _despawn_self() -> void:
+	_clear_poison_clouds()
+	super._despawn_self()
+
+func on_pool_released() -> void:
+	_clear_poison_clouds()
+	super.on_pool_released()
+
+func _reset_subclass_for_pool() -> void:
+	phase = 1
+	move_speed = 96.0
+	state = BehaviorState.CHASE
+	_ability_timer = INITIAL_ATTACK_DELAY_SEC
+	_state_timer = 0.0
+	_windup_duration = POISON_WINDUP_P1_SEC
+	_exhale_dir = Vector2.RIGHT
+	_pulse_phase = 0.0
+	_clear_poison_clouds()
+	_set_attack_pose(false)
+
+func _clear_poison_clouds() -> void:
+	_poison_clouds.clear()
+	_breath_puffs.clear()
+	_exhale_plume_timer = 0.0
+	_poison_hit_cooldown = 0.0
+	_queue_all_visual_redraws()
+
 func _enter_phase_2() -> void:
 	phase = 2
-	move_speed = 114.0
+	move_speed = 112.0
 	if _flash_material != null:
-		_flash_material.set_shader_parameter(&"outline_color", Color(2.45, 1.82, 0.24, 1.0))
-		_flash_material.set_shader_parameter(&"outline_width", 4.4)
+		_flash_material.set_shader_parameter(&"outline_color", Color(2.15, 0.42, 2.35, 1.0))
+		_flash_material.set_shader_parameter(&"outline_width", 4.2)
 	trigger_squash(Vector2(1.36, 0.72))
+	if not _poison_clouds.is_empty():
+		_trigger_cloud_surge()
 	if is_inside_tree():
-		VFXManager.spawn_hit_spark(global_position, Color(2.45, 1.80, 0.26, 1.0), 1.8)
-		VFXManager.spawn_aura_pulse(global_position, 240.0, Color(2.40, 0.34, 0.22, 0.96), Color(2.45, 1.92, 0.28, 0.94), 0.48)
-		VFXManager.add_camera_trauma(0.32)
+		VFXManager.add_camera_trauma(0.28)
+		AudioManager.play_sfx(&"sfx_skill_escape_smoke", 0.05, 1.0, 0.08)
 	phase_changed.emit(2)
-	queue_redraw()
+	_queue_all_visual_redraws()
 
-## 立即齐射一轮菊花烟花 Boss 弹环（is_boss = true，冲刺擦弹 +12 奥义能量，兼容自动化测试直调）。
+## 立即齐射一轮菊花烟花 Boss 弹环（is_boss = true，冲刺擦弹 +12 奥义能量，保留作为兼容擦弹测试公开接口）。
 func fire_firework_salvo(origin_override: Vector2 = Vector2(INF, INF)) -> int:
 	var container: Node = _resolve_hazards_container()
 	if container == null or not is_instance_valid(container):
@@ -245,19 +381,25 @@ func _spawn_boss_bullet(
 	return true
 
 func _update_behavior(dt: float, separation: Vector2) -> void:
-	_pulse_phase += dt * (12.0 if phase >= 2 else 8.5)
-	_tick_rockets(dt)
-	_tick_ingot_zones(dt)
-	_tick_lucky_ingots(dt)
-	_tick_trail_firecrackers(dt)
+	_pulse_phase += dt * (9.5 if phase >= 2 else 7.2)
+	if _poison_hit_cooldown > 0.0:
+		_poison_hit_cooldown = maxf(_poison_hit_cooldown - dt, 0.0)
+	if _exhale_plume_timer > 0.0:
+		_exhale_plume_timer = maxf(_exhale_plume_timer - dt, 0.0)
+
+	_tick_poison_clouds(dt)
+	_tick_breath_puffs(dt)
 
 	if _target == null or not is_instance_valid(_target):
 		ai_velocity = separation
+		_queue_all_visual_redraws()
 		return
+
 	var to_target: Vector2 = _target.global_position - global_position
 	var dist: float = to_target.length()
 	var dir_to_target: Vector2 = (to_target / dist) if dist > 0.001 else Vector2.RIGHT
-	if body_sprite != null and absf(dir_to_target.x) > 0.12:
+
+	if state != BehaviorState.POISON_EXHALE and body_sprite != null and absf(dir_to_target.x) > 0.12:
 		body_sprite.flip_h = dir_to_target.x < 0.0
 
 	match state:
@@ -266,230 +408,263 @@ func _update_behavior(dt: float, separation: Vector2) -> void:
 			ai_velocity = ai_velocity.move_toward(dir_to_target * move_speed + separation * 0.25, move_speed * 4.2 * dt)
 			_ability_timer = maxf(_ability_timer - dt, 0.0)
 			if _ability_timer <= 0.00001:
-				_start_next_attack(dir_to_target)
+				_begin_poison_windup(dir_to_target)
 
-		BehaviorState.FIREWORK_WINDUP:
+		BehaviorState.POISON_WINDUP:
+			_set_attack_pose(true)
+			ai_velocity = Vector2.ZERO
+			_exhale_dir = dir_to_target
+			_state_timer = maxf(_state_timer - dt, 0.0)
+			if _state_timer <= 0.00001:
+				_execute_poison_exhale()
+
+		BehaviorState.POISON_EXHALE:
 			_set_attack_pose(true)
 			ai_velocity = Vector2.ZERO
 			_state_timer = maxf(_state_timer - dt, 0.0)
-			queue_redraw()
-			if _state_timer <= 0.00001:
-				_launch_firework_rockets()
-				trigger_squash(Vector2(1.24, 0.78))
-				_finish_attack()
-
-		BehaviorState.INGOT_WINDUP:
-			ai_velocity = dir_to_target * (move_speed * 0.28)
-			_state_timer = maxf(_state_timer - dt, 0.0)
-			queue_redraw()
 			if _state_timer <= 0.00001:
 				_finish_attack()
 
-		BehaviorState.LION_LEAP_WINDUP:
-			ai_velocity = Vector2.ZERO
-			_leap_dir = dir_to_target
-			_state_timer = maxf(_state_timer - dt, 0.0)
-			queue_redraw()
-			if _state_timer <= 0.00001:
-				state = BehaviorState.LION_LEAP_DASH
-				_state_timer = LEAP_DASH_SEC
-				_leap_cracker_tick = 0.08
-				trigger_squash(Vector2(1.30, 0.74))
-				if is_inside_tree():
-					AudioManager.play_sfx(&"sfx_dash", 0.06, 0.5, 0.04)
+	_queue_all_visual_redraws()
 
-		BehaviorState.LION_LEAP_DASH:
-			var leap_spd: float = LEAP_SPEED_P2 if phase >= 2 else LEAP_SPEED_P1
-			ai_velocity = _leap_dir * leap_spd
-			_leap_cracker_tick -= dt
-			if _leap_cracker_tick <= 0.0:
-				_leap_cracker_tick = 0.11
-				var fc: _TrailFirecracker = _TrailFirecracker.new()
-				fc.pos = global_position
-				fc.fuse = FIRECRACKER_FUSE_SEC
-				_trail_firecrackers.append(fc)
-			_state_timer = maxf(_state_timer - dt, 0.0)
-			queue_redraw()
-			if _state_timer <= 0.00001:
-				_emit_leap_shockwave()
-				_leaps_left -= 1
-				if _leaps_left > 0:
-					state = BehaviorState.LION_LEAP_WINDUP
-					_state_timer = LEAP_WINDUP_SEC * 0.75
-				else:
-					if phase >= 2:
-						summon_requested.emit(global_position, 3)
-					_finish_attack()
-
-func _start_next_attack(dir_to_target: Vector2) -> void:
-	var idx: int = _pattern_cursor % 3
-	_pattern_cursor += 1
+func _begin_poison_windup(dir_to_target: Vector2) -> void:
+	state = BehaviorState.POISON_WINDUP
+	_windup_duration = POISON_WINDUP_P2_SEC if phase >= 2 else POISON_WINDUP_P1_SEC
+	_state_timer = _windup_duration
+	_exhale_dir = dir_to_target
 	ai_velocity = Vector2.ZERO
 	_set_attack_pose(true)
-	trigger_squash(Vector2(1.22, 0.80))
+	trigger_squash(Vector2(1.18, 0.84))
+	var at_cap: bool = _poison_clouds.size() >= get_max_poison_clouds()
+	if at_cap:
+		if phase >= 2:
+			boss_telegraph.emit("圆头耄耋：P2 毒雾过载狂哈 · 全场紫毒暴走加速！")
+		else:
+			boss_telegraph.emit("圆头耄耋：毒雾过载狂哈 · 追踪紫毒暴走加速！")
+	else:
+		if phase >= 2:
+			boss_telegraph.emit("圆头耄耋：P2 狂哈剧毒 · 毒雾暴走加速！")
+		else:
+			boss_telegraph.emit("圆头耄耋：哈气毒雾 · 追踪紫毒来袭！")
+	if is_inside_tree():
+		AudioManager.play_sfx(&"sfx_skill_taunt_pull", 0.06, -1.0, 0.08)
+	_queue_all_visual_redraws()
 
-	match idx:
-		0:
-			state = BehaviorState.FIREWORK_WINDUP
-			_state_timer = FIREWORK_WINDUP_SEC
-			boss_telegraph.emit("圆头耄耋：怒哈烟花弹幕 · 全屏炸毛！")
-		1:
-			state = BehaviorState.INGOT_WINDUP
-			_state_timer = INGOT_WINDUP_SEC + 0.35
-			_spawn_ingot_rain_zones()
-			boss_telegraph.emit("圆头耄耋：天降猫粮元宝雨 · 躲开砸击捡红包！")
-		_:
-			state = BehaviorState.LION_LEAP_WINDUP
-			_state_timer = LEAP_WINDUP_SEC
-			_leaps_left = 3 if phase >= 2 else 2
-			_leap_dir = dir_to_target
-			boss_telegraph.emit("圆头耄耋：飞机耳暴走三连扑 · 震地鞭炮！")
-	queue_redraw()
+func _execute_poison_exhale() -> void:
+	state = BehaviorState.POISON_EXHALE
+	_state_timer = POISON_EXHALE_SEC
+	_exhale_plume_timer = EXHALE_PLUME_SEC
+	_set_attack_pose(true)
+	trigger_squash(Vector2(1.28, 0.76))
+
+	var mouth_pos: Vector2 = get_mouth_world_position()
+	var launch_dir: Vector2 = _exhale_dir.normalized() if _exhale_dir.length_squared() > 0.001 else Vector2.RIGHT
+	if _target != null and is_instance_valid(_target):
+		var from_mouth: Vector2 = _target.global_position - mouth_pos
+		if from_mouth.length_squared() > 16.0:
+			launch_dir = from_mouth.normalized()
+	_exhale_dir = launch_dir
+	if body_sprite != null and absf(launch_dir.x) > 0.12:
+		body_sprite.flip_h = launch_dir.x < 0.0
+
+	if _poison_clouds.size() < get_max_poison_clouds():
+		_spawn_poison_cloud(mouth_pos, launch_dir)
+	else:
+		# 达到永久上限时绝不删除旧毒雾：触发全场毒雾暴走加速 + 从嘴部喷吐短程剧毒哈气
+		_trigger_cloud_surge()
+		_spawn_breath_puff(mouth_pos, launch_dir)
+
+	if is_inside_tree():
+		VFXManager.add_camera_trauma(0.10)
+		var vol_db: float = 1.0 if _poison_clouds.size() >= get_max_poison_clouds() else 0.4
+		AudioManager.play_sfx(&"sfx_skill_escape_smoke", 0.07, vol_db, 0.06)
+	_queue_all_visual_redraws()
+
+func _spawn_poison_cloud(mouth_pos: Vector2, launch_dir: Vector2) -> void:
+	var cloud: _PoisonGasCloud = _PoisonGasCloud.new()
+	cloud.pos = mouth_pos
+	cloud.vel = launch_dir * CLOUD_LAUNCH_SPEED_PX
+	cloud.visual_diameter = CLOUD_VISUAL_DIAMETER_P2_PX if phase >= 2 else CLOUD_VISUAL_DIAMETER_P1_PX
+	cloud.base_hit_radius = CLOUD_HIT_RADIUS_P2_PX if phase >= 2 else CLOUD_HIT_RADIUS_P1_PX
+	cloud.bloom_elapsed = 0.0
+	cloud.bloom_scale = CLOUD_LAUNCH_SCALE
+	cloud.age = 0.0
+	cloud.empowered_timer = 0.0
+	cloud.rotation = _rng.randf_range(0.0, TAU)
+	var spin_dir: float = 1.0 if ((_poison_clouds.size() & 1) == 0) else -1.0
+	cloud.rot_speed = spin_dir * _rng.randf_range(0.30, 0.44)
+	cloud.phase_seed = _rng.randf_range(0.0, TAU)
+	_poison_clouds.append(cloud)
+
+func _trigger_cloud_surge() -> void:
+	for c: _PoisonGasCloud in _poison_clouds:
+		c.empowered_timer = maxf(c.empowered_timer, CLOUD_SURGE_DURATION_SEC)
+
+func _spawn_breath_puff(mouth_pos: Vector2, launch_dir: Vector2) -> void:
+	var puff: _BreathPuff = _BreathPuff.new()
+	puff.pos = mouth_pos
+	puff.vel = launch_dir * BREATH_PUFF_SPEED_PX
+	puff.elapsed = 0.0
+	puff.duration = BREATH_PUFF_DURATION_SEC
+	puff.rotation = _rng.randf_range(0.0, TAU)
+	puff.rot_speed = 0.90 if _rng.randf() >= 0.5 else -0.90
+	_breath_puffs.append(puff)
 
 func _finish_attack() -> void:
 	state = BehaviorState.CHASE
 	_set_attack_pose(false)
-	var base_cd: float = ABILITY_COOLDOWN_P2 if phase >= 2 else ABILITY_COOLDOWN_P1
-	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.55)
-	queue_redraw()
+	var base_cd: float = POISON_COOLDOWN_P2 if phase >= 2 else POISON_COOLDOWN_P1
+	_ability_timer = maxf(base_cd * ability_cooldown_multiplier, 0.85)
+	_queue_all_visual_redraws()
 
-func _launch_firework_rockets() -> void:
-	var count: int = 5 if phase >= 2 else 3
-	var anchor: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
-	var palette: Array[Color] = [
-		Color(1.0, 0.28, 0.24, 1.0),
-		Color(1.0, 0.84, 0.24, 1.0),
-		Color(1.0, 0.32, 0.78, 1.0),
-		Color(0.28, 0.96, 1.0, 1.0),
-		Color(1.0, 0.54, 0.20, 1.0),
-	]
-	for i: int in range(count):
-		var ang: float = (TAU * float(i) / float(count)) + _rng.randf_range(-0.24, 0.24)
-		var dist: float = _rng.randf_range(165.0, 310.0)
-		var dst: Vector2 = anchor + Vector2.from_angle(ang) * dist
-		dst.x = clampf(dst.x, -1260.0, 1260.0)
-		dst.y = clampf(dst.y, -1260.0, 1260.0)
-		var r: _FireworkRocket = _FireworkRocket.new()
-		r.start_pos = global_position
-		r.current_pos = global_position
-		r.target_pos = dst
-		r.duration = ROCKET_FLIGHT_SEC + float(i) * 0.08
-		r.color = palette[i % palette.size()]
-		_rockets.append(r)
-
-func _tick_rockets(dt: float) -> void:
-	if _rockets.is_empty():
+func _tick_poison_clouds(dt: float) -> void:
+	if _poison_clouds.is_empty():
 		return
-	var remain: Array[_FireworkRocket] = []
-	for r: _FireworkRocket in _rockets:
-		r.elapsed += dt
-		var u: float = clampf(r.elapsed / maxf(r.duration, 0.05), 0.0, 1.0)
-		r.current_pos = r.start_pos.lerp(r.target_pos, u) + Vector2(0.0, -sin(u * PI) * 68.0)
-		if u >= 1.0:
-			fire_firework_salvo(r.target_pos)
-			if is_inside_tree():
-				VFXManager.spawn_hit_spark(r.target_pos, r.color * 1.9, 1.55)
-				VFXManager.spawn_aura_pulse(r.target_pos, 118.0, r.color, Color(1.0, 0.86, 0.28, 0.94), 0.36)
-				AudioManager.play_sfx(&"sfx_hit_crit", 0.08, -1.0, 0.04)
+	var cloud_count: int = _poison_clouds.size()
+	var has_target: bool = _target != null and is_instance_valid(_target)
+	var target_pos: Vector2 = _target.global_position if has_target else global_position
+	var base_homing_spd: float = CLOUD_HOMING_SPEED_P2_PX if phase >= 2 else CLOUD_HOMING_SPEED_P1_PX
+	var repulse_dist_sq: float = CLOUD_REPULSION_DIST_PX * CLOUD_REPULSION_DIST_PX
+
+	for i: int in range(cloud_count):
+		var c: _PoisonGasCloud = _poison_clouds[i]
+		c.age += dt
+		if c.empowered_timer > 0.0:
+			c.empowered_timer = maxf(c.empowered_timer - dt, 0.0)
+		var rot_mult: float = 1.65 if c.empowered_timer > 0.0 else 1.0
+		c.rotation = wrapf(c.rotation + c.rot_speed * rot_mult * dt, -TAU, TAU)
+
+		# 1. 出嘴平滑膨胀曲线（0.28 -> 1.0 over 0.42s）
+		if c.bloom_elapsed < CLOUD_BLOOM_SEC:
+			c.bloom_elapsed = minf(c.bloom_elapsed + dt, CLOUD_BLOOM_SEC)
+			var u: float = clampf(c.bloom_elapsed / CLOUD_BLOOM_SEC, 0.0, 1.0)
+			var ease_u: float = 1.0 - pow(1.0 - u, 3.0)
+			c.bloom_scale = lerpf(CLOUD_LAUNCH_SCALE, 1.0, ease_u)
 		else:
-			remain.append(r)
-	_rockets = remain
-	queue_redraw()
+			c.bloom_scale = 1.0
 
-func _spawn_ingot_rain_zones() -> void:
-	var count: int = 8 if phase >= 2 else 5
-	var anchor: Vector2 = _target.global_position if (_target != null and is_instance_valid(_target)) else global_position
-	for i: int in range(count):
-		var ang: float = (TAU * float(i) / float(count)) + _rng.randf_range(-0.22, 0.22)
-		var dist: float = 0.0 if i == 0 else _rng.randf_range(120.0, 320.0)
-		var pos: Vector2 = anchor + Vector2.from_angle(ang) * dist
-		pos.x = clampf(pos.x, -1260.0, 1260.0)
-		pos.y = clampf(pos.y, -1260.0, 1260.0)
-		var z: _IngotZone = _IngotZone.new()
-		z.pos = pos
-		z.delay = INGOT_WINDUP_SEC + float(i) * 0.07
-		_ingot_zones.append(z)
-
-func _tick_ingot_zones(dt: float) -> void:
-	if _ingot_zones.is_empty():
-		return
-	var remain: Array[_IngotZone] = []
-	for z: _IngotZone in _ingot_zones:
-		z.elapsed += dt
-		if z.elapsed >= z.delay:
-			if _target is PlayerController and is_instance_valid(_target):
-				var p: PlayerController = _target as PlayerController
-				if p.global_position.distance_to(z.pos) <= INGOT_DROP_RADIUS_PX:
-					p.take_damage(INGOT_DROP_DAMAGE, &"boss_nian_ingot")
-			var lucky: _LuckyIngot = _LuckyIngot.new()
-			lucky.pos = z.pos
-			lucky.remaining = LUCKY_INGOT_LIFETIME_SEC
-			_lucky_ingots.append(lucky)
-			if is_inside_tree():
-				VFXManager.spawn_hit_spark(z.pos, Color(2.40, 1.92, 0.30, 1.0), 1.2)
-				VFXManager.spawn_aura_pulse(z.pos, INGOT_DROP_RADIUS_PX, Color(2.35, 1.88, 0.26, 0.92), Color(2.20, 0.32, 0.24, 0.84), 0.32)
-		else:
-			remain.append(z)
-	_ingot_zones = remain
-	queue_redraw()
-
-func _tick_lucky_ingots(dt: float) -> void:
-	if _lucky_ingots.is_empty():
-		return
-	var remain: Array[_LuckyIngot] = []
-	for li: _LuckyIngot in _lucky_ingots:
-		li.remaining -= dt
-		if li.remaining <= 0.0:
-			continue
-		if _target is PlayerController and is_instance_valid(_target):
-			var p: PlayerController = _target as PlayerController
-			if not p.is_dead and p.global_position.distance_to(li.pos) <= LUCKY_INGOT_PICKUP_RADIUS_PX:
-				_collected_lucky_ingots += 1
-				if p.run_state != null:
-					p.run_state.gold += LUCKY_INGOT_GOLD_REWARD
-					p.run_state.ult_energy = minf(p.run_state.ult_energy + LUCKY_INGOT_ULT_REWARD, 100.0)
-				p.heal(LUCKY_INGOT_HEAL_REWARD)
-				if is_inside_tree():
-					VFXManager.spawn_comic_pop(li.pos + Vector2(0.0, -24.0), "招财元宝 +%dG" % LUCKY_INGOT_GOLD_REWARD, Color(1.0, 0.88, 0.26, 1.0), 20)
-					AudioManager.play_sfx(&"sfx_xp_pickup", 0.08, -2.0, 0.04)
+		# 2. 云团间柔性防叠排斥力（保证多团毒气散开包夹，永不塌缩成同一像素点）
+		var repulse: Vector2 = Vector2.ZERO
+		for j: int in range(cloud_count):
+			if i == j:
 				continue
-		remain.append(li)
-	_lucky_ingots = remain
-	queue_redraw()
+			var other: _PoisonGasCloud = _poison_clouds[j]
+			var diff: Vector2 = c.pos - other.pos
+			var d_sq: float = diff.length_squared()
+			if d_sq >= repulse_dist_sq:
+				continue
+			if d_sq <= 0.0001:
+				var fallback_ang: float = (TAU * float(i) / float(maxi(cloud_count, 1))) + 0.37
+				repulse += Vector2.from_angle(fallback_ang)
+			else:
+				var d: float = sqrt(d_sq)
+				var weight: float = (CLOUD_REPULSION_DIST_PX - d) / CLOUD_REPULSION_DIST_PX
+				repulse += (diff / d) * weight
+		if repulse.length_squared() > 1.96:
+			repulse = repulse.normalized() * 1.4
 
-func _emit_leap_shockwave() -> void:
-	if _target is PlayerController and is_instance_valid(_target):
-		var p: PlayerController = _target as PlayerController
-		if p.global_position.distance_to(global_position) <= LEAP_SHOCKWAVE_RADIUS_PX:
-			p.take_damage(LEAP_SHOCKWAVE_DAMAGE, &"boss_nian_leap")
-	if is_inside_tree():
-		VFXManager.spawn_aura_pulse(global_position, LEAP_SHOCKWAVE_RADIUS_PX, Color(2.40, 1.76, 0.24, 0.96), Color(2.30, 0.26, 0.22, 0.90), 0.36)
-		VFXManager.add_camera_trauma(0.18)
+		# 3. 持续追踪速度融合（初段喷射冲量平滑过渡至全向追踪）
+		var eff_speed: float = base_homing_spd * (CLOUD_SURGE_SPEED_MULT if c.empowered_timer > 0.0 else 1.0)
+		var homing_dir: Vector2 = Vector2.ZERO
+		if has_target:
+			var to_p: Vector2 = target_pos - c.pos
+			if to_p.length_squared() > 4.0:
+				homing_dir = to_p.normalized()
+		var desired_vel: Vector2 = homing_dir * eff_speed + repulse * CLOUD_REPULSION_STRENGTH_PX
+		desired_vel = desired_vel.limit_length(eff_speed * 1.38)
 
-func _tick_trail_firecrackers(dt: float) -> void:
-	if _trail_firecrackers.is_empty():
+		var bloom_u: float = clampf(c.bloom_elapsed / CLOUD_BLOOM_SEC, 0.0, 1.0)
+		var steer_accel: float = CLOUD_STEER_ACCEL_PX * lerpf(0.25, 1.0, bloom_u)
+		c.vel = c.vel.move_toward(desired_vel, steer_accel * dt)
+		c.pos += c.vel * dt
+		c.pos.x = clampf(c.pos.x, -CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+		c.pos.y = clampf(c.pos.y, -CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+
+		# 4. 轻量尾迹烟丝采样（最多 3 个柔雾点）
+		if c.bloom_elapsed >= 0.16:
+			c.trail_tick += dt
+			if c.trail_tick >= CLOUD_TRAIL_SAMPLE_SEC:
+				c.trail_tick = 0.0
+				c.trail.append(c.pos)
+				if c.trail.size() > CLOUD_TRAIL_MAX_POINTS:
+					c.trail.remove_at(0)
+
+	# 5. 公平持续毒伤判定（跨全部毒气共享 0.45s 冷却，并严格遵守主角冲刺/受击无敌帧）
+	_apply_poison_damage_check()
+
+func _tick_breath_puffs(dt: float) -> void:
+	if _breath_puffs.is_empty():
 		return
-	var container: Node = _resolve_hazards_container()
-	var remain: Array[_TrailFirecracker] = []
-	for fc: _TrailFirecracker in _trail_firecrackers:
-		fc.fuse -= dt
-		if fc.fuse <= 0.0:
-			if _target is PlayerController and is_instance_valid(_target):
-				var p: PlayerController = _target as PlayerController
-				if p.global_position.distance_to(fc.pos) <= FIRECRACKER_BLAST_RADIUS_PX:
-					p.take_damage(FIRECRACKER_BLAST_DAMAGE, &"boss_nian_firecracker")
-			if container != null and is_instance_valid(container):
-				_ensure_hazard_pool()
-				for k: int in range(4):
-					var ang: float = PI * 0.25 + float(k) * (PI * 0.5)
-					_spawn_boss_bullet(container, fc.pos, ang, 215.0 * projectile_speed_multiplier, 18.0, 10.0, &"boss_nian_firecracker", 4.2)
-			if is_inside_tree():
-				VFXManager.spawn_hit_spark(fc.pos, Color(2.45, 0.42, 0.22, 1.0), 1.15)
-				VFXManager.spawn_aura_pulse(fc.pos, FIRECRACKER_BLAST_RADIUS_PX, Color(2.35, 0.28, 0.20, 0.95), Color(2.45, 1.88, 0.28, 0.90), 0.26)
-		else:
-			remain.append(fc)
-	_trail_firecrackers = remain
+	var remain: Array[_BreathPuff] = []
+	for p: _BreathPuff in _breath_puffs:
+		p.elapsed += dt
+		if p.elapsed >= p.duration:
+			continue
+		var drag: float = exp(-3.6 * dt)
+		p.vel *= drag
+		p.pos += p.vel * dt
+		p.pos.x = clampf(p.pos.x, -CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+		p.pos.y = clampf(p.pos.y, -CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+		p.rotation = wrapf(p.rotation + p.rot_speed * dt, -TAU, TAU)
+		remain.append(p)
+	_breath_puffs = remain
+	if not _breath_puffs.is_empty():
+		_apply_breath_puff_damage_check()
+
+func _apply_poison_damage_check() -> void:
+	if _poison_hit_cooldown > 0.0:
+		return
+	if not (_target is PlayerController) or not is_instance_valid(_target):
+		return
+	var player: PlayerController = _target as PlayerController
+	if player.is_dead or player.is_invulnerable():
+		return
+	var p_pos: Vector2 = player.global_position
+	var dmg: float = POISON_DAMAGE_P2 if phase >= 2 else POISON_DAMAGE_P1
+	for c: _PoisonGasCloud in _poison_clouds:
+		var hit_r: float = c.get_effective_radius()
+		if p_pos.distance_squared_to(c.pos) <= hit_r * hit_r:
+			_deal_poison_hit_to_player(player, dmg)
+			break
+
+func _apply_breath_puff_damage_check() -> void:
+	if _poison_hit_cooldown > 0.0:
+		return
+	if not (_target is PlayerController) or not is_instance_valid(_target):
+		return
+	var player: PlayerController = _target as PlayerController
+	if player.is_dead or player.is_invulnerable():
+		return
+	var p_pos: Vector2 = player.global_position
+	var dmg: float = POISON_DAMAGE_P2 if phase >= 2 else POISON_DAMAGE_P1
+	for puff: _BreathPuff in _breath_puffs:
+		var u: float = clampf(puff.elapsed / maxf(puff.duration, 0.05), 0.0, 1.0)
+		var r: float = BREATH_PUFF_HIT_RADIUS_PX * lerpf(0.45, 1.0, minf(u * 2.2, 1.0))
+		if p_pos.distance_squared_to(puff.pos) <= r * r:
+			_deal_poison_hit_to_player(player, dmg)
+			break
+
+func _deal_poison_hit_to_player(player: PlayerController, dmg: float) -> void:
+	var dealt: bool = player.take_damage(dmg, &"boss_nian_poison")
+	if dealt or player.is_invulnerable():
+		_poison_hit_cooldown = POISON_HIT_COOLDOWN_SEC
+		if is_inside_tree():
+			VFXManager.spawn_hit_spark(player.global_position, Color(1.05, 0.36, 1.55, 1.0), 0.78)
+
+func _update_visuals(dt: float) -> void:
+	super._update_visuals(dt)
+	if not _poison_clouds.is_empty() or not _breath_puffs.is_empty() or _exhale_plume_timer > 0.0 or state != BehaviorState.CHASE:
+		if _poison_layer != null and is_instance_valid(_poison_layer):
+			_poison_layer.queue_redraw()
+		if _mouth_vfx_layer != null and is_instance_valid(_mouth_vfx_layer):
+			_mouth_vfx_layer.queue_redraw()
+
+func _queue_all_visual_redraws() -> void:
 	queue_redraw()
+	if _poison_layer != null and is_instance_valid(_poison_layer):
+		_poison_layer.queue_redraw()
+	if _mouth_vfx_layer != null and is_instance_valid(_mouth_vfx_layer):
+		_mouth_vfx_layer.queue_redraw()
 
 func _resolve_hazards_container() -> Node:
 	if hazards_container != null and is_instance_valid(hazards_container):
@@ -536,50 +711,150 @@ func _draw() -> void:
 		return
 	_draw_boss_anti_melt_shield()
 	var pulse: float = 0.5 + 0.5 * sin(_pulse_phase)
+	var is_poison_active: bool = state == BehaviorState.POISON_WINDUP or state == BehaviorState.POISON_EXHALE
+	var aura_col: Color
+	if is_poison_active:
+		aura_col = Color(1.38, 0.42, 1.82, 0.76) if phase >= 2 else Color(1.05, 0.34, 1.48, 0.66)
+	elif phase >= 2:
+		aura_col = Color(1.68, 0.52, 1.95, 0.66)
+	else:
+		aura_col = Color(1.35, 0.36, 0.58, 0.52)
+	draw_arc(Vector2.ZERO, hit_radius_px + 12.0 + pulse * 3.5, 0.0, TAU, 40, aura_col, 2.8, true)
 
-	# 1. 本体喜庆红金光环
-	var aura_col: Color = Color(2.35, 1.82, 0.24, 0.72) if phase >= 2 else Color(2.25, 0.32, 0.22, 0.62)
-	draw_arc(Vector2.ZERO, hit_radius_px + 12.0 + pulse * 4.0, 0.0, TAU, 40, aura_col, 3.0, true)
+## 在独立世界空间图层（z_index=46，位于地面之上、主角与 Boss 之下）渲染全部永久追踪毒气云与过载毒息。
+func _on_poison_layer_draw() -> void:
+	if is_dead or _poison_layer == null:
+		return
+	var tex: Texture2D = _poison_gas_tex
 
-	# 2. 醒狮扑跃方向预警线
-	if state == BehaviorState.LION_LEAP_WINDUP:
-		var end_p: Vector2 = _leap_dir * 320.0
-		draw_line(Vector2.ZERO, end_p, Color(2.35, 0.36, 0.20, 0.90), 5.0, true)
-		draw_arc(end_p, LEAP_SHOCKWAVE_RADIUS_PX * 0.45, 0.0, TAU, 24, Color(1.0, 0.84, 0.24, 0.82), 2.4, true)
+	# 1. 渲染永久追踪紫色毒气云
+	for c: _PoisonGasCloud in _poison_clouds:
+		var loc: Vector2 = _poison_layer.to_local(c.pos)
+		var surge_scale: float = c.get_surge_scale()
+		var breath: float = 1.0 + sin(_pulse_phase * 0.46 + c.phase_seed) * 0.055
+		var vis_diam: float = c.visual_diameter * c.bloom_scale * surge_scale * breath
+		var hit_r: float = c.get_effective_radius()
+		var is_surging: bool = c.empowered_timer > 0.0
+		var surge_w: float = clampf(c.empowered_timer / CLOUD_SURGE_DURATION_SEC, 0.0, 1.0)
 
-	# 3. 飞行中的冲天烟花火箭与落地爆点圈
-	for r: _FireworkRocket in _rockets:
-		var loc_t: Vector2 = to_local(r.target_pos)
-		var loc_c: Vector2 = to_local(r.current_pos)
-		var u: float = clampf(r.elapsed / maxf(r.duration, 0.05), 0.0, 1.0)
-		draw_arc(loc_t, 52.0 * (1.0 - 0.35 * u), 0.0, TAU, 24, Color(r.color.r, r.color.g, r.color.b, 0.85), 2.6, true)
-		draw_line(loc_c, loc_c - (r.target_pos - r.start_pos).normalized() * 24.0, Color(1.0, 0.88, 0.34, 0.92), 4.0, true)
-		draw_circle(loc_c, 9.0, r.color)
-		draw_circle(loc_c, 4.5, Color.WHITE)
+		# 1a. 轻量柔雾尾迹（位于主云团后方，直观体现追踪流向且不杂乱）
+		var t_cnt: int = c.trail.size()
+		for ti: int in range(t_cnt):
+			var frac: float = float(ti + 1) / float(t_cnt + 1)
+			var wisp_loc: Vector2 = _poison_layer.to_local(c.trail[ti])
+			var wisp_diam: float = vis_diam * lerpf(0.32, 0.54, frac)
+			var wisp_alpha: float = lerpf(0.11, 0.24, frac) * c.bloom_scale
+			var wisp_tint: Color = Color(0.88, 0.54, 1.0, wisp_alpha) if not is_surging else Color(1.05, 0.46, 1.05, wisp_alpha * 1.15)
+			_draw_cloud_sprite_or_fallback(_poison_layer, tex, wisp_loc, wisp_diam, c.rotation * 0.6 + float(ti) * 0.7, wisp_tint)
 
-	# 4. 天降元宝雨预警区
-	for z: _IngotZone in _ingot_zones:
-		var loc_z: Vector2 = to_local(z.pos)
-		var prog: float = clampf(z.elapsed / maxf(z.delay, 0.05), 0.0, 1.0)
-		draw_circle(loc_z, INGOT_DROP_RADIUS_PX * prog, Color(1.0, 0.78, 0.18, 0.22 + 0.20 * prog))
-		draw_arc(loc_z, INGOT_DROP_RADIUS_PX, 0.0, TAU, 32, Color(2.40, 1.84, 0.26, 0.94), 3.0, true)
-		var drop_y: float = lerpf(-130.0, -8.0, prog)
-		draw_circle(loc_z + Vector2(0.0, drop_y), 14.0, Color(1.0, 0.86, 0.24, 0.96))
+		# 1b. 柔和紫色底辉（收束于云团真实伤害半径内，在深红暗底与金砖上自然托出体积感，杜绝硬线框）
+		var rim_pulse: float = 0.5 + 0.5 * sin(_pulse_phase * 0.75 + c.phase_seed)
+		if is_surging:
+			_poison_layer.draw_circle(loc, hit_r * (0.90 + 0.08 * rim_pulse), Color(0.95, 0.24, 0.88, 0.22 * surge_w * c.bloom_scale))
+			_poison_layer.draw_circle(loc, hit_r * 0.68, Color(1.18, 0.42, 1.05, 0.14 * surge_w * c.bloom_scale))
+		else:
+			_poison_layer.draw_circle(loc, hit_r * 0.82, Color(0.56, 0.16, 0.92, 0.18 * c.bloom_scale))
 
-	# 5. 地面可拾取招财金元宝
-	for li: _LuckyIngot in _lucky_ingots:
-		var loc_l: Vector2 = to_local(li.pos)
-		var bob: float = sin(_pulse_phase * 1.4 + li.pos.x * 0.05) * 4.0
-		draw_circle(loc_l + Vector2(0.0, bob), 18.0, Color(1.0, 0.84, 0.22, 0.26))
-		draw_arc(loc_l + Vector2(0.0, bob), 16.0, 0.0, TAU, 20, Color(1.0, 0.90, 0.32, 0.92), 2.2, true)
-		draw_rect(Rect2(loc_l + Vector2(-10.0, -6.0 + bob), Vector2(20.0, 12.0)), Color(1.0, 0.82, 0.20, 1.0), true)
-		draw_circle(loc_l + Vector2(0.0, -7.0 + bob), 6.0, Color(1.0, 0.95, 0.56, 1.0))
+		# 1c. 主体积紫色毒气贴图 + 轻柔逆旋内雾层（自然翻涌呼吸感，无生硬线条勾绘）
+		var main_tint: Color = Color(1.08, 0.98, 1.12, 0.96)
+		var inner_tint: Color = Color(1.04, 0.86, 1.12, 0.18)
+		if is_surging:
+			main_tint = main_tint.lerp(Color(1.26, 0.84, 1.30, 0.98), 0.55 + 0.45 * sin(surge_w * PI))
+			inner_tint = Color(1.24, 0.68, 1.22, 0.24)
+		_draw_cloud_sprite_or_fallback(_poison_layer, tex, loc, vis_diam, c.rotation, main_tint)
+		_draw_cloud_sprite_or_fallback(_poison_layer, tex, loc, vis_diam * 0.78, -c.rotation * 0.65 + c.phase_seed, inner_tint)
 
-	# 6. 醒狮沿途撒下的延迟引爆红鞭炮串
-	for fc: _TrailFirecracker in _trail_firecrackers:
-		var loc_f: Vector2 = to_local(fc.pos)
-		var prog_f: float = clampf(1.0 - fc.fuse / FIRECRACKER_FUSE_SEC, 0.0, 1.0)
-		draw_circle(loc_f, FIRECRACKER_BLAST_RADIUS_PX * prog_f, Color(1.0, 0.22, 0.16, 0.24))
-		draw_arc(loc_f, FIRECRACKER_BLAST_RADIUS_PX, 0.0, TAU, 24, Color(2.35, 0.34, 0.20, 0.92), 2.4, true)
-		draw_rect(Rect2(loc_f + Vector2(-7.0, -10.0), Vector2(14.0, 20.0)), Color(0.96, 0.14, 0.14, 1.0), true)
-		draw_circle(loc_f + Vector2(0.0, -12.0), 4.5 + pulse * 2.5, Color(2.45, 2.0, 0.36, 1.0))
+	# 2. 渲染满上限过载时的短程嘴部毒息
+	for puff: _BreathPuff in _breath_puffs:
+		var u: float = clampf(puff.elapsed / maxf(puff.duration, 0.05), 0.0, 1.0)
+		var fade: float = clampf(u / 0.14, 0.0, 1.0) * (1.0 - smoothstep(0.45, 1.0, u))
+		var p_loc: Vector2 = _poison_layer.to_local(puff.pos)
+		var p_diam: float = BREATH_PUFF_VISUAL_DIAMETER_PX * lerpf(0.42, 1.08, minf(u * 1.9, 1.0))
+		_draw_cloud_sprite_or_fallback(_poison_layer, tex, p_loc, p_diam, puff.rotation, Color(1.16, 0.88, 1.24, 0.84 * fade))
+
+## 在 Boss 脸部正前方（z_index=58）渲染嘴部吸气紫雾涡旋与哈气喷吐过渡流，让毒气清晰可见地自尖牙嘴中哈出。
+func _on_mouth_vfx_layer_draw() -> void:
+	if is_dead or _mouth_vfx_layer == null:
+		return
+	var tex: Texture2D = _poison_gas_tex
+	var m_loc: Vector2 = _mouth_vfx_layer.to_local(get_mouth_world_position())
+
+	# 1. 蓄力吸气（POISON_WINDUP）：3 缕柔和紫雾云团旋吸入尖牙张嘴正中（破防晕眩期间隐藏，无硬点线）
+	if state == BehaviorState.POISON_WINDUP and not is_stagger_broken():
+		var u: float = clampf(1.0 - _state_timer / maxf(_windup_duration, 0.05), 0.0, 1.0)
+		var swirl_diam: float = lerpf(92.0, 44.0, u)
+		var swirl_alpha: float = lerpf(0.32, 0.84, u)
+		_draw_cloud_sprite_or_fallback(
+			_mouth_vfx_layer,
+			tex,
+			m_loc,
+			swirl_diam,
+			_pulse_phase * 0.9,
+			Color(1.14, 0.92, 1.24, swirl_alpha)
+		)
+		for k: int in range(3):
+			var base_a: float = _pulse_phase * 0.85 + float(k) * (TAU / 3.0)
+			var rad: float = lerpf(56.0, 6.0, u)
+			var puff_pos: Vector2 = m_loc + Vector2(cos(base_a) * rad, sin(base_a) * rad * 0.82)
+			var puff_diam: float = lerpf(54.0, 32.0, u)
+			_draw_cloud_sprite_or_fallback(
+				_mouth_vfx_layer,
+				tex,
+				puff_pos,
+				puff_diam,
+				-base_a * 0.7,
+				Color(1.12, 0.86, 1.22, lerpf(0.30, 0.62, u))
+			)
+
+	# 2. 哈气喷吐过渡流（EXHALE_PLUME_SEC=0.42s）：平滑连接张嘴尖牙与喷出的巨型毒云
+	if _exhale_plume_timer > 0.0 and not is_stagger_broken():
+		var t: float = clampf(1.0 - (_exhale_plume_timer / EXHALE_PLUME_SEC), 0.0, 1.0)
+		var env: float = clampf(t / 0.14, 0.0, 1.0) * (1.0 - smoothstep(0.32, 1.0, t))
+		if env > 0.01:
+			var dir: Vector2 = _exhale_dir.normalized() if _exhale_dir.length_squared() > 0.001 else Vector2.RIGHT
+			var p1: Vector2 = m_loc + dir * lerpf(6.0, 38.0, t)
+			var p2: Vector2 = m_loc + dir * lerpf(20.0, 88.0, t)
+			_draw_cloud_sprite_or_fallback(
+				_mouth_vfx_layer,
+				tex,
+				p1,
+				lerpf(56.0, 110.0, t),
+				_pulse_phase * 0.45,
+				Color(1.12, 0.94, 1.20, 0.80 * env)
+			)
+			_draw_cloud_sprite_or_fallback(
+				_mouth_vfx_layer,
+				tex,
+				p2,
+				lerpf(82.0, 168.0, t),
+				-_pulse_phase * 0.35 + 1.1,
+				Color(1.08, 0.96, 1.16, 0.72 * env)
+			)
+
+func _draw_cloud_sprite_or_fallback(
+	canvas: Node2D,
+	tex: Texture2D,
+	loc: Vector2,
+	diam: float,
+	rot_rad: float,
+	tint: Color
+) -> void:
+	if diam <= 1.0 or tint.a <= 0.005:
+		return
+	if tex != null:
+		canvas.draw_set_transform(loc, rot_rad, Vector2.ONE)
+		var half: float = diam * 0.5
+		canvas.draw_texture_rect(tex, Rect2(-half, -half, diam, diam), false, tint)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	# 贴图尚未导出时的柔和体积云回退渲染（多层柔光云团，非线条勾绘）
+	var r: float = diam * 0.5
+	var a: float = tint.a
+	canvas.draw_circle(loc, r * 0.94, Color(0.28 * tint.r, 0.08 * tint.g, 0.44 * tint.b, 0.34 * a))
+	for i: int in range(6):
+		var ang: float = rot_rad + float(i) * (TAU / 6.0)
+		var lobe_pos: Vector2 = loc + Vector2(cos(ang), sin(ang)) * (r * 0.34)
+		var lobe_r: float = r * (0.50 if (i & 1) == 0 else 0.44)
+		canvas.draw_circle(lobe_pos, lobe_r, Color(0.46 * tint.r, 0.14 * tint.g, 0.72 * tint.b, 0.42 * a))
+	canvas.draw_circle(loc, r * 0.54, Color(0.62 * tint.r, 0.24 * tint.g, 0.88 * tint.b, 0.48 * a))
+	canvas.draw_circle(loc + Vector2(-r * 0.12, -r * 0.10), r * 0.28, Color(0.84 * tint.r, 0.52 * tint.g, 0.98 * tint.b, 0.36 * a))

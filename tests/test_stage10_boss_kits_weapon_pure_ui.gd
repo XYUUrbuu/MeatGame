@@ -105,32 +105,107 @@ func _test_three_bosses_signature_kits() -> String:
 	if not saw_nl_vortex or not saw_nl_split_orb or not saw_nl_magma:
 		return "暴走奶龙新招牌三连未全部触发 (vortex=%s, split_orb=%s, magma=%s)" % [str(saw_nl_vortex), str(saw_nl_split_orb), str(saw_nl_magma)]
 
-	# 2. 第二关：AI 降本核心三大新技能（防火墙网格、浮游棱镜卫星、黑洞奇点）
+	# 2. 第二关：月半猫（EnemyBossAICore）超远距离红区预警高速冲撞 + 锁敌公平闪避 + 短冷却 + P2 折返二连冲 + 撞墙安全
 	RunConfig.selected_stage = RunConfig.StageId.STAGE2_SERVER_ROOM
 	var a2: Node2D = _ARENA_SCENE.instantiate() as Node2D
 	add_child(a2)
 	var wd2: WaveDirector = a2.get_node("WaveDirector") as WaveDirector
 	var wc2: WeaponController = a2.get_node("WeaponController") as WeaponController
 	var p2: PlayerController = a2.get_node("Player") as PlayerController
+	var rs2: RunState = a2.call(&"get_run_state") as RunState
 	wc2.clear_weapons()
 	wd2.enabled = false
 	p2.max_hp = 9999.0
 	p2.current_hp = 9999.0
+	p2.global_position = Vector2(240.0, 0.0)
 	var ai: EnemyBossAICore = wd2.force_spawn_boss() as EnemyBossAICore
-	var saw_ai_grid: bool = false
-	var saw_ai_prism: bool = false
-	var saw_ai_singularity: bool = false
-	for _j: int in range(320):
-		ai.step_ai(0.05)
-		if ai.state == EnemyBossAICore.BehaviorState.LASER_FIRING:
-			saw_ai_grid = true
-		if ai.get_active_prism_count() >= 3:
-			saw_ai_prism = true
-		if ai.get_active_singularity_count() >= 1:
-			saw_ai_singularity = true
+	ai.global_position = Vector2(-360.0, 0.0)
+
+	var ai_init_idle_ok: bool = (not ai.is_attack_sprite_active()) and (ai.get_charge_cooldown_sec() <= 1.1)
+	var saw_telegraph_a4: bool = false
+	var saw_long_range: bool = false
+	var saw_wide_corridor: bool = false
+	var saw_locked_fair: bool = false
+	var saw_charging: bool = false
+	var lock_check_done: bool = false
+	var locked_end_pos: Vector2 = Vector2.ZERO
+	var start_charge_pos: Vector2 = ai.global_position
+	var max_dash_travel: float = 0.0
+
+	# 阶段 A：观测第一次完整冲撞（A4 怒目红区 >=750px -> 锁死方向后横向躲出红区无伤 -> 完成冲撞回常态 A2）
+	for _j: int in range(180):
+		ai.step_ai(0.025)
+		if ai.is_charge_telegraph_active():
+			if ai.is_attack_sprite_active():
+				saw_telegraph_a4 = true
+			var info: Dictionary = ai.get_charge_telegraph_info()
+			var s_pt: Vector2 = info.get("start", Vector2.ZERO) as Vector2
+			var e_pt: Vector2 = info.get("end", Vector2.ZERO) as Vector2
+			if ai.get_charge_distance_px() >= 750.0 and s_pt.distance_to(e_pt) >= 750.0:
+				saw_long_range = true
+			if float(info.get("half_width", 0.0)) >= 72.0:
+				saw_wide_corridor = true
+			if ai.is_charge_locked() and not lock_check_done:
+				lock_check_done = true
+				locked_end_pos = e_pt
+				start_charge_pos = s_pt
+				# 锁死后主角横移至红区外侧，校验后续步进终点不再偏移且冲撞无伤闪避
+				p2.global_position = Vector2(240.0, 320.0)
+				ai.step_ai(0.05)
+				var info_after: Dictionary = ai.get_charge_telegraph_info()
+				var end_after: Vector2 = info_after.get("end", Vector2.ZERO) as Vector2
+				saw_locked_fair = (not ai.is_charge_telegraph_active()) or (locked_end_pos.distance_to(end_after) <= 2.0)
+		if ai.is_charging_now():
+			saw_charging = true
+			max_dash_travel = maxf(max_dash_travel, ai.global_position.distance_to(start_charge_pos))
+		if ai.get_completed_charge_count() >= 1 and ai.state == EnemyBossAICore.BehaviorState.CHASE:
+			break
+	var dodge_fair_no_dmg: bool = is_equal_approx(p2.current_hp, 9999.0)
+	var returned_to_idle: bool = not ai.is_attack_sprite_active()
+
+	# 阶段 B：站位红区走廊内正面承伤，校验命中伤害、boss_ai_charge 致死/受击来源记录与单次冲撞不连判
+	ai.global_position = Vector2(-300.0, 0.0)
+	p2.global_position = Vector2(120.0, 0.0)
+	var hp_before_slam: float = p2.current_hp
+	var count_before_slam: int = ai.get_completed_charge_count()
+	for _s: int in range(180):
+		ai.step_ai(0.025)
+		if ai.get_completed_charge_count() > count_before_slam and ai.state == EnemyBossAICore.BehaviorState.CHASE:
+			break
+	var slam_dmg_taken: float = hp_before_slam - p2.current_hp
+	var saw_charge_source: bool = false
+	for rec: Dictionary in rs2.recent_damage_log:
+		if (rec.get("source_id", &"") as StringName) == &"boss_ai_charge":
+			saw_charge_source = true
+			break
+	var slam_hit_ok: bool = slam_dmg_taken >= 30.0 and slam_dmg_taken <= 46.0 and saw_charge_source
+
+	# 阶段 C：半血 P2 狂暴折返二连冲 + 近墙撞击边界钳制与室内墙防卡死校验
+	ai.take_damage(ai.max_hp * 0.55)
+	var p2_ok: bool = ai.get_phase() == 2 and ai.get_charge_cooldown_sec() <= 0.70
+	ai.global_position = Vector2(820.0, 0.0)
+	p2.global_position = Vector2(1180.0, 0.0)
+	var c_before_p2: int = ai.get_completed_charge_count()
+	var bounds_safe: bool = true
+	for _p2s: int in range(210):
+		ai.step_ai(0.02)
+		if absf(ai.global_position.x) > 1265.0 or absf(ai.global_position.y) > 1265.0:
+			bounds_safe = false
+		if ai.get_completed_charge_count() >= c_before_p2 + 2 and ai.state == EnemyBossAICore.BehaviorState.CHASE:
+			break
+	var p2_combo_ok: bool = ai.get_completed_charge_count() >= c_before_p2 + 2
+	var not_stuck_wall: bool = not StageWallObstacle.is_point_blocked_by_wall(ai.global_position, ai.hit_radius_px - 2.0)
+
 	await _dispose_node(a2)
-	if not saw_ai_grid or not saw_ai_prism or not saw_ai_singularity:
-		return "AI 核心新招牌三连未全部触发 (grid=%s, prism=%s, singularity=%s)" % [str(saw_ai_grid), str(saw_ai_prism), str(saw_ai_singularity)]
+	if not (ai_init_idle_ok and saw_telegraph_a4 and saw_long_range and saw_wide_corridor and saw_locked_fair and saw_charging and max_dash_travel >= 700.0 and dodge_fair_no_dmg and returned_to_idle):
+		return "月半猫红区超远冲撞核心循环异常 (init=%s a4=%s range=%s wide=%s lock=%s dash=%s dist=%.1f dodge=%s idle=%s)" % [
+			str(ai_init_idle_ok), str(saw_telegraph_a4), str(saw_long_range), str(saw_wide_corridor),
+			str(saw_locked_fair), str(saw_charging), max_dash_travel, str(dodge_fair_no_dmg), str(returned_to_idle)
+		]
+	if not (slam_hit_ok and p2_ok and p2_combo_ok and bounds_safe and not_stuck_wall):
+		return "月半猫冲撞伤害/P2 二连冲/撞墙安全校验异常 (hit=%s dmg=%.1f src=%s p2=%s combo=%s bounds=%s wall=%s)" % [
+			str(slam_hit_ok), slam_dmg_taken, str(saw_charge_source), str(p2_ok), str(p2_combo_ok), str(bounds_safe), str(not_stuck_wall)
+		]
 
 	# 3. DDL 裁决机三大新技能（正弦弹幕帘、截稿收缩牢笼、「改！」多米诺批注轰炸）
 	RunConfig.selected_stage = RunConfig.StageId.STAGE1_CYBER_OFFICE
