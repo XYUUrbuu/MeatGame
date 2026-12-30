@@ -2,7 +2,7 @@ class_name UltimateController
 extends Node
 ## 觉醒奥义控制器：满 100 能量按 R（或 ultimate 动作）触发 Cut-in 冻结演出 + 四角色差异化专属奥义清算。
 ##
-## 1. 蝴蝶忍（ULT_LIN_JIABAN）：高频斩击风暴 + 高额失衡破韧（+115 失衡值）；
+## 1. 蝴蝶忍（ULT_LIN_JIABAN）：虫之呼吸 · 蜈蚣之舞「百足蛇腹」六连 Z 字日轮刀极速穿刺 + 高额失衡破韧（+125）+ 全场紫藤花毒印延迟同步引爆；
 ## 2. 波奇（ULT_JUAN_AQIANG）：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（举起→极速划过→急停定格）+ 强力击退破韧 + 4s 移速(+30%)/攻速(+35%) 摇滚亢奋；
 ## 3. 星野（ULT_CYBER_MONK）：阿拜多斯临战铁壁护盾冲击波 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
 ## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
@@ -27,7 +27,11 @@ const POST_CAST_LOCKOUT_SEC: float = 2.0
 const BOSS_ULT_MAX_HP_RATIO: float = 0.09
 
 ## 4 名角色专属机制参数（总强度均衡）。
-const LIN_STAGGER_DAMAGE: float = 115.0
+const LIN_STAGGER_DAMAGE: float = 125.0
+const SHINOBU_POISON_BURST_RATIO: float = 0.52
+const SHINOBU_DETONATE_STAGGER_BONUS: float = 25.0
+const SHINOBU_VULN_MULT: float = 1.22
+const SHINOBU_VULN_DURATION_SEC: float = 4.0
 const JUAN_BUFF_DURATION_SEC: float = 4.0
 const JUAN_SPEED_MULT: float = 1.30
 const JUAN_ATK_SPEED_BONUS: float = 0.35
@@ -58,6 +62,8 @@ var _casting_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
 var _last_cast_ult_id: StringName = ULT_ID_LIN_JIABAN
 var _last_guitar_sweep_angle: float = 0.0
 var _last_guitar_sweep_hits: int = 0
+var _last_shinobu_waypoints: Array[Vector2] = []
+var _last_shinobu_detonation_hits: int = 0
 var _cooldown_remaining: float = 0.0
 var _energy_lockout_remaining: float = 0.0
 
@@ -154,6 +160,14 @@ func get_last_guitar_sweep_angle() -> float:
 ## 返回最近一次波奇巨型吉他 180° 横扫命中的敌人数。
 func get_last_guitar_sweep_hits() -> int:
 	return _last_guitar_sweep_hits
+
+## 返回最近一次蝴蝶忍「百足蛇腹」生成的 6 段 Z 字穿刺路径点（共 7 个顶点）。
+func get_last_shinobu_waypoints() -> Array[Vector2]:
+	return _last_shinobu_waypoints.duplicate()
+
+## 返回最近一次蝴蝶忍紫藤花毒印延迟同步引爆实际引爆的敌人数。
+func get_last_shinobu_detonation_hits() -> int:
+	return _last_shinobu_detonation_hits
 
 ## 在给定半径内寻找覆盖最多存活敌人的 180° 半圆中心角（人数相同时优先含 Boss/精英与更紧凑的簇；无敌人时回退当前朝向）。
 func find_densest_180_direction(origin: Vector2, radius_px: float, fallback_dir: Vector2) -> float:
@@ -276,8 +290,8 @@ func try_cast_ultimate() -> bool:
 			)
 		else:
 			_cutin_overlay.play_cutin(
-				"蝴蝶忍 · 虫之呼吸·蝶舞斩",
-				"今晚的月色真美——化作紫藤蝶影消散吧！",
+				"蝴蝶忍 · 虫之呼吸·百足蛇腹",
+				"虫之呼吸 蜈蚣之舞·百足蛇腹——紫藤花毒，绽放吧！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
 				Color(0.76, 0.56, 1.0, 1.0)
@@ -302,6 +316,8 @@ func reset() -> void:
 	_last_cast_ult_id = get_ult_source_id_for_character(_casting_character)
 	_last_guitar_sweep_angle = 0.0
 	_last_guitar_sweep_hits = 0
+	_last_shinobu_waypoints.clear()
+	_last_shinobu_detonation_hits = 0
 	_release_cutin_state()
 	if _cutin_overlay != null:
 		_cutin_overlay.cancel()
@@ -332,7 +348,7 @@ func _on_cutin_finished() -> void:
 		RunConfig.CharacterId.JU_FUFU:
 			hit_count = _execute_jufufu_tiger_flurry(origin, ult_dmg, ult_source_id)
 		_:
-			hit_count = _execute_lin_slash_storm(origin, ult_dmg, ult_source_id)
+			hit_count = _execute_shinobu_centipede_dance(origin, ult_dmg, ult_source_id)
 
 	_resolving_impact = false
 	ultimate_impact_executed.emit(hit_count, cleared_hazards)
@@ -352,14 +368,18 @@ func _clear_ordinary_hazards(origin: Vector2, full_arena: bool) -> int:
 					cleared += 1
 	return cleared
 
-## 1. 林加班：高频斩击风暴 + 高破韧（大幅削减 Boss / 精英失衡条）。
-func _execute_lin_slash_storm(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+## 1. 蝴蝶忍：虫之呼吸 · 蜈蚣之舞「百足蛇腹」六连 Z 字日轮刀极速穿刺 + 高额失衡破韧 + 紫藤花毒印延迟同步引爆。
+func _execute_shinobu_centipede_dance(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
 	var hit_count: int = 0
+	var marked_enemies: Array[EnemyBase] = []
+	var marked_nodes: Array[Node2D] = []
 	if is_inside_tree():
 		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
-			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+			if e == null or not is_instance_valid(e) or not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
 				continue
-			var target_dmg: float = _cap_boss_ult_damage(e, ult_dmg, BOSS_ULT_MAX_HP_RATIO)
+			# Boss 当场吃满单重 9% 上限伤害与高破韧，普通/精英吃首段穿刺并挂紫藤毒印待 0.60s 后同步二次引爆！
+			var pierce_raw: float = ult_dmg * (1.15 if e.is_boss_enemy else 0.85)
+			var target_dmg: float = _cap_boss_ult_damage(e, pierce_raw, BOSS_ULT_MAX_HP_RATIO)
 			var ctx: AttackContext = DamagePipeline.create_primary_context(
 				ult_source_id,
 				target_dmg,
@@ -368,14 +388,101 @@ func _execute_lin_slash_storm(origin: Vector2, ult_dmg: float, ult_source_id: St
 				false
 			)
 			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
-			if e.is_alive() and e.stagger_enabled:
-				e.add_stagger_damage(LIN_STAGGER_DAMAGE)
+			if is_instance_valid(e) and e.is_alive():
+				if e.stagger_enabled:
+					e.add_stagger_damage(LIN_STAGGER_DAMAGE)
+				e.apply_vulnerability(SHINOBU_VULN_MULT, SHINOBU_VULN_DURATION_SEC)
+				marked_enemies.append(e)
+				marked_nodes.append(e)
 			hit_count += 1
-	VFXManager.spawn_ultimate_slash_storm(origin, ULT_RADIUS_PX * 0.78)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.65, Color(0.26, 0.96, 1.0, 0.92), Color(1.0, 0.86, 0.30, 0.95), 0.42)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "绝命截稿 · 全屏破韧斩!", Color(1.0, 0.92, 0.36, 1.0), 40)
-	VFXManager.add_camera_trauma(0.55)
+
+	var waypoints: Array[Vector2] = _build_shinobu_zigzag_waypoints(origin, marked_enemies)
+	_last_shinobu_waypoints = waypoints
+	_last_shinobu_detonation_hits = 0
+
+	# 封存弱引用清单供 0.60s 紫藤花毒印同时引爆（若中途 reset/回池则安全取消，零悬空引用）
+	var marked_refs: Array[WeakRef] = []
+	for em: EnemyBase in marked_enemies:
+		marked_refs.append(weakref(em))
+	var poison_burst_dmg: float = ult_dmg * SHINOBU_POISON_BURST_RATIO
+	var on_detonate: Callable = func() -> void:
+		_detonate_shinobu_wisteria_marks(marked_refs, poison_burst_dmg, ult_source_id)
+
+	VFXManager.spawn_ultimate_centipede_dance(origin, waypoints, marked_nodes, _player, on_detonate)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -155.0), "🦋 虫之呼吸 · 百足蛇腹!", Color(0.84, 0.64, 1.0, 1.0), 38)
+	VFXManager.add_camera_trauma(0.42)
 	return hit_count
+
+func _build_shinobu_zigzag_waypoints(origin: Vector2, targets: Array[EnemyBase]) -> Array[Vector2]:
+	# 屏幕安全可视 Z 字骨架（左右交替折返，100% 完整呈现在 1920×1080 视野内）
+	var base_slots: Array[Vector2] = [
+		Vector2(-380.0, -235.0),
+		Vector2(410.0, -140.0),
+		Vector2(-420.0, 18.0),
+		Vector2(405.0, 165.0),
+		Vector2(-325.0, 255.0),
+	]
+	var used_ids: Dictionary = {}
+	var waypoints: Array[Vector2] = [origin]
+	for slot: Vector2 in base_slots:
+		var slot_world: Vector2 = origin + slot
+		var best_pos: Vector2 = slot_world
+		var best_score: float = -INF
+		var best_eid: int = -1
+		for e: EnemyBase in targets:
+			if e == null or not is_instance_valid(e) or not e.is_alive():
+				continue
+			var eid: int = e.get_instance_id()
+			if used_ids.has(eid):
+				continue
+			var rel: Vector2 = e.global_position - origin
+			# 只吸附视野内的真实目标，保持 Z 字折线的凌厉宽幅与可读性
+			if absf(rel.x) > 510.0 or absf(rel.y) > 330.0:
+				continue
+			if signf(rel.x) != 0.0 and signf(rel.x) != signf(slot.x):
+				continue
+			var dist_to_slot: float = rel.distance_to(slot)
+			var prio: float = 280.0 if e.is_boss_enemy else (120.0 if (e.enemy_data != null and e.enemy_data.is_elite) else 0.0)
+			var score: float = prio - dist_to_slot
+			if score > best_score and dist_to_slot <= 290.0:
+				best_score = score
+				best_pos = e.global_position
+				best_eid = eid
+		if best_eid != -1:
+			used_ids[best_eid] = true
+		waypoints.append(best_pos)
+	waypoints.append(origin)
+	return waypoints
+
+func _detonate_shinobu_wisteria_marks(marked_refs: Array[WeakRef], burst_dmg: float, ult_source_id: StringName) -> void:
+	if not is_inside_tree() or _player == null or not is_instance_valid(_player):
+		return
+	var det_hits: int = 0
+	for wr: WeakRef in marked_refs:
+		var obj: Variant = wr.get_ref()
+		if not (obj is EnemyBase) or not is_instance_valid(obj):
+			continue
+		var e: EnemyBase = obj as EnemyBase
+		if not e.is_alive():
+			continue
+		if e.is_boss_enemy:
+			# Boss 已在穿刺阶段吃满 9% 上限伤害，引爆时追加失衡压制与视觉毒爆而不突破 9% 血量护盾
+			if e.stagger_enabled:
+				e.add_stagger_damage(SHINOBU_DETONATE_STAGGER_BONUS)
+			det_hits += 1
+			continue
+		var ctx: AttackContext = DamagePipeline.create_primary_context(
+			ult_source_id,
+			burst_dmg,
+			1.0,
+			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+			false
+		)
+		DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+		det_hits += 1
+	_last_shinobu_detonation_hits = det_hits
+	if det_hits > 0:
+		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -175.0), "✿ 紫藤花毒 · 同步引爆!!", Color(0.92, 0.68, 1.0, 1.0), 34)
 
 ## 2. 波奇：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（高举 → 极速 180° 划过 → 急停定格）+ 4s 移速/攻速摇滚亢奋。
 func _execute_bocchi_guitar_sweep(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:

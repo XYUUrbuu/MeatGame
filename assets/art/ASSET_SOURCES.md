@@ -41,6 +41,7 @@
 | `spr_enemy_boss_nian_attack.png` | 圆头耄耋 · 哈气猫爹（尖牙哈气攻击态 A2） | B 站 1080P 绿幕原片精选尖牙哈气圆头，经高精度绿幕抠像与溢色消除规范化（`512×512`） | 网络热梗素材 |
 | `vfx_boss_maodie_poison_gas.png` | 圆头耄耋 · 哈气紫色追踪毒气云特效 | 项目原创柔和半厚涂体积紫雾（`256×256` RGBA、4×超采样、`< 60 KB`、四角全透明无硬边无杂乱线框，深红暗底与金砖均清晰可读） | 项目原创 |
 | `vfx_ult_bocchi_guitar.png` | 波奇奥义 · 黑金巨型电吉他立绘（180° 横扫） | 项目原创赛璐璐动漫风黑金 Les Paul Custom "Black Beauty" 巨型电吉他（带波奇蓝黄方块挂饰，高精度绿幕抠像零绿边，`256×512` RGBA `< 90 KB`） | 项目原创 |
+| `vfx_ult_shinobu_katana.png` | 蝴蝶忍奥义 · 虫柱日轮刀刺刃立绘（百足蛇腹） | 下载自 Sketchfab 高清 3D 武器渲染图（`Shinobu Kochou - Nichirin Blade`，`https://sketchfab.com/3d-models/none-2c1e043a55ec48e3a5b363a9858b84f7`），经独立连通域去鞘抠像、精确刀脊水平校正（y=90/180 居中）与冷银紫日轮钢光泽提亮处理（`640×180` RGBA `< 40 KB`） | 网络 3D 渲染素材（Sketchfab） |
 
 ## 5. 卡牌与参考素材规范化
 - `assets/art/cards/jufufu.png`：规范重采样与无损透明通道压缩至 `512×512 (< 280 KB)`。

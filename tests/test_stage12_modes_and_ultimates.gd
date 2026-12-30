@@ -26,6 +26,7 @@ func _ready() -> void:
 	SaveManager.reset_save(true)
 
 	await _run_case("Four_Character_Unique_Ultimates_And_SingleCap_Exempt", _test_four_character_ultimates)
+	await _run_case("Shinobu_Centipede_Dance_Zigzag_Detonation_And_Art", _test_shinobu_centipede_dance)
 	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
@@ -283,6 +284,95 @@ func _test_bocchi_guitar_sweep_180_targeting() -> String:
 		return "波奇 180° 横扫命中范围不精确 (hits=%d, left_damaged=%d/5, right_untouched=%s)" % [sweep_hits, left_damaged, str(right_untouched)]
 	if active_sweep_nodes < 1 or after_reset_sweep_nodes != 0:
 		return "波奇吉他横扫特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_sweep_nodes, after_reset_sweep_nodes]
+	return ""
+
+func _test_shinobu_centipede_dance() -> String:
+	# 1. 校验蝴蝶忍日轮刀高清贴图存在、体积 < 350 KB、四角透明且接入预热缓存
+	var katana_res_path: String = "res://assets/art/vfx_ult_shinobu_katana.png"
+	var katana_abs_path: String = ProjectSettings.globalize_path(katana_res_path)
+	if not FileAccess.file_exists(katana_abs_path):
+		return "缺少蝴蝶忍日轮刀贴图文件: %s" % katana_res_path
+	var f_check: FileAccess = FileAccess.open(katana_abs_path, FileAccess.READ)
+	var file_bytes: int = f_check.get_length() if f_check != null else 0
+	if f_check != null:
+		f_check.close()
+	if file_bytes <= 0 or file_bytes >= 350 * 1024:
+		return "蝴蝶忍日轮刀贴图体积超出限制 (<350KB): %d bytes" % file_bytes
+	var k_img: Image = Image.load_from_file(katana_abs_path)
+	if k_img == null or k_img.is_empty():
+		return "蝴蝶忍日轮刀 PNG 解码失败"
+	var kw: int = k_img.get_width()
+	var kh: int = k_img.get_height()
+	var corner_a: float = maxf(
+		maxf(k_img.get_pixel(0, 0).a, k_img.get_pixel(kw - 1, 0).a),
+		maxf(k_img.get_pixel(0, kh - 1).a, k_img.get_pixel(kw - 1, kh - 1).a)
+	)
+	if corner_a > 0.01:
+		return "蝴蝶忍日轮刀贴图四角不透明 (max_corner_a=%.3f)" % corner_a
+
+	# 2. 校验 6 段 Z 字路径生成、首段穿刺+易伤、以及 0.60s 紫藤花毒印延迟同步引爆二段伤害
+	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var prewarm_katana: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(katana_res_path)
+	var slimes: Array[EnemyBase] = []
+	for off: Vector2 in [Vector2(-320.0, -180.0), Vector2(310.0, -120.0), Vector2(-280.0, 140.0), Vector2(290.0, 150.0)]:
+		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e.global_position = player.global_position + off
+		enemies_box.add_child(e)
+		e.max_hp = 50000.0
+		e.current_hp = 50000.0
+		slimes.append(e)
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var wp_count: int = ult.get_last_shinobu_waypoints().size()
+	var dmg_after_pierce: float = float(rs.damage_by_source.get(&"ULT_LIN_JIABAN", 0.0))
+	var hp_after_pierce: float = slimes[0].current_hp
+	var vuln_mult: float = slimes[0].get_vulnerability_multiplier()
+	var active_centipede_nodes: int = PoolManager.get_active_count(&"ult_centipede_dance")
+
+	# 步进百足蛇腹特效节点越过 0.60s，触发紫藤花毒印延迟同步引爆！
+	var dance_node: Node = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"_draw_giant_butterfly_wing_halo"):
+				dance_node = sub
+				break
+	if dance_node != null:
+		for _step: int in range(16):
+			dance_node.call(&"_process", 0.045)
+
+	var dmg_after_detonate: float = float(rs.damage_by_source.get(&"ULT_LIN_JIABAN", 0.0))
+	var hp_after_detonate: float = slimes[0].current_hp
+	var det_hits: int = ult.get_last_shinobu_detonation_hits()
+	VFXManager.reset()
+	var after_reset_centipede: int = PoolManager.get_active_count(&"ult_centipede_dance")
+	await _dispose_node(arena)
+
+	if prewarm_katana == null:
+		return "蝴蝶忍日轮刀贴图未进入竞技场预热缓存"
+	if not cast_ok or wp_count != 7:
+		return "蝴蝶忍百足蛇腹 6 段 Z 字路径生成异常 (cast=%s, wp=%d)" % [str(cast_ok), wp_count]
+	if vuln_mult < 1.20 or hp_after_pierce >= 50000.0:
+		return "蝴蝶忍首段穿刺伤害或紫藤易伤未生效 (hp=%.1f, vuln=%.2f)" % [hp_after_pierce, vuln_mult]
+	if det_hits < 4 or hp_after_detonate >= hp_after_pierce - 1.0 or dmg_after_detonate <= dmg_after_pierce + 1.0:
+		return "蝴蝶忍紫藤花毒印延迟同步引爆未触发二段伤害 (det_hits=%d, hp %.1f->%.1f, dmg %.1f->%.1f)" % [
+			det_hits, hp_after_pierce, hp_after_detonate, dmg_after_pierce, dmg_after_detonate
+		]
+	if active_centipede_nodes < 1 or after_reset_centipede != 0:
+		return "蝴蝶忍百足蛇腹特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_centipede_nodes, after_reset_centipede]
 	return ""
 
 func _test_weapon_pure_pity_and_sustain() -> String:

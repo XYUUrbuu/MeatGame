@@ -457,7 +457,7 @@ func _resolve_source_display_name(sid: StringName) -> String:
 		&"W02_EVO":
 			return "全键无冲·赛博青轴加特林"
 		&"ULT_LIN_JIABAN":
-			return "觉醒奥义·虫之呼吸·蝶舞斩"
+			return "觉醒奥义·虫之呼吸·百足蛇腹"
 		&"ULT_JUAN_AQIANG":
 			return "觉醒奥义·巨型吉他180°横扫"
 		&"ULT_CYBER_MONK":

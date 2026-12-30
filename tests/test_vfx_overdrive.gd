@@ -143,13 +143,29 @@ func _test_ultimate_slash_storm() -> String:
 	var cast_ok: bool = ult.try_cast_ultimate()
 	ult.finish_cutin_now()
 
-	var storms: int = PoolManager.get_active_count(&"ult_slash_storm")
-	var sw: float = VFXManager.get_shockwave_alpha()
+	var centipedes: int = PoolManager.get_active_count(&"ult_centipede_dance")
 	var ca: float = VFXManager.get_chroma_strength()
+	# 步进蝴蝶忍百足蛇腹演出越过 0.60s 触发紫藤花毒印同步引爆冲击波
+	var dance_node: Node = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"_draw_giant_butterfly_wing_halo"):
+				dance_node = sub
+				break
+	if dance_node != null:
+		for _step: int in range(16):
+			dance_node.call(&"_process", 0.045)
+	var sw: float = VFXManager.get_shockwave_alpha()
+
+	# 同时验证旧版 spawn_ultimate_slash_storm 对象池接口依然完整可用
+	VFXManager.spawn_ultimate_slash_storm(Vector2.ZERO, 520.0)
+	var storms: int = PoolManager.get_active_count(&"ult_slash_storm")
 	await _dispose_arena(arena)
 
-	if not cast_ok or storms < 1 or sw <= 0.5 or ca <= 0.01:
-		return "觉醒奥义终结未触发次元万剑斩裂阵与全屏冲击波（cast=%s storms=%d sw=%.2f ca=%.4f）" % [str(cast_ok), storms, sw, ca]
+	if not cast_ok or centipedes < 1 or storms < 1 or sw <= 0.5 or ca <= 0.01:
+		return "觉醒奥义百足蛇腹/斩裂阵与全屏冲击波校验失败（cast=%s centipedes=%d storms=%d sw=%.2f ca=%.4f）" % [
+			str(cast_ok), centipedes, storms, sw, ca
+		]
 	return ""
 
 func _test_full_arena_showcase() -> String:
