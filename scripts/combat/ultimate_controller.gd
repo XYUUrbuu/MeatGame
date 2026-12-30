@@ -2,8 +2,8 @@ class_name UltimateController
 extends Node
 ## 觉醒奥义控制器：满 100 能量按 R（或 ultimate 动作）触发 Cut-in 冻结演出 + 四角色差异化专属奥义清算。
 ##
-## 1. 林加班（ULT_LIN_JIABAN）：高频斩击风暴 + 高额失衡破韧（+115 失衡值）；
-## 2. 卷王阿强（ULT_JUAN_AQIANG）：超频闪电连环轰击 + 4s 移速(+30%)/攻速(+35%) 爆发光环；
+## 1. 蝴蝶忍（ULT_LIN_JIABAN）：高频斩击风暴 + 高额失衡破韧（+115 失衡值）；
+## 2. 波奇（ULT_JUAN_AQIANG）：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（举起→极速划过→急停定格）+ 强力击退破韧 + 4s 移速(+30%)/攻速(+35%) 摇滚亢奋；
 ## 3. 星野（ULT_CYBER_MONK）：阿拜多斯临战铁壁护盾冲击波 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
 ## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
 ## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤9% Max HP，且豁免 Boss 单击 6% 二次折减）。
@@ -31,7 +31,11 @@ const LIN_STAGGER_DAMAGE: float = 115.0
 const JUAN_BUFF_DURATION_SEC: float = 4.0
 const JUAN_SPEED_MULT: float = 1.30
 const JUAN_ATK_SPEED_BONUS: float = 0.35
-const JUAN_MAX_BONUS_BOLTS: int = 5
+const BOCCHI_SWEEP_RADIUS_PX: float = 720.0
+const BOCCHI_SWEEP_HALF_ARC_RAD: float = PI * 0.5
+const BOCCHI_SWEEP_DAMAGE_MULT: float = 1.30
+const BOCCHI_SWEEP_KNOCKBACK_IMPULSE: float = 440.0
+const BOCCHI_SWEEP_STAGGER_DAMAGE: float = 70.0
 const MONK_HEAL_RATIO: float = 0.15
 const MONK_SHIELD_AMOUNT: float = 55.0
 const MONK_SHIELD_DURATION_SEC: float = 8.0
@@ -52,6 +56,8 @@ var _is_casting: bool = false
 var _resolving_impact: bool = false
 var _casting_character: RunConfig.CharacterId = RunConfig.CharacterId.LIN_JIABAN
 var _last_cast_ult_id: StringName = ULT_ID_LIN_JIABAN
+var _last_guitar_sweep_angle: float = 0.0
+var _last_guitar_sweep_hits: int = 0
 var _cooldown_remaining: float = 0.0
 var _energy_lockout_remaining: float = 0.0
 
@@ -141,6 +147,79 @@ func get_active_ult_source_id() -> StringName:
 func get_last_cast_ult_source_id() -> StringName:
 	return _last_cast_ult_id
 
+## 返回最近一次波奇巨型吉他 180° 横扫选定的中心朝向角（弧度）。
+func get_last_guitar_sweep_angle() -> float:
+	return _last_guitar_sweep_angle
+
+## 返回最近一次波奇巨型吉他 180° 横扫命中的敌人数。
+func get_last_guitar_sweep_hits() -> int:
+	return _last_guitar_sweep_hits
+
+## 在给定半径内寻找覆盖最多存活敌人的 180° 半圆中心角（人数相同时优先含 Boss/精英与更紧凑的簇；无敌人时回退当前朝向）。
+func find_densest_180_direction(origin: Vector2, radius_px: float, fallback_dir: Vector2) -> float:
+	var fallback_angle: float = fallback_dir.angle() if fallback_dir.length_squared() > 0.001 else 0.0
+	if not is_inside_tree():
+		return fallback_angle
+	var entries: Array[Dictionary] = []
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, radius_px):
+		if e == null or not is_instance_valid(e) or not e.is_alive():
+			continue
+		var rel: Vector2 = e.global_position - origin
+		var dist: float = rel.length()
+		if dist > radius_px:
+			continue
+		if dist < 1.0:
+			continue
+		var ang: float = fposmod(rel.angle(), TAU)
+		var is_elite: bool = e.enemy_data != null and e.enemy_data.is_elite
+		# 人数绝对优先（每名敌人 1.0），同人数时以小权重向 Boss(+0.25)/精英(+0.08)倾斜
+		var weight: float = 1.0 + (0.25 if e.is_boss_enemy else (0.08 if is_elite else 0.0))
+		entries.append({"angle": ang, "weight": weight})
+	if entries.is_empty():
+		return fallback_angle
+	if entries.size() == 1:
+		return wrapf(float(entries[0]["angle"]), -PI, PI)
+
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["angle"]) < float(b["angle"])
+	)
+	var n: int = entries.size()
+	var ext_angles: PackedFloat32Array = PackedFloat32Array()
+	var ext_weights: PackedFloat32Array = PackedFloat32Array()
+	ext_angles.resize(n * 2)
+	ext_weights.resize(n * 2)
+	for i: int in range(n):
+		var a: float = float(entries[i]["angle"])
+		var w: float = float(entries[i]["weight"])
+		ext_angles[i] = a
+		ext_weights[i] = w
+		ext_angles[i + n] = a + TAU
+		ext_weights[i + n] = w
+
+	# 窗口略小于严格 180°（PI - 0.02），防止恰好相对 180° 的两只怪把朝向拉歪到 90° 侧面
+	var max_window_span: float = PI - 0.02
+	var best_weight: float = -1.0
+	var best_span: float = INF
+	var best_center: float = fallback_angle
+	var right_idx: int = 0
+	var cur_weight: float = 0.0
+	for left_idx: int in range(n):
+		if right_idx < left_idx:
+			right_idx = left_idx
+			cur_weight = 0.0
+		while right_idx < left_idx + n and (ext_angles[right_idx] - ext_angles[left_idx]) <= max_window_span:
+			cur_weight += ext_weights[right_idx]
+			right_idx += 1
+		var covered_end: int = right_idx - 1
+		if covered_end >= left_idx:
+			var span: float = ext_angles[covered_end] - ext_angles[left_idx]
+			if cur_weight > best_weight + 0.0001 or (absf(cur_weight - best_weight) <= 0.0001 and span < best_span):
+				best_weight = cur_weight
+				best_span = span
+				best_center = (ext_angles[left_idx] + ext_angles[covered_end]) * 0.5
+		cur_weight -= ext_weights[left_idx]
+	return wrapf(best_center, -PI, PI)
+
 func is_ready() -> bool:
 	return _run_state != null and _run_state.ult_energy >= MAX_ULT_ENERGY and _cooldown_remaining <= 0.0 and not _is_casting and _player != null and not _player.is_dead
 
@@ -181,8 +260,8 @@ func try_cast_ultimate() -> bool:
 			)
 		elif _casting_character == RunConfig.CharacterId.JUAN_AQIANG:
 			_cutin_overlay.play_cutin(
-				"波奇 · 社恐过载·粉红电音风暴",
-				"不、不要看我啦——用吉他音浪把大家全电飞！！",
+				"波奇 · 孤独摇滚·巨型吉他180°横扫",
+				"不、不要看我啦——黑金大吉他 180° 横扫！！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
 				Color(1.0, 0.56, 0.78, 1.0)
@@ -221,6 +300,8 @@ func reset() -> void:
 	_energy_lockout_remaining = 0.0
 	_casting_character = RunConfig.selected_character
 	_last_cast_ult_id = get_ult_source_id_for_character(_casting_character)
+	_last_guitar_sweep_angle = 0.0
+	_last_guitar_sweep_hits = 0
 	_release_cutin_state()
 	if _cutin_overlay != null:
 		_cutin_overlay.cancel()
@@ -245,7 +326,7 @@ func _on_cutin_finished() -> void:
 
 	match cid:
 		RunConfig.CharacterId.JUAN_AQIANG:
-			hit_count = _execute_juan_overclock_lightning(origin, ult_dmg, ult_source_id)
+			hit_count = _execute_bocchi_guitar_sweep(origin, ult_dmg, ult_source_id)
 		RunConfig.CharacterId.CYBER_MONK:
 			hit_count = _execute_monk_lotus_domain(origin, ult_dmg, ult_source_id)
 		RunConfig.CharacterId.JU_FUFU:
@@ -296,59 +377,52 @@ func _execute_lin_slash_storm(origin: Vector2, ult_dmg: float, ult_source_id: St
 	VFXManager.add_camera_trauma(0.55)
 	return hit_count
 
-## 2. 卷王阿强：超频闪电连环轰击 + 4s 移速(+30%)与攻速(+35%)爆发光环。
-func _execute_juan_overclock_lightning(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+## 2. 波奇：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（高举 → 极速 180° 划过 → 急停定格）+ 4s 移速/攻速摇滚亢奋。
+func _execute_bocchi_guitar_sweep(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
+	var fallback_dir: Vector2 = _player.aim_direction if _player != null else Vector2.RIGHT
+	var center_angle: float = find_densest_180_direction(origin, BOCCHI_SWEEP_RADIUS_PX, fallback_dir)
+	var sweep_sign: float = -1.0 if cos(center_angle) < -0.05 else 1.0
 	var hit_count: int = 0
-	var strike_targets: Array[Vector2] = []
-	var alive_candidates: Array[EnemyBase] = []
+	var sweep_raw_dmg: float = ult_dmg * BOCCHI_SWEEP_DAMAGE_MULT
 	if is_inside_tree():
-		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
-			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, BOCCHI_SWEEP_RADIUS_PX):
+			if e == null or not is_instance_valid(e) or not e.is_alive():
 				continue
-			alive_candidates.append(e)
-			strike_targets.append(e.global_position)
-			var primary_dmg: float = _cap_boss_ult_damage(e, ult_dmg * 0.85, BOSS_ULT_MAX_HP_RATIO * 0.70)
+			var rel: Vector2 = e.global_position - origin
+			var dist: float = rel.length()
+			if dist > BOCCHI_SWEEP_RADIUS_PX:
+				continue
+			if dist >= 1.0:
+				var ang_diff: float = absf(angle_difference(center_angle, rel.angle()))
+				if ang_diff > BOCCHI_SWEEP_HALF_ARC_RAD + 0.005:
+					continue
+			var target_dmg: float = _cap_boss_ult_damage(e, sweep_raw_dmg, BOSS_ULT_MAX_HP_RATIO)
 			var ctx: AttackContext = DamagePipeline.create_primary_context(
 				ult_source_id,
-				primary_dmg,
+				target_dmg,
 				1.0,
 				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
 				false
 			)
 			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+			if is_instance_valid(e) and e.is_alive():
+				var out_dir: Vector2 = rel.normalized() if dist >= 1.0 else Vector2.from_angle(center_angle)
+				var tan_dir: Vector2 = Vector2(-out_dir.y, out_dir.x) * sweep_sign
+				var knock_dir: Vector2 = (out_dir * 0.72 + tan_dir * 0.28).normalized()
+				e.apply_knockback(knock_dir * BOCCHI_SWEEP_KNOCKBACK_IMPULSE)
+				if e.stagger_enabled:
+					e.add_stagger_damage(BOCCHI_SWEEP_STAGGER_DAMAGE)
 			hit_count += 1
 
-		# 对射程内最近的至多 5 名残存目标追加一次超频落雷轰击（Boss 总伤害严控 ≤8% Max HP）
-		alive_candidates.sort_custom(func(a: EnemyBase, b: EnemyBase) -> bool:
-			var da: float = origin.distance_squared_to(a.global_position) if is_instance_valid(a) else INF
-			var db: float = origin.distance_squared_to(b.global_position) if is_instance_valid(b) else INF
-			return da < db
-		)
-		var bonus_hits: int = 0
-		for e2: EnemyBase in alive_candidates:
-			if bonus_hits >= JUAN_MAX_BONUS_BOLTS:
-				break
-			if not is_instance_valid(e2) or not e2.is_alive():
-				continue
-			var bonus_dmg: float = _cap_boss_ult_damage(e2, ult_dmg * 0.30, BOSS_ULT_MAX_HP_RATIO * 0.30)
-			var ctx2: AttackContext = DamagePipeline.create_primary_context(
-				ult_source_id,
-				bonus_dmg,
-				1.0,
-				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-				false
-			)
-			DamagePipeline.process_damage(ctx2, e2, 0.0, -1.0)
-			bonus_hits += 1
-
+	_last_guitar_sweep_angle = center_angle
+	_last_guitar_sweep_hits = hit_count
 	_player.apply_vent_speed_boost(JUAN_SPEED_MULT, JUAN_BUFF_DURATION_SEC)
 	if _weapon_controller != null:
 		_weapon_controller.apply_temp_attack_speed_boost(JUAN_ATK_SPEED_BONUS, JUAN_BUFF_DURATION_SEC)
 
-	VFXManager.spawn_ultimate_lightning_storm(origin, strike_targets, ULT_RADIUS_PX * 0.78)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.62, Color(0.24, 1.95, 2.45, 0.94), Color(0.55, 1.45, 2.55, 0.90), 0.44)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "⚡ 超频雷暴 · 攻速移速爆发 4s!", Color(0.36, 0.96, 1.0, 1.0), 38)
-	VFXManager.add_camera_trauma(0.52)
+	VFXManager.spawn_ultimate_guitar_sweep(origin, center_angle, 460.0, _player)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -64.0), "🎸 巨型吉他 180° 横扫!!", Color(1.0, 0.62, 0.84, 1.0), 38)
+	VFXManager.add_camera_trauma(0.46)
 	return hit_count
 
 ## 3. 星野：阿拜多斯临战光环铁壁冲击波 + 清除全屏普通弹幕 + 回复 15% 生命 + 55 护盾。

@@ -77,6 +77,7 @@ const _KEY_KILL_SHATTER: StringName = &"kill_shatter"
 const _KEY_LEVEL_UP_PILLAR: StringName = &"level_up_pillar"
 const _KEY_ULT_STORM: StringName = &"ult_slash_storm"
 const _KEY_ULT_LIGHTNING: StringName = &"ult_lightning_storm"
+const _KEY_ULT_GUITAR_SWEEP: StringName = &"ult_guitar_sweep"
 const _KEY_ULT_LOTUS: StringName = &"ult_lotus_domain"
 const _KEY_ULT_TIGER: StringName = &"ult_tiger_flurry"
 const _MAX_AURA_PULSES: int = 20
@@ -85,6 +86,7 @@ const _MAX_KILL_SHATTERS: int = 36
 const _MAX_LEVEL_UP_PILLARS: int = 4
 const _MAX_ULT_STORMS: int = 4
 const _MAX_ULT_LIGHTNINGS: int = 4
+const _MAX_ULT_GUITAR_SWEEPS: int = 4
 const _MAX_ULT_LOTUSES: int = 4
 const _MAX_ULT_TIGERS: int = 4
 
@@ -858,6 +860,357 @@ class _LightningStormNode extends Node2D:
 				prev_hit = hit_pt
 				has_prev_hit = true
 
+## 波奇专属奥义《孤独摇滚·黑金巨型吉他 180° 横扫》三段式演出节点：
+## 1. 举起蓄力（0.00–0.20s）：高举巨型黑金 Les Paul Custom 吉他并展示 180° 半圆扫荡预警；
+## 2. 极速 180° 横扫（0.20–0.44s）：巨型吉他拖拽樱粉金电音六弦刀光扇面与残影高速划过满 180°；
+## 3. 急停定格（0.44–0.96s）：在终点角度猛然刹停并带过冲微震与强力音爆环，霸气定格后平滑淡出。
+class _BocchiGuitarSweepNode extends Node2D:
+	const GUITAR_TEX_PATH: String = "res://assets/art/vfx_ult_bocchi_guitar.png"
+	const RAISE_DUR: float = 0.20
+	const SWEEP_DUR: float = 0.24
+	const HOLD_DUR: float = 0.52
+	const TOTAL_DUR: float = RAISE_DUR + SWEEP_DUR + HOLD_DUR
+
+	var age: float = 0.0
+	var center_angle: float = 0.0
+	var sweep_sign: float = 1.0
+	var start_angle: float = -PI * 0.5
+	var end_angle: float = PI * 0.5
+	var sweep_radius: float = 540.0
+	var follow_target: Node2D = null
+	var guitar_tex: Texture2D = null
+	var sparks: Array[Dictionary] = []
+	var _played_sweep_sfx: bool = false
+	var _played_stop_sfx: bool = false
+
+	func _init() -> void:
+		z_index = _Z_ULT_STORM + 3
+
+	func _ensure_guitar_texture() -> Texture2D:
+		if guitar_tex != null:
+			return guitar_tex
+		guitar_tex = PlaceholderArt.get_prewarmed_vfx_texture(GUITAR_TEX_PATH)
+		if guitar_tex == null and ResourceLoader.exists(GUITAR_TEX_PATH):
+			var loaded: Resource = ResourceLoader.load(GUITAR_TEX_PATH)
+			if loaded is Texture2D:
+				guitar_tex = loaded as Texture2D
+		if guitar_tex == null:
+			var abs_p: String = ProjectSettings.globalize_path(GUITAR_TEX_PATH)
+			if FileAccess.file_exists(abs_p):
+				var img: Image = Image.load_from_file(abs_p)
+				if img != null and not img.is_empty():
+					guitar_tex = ImageTexture.create_from_image(img)
+		return guitar_tex
+
+	func activate(
+		origin: Vector2,
+		p_center_angle: float,
+		p_radius_px: float,
+		p_follow: Node2D,
+		seed_val: int
+	) -> void:
+		global_position = origin
+		center_angle = p_center_angle
+		# 无论瞄准左半场还是右半场，尽量从上方举起向下划过整整 180°，动作最具重量感与可读性
+		sweep_sign = -1.0 if cos(center_angle) < -0.05 else 1.0
+		start_angle = center_angle - sweep_sign * (PI * 0.5)
+		end_angle = center_angle + sweep_sign * (PI * 0.5)
+		sweep_radius = clampf(p_radius_px, 380.0, 660.0)
+		follow_target = p_follow
+		age = 0.0
+		_played_sweep_sfx = false
+		_played_stop_sfx = false
+		_ensure_guitar_texture()
+		sparks.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = seed_val
+		for i: int in range(18):
+			var frac: float = (float(i) + rng.randf_range(0.1, 0.9)) / 18.0
+			sparks.append({
+				"frac": clampf(frac, 0.04, 0.98),
+				"radius_ratio": rng.randf_range(0.42, 1.06),
+				"radial_spd": rng.randf_range(65.0, 210.0),
+				"tan_spd": rng.randf_range(40.0, 140.0),
+				"size": rng.randf_range(7.0, 15.0),
+				"spin": rng.randf_range(-9.0, 9.0),
+				"kind": i % 3,
+			})
+		queue_redraw()
+
+	func on_pool_released() -> void:
+		follow_target = null
+
+	func _process(delta: float) -> void:
+		if TimeManager.is_paused():
+			return
+		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
+		age += clampf(dt, 0.0, 0.05)
+		if follow_target != null and is_instance_valid(follow_target):
+			global_position = follow_target.global_position
+		if not _played_sweep_sfx and age >= RAISE_DUR:
+			_played_sweep_sfx = true
+			AudioManager.play_sfx(&"sfx_wpn_katana", 0.03, 2.0, 0.02)
+		if not _played_stop_sfx and age >= RAISE_DUR + SWEEP_DUR:
+			_played_stop_sfx = true
+			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.5, 0.02)
+			VFXManager.trigger_screen_shockwave(global_position, 0.034, 0.30, Color(1.65, 0.48, 1.05, 1.0))
+			VFXManager.add_camera_trauma(0.28)
+		if age >= TOTAL_DUR:
+			PoolManager.release_node(self)
+			return
+		queue_redraw()
+
+	func _compute_sweep_eased(sweep_t: float) -> float:
+		var t: float = clampf(sweep_t, 0.0, 1.0)
+		var smooth: float = t * t * (3.0 - 2.0 * t)
+		var fast_out: float = 1.0 - pow(1.0 - t, 3.0)
+		return lerpf(smooth, fast_out, 0.55)
+
+	func _draw_slash_ribbon(a0: float, a1: float, r_inner: float, r_outer: float, col_start: Color, col_end: Color, steps: int) -> void:
+		var segs: int = maxi(steps, 4)
+		for i: int in range(segs):
+			var f0: float = float(i) / float(segs)
+			var f1: float = float(i + 1) / float(segs)
+			var ang0: float = lerpf(a0, a1, f0)
+			var ang1: float = lerpf(a0, a1, f1)
+			var d0: Vector2 = Vector2.from_angle(ang0)
+			var d1: Vector2 = Vector2.from_angle(ang1)
+			var c: Color = col_start.lerp(col_end, (f0 + f1) * 0.5)
+			if c.a <= 0.005:
+				continue
+			var quad: PackedVector2Array = PackedVector2Array([
+				d0 * r_inner,
+				d0 * r_outer,
+				d1 * r_outer,
+				d1 * r_inner,
+			])
+			draw_colored_polygon(quad, c)
+
+	func _draw_guitar_instance(
+		pos_offset: Vector2,
+		ang: float,
+		guitar_len: float,
+		scale_x: float,
+		scale_y: float,
+		tint: Color
+	) -> void:
+		var tex: Texture2D = _ensure_guitar_texture()
+		if tex == null or tint.a <= 0.01:
+			return
+		var guitar_w: float = guitar_len * 0.50
+		# 旋转 ang - PI/2 使贴图竖直向下的琴身（+Y）精准指向当前横扫方向 ang；
+		# 握持轴心紧贴波奇手边（+2% 处），既让波奇可爱 Q 版正脸完全露在圆心，又让硕大黑金琴身横扫最外圈！
+		draw_set_transform(pos_offset, ang - PI * 0.5, Vector2(scale_x * sweep_sign, scale_y))
+		var dst_rect: Rect2 = Rect2(-guitar_w * 0.5, guitar_len * 0.02, guitar_w, guitar_len)
+		draw_texture_rect(tex, dst_rect, false, tint)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	func _draw() -> void:
+		var op: float = VFXManager.player_vfx_opacity
+		var guitar_len: float = clampf(sweep_radius * 0.90, 380.0, 428.0)
+		var fan_outer: float = sweep_radius * 1.00
+		var fan_inner: float = sweep_radius * 0.34
+		var arc_low: float = minf(start_angle, end_angle)
+		var arc_high: float = maxf(start_angle, end_angle)
+
+		if age < RAISE_DUR:
+			# === 阶段 1：高举巨型吉他蓄力 + 180° 樱粉金舞台预警弧 ===
+			var p: float = clampf(age / RAISE_DUR, 0.0, 1.0)
+			var ease_p: float = 1.0 - pow(1.0 - p, 2.6)
+			var cur_ang: float = start_angle - sweep_sign * 0.16 * (1.0 - ease_p)
+			var lift_off: Vector2 = Vector2(0.0, -22.0 * sin(p * PI * 0.5))
+			var pop_scale: float = lerpf(0.45, 1.08, ease_p) if p < 0.75 else lerpf(1.08, 1.0, (p - 0.75) / 0.25)
+
+			# 半圆 180° 舞台灯光预警底盘与边界标线
+			var tele_a: float = ease_p * 0.44 * op
+			_draw_slash_ribbon(
+				start_angle,
+				end_angle,
+				fan_inner * 0.35,
+				fan_outer * (0.65 + 0.35 * ease_p),
+				Color(1.0, 0.38, 0.74, 0.07 * ease_p * op),
+				Color(1.0, 0.56, 0.84, 0.15 * ease_p * op),
+				22
+			)
+			draw_arc(Vector2.ZERO, fan_outer * (0.72 + 0.28 * ease_p), arc_low, arc_high, 40, Color(1.75, 0.58, 1.24, tele_a * 1.35), 4.0, true)
+			draw_arc(Vector2.ZERO, fan_outer * 0.68, arc_low, arc_high, 32, Color(1.75, 1.42, 0.38, tele_a), 2.2, true)
+			draw_line(Vector2.ZERO, Vector2.from_angle(start_angle) * fan_outer, Color(1.85, 0.74, 1.38, tele_a * 1.35), 3.0, true)
+			draw_line(Vector2.ZERO, Vector2.from_angle(end_angle) * fan_outer, Color(1.78, 1.45, 0.42, tele_a * 1.1), 2.4, true)
+
+			# 高举吉他背后的樱粉金爆发星芒背光
+			var body_center: Vector2 = lift_off + Vector2.from_angle(cur_ang) * (guitar_len * 0.74)
+			var glint_r: float = lerpf(24.0, 96.0, ease_p)
+			draw_circle(body_center, glint_r * 0.64, Color(1.65, 0.46, 1.05, 0.20 * ease_p * op))
+			var g_d1: Vector2 = Vector2.from_angle(cur_ang)
+			var g_d2: Vector2 = Vector2(-g_d1.y, g_d1.x)
+			draw_line(body_center - g_d1 * glint_r, body_center + g_d1 * glint_r, Color(1.85, 1.62, 0.88, 0.78 * ease_p * op), 3.8, true)
+			draw_line(body_center - g_d2 * (glint_r * 0.72), body_center + g_d2 * (glint_r * 0.72), Color(1.85, 0.66, 1.32, 0.78 * ease_p * op), 3.0, true)
+
+			# 吉他发光底衬 + 本体清晰立绘
+			_draw_guitar_instance(lift_off, cur_ang, guitar_len, pop_scale * 1.06, pop_scale * 1.04, Color(1.75, 0.56, 1.18, 0.32 * ease_p * op))
+			_draw_guitar_instance(lift_off, cur_ang, guitar_len, pop_scale, pop_scale, Color(1.06, 1.04, 1.08, clampf(ease_p * 1.3, 0.0, 1.0)))
+			return
+
+		var is_sweeping: bool = age < (RAISE_DUR + SWEEP_DUR)
+		var cur_sweep_frac: float = 1.0
+		var cur_ang: float = end_angle
+		var fan_fade: float = 1.0
+		var guitar_alpha: float = 1.0
+		var stop_p: float = 0.0
+
+		var guitar_pos_off: Vector2 = Vector2.ZERO
+		if is_sweeping:
+			var sp: float = clampf((age - RAISE_DUR) / SWEEP_DUR, 0.0, 1.0)
+			cur_sweep_frac = _compute_sweep_eased(sp)
+			cur_ang = lerpf(start_angle, end_angle, cur_sweep_frac)
+			guitar_pos_off = Vector2(0.0, -22.0 * (1.0 - clampf(sp / 0.35, 0.0, 1.0)))
+			fan_fade = 1.0
+			guitar_alpha = 1.0
+		else:
+			# === 阶段 3：满 180° 猛然急停 + 过冲微震 + 定格展示 + 淡出 ===
+			stop_p = clampf((age - (RAISE_DUR + SWEEP_DUR)) / HOLD_DUR, 0.0, 1.0)
+			var recoil: float = sweep_sign * 0.11 * exp(-stop_p * 13.5) * cos(stop_p * 34.0)
+			cur_ang = end_angle + recoil
+			fan_fade = 1.0 - clampf((stop_p - 0.16) / 0.64, 0.0, 1.0)
+			guitar_alpha = 1.0 - clampf((stop_p - 0.64) / 0.36, 0.0, 1.0)
+
+		var swept_end: float = lerpf(start_angle, end_angle, cur_sweep_frac)
+		var swept_low: float = minf(start_angle, swept_end)
+		var swept_high: float = maxf(start_angle, swept_end)
+
+		# 1. 华丽 180° 电音摇滚多层次横扫光扇（克制 HDR 避免死白过曝，让 6 根琴弦与黑金吉他主体纤毫毕现）
+		if fan_fade > 0.02 and absf(swept_end - start_angle) > 0.03:
+			var fa: float = fan_fade * op
+			# 底层樱粉紫宽幅音浪
+			_draw_slash_ribbon(
+				start_angle,
+				swept_end,
+				fan_inner * 0.55,
+				fan_outer * 1.00,
+				Color(0.95, 0.18, 0.68, 0.05 * fa),
+				Color(1.42, 0.28, 0.78, 0.34 * fa),
+				28
+			)
+			# 中层黑金吉他镶边呼应暖金弧带
+			_draw_slash_ribbon(
+				start_angle,
+				swept_end,
+				fan_outer * 0.76,
+				fan_outer * 0.95,
+				Color(1.25, 0.76, 0.16, 0.03 * fa),
+				Color(1.58, 1.12, 0.28, 0.30 * fa),
+				28
+			)
+			# 刀锋最前沿收窄锐利樱白电音高光带（不糊白、保清敌弹）
+			var lead_start: float = lerpf(start_angle, swept_end, 0.62)
+			_draw_slash_ribbon(
+				lead_start,
+				swept_end,
+				fan_outer * 0.93,
+				fan_outer * 1.02,
+				Color(1.65, 0.86, 1.32, 0.06 * fa),
+				Color(1.78, 1.52, 1.72, 0.44 * fa),
+				16
+			)
+			# 6 根高能电吉他弦弧线（随扫过角度发光颤动）
+			for s_i: int in range(6):
+				var frac_r: float = lerpf(0.46, 0.96, float(s_i) / 5.0)
+				var vib: float = sin(age * 68.0 + float(s_i) * 1.35) * (3.6 if not is_sweeping else 2.0) * fan_fade
+				var str_r: float = fan_outer * frac_r + vib
+				var str_col: Color = Color(1.72, 1.48, 0.78, 0.72 * fa) if (s_i % 2 == 0) else Color(1.78, 0.56, 1.24, 0.68 * fa)
+				if s_i == 5:
+					str_col = Color(0.48, 1.62, 1.88, 0.76 * fa)
+				draw_arc(Vector2.ZERO, str_r, swept_low, swept_high, 40, str_col, 3.0 if s_i == 4 or s_i == 5 else 1.8, true)
+			# 最外缘锐利霓虹收边弧线
+			draw_arc(Vector2.ZERO, fan_outer * 1.01, swept_low, swept_high, 44, Color(1.88, 1.62, 1.80, 0.78 * fa), lerpf(5.2, 1.8, 1.0 - fan_fade), true)
+
+		# 2. 横扫沿途迸溅的波奇蓝黄小方块 + 樱粉电音音符火花
+		var sweep_elapsed: float = maxf(age - RAISE_DUR, 0.0)
+		for sp_item: Dictionary in sparks:
+			var trig_frac: float = float(sp_item["frac"])
+			if cur_sweep_frac < trig_frac:
+				continue
+			var spark_age: float = maxf(sweep_elapsed - trig_frac * SWEEP_DUR * 0.85, 0.0)
+			var spark_t: float = clampf(spark_age / 0.44, 0.0, 1.0)
+			if spark_t >= 1.0:
+				continue
+			var sf: float = (1.0 - spark_t * spark_t) * op
+			var base_a: float = lerpf(start_angle, end_angle, trig_frac)
+			var dir_r: Vector2 = Vector2.from_angle(base_a)
+			var dir_t: Vector2 = Vector2(-dir_r.y, dir_r.x) * sweep_sign
+			var base_r: float = fan_outer * float(sp_item["radius_ratio"])
+			var pt: Vector2 = dir_r * (base_r + float(sp_item["radial_spd"]) * spark_age) + dir_t * (float(sp_item["tan_spd"]) * spark_age)
+			var sz: float = float(sp_item["size"]) * (1.0 - spark_t * 0.55)
+			var kind: int = int(sp_item["kind"])
+			if kind == 0:
+				# 波奇标志天蓝发饰方块
+				var rot_s: float = float(sp_item["spin"]) * spark_age
+				draw_set_transform(pt, rot_s, Vector2.ONE)
+				draw_rect(Rect2(-sz * 0.55, -sz * 0.55, sz * 1.1, sz * 1.1), Color(0.42, 1.85, 2.45, 0.92 * sf), true)
+				draw_rect(Rect2(-sz * 0.55, -sz * 0.55, sz * 1.1, sz * 1.1), Color(0.06, 0.05, 0.10, 0.86 * sf), false, 2.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			elif kind == 1:
+				# 波奇标志暖黄发饰方块
+				var rot_s2: float = float(sp_item["spin"]) * spark_age
+				draw_set_transform(pt, rot_s2, Vector2.ONE)
+				draw_rect(Rect2(-sz * 0.55, -sz * 0.55, sz * 1.1, sz * 1.1), Color(2.45, 2.02, 0.42, 0.92 * sf), true)
+				draw_rect(Rect2(-sz * 0.55, -sz * 0.55, sz * 1.1, sz * 1.1), Color(0.06, 0.05, 0.10, 0.86 * sf), false, 2.0)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				# 樱粉八分音符火花（实心符头 + 符干 + 符尾）
+				var ncol: Color = Color(2.45, 0.72, 1.56, 0.94 * sf)
+				draw_circle(pt, sz * 0.46, ncol)
+				draw_line(pt + Vector2(sz * 0.36, 0.0), pt + Vector2(sz * 0.36, -sz * 1.45), ncol, 2.6, true)
+				draw_line(pt + Vector2(sz * 0.36, -sz * 1.45), pt + Vector2(sz * 1.05, -sz * 1.05), ncol, 2.6, true)
+
+		# 3. 急停瞬间强力音爆冲击波（在满 180° 刹停处猛烈绽放，强化“最后停下”的斩击定格感）
+		if not is_sweeping and stop_p < 0.46:
+			var imp_t: float = clampf(stop_p / 0.46, 0.0, 1.0)
+			var imp_e: float = 1.0 - pow(1.0 - imp_t, 2.6)
+			var imp_fade: float = (1.0 - imp_t * imp_t) * op
+			var end_dir: Vector2 = Vector2.from_angle(end_angle)
+			var slam_pt: Vector2 = end_dir * (guitar_len * 0.74)
+			draw_line(Vector2.ZERO, end_dir * (fan_outer * 1.02), Color(1.85, 1.56, 0.84, 0.84 * imp_fade), lerpf(8.5, 1.8, imp_e), true)
+			draw_arc(slam_pt, lerpf(26.0, 168.0, imp_e), 0.0, TAU, 36, Color(1.85, 0.56, 1.24, 0.80 * imp_fade), lerpf(7.2, 1.6, imp_e), true)
+			draw_arc(slam_pt, lerpf(16.0, 118.0, imp_e), 0.0, TAU, 28, Color(1.85, 1.52, 0.44, 0.84 * imp_fade), lerpf(4.4, 1.1, imp_e), true)
+			draw_circle(slam_pt, lerpf(32.0, 6.0, imp_e), Color(1.92, 1.86, 1.94, 0.44 * imp_fade))
+
+		# 4. 横扫高速残影（仅在挥动及刚刹停瞬间拖出 3 层樱粉/金蓝幻影吉他）
+		if is_sweeping or stop_p < 0.14:
+			var ghost_fade: float = 1.0 if is_sweeping else (1.0 - stop_p / 0.14)
+			for g_i: int in range(3, 0, -1):
+				var lag_rad: float = sweep_sign * float(g_i) * 0.16
+				var g_ang: float = cur_ang - lag_rad
+				# 不越过起始角度
+				if (sweep_sign > 0.0 and g_ang < start_angle) or (sweep_sign < 0.0 and g_ang > start_angle):
+					continue
+				var g_col: Color = Color(2.35, 0.58, 1.38, (0.44 - float(g_i) * 0.10) * ghost_fade * op)
+				if g_i == 1:
+					g_col = Color(2.45, 1.92, 0.62, 0.42 * ghost_fade * op)
+				_draw_guitar_instance(Vector2.ZERO, g_ang, guitar_len, 1.04, 1.0, g_col)
+
+		# 5. 巨型黑金 Les Paul 吉他主体（略带挥动拉伸 + 清晰霓虹轮廓发光 + 刹停定格展示）
+		if guitar_alpha > 0.01:
+			var stretch_x: float = 1.10 if is_sweeping else 1.0
+			var stretch_y: float = 1.04 if is_sweeping else 1.0
+			# 轻微樱粉金外背光，确保黑金琴身在深紫/深蓝/暗红三张地图上都熠熠生辉、一眼聚焦！
+			_draw_guitar_instance(
+				guitar_pos_off,
+				cur_ang,
+				guitar_len,
+				stretch_x * 1.08,
+				stretch_y * 1.04,
+				Color(2.35, 0.78, 1.56, 0.34 * guitar_alpha * op)
+			)
+			_draw_guitar_instance(
+				guitar_pos_off,
+				cur_ang,
+				guitar_len,
+				stretch_x,
+				stretch_y,
+				Color(1.06, 1.04, 1.06, guitar_alpha)
+			)
+
 ## 星野专属奥义《临战铁壁·午睡禁区》粉青阿拜多斯几何光环与六边形战术护盾冲击波池节点。
 class _LotusDomainNode extends Node2D:
 	var age: float = 0.0
@@ -1512,6 +1865,21 @@ func spawn_ultimate_lightning_storm(
 	trigger_screen_flash(0.24, 0.12, Color(0.74, 0.96, 1.0, 1.0))
 	return node
 
+## 从对象池生成波奇专属奥义《孤独摇滚·黑金巨型吉他 180° 横扫》（举起 → 极速 180° 横扫 → 急停定格）。
+func spawn_ultimate_guitar_sweep(
+	origin: Vector2,
+	center_angle: float,
+	radius_px: float = 460.0,
+	follow_target: Node2D = null
+) -> Node:
+	_ensure_pools_registered()
+	var node: Node = PoolManager.acquire(_KEY_ULT_GUITAR_SWEEP)
+	if node is _BocchiGuitarSweepNode:
+		(node as _BocchiGuitarSweepNode).activate(origin, center_angle, radius_px, follow_target, _spread_rng.randi())
+	trigger_chromatic_pulse(0.014, 0.18)
+	trigger_screen_flash(0.14, 0.09, Color(1.0, 0.86, 0.94, 1.0))
+	return node
+
 ## 从对象池生成星野专属奥义《临战铁壁·午睡禁区》阿拜多斯光环护盾冲击波。
 func spawn_ultimate_lotus_domain(origin: Vector2, radius_px: float = 720.0) -> Node:
 	_ensure_pools_registered()
@@ -1599,6 +1967,7 @@ func reset() -> void:
 		_KEY_LEVEL_UP_PILLAR,
 		_KEY_ULT_STORM,
 		_KEY_ULT_LIGHTNING,
+		_KEY_ULT_GUITAR_SWEEP,
 		_KEY_ULT_LOTUS,
 		_KEY_ULT_TIGER,
 	]:
@@ -1686,6 +2055,13 @@ func _ensure_pools_registered() -> void:
 		_KEY_ULT_LIGHTNING,
 		func() -> Node: return _LightningStormNode.new(),
 		_MAX_ULT_LIGHTNINGS,
+		1,
+		true
+	)
+	PoolManager.register_factory_pool(
+		_KEY_ULT_GUITAR_SWEEP,
+		func() -> Node: return _BocchiGuitarSweepNode.new(),
+		_MAX_ULT_GUITAR_SWEEPS,
 		1,
 		true
 	)

@@ -26,6 +26,7 @@ func _ready() -> void:
 	SaveManager.reset_save(true)
 
 	await _run_case("Four_Character_Unique_Ultimates_And_SingleCap_Exempt", _test_four_character_ultimates)
+	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
 	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
@@ -196,6 +197,92 @@ func _test_four_character_ultimates() -> String:
 			return "角色 %s 大招对 Boss 伤害超出 9%% 上限保护 (ratio=%.3f)" % [String(want_ult_id), boss_loss_ratio]
 		if not specific_err.is_empty():
 			return specific_err
+	return ""
+
+func _test_bocchi_guitar_sweep_180_targeting() -> String:
+	# 1. 校验波奇大吉他立绘资产存在、透明四角合规、体积 < 350 KB 且已接入预热缓存
+	var guitar_res_path: String = "res://assets/art/vfx_ult_bocchi_guitar.png"
+	var guitar_abs_path: String = ProjectSettings.globalize_path(guitar_res_path)
+	if not FileAccess.file_exists(guitar_abs_path):
+		return "缺少波奇大吉他立绘文件: %s" % guitar_res_path
+	var f_check: FileAccess = FileAccess.open(guitar_abs_path, FileAccess.READ)
+	var file_bytes: int = f_check.get_length() if f_check != null else 0
+	if f_check != null:
+		f_check.close()
+	if file_bytes <= 0 or file_bytes >= 350 * 1024:
+		return "波奇大吉他立绘体积超出限制 (<350KB): %d bytes" % file_bytes
+	var g_img: Image = Image.load_from_file(guitar_abs_path)
+	if g_img == null or g_img.is_empty():
+		return "波奇大吉他 PNG 解码失败"
+	var gw: int = g_img.get_width()
+	var gh: int = g_img.get_height()
+	var corner_a: float = maxf(
+		maxf(g_img.get_pixel(0, 0).a, g_img.get_pixel(gw - 1, 0).a),
+		maxf(g_img.get_pixel(0, gh - 1).a, g_img.get_pixel(gw - 1, gh - 1).a)
+	)
+	if corner_a > 0.01:
+		return "波奇大吉他立绘四角不透明 (max_corner_a=%.3f)" % corner_a
+
+	# 2. 校验 180° 最密集半圆自动锁定：左侧放 5 只高血怪，右侧放 1 只高血怪
+	RunConfig.selected_character = RunConfig.CharacterId.JUAN_AQIANG
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var prewarm_guitar: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(guitar_res_path)
+	var left_enemies: Array[EnemyBase] = []
+	var left_offsets: Array[Vector2] = [
+		Vector2(-240.0, -150.0),
+		Vector2(-320.0, -60.0),
+		Vector2(-280.0, 0.0),
+		Vector2(-310.0, 80.0),
+		Vector2(-230.0, 160.0),
+	]
+	for off: Vector2 in left_offsets:
+		var e_l: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e_l.global_position = player.global_position + off
+		enemies_box.add_child(e_l)
+		e_l.max_hp = 50000.0
+		e_l.current_hp = 50000.0
+		left_enemies.append(e_l)
+
+	var right_enemy: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	right_enemy.global_position = player.global_position + Vector2(260.0, 0.0)
+	enemies_box.add_child(right_enemy)
+	right_enemy.max_hp = 50000.0
+	right_enemy.current_hp = 50000.0
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var chosen_ang: float = ult.get_last_guitar_sweep_angle()
+	var sweep_hits: int = ult.get_last_guitar_sweep_hits()
+	var ang_err_to_left: float = absf(angle_difference(chosen_ang, PI))
+	var left_damaged: int = 0
+	for e_l: EnemyBase in left_enemies:
+		if e_l.current_hp < e_l.max_hp:
+			left_damaged += 1
+	var right_untouched: bool = is_equal_approx(right_enemy.current_hp, right_enemy.max_hp)
+	var active_sweep_nodes: int = PoolManager.get_active_count(&"ult_guitar_sweep")
+	VFXManager.reset()
+	var after_reset_sweep_nodes: int = PoolManager.get_active_count(&"ult_guitar_sweep")
+	await _dispose_node(arena)
+
+	if prewarm_guitar == null:
+		return "波奇大吉他立绘未进入竞技场预热缓存"
+	if not cast_ok or ang_err_to_left > 0.45:
+		return "波奇大招未自动锁定敌人最多的左半场 180° (cast=%s, angle=%.3f, err_to_PI=%.3f)" % [str(cast_ok), chosen_ang, ang_err_to_left]
+	if sweep_hits != 5 or left_damaged != 5 or not right_untouched:
+		return "波奇 180° 横扫命中范围不精确 (hits=%d, left_damaged=%d/5, right_untouched=%s)" % [sweep_hits, left_damaged, str(right_untouched)]
+	if active_sweep_nodes < 1 or after_reset_sweep_nodes != 0:
+		return "波奇吉他横扫特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_sweep_nodes, after_reset_sweep_nodes]
 	return ""
 
 func _test_weapon_pure_pity_and_sustain() -> String:

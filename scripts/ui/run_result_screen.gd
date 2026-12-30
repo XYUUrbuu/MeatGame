@@ -459,7 +459,7 @@ func _resolve_source_display_name(sid: StringName) -> String:
 		&"ULT_LIN_JIABAN":
 			return "觉醒奥义·虫之呼吸·蝶舞斩"
 		&"ULT_JUAN_AQIANG":
-			return "觉醒奥义·社恐过载·粉红电音风暴"
+			return "觉醒奥义·巨型吉他180°横扫"
 		&"ULT_CYBER_MONK":
 			return "觉醒奥义·临战铁壁·午睡禁区"
 		&"ULT_JU_FUFU":
