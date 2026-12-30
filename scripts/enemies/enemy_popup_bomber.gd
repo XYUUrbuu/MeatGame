@@ -6,7 +6,7 @@ const ART_PATH_POPUP: String = "res://assets/art/spr_enemy_popup_bomber.png"
 const ARM_TRIGGER_RANGE_PX: float = 105.0
 const ARM_DURATION_SEC: float = 0.75
 const BLAST_RADIUS_PX: float = 112.0
-const BLAST_DAMAGE: float = 32.0
+const BLAST_DAMAGE: float = 22.0
 
 enum BehaviorState {
 	CHASE = 0,
