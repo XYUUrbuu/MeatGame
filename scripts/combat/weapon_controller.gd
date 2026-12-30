@@ -1084,7 +1084,9 @@ func _cast_keycap_smg(
 	_smg_burst_count += 1
 	# R02 高压电弧线圈 + W02 Lv.5 隐藏武器共鸣「电弧超载」：每第 5 轮额外射出 1 发穿透高压电弧键帽
 	var r02_overdrive: bool = slot.level >= maxi(data.max_level, 5) and _has_relic_stack(&"R02") and (_smg_burst_count % 5 == 0)
-	var shot_count: int = 1 + bonus_projectile_count + (1 if r02_overdrive else 0)
+	var level_extra_shot: int = (2 if slot.level >= 4 else (1 if slot.level >= 2 else 0))
+	var base_pierce: int = (2 if slot.level >= 4 else (1 if slot.level >= 2 else 0))
+	var shot_count: int = 1 + bonus_projectile_count + level_extra_shot + (1 if r02_overdrive else 0)
 	var spread: float = 0.0 if forced_crit_roll >= 0.0 else _rng.randf_range(-_SMG_SPREAD_RAD, _SMG_SPREAD_RAD)
 	var base_dir: Vector2 = aim_dir.rotated(spread)
 	var bullet_radius: float = _SMG_BULLET_RADIUS * bonus_projectile_size_multiplier * (1.28 if r02_overdrive else 1.0)
@@ -1112,7 +1114,7 @@ func _cast_keycap_smg(
 			_SMG_BULLET_SPEED * (1.18 if r02_overdrive else 1.0),
 			data.range_px * (1.15 if r02_overdrive else 1.0),
 			bullet_radius,
-			2 if r02_overdrive else 0,
+			(base_pierce + 2) if r02_overdrive else base_pierce,
 			_SMG_KNOCKBACK,
 			color,
 			ctx,
