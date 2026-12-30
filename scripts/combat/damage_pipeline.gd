@@ -99,6 +99,7 @@ var _target_effect_hits: Dictionary = {}
 var _pending_overflow_by_target: Dictionary = {}
 var _frame_trigger_count: int = 0
 var _frame_cap_warned: bool = false
+var _last_cap_log_ms: int = -1
 var _last_physics_frame: int = -1
 var _clock_sec: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -327,11 +328,14 @@ func try_create_derived_context(
 		dispatch.merged_overflow_damage = merged_damage
 		if not _frame_cap_warned:
 			_frame_cap_warned = true
-			Log.info(
-				_LOG_MODULE,
-				"每帧全局派生触发达到上限 %d，后续请求跳过 VFX 并按 %.0f%% 合并结算。"
-				% [MAX_TRIGGERS_PER_FRAME, OVERFLOW_DAMAGE_RATIO * 100.0]
-			)
+			var now_ms: int = Time.get_ticks_msec()
+			if _last_cap_log_ms < 0 or (now_ms - _last_cap_log_ms) >= 30000:
+				_last_cap_log_ms = now_ms
+				Log.info(
+					_LOG_MODULE,
+					"每帧全局派生触发达到上限 %d，后续请求跳过 VFX 并按 %.0f%% 合并结算。"
+					% [MAX_TRIGGERS_PER_FRAME, OVERFLOW_DAMAGE_RATIO * 100.0]
+				)
 		return dispatch
 
 	# 所有安全规则通过，提交本条派生的状态额度
