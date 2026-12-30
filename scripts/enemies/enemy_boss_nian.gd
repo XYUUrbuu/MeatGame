@@ -14,50 +14,54 @@ const ART_PATH_BOSS_NIAN: String = "res://assets/art/spr_enemy_boss_nian.png"
 const ART_PATH_POISON_GAS: String = "res://assets/art/vfx_boss_maodie_poison_gas.png"
 
 const PHASE2_HP_RATIO: float = 0.50
-const INITIAL_ATTACK_DELAY_SEC: float = 1.15
-const POISON_COOLDOWN_P1: float = 3.20
-const POISON_COOLDOWN_P2: float = 2.30
-const POISON_WINDUP_P1_SEC: float = 0.55
-const POISON_WINDUP_P2_SEC: float = 0.42
-const POISON_EXHALE_SEC: float = 0.48
-const EXHALE_PLUME_SEC: float = 0.42
+const INITIAL_ATTACK_DELAY_SEC: float = 1.05
+const POISON_COOLDOWN_P1: float = 2.35
+const POISON_COOLDOWN_P2: float = 1.65
+const POISON_WINDUP_P1_SEC: float = 0.52
+const POISON_WINDUP_P2_SEC: float = 0.40
+const POISON_EXHALE_SEC: float = 0.44
+const EXHALE_PLUME_SEC: float = 0.40
 
 ## 尖牙哈气 A2 立绘（512×512，渲染宽度 184px，offset.y=-14）张大嘴部中心相对本体的偏移坐标。
 const MOUTH_OFFSET_X: float = 4.0
 const MOUTH_OFFSET_Y: float = 22.0
 
-## 紫色追踪毒气云动力学与体积参数（巨型体积 + 永不消失 + 可靠走位拉扯）。
+## 紫色追踪毒气云动力学与体积参数（巨型体积 + 永不消失 + 智能包夹追踪，压迫感对标三关终局 Boss）。
 const CLOUD_LAUNCH_SCALE: float = 0.42
-const CLOUD_LAUNCH_SPEED_PX: float = 340.0
-const CLOUD_BLOOM_SEC: float = 0.34
+const CLOUD_LAUNCH_SPEED_P1_PX: float = 540.0
+const CLOUD_LAUNCH_SPEED_P2_PX: float = 620.0
+const CLOUD_BLOOM_SEC: float = 0.30
 const CLOUD_VISUAL_DIAMETER_P1_PX: float = 256.0
 const CLOUD_VISUAL_DIAMETER_P2_PX: float = 286.0
 const CLOUD_HIT_RADIUS_P1_PX: float = 88.0
 const CLOUD_HIT_RADIUS_P2_PX: float = 98.0
-const CLOUD_HOMING_SPEED_P1_PX: float = 118.0
-const CLOUD_HOMING_SPEED_P2_PX: float = 138.0
-const CLOUD_STEER_ACCEL_PX: float = 360.0
+const CLOUD_HOMING_SPEED_P1_PX: float = 162.0
+const CLOUD_HOMING_SPEED_P2_PX: float = 192.0
+const CLOUD_STEER_ACCEL_PX: float = 460.0
 const CLOUD_ARENA_LIMIT_PX: float = 1280.0
 const CLOUD_REPULSION_DIST_PX: float = 188.0
-const CLOUD_REPULSION_STRENGTH_PX: float = 205.0
+const CLOUD_REPULSION_STRENGTH_PX: float = 210.0
+const CLOUD_BOSS_CLEARANCE_PX: float = 115.0
+const CLOUD_LEAD_TIME_SEC: float = 0.44
+const CLOUD_FLANK_ANGLE_RAD: float = 0.48
 const MAX_POISON_CLOUDS_P1: int = 6
 const MAX_POISON_CLOUDS_P2: int = 8
 const CLOUD_SURGE_DURATION_SEC: float = 1.80
-const CLOUD_SURGE_SPEED_MULT: float = 1.45
+const CLOUD_SURGE_SPEED_MULT: float = 1.46
 const CLOUD_SURGE_SCALE_MULT: float = 1.12
 const CLOUD_TRAIL_MAX_POINTS: int = 3
 const CLOUD_TRAIL_SAMPLE_SEC: float = 0.11
 
 ## 满上限过载哈气时的短程喷吐毒息参数（不计入永久毒雾上限，持续 0.55s）。
 const BREATH_PUFF_DURATION_SEC: float = 0.55
-const BREATH_PUFF_SPEED_PX: float = 420.0
+const BREATH_PUFF_SPEED_PX: float = 520.0
 const BREATH_PUFF_VISUAL_DIAMETER_PX: float = 196.0
 const BREATH_PUFF_HIT_RADIUS_PX: float = 74.0
 
-## 毒气持续伤害（跨全部毒雾共享 0.45s 命中冷却，杜绝单帧多团叠伤瞬秒）。
-const POISON_DAMAGE_P1: float = 14.0
-const POISON_DAMAGE_P2: float = 18.0
-const POISON_HIT_COOLDOWN_SEC: float = 0.45
+## 毒气持续伤害（跨全部毒雾共享 0.42s 命中冷却，杜绝单帧多团叠伤瞬秒；冲刺穿过毒雾可触发 Boss 级擦弹 +12 奥义）。
+const POISON_DAMAGE_P1: float = 18.0
+const POISON_DAMAGE_P2: float = 24.0
+const POISON_HIT_COOLDOWN_SEC: float = 0.42
 
 ## 兼容旧版擦弹测试的菊花烟花弹环参数（仅通过 fire_firework_salvo() 公开辅助接口调用）。
 const ROCKET_BURST_BULLETS_P1: int = 10
@@ -90,6 +94,8 @@ class _PoisonGasCloud extends RefCounted:
 	var phase_seed: float = 0.0
 	var trail_tick: float = 0.0
 	var trail: Array[Vector2] = []
+	var flank_role: int = 0   # 0=预判截击, +1=左翼包夹, -1=右翼包夹
+	var graze_id: int = 0
 
 	func get_surge_scale() -> float:
 		if empowered_timer <= 0.0:
@@ -131,13 +137,16 @@ var _poison_clouds: Array[_PoisonGasCloud] = []
 var _breath_puffs: Array[_BreathPuff] = []
 var _poison_layer: Node2D = null
 var _mouth_vfx_layer: Node2D = null
+var _poison_graze_proxy: HazardBase = null
+var _prev_target_pos: Vector2 = Vector2.INF
+var _target_vel_est: Vector2 = Vector2.ZERO
 var _pulse_phase: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _init() -> void:
 	max_hp = 21500.0
-	move_speed = 96.0
-	contact_damage = 44.0
+	move_speed = 102.0
+	contact_damage = 30.0
 	hit_radius_px = 56.0
 	separation_radius_px = 118.0
 	separation_strength = 42.0
@@ -160,6 +169,7 @@ func _ready() -> void:
 		_flash_material.set_shader_parameter(&"outline_width", 3.2)
 	_set_attack_pose(false)
 	_ensure_vfx_layers()
+	_ensure_poison_graze_proxy()
 	_ensure_boss_badge()
 	if not stagger_broken.is_connected(_on_stagger_broken):
 		stagger_broken.connect(_on_stagger_broken)
@@ -178,7 +188,36 @@ func _on_stagger_broken(_duration_sec: float) -> void:
 		var base_cd: float = POISON_COOLDOWN_P2 if phase >= 2 else POISON_COOLDOWN_P1
 		_ability_timer = maxf(base_cd * 0.65 * ability_cooldown_multiplier, 0.85)
 	_exhale_plume_timer = 0.0
+	# 破防瞬间气浪驱散贴身毒雾，为近战流让出干净的 4 秒破防爆发窗口
+	for c: _PoisonGasCloud in _poison_clouds:
+		var away: Vector2 = c.pos - global_position
+		var d: float = away.length()
+		if d < 280.0:
+			var push_dir: Vector2 = (away / d) if d > 1.0 else Vector2.from_angle(c.phase_seed)
+			c.pos = (c.pos + push_dir * (280.0 - d + 40.0)).clamp(
+				Vector2(-CLOUD_ARENA_LIMIT_PX, -CLOUD_ARENA_LIMIT_PX),
+				Vector2(CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+			)
+			c.vel = push_dir * 160.0
 	_queue_all_visual_redraws()
+
+func _ensure_poison_graze_proxy() -> void:
+	if _poison_graze_proxy != null and is_instance_valid(_poison_graze_proxy):
+		return
+	_poison_graze_proxy = HazardBase.new()
+	_poison_graze_proxy.name = "PoisonGrazeProxy"
+	add_child(_poison_graze_proxy)
+	_poison_graze_proxy.visible = false
+	_poison_graze_proxy.monitorable = false
+	_poison_graze_proxy.monitoring = false
+	_poison_graze_proxy.collision_layer = 0
+	_poison_graze_proxy.collision_mask = 0
+	_poison_graze_proxy.is_boss = true
+	_poison_graze_proxy.is_contact_hazard = false
+	_poison_graze_proxy.damage = 0.0
+	_poison_graze_proxy.source_id = &"boss_nian_poison"
+	if _poison_graze_proxy.is_in_group(HazardBase.HAZARD_GROUP):
+		_poison_graze_proxy.remove_from_group(HazardBase.HAZARD_GROUP)
 
 func _ensure_vfx_layers() -> void:
 	if _poison_layer == null:
@@ -301,12 +340,14 @@ func on_pool_released() -> void:
 
 func _reset_subclass_for_pool() -> void:
 	phase = 1
-	move_speed = 96.0
+	move_speed = 102.0
 	state = BehaviorState.CHASE
 	_ability_timer = INITIAL_ATTACK_DELAY_SEC
 	_state_timer = 0.0
 	_windup_duration = POISON_WINDUP_P1_SEC
 	_exhale_dir = Vector2.RIGHT
+	_prev_target_pos = Vector2.INF
+	_target_vel_est = Vector2.ZERO
 	_pulse_phase = 0.0
 	_clear_poison_clouds()
 	_set_attack_pose(false)
@@ -320,7 +361,7 @@ func _clear_poison_clouds() -> void:
 
 func _enter_phase_2() -> void:
 	phase = 2
-	move_speed = 112.0
+	move_speed = 120.0
 	if _flash_material != null:
 		_flash_material.set_shader_parameter(&"outline_color", Color(2.15, 0.42, 2.35, 1.0))
 		_flash_material.set_shader_parameter(&"outline_width", 4.2)
@@ -482,8 +523,9 @@ func _execute_poison_exhale() -> void:
 
 func _spawn_poison_cloud(mouth_pos: Vector2, launch_dir: Vector2) -> void:
 	var cloud: _PoisonGasCloud = _PoisonGasCloud.new()
+	var launch_spd: float = CLOUD_LAUNCH_SPEED_P2_PX if phase >= 2 else CLOUD_LAUNCH_SPEED_P1_PX
 	cloud.pos = mouth_pos
-	cloud.vel = launch_dir * CLOUD_LAUNCH_SPEED_PX
+	cloud.vel = launch_dir * launch_spd
 	cloud.visual_diameter = CLOUD_VISUAL_DIAMETER_P2_PX if phase >= 2 else CLOUD_VISUAL_DIAMETER_P1_PX
 	cloud.base_hit_radius = CLOUD_HIT_RADIUS_P2_PX if phase >= 2 else CLOUD_HIT_RADIUS_P1_PX
 	cloud.bloom_elapsed = 0.0
@@ -491,14 +533,23 @@ func _spawn_poison_cloud(mouth_pos: Vector2, launch_dir: Vector2) -> void:
 	cloud.age = 0.0
 	cloud.empowered_timer = 0.0
 	cloud.rotation = _rng.randf_range(0.0, TAU)
-	var spin_dir: float = 1.0 if ((_poison_clouds.size() & 1) == 0) else -1.0
+	var idx: int = _poison_clouds.size()
+	var spin_dir: float = 1.0 if ((idx & 1) == 0) else -1.0
 	cloud.rot_speed = spin_dir * _rng.randf_range(0.30, 0.44)
 	cloud.phase_seed = _rng.randf_range(0.0, TAU)
+	var roles: Array[int] = [0, 1, -1]
+	cloud.flank_role = roles[idx % roles.size()]
+	_ensure_poison_graze_proxy()
+	if _poison_graze_proxy != null:
+		cloud.graze_id = _poison_graze_proxy.reassign_hazard_id()
 	_poison_clouds.append(cloud)
 
 func _trigger_cloud_surge() -> void:
+	_ensure_poison_graze_proxy()
 	for c: _PoisonGasCloud in _poison_clouds:
 		c.empowered_timer = maxf(c.empowered_timer, CLOUD_SURGE_DURATION_SEC)
+		if _poison_graze_proxy != null:
+			c.graze_id = _poison_graze_proxy.reassign_hazard_id()
 
 func _spawn_breath_puff(mouth_pos: Vector2, launch_dir: Vector2) -> void:
 	var puff: _BreathPuff = _BreathPuff.new()
@@ -523,6 +574,13 @@ func _tick_poison_clouds(dt: float) -> void:
 	var cloud_count: int = _poison_clouds.size()
 	var has_target: bool = _target != null and is_instance_valid(_target)
 	var target_pos: Vector2 = _target.global_position if has_target else global_position
+	if has_target and dt > 0.0001:
+		if _prev_target_pos.is_finite():
+			var raw_v: Vector2 = (target_pos - _prev_target_pos) / dt
+			_target_vel_est = _target_vel_est.lerp(raw_v.limit_length(420.0), clampf(dt * 8.0, 0.0, 1.0))
+		_prev_target_pos = target_pos
+	else:
+		_target_vel_est = Vector2.ZERO
 	var base_homing_spd: float = CLOUD_HOMING_SPEED_P2_PX if phase >= 2 else CLOUD_HOMING_SPEED_P1_PX
 	var repulse_dist_sq: float = CLOUD_REPULSION_DIST_PX * CLOUD_REPULSION_DIST_PX
 
@@ -563,15 +621,34 @@ func _tick_poison_clouds(dt: float) -> void:
 		if repulse.length_squared() > 1.96:
 			repulse = repulse.normalized() * 1.4
 
-		# 3. 持续追踪速度融合（初段喷射冲量平滑过渡至全向追踪）
+		# 2b. 成熟毒雾轻度避开 Boss 本体中心，防止常驻盖住 Boss 导致近战完全无法贴身输出
+		if c.age > 0.90:
+			var from_boss: Vector2 = c.pos - global_position
+			var db: float = from_boss.length()
+			if db > 0.01 and db < CLOUD_BOSS_CLEARANCE_PX:
+				repulse += (from_boss / db) * ((CLOUD_BOSS_CLEARANCE_PX - db) / CLOUD_BOSS_CLEARANCE_PX) * 0.85
+
+		# 3. 智能包夹与预判追踪融合（0=预判截击，±1=左右翼包夹，近身 <200px 收拢直扑，杜绝直线排队跟在屁股后）
 		var eff_speed: float = base_homing_spd * (CLOUD_SURGE_SPEED_MULT if c.empowered_timer > 0.0 else 1.0)
 		var homing_dir: Vector2 = Vector2.ZERO
 		if has_target:
 			var to_p: Vector2 = target_pos - c.pos
-			if to_p.length_squared() > 4.0:
-				homing_dir = to_p.normalized()
+			var dist_p: float = to_p.length()
+			if dist_p > 4.0:
+				if c.flank_role == 0 and dist_p > 170.0 and _target_vel_est.length_squared() > 400.0:
+					var lead_pt: Vector2 = (target_pos + _target_vel_est * CLOUD_LEAD_TIME_SEC).clamp(
+						Vector2(-CLOUD_ARENA_LIMIT_PX, -CLOUD_ARENA_LIMIT_PX),
+						Vector2(CLOUD_ARENA_LIMIT_PX, CLOUD_ARENA_LIMIT_PX)
+					)
+					var to_lead: Vector2 = lead_pt - c.pos
+					homing_dir = to_lead.normalized() if to_lead.length_squared() > 4.0 else (to_p / dist_p)
+				elif c.flank_role != 0 and dist_p > 205.0:
+					var flank_blend: float = clampf((dist_p - 205.0) / 180.0, 0.0, 1.0)
+					homing_dir = (to_p / dist_p).rotated(float(c.flank_role) * CLOUD_FLANK_ANGLE_RAD * flank_blend)
+				else:
+					homing_dir = to_p / dist_p
 		var desired_vel: Vector2 = homing_dir * eff_speed + repulse * CLOUD_REPULSION_STRENGTH_PX
-		desired_vel = desired_vel.limit_length(eff_speed * 1.38)
+		desired_vel = desired_vel.limit_length(eff_speed * 1.40)
 
 		var bloom_u: float = clampf(c.bloom_elapsed / CLOUD_BLOOM_SEC, 0.0, 1.0)
 		var steer_accel: float = CLOUD_STEER_ACCEL_PX * lerpf(0.25, 1.0, bloom_u)
@@ -589,8 +666,30 @@ func _tick_poison_clouds(dt: float) -> void:
 				if c.trail.size() > CLOUD_TRAIL_MAX_POINTS:
 					c.trail.remove_at(0)
 
-	# 5. 公平持续毒伤判定（跨全部毒气共享 0.45s 冷却，并严格遵守主角冲刺/受击无敌帧）
+	# 5. 冲刺穿毒极限擦弹（+12 奥义 / +40% 暴击专注 / 0.15s 慢动作）+ 公平持续毒伤判定
+	_check_poison_cloud_graze()
 	_apply_poison_damage_check()
+
+func _check_poison_cloud_graze() -> void:
+	if _poison_graze_proxy == null or not is_instance_valid(_poison_graze_proxy):
+		return
+	if not (_target is PlayerController) or not is_instance_valid(_target):
+		return
+	var player: PlayerController = _target as PlayerController
+	if player.is_dead or not player.is_in_dash_iframes() or player.graze_system.has_grazed_this_dash:
+		return
+	var p_pos: Vector2 = player.global_position
+	var ring_pad: float = GrazeSystem.GRAZE_RING_RADIUS_PX
+	for c: _PoisonGasCloud in _poison_clouds:
+		if c.graze_id <= 0:
+			continue
+		var graze_r: float = c.get_effective_radius() + ring_pad
+		if p_pos.distance_squared_to(c.pos) <= graze_r * graze_r:
+			_poison_graze_proxy.hazard_id = c.graze_id
+			_poison_graze_proxy.global_position = c.pos
+			var gres: GrazeSystem.GrazeResult = player.evaluate_graze_hazard(_poison_graze_proxy)
+			if gres.outcome == GrazeSystem.GrazeOutcome.SUCCESS:
+				return
 
 func _tick_breath_puffs(dt: float) -> void:
 	if _breath_puffs.is_empty():

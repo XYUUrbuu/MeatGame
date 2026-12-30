@@ -31,18 +31,25 @@ const CHARGE_REDIRECT_LOCK_RATIO_P2: float = 0.52
 const CHARGE_TRACK_TURN_SPEED_P1: float = 5.4
 const CHARGE_TRACK_TURN_SPEED_P2: float = 6.4
 
-const CHARGE_TARGET_DIST_P1_PX: float = 880.0
-const CHARGE_TARGET_DIST_P2_PX: float = 1060.0
-const CHARGE_SPEED_P1_PX: float = 1080.0
-const CHARGE_SPEED_P2_PX: float = 1320.0
+const CHARGE_TARGET_DIST_P1_PX: float = 840.0
+const CHARGE_TARGET_DIST_P2_PX: float = 1000.0
+const CHARGE_SPEED_P1_PX: float = 1120.0
+const CHARGE_SPEED_P2_PX: float = 1340.0
 const CHARGE_HALF_WIDTH_PX: float = 76.0
 const CHARGE_HIT_EXTRA_RADIUS_PX: float = 18.0
-const CHARGE_DAMAGE_P1: float = 34.0
-const CHARGE_DAMAGE_P2: float = 42.0
+const CHARGE_DAMAGE_P1: float = 36.0
+const CHARGE_DAMAGE_P2: float = 44.0
 const CHARGE_HIT_COOLDOWN_SEC: float = 0.45
 
-const CHARGE_RECOVER_P1_SEC: float = 0.24
-const CHARGE_RECOVER_P2_SEC: float = 0.18
+const CHARGE_RECOVER_P1_SEC: float = 0.32
+const CHARGE_RECOVER_P2_SEC: float = 0.22
+const WALL_SLAM_RECOVER_P1_SEC: float = 0.52
+const WALL_SLAM_RECOVER_P2_SEC: float = 0.36
+const WALL_SLAM_SELF_STAGGER: float = 90.0
+const CHARGE_SHARD_COUNT_P1: int = 4
+const CHARGE_SHARD_COUNT_P2: int = 6
+const CHARGE_SHARD_SPEED_PX: float = 310.0
+const CHARGE_SHARD_DAMAGE: float = 22.0
 const CHARGE_COMBO_COUNT_P1: int = 1
 const CHARGE_COMBO_COUNT_P2: int = 2
 
@@ -86,6 +93,7 @@ var _idle_tex: Texture2D = null
 var _attack_tex: Texture2D = null
 var _attack_pose_active: bool = false
 var _telegraph_layer: Node2D = null
+var _charge_graze_proxy: HazardBase = null
 var _shockwaves: Array[_ShockwaveRing] = []
 
 var _ability_timer: float = INITIAL_CHARGE_DELAY_SEC
@@ -136,6 +144,7 @@ func _ready() -> void:
 	_apply_default_outline()
 	_set_attack_pose(false)
 	_ensure_telegraph_layer()
+	_ensure_charge_graze_proxy()
 	_ensure_boss_badge()
 	if not stagger_broken.is_connected(_on_stagger_broken):
 		stagger_broken.connect(_on_stagger_broken)
@@ -155,6 +164,24 @@ func _ensure_telegraph_layer() -> void:
 	_telegraph_layer.visible = false
 	if not _telegraph_layer.draw.is_connected(_on_telegraph_draw):
 		_telegraph_layer.draw.connect(_on_telegraph_draw)
+
+func _ensure_charge_graze_proxy() -> void:
+	if _charge_graze_proxy != null and is_instance_valid(_charge_graze_proxy):
+		return
+	_charge_graze_proxy = HazardBase.new()
+	_charge_graze_proxy.name = "ChargeGrazeProxy"
+	add_child(_charge_graze_proxy)
+	_charge_graze_proxy.visible = false
+	_charge_graze_proxy.monitorable = false
+	_charge_graze_proxy.monitoring = false
+	_charge_graze_proxy.collision_layer = 0
+	_charge_graze_proxy.collision_mask = 0
+	_charge_graze_proxy.is_boss = true
+	_charge_graze_proxy.is_contact_hazard = false
+	_charge_graze_proxy.damage = 0.0
+	_charge_graze_proxy.source_id = &"boss_ai_charge"
+	if _charge_graze_proxy.is_in_group(HazardBase.HAZARD_GROUP):
+		_charge_graze_proxy.remove_from_group(HazardBase.HAZARD_GROUP)
 
 ## 查询当前是否处于怒目圆瞪攻击态立绘 A4（供自动化测试与视觉同步校验）。
 func is_attack_sprite_active() -> bool:
@@ -540,6 +567,9 @@ func _launch_charge_dash() -> void:
 	_last_charge_slammed_wall = false
 	ai_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
+	_ensure_charge_graze_proxy()
+	if _charge_graze_proxy != null:
+		_charge_graze_proxy.reassign_hazard_id()
 
 	_set_attack_pose(true)
 	if body_sprite != null and absf(_charge_dir.x) > 0.08:
@@ -577,6 +607,13 @@ func _update_charge_dash(dt: float) -> void:
 
 	var prev_pos: Vector2 = global_position
 	var next_pos: Vector2 = prev_pos + _charge_dir * move_dist
+	var hit_interior_wall: bool = false
+	var wall_hit_pt: Vector2 = StageWallObstacle.get_segment_hit_point(prev_pos, next_pos, hit_radius_px * 0.72)
+	if wall_hit_pt.is_finite():
+		hit_interior_wall = true
+		next_pos = wall_hit_pt - _charge_dir * 6.0
+		if StageWallObstacle.is_point_blocked_by_wall(next_pos, hit_radius_px - 2.0):
+			next_pos = StageWallObstacle.resolve_circle_collision(next_pos, hit_radius_px)
 	var hit_arena_wall: bool = _is_slamming_arena_border(next_pos, _charge_dir)
 	if hit_arena_wall:
 		next_pos = _clamp_to_arena(next_pos)
@@ -595,8 +632,8 @@ func _update_charge_dash(dt: float) -> void:
 	_request_visual_redraw()
 
 	var reached_end: bool = _charge_traveled_dist + 0.5 >= _charge_planned_dist
-	if hit_arena_wall or reached_end:
-		var slammed_border: bool = hit_arena_wall or _charge_hits_arena_wall or _is_slamming_arena_border(global_position, _charge_dir)
+	if hit_interior_wall or hit_arena_wall or reached_end:
+		var slammed_border: bool = hit_interior_wall or hit_arena_wall or _charge_hits_arena_wall or _is_slamming_arena_border(global_position, _charge_dir)
 		_enter_charge_recover(slammed_border)
 
 func _enter_charge_recover(slammed_wall: bool) -> void:
@@ -604,7 +641,10 @@ func _enter_charge_recover(slammed_wall: bool) -> void:
 	_charge_locked = false
 	_last_charge_slammed_wall = slammed_wall
 	_completed_charge_count += 1
-	_state_timer = CHARGE_RECOVER_P2_SEC if phase >= 2 else CHARGE_RECOVER_P1_SEC
+	if slammed_wall:
+		_state_timer = WALL_SLAM_RECOVER_P2_SEC if phase >= 2 else WALL_SLAM_RECOVER_P1_SEC
+	else:
+		_state_timer = CHARGE_RECOVER_P2_SEC if phase >= 2 else CHARGE_RECOVER_P1_SEC
 	_recover_flash_timer = _state_timer
 	ai_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
@@ -618,7 +658,13 @@ func _enter_charge_recover(slammed_wall: bool) -> void:
 		contact_hazard.monitorable = true
 	if body_sprite != null:
 		body_sprite.rotation = 0.0
-	trigger_squash(Vector2(0.74, 1.30))
+	trigger_squash(Vector2(0.70, 1.34) if slammed_wall else Vector2(0.76, 1.26))
+
+	# 诱敌撞墙（外边界或机房服务器墙）触发自震失衡累积 + 强威慑震荡碎弹（兼顾近战反打与擦弹回能）
+	if slammed_wall and stagger_enabled and not is_stagger_broken() and not is_dead:
+		add_stagger_damage(WALL_SLAM_SELF_STAGGER)
+	if not is_dead:
+		_spawn_charge_finish_shards(slammed_wall)
 
 	if is_inside_tree():
 		var impact_pos: Vector2 = global_position + _charge_dir * (hit_radius_px * 0.55)
@@ -664,14 +710,37 @@ func _finish_charge_cycle() -> void:
 	_sync_telegraph_visibility()
 	_request_visual_redraw()
 
-func _check_charge_hit(seg_start: Vector2, seg_end: Vector2) -> void:
-	if _hit_player_this_charge or _charge_hit_cooldown > 0.0:
+func _spawn_charge_finish_shards(slammed_wall: bool) -> void:
+	var container: Node = _resolve_hazards_container()
+	if container == null or not is_instance_valid(container):
 		return
+	_ensure_hazard_pool()
+	var count: int = CHARGE_SHARD_COUNT_P2 if phase >= 2 else CHARGE_SHARD_COUNT_P1
+	var spd: float = CHARGE_SHARD_SPEED_PX * (1.14 if phase >= 2 else 1.0) * projectile_speed_multiplier
+	# 撞墙时朝墙面反方向扇形迸射激波碎弹；急刹时向左右两翼与前方扇形扫射，提供真实远程走位压迫与擦弹能量
+	var base_dir: Vector2 = (-_charge_dir) if slammed_wall else _charge_dir
+	var base_ang: float = base_dir.angle()
+	var spread: float = 2.15 if slammed_wall else 2.50
+	for i: int in range(count):
+		var ratio: float = (float(i) / float(maxi(count - 1, 1))) - 0.5
+		var ang: float = base_ang + ratio * spread
+		var spawn_pos: Vector2 = global_position + Vector2.from_angle(ang) * (hit_radius_px + 8.0)
+		_spawn_boss_bullet(container, spawn_pos, ang, spd, CHARGE_SHARD_DAMAGE, 11.0, &"boss_ai_charge_shard", 3.4)
+
+func _check_charge_hit(seg_start: Vector2, seg_end: Vector2) -> void:
 	if not (_target is PlayerController) or not is_instance_valid(_target):
 		return
 	var player: PlayerController = _target as PlayerController
 	var slam_radius: float = hit_radius_px + CHARGE_HIT_EXTRA_RADIUS_PX
 	var dist_to_lane: float = _point_to_segment_dist(player.global_position, seg_start, seg_end)
+	# 斗牛士极限擦弹：主角在冲刺无敌帧贴身闪过冲撞本体时立刻触发 Boss 擦弹（+12 奥义 / 慢动作 / +40% 暴击）
+	if player.is_in_dash_iframes() and dist_to_lane <= slam_radius + GrazeSystem.GRAZE_RING_RADIUS_PX:
+		if _charge_graze_proxy != null and is_instance_valid(_charge_graze_proxy):
+			_charge_graze_proxy.global_position = global_position
+			player.evaluate_graze_hazard(_charge_graze_proxy)
+		return
+	if _hit_player_this_charge or _charge_hit_cooldown > 0.0:
+		return
 	if dist_to_lane > slam_radius:
 		return
 	var dmg: float = CHARGE_DAMAGE_P2 if phase >= 2 else CHARGE_DAMAGE_P1
@@ -740,20 +809,15 @@ func _recompute_charge_endpoint() -> void:
 	t_max = maxf(t_max, 0.0)
 	var candidate_end: Vector2 = _clamp_to_arena(start + dir * t_max)
 
-	# 若终点恰巧落在室内障碍墙内，沿冲撞射线小幅顺延或微调至开阔地板，保证落点严格共线且绝不卡墙
+	# 精准裁切室内不可通行墙体：红区预警与真实冲撞终点严格贴合墙面，杜绝穿墙穿模！
+	var wall_hit: Vector2 = StageWallObstacle.get_segment_hit_point(start, candidate_end, hit_radius_px * 0.72)
+	if wall_hit.is_finite():
+		var wall_dist: float = maxf(start.distance_to(wall_hit) - 6.0, 0.0)
+		candidate_end = _clamp_to_arena(start + dir * wall_dist)
+		hits_wall = true
+
 	if StageWallObstacle.is_point_blocked_by_wall(candidate_end, hit_radius_px - 2.0):
-		var nudge_offsets: Array[float] = [72.0, 128.0, 196.0, -72.0, -128.0, -196.0]
-		for delta_d: float in nudge_offsets:
-			var test_d: float = t_max + delta_d
-			if test_d < 220.0:
-				continue
-			var test_pt: Vector2 = start + dir * test_d
-			if absf(test_pt.x) > ARENA_BOUND_PX or absf(test_pt.y) > ARENA_BOUND_PX:
-				continue
-			if not StageWallObstacle.is_point_blocked_by_wall(test_pt, hit_radius_px - 2.0):
-				t_max = test_d
-				candidate_end = test_pt
-				break
+		candidate_end = _clamp_to_arena(StageWallObstacle.resolve_circle_collision(candidate_end, hit_radius_px))
 
 	_charge_planned_dist = maxf(start.distance_to(candidate_end), 0.0)
 	_charge_end_pos = candidate_end
@@ -777,7 +841,23 @@ func _sanitize_charge_direction(start_pos: Vector2, raw_dir: Vector2) -> Vector2
 		d.y = 0.18 if absf(d.x) < 0.22 else 0.0
 	if d.length_squared() <= 0.0001:
 		d = (-start_pos).normalized() if start_pos.length_squared() > 1.0 else Vector2.RIGHT
-	return d.normalized()
+	d = d.normalized()
+	# 若正前方 <360px 紧贴室内障碍墙，自动微偏寻找更开阔的远距冲撞走廊，保证每次冲撞气势与距离拉满
+	var probe_dist: float = CHARGE_TARGET_DIST_P2_PX if phase >= 2 else CHARGE_TARGET_DIST_P1_PX
+	var direct_hit: Vector2 = StageWallObstacle.get_segment_hit_point(start_pos, _clamp_to_arena(start_pos + d * probe_dist), hit_radius_px * 0.72)
+	if direct_hit.is_finite() and start_pos.distance_to(direct_hit) < 360.0:
+		var best_dir: Vector2 = d
+		var best_clear: float = start_pos.distance_to(direct_hit)
+		for deg: float in [24.0, -24.0, 44.0, -44.0]:
+			var cand: Vector2 = d.rotated(deg_to_rad(deg))
+			var cand_end: Vector2 = _clamp_to_arena(start_pos + cand * probe_dist)
+			var c_hit: Vector2 = StageWallObstacle.get_segment_hit_point(start_pos, cand_end, hit_radius_px * 0.72)
+			var clear_d: float = start_pos.distance_to(c_hit) if c_hit.is_finite() else start_pos.distance_to(cand_end)
+			if clear_d > best_clear + 140.0:
+				best_clear = clear_d
+				best_dir = cand
+		d = best_dir.normalized()
+	return d
 
 func _clamp_to_arena(pos: Vector2) -> Vector2:
 	return Vector2(

@@ -180,21 +180,26 @@ func _test_three_bosses_signature_kits() -> String:
 			break
 	var slam_hit_ok: bool = slam_dmg_taken >= 30.0 and slam_dmg_taken <= 46.0 and saw_charge_source
 
-	# 阶段 C：半血 P2 狂暴折返二连冲 + 近墙撞击边界钳制与室内墙防卡死校验
+	# 阶段 C：半血 P2 狂暴折返二连冲 + 撞墙自损失衡 + 斗牛士擦弹 + 边界与室内墙防穿模校验
 	ai.take_damage(ai.max_hp * 0.55)
 	var p2_ok: bool = ai.get_phase() == 2 and ai.get_charge_cooldown_sec() <= 0.70
 	ai.global_position = Vector2(820.0, 0.0)
 	p2.global_position = Vector2(1180.0, 0.0)
+	var stag_before_wall: float = ai.stagger_current
 	var c_before_p2: int = ai.get_completed_charge_count()
 	var bounds_safe: bool = true
-	for _p2s: int in range(210):
+	var wall_clip_zero: bool = true
+	for _p2s: int in range(240):
 		ai.step_ai(0.02)
 		if absf(ai.global_position.x) > 1265.0 or absf(ai.global_position.y) > 1265.0:
 			bounds_safe = false
+		if StageWallObstacle.is_point_blocked_by_wall(ai.global_position, ai.hit_radius_px - 8.0):
+			wall_clip_zero = false
 		if ai.get_completed_charge_count() >= c_before_p2 + 2 and ai.state == EnemyBossAICore.BehaviorState.CHASE:
 			break
 	var p2_combo_ok: bool = ai.get_completed_charge_count() >= c_before_p2 + 2
-	var not_stuck_wall: bool = not StageWallObstacle.is_point_blocked_by_wall(ai.global_position, ai.hit_radius_px - 2.0)
+	var wall_stagger_ok: bool = ai.stagger_current > stag_before_wall or ai.is_stagger_broken()
+	var not_stuck_wall: bool = wall_clip_zero and (not StageWallObstacle.is_point_blocked_by_wall(ai.global_position, ai.hit_radius_px - 2.0))
 
 	await _dispose_node(a2)
 	if not (ai_init_idle_ok and saw_telegraph_a4 and saw_long_range and saw_wide_corridor and saw_locked_fair and saw_charging and max_dash_travel >= 700.0 and dodge_fair_no_dmg and returned_to_idle):
@@ -202,9 +207,9 @@ func _test_three_bosses_signature_kits() -> String:
 			str(ai_init_idle_ok), str(saw_telegraph_a4), str(saw_long_range), str(saw_wide_corridor),
 			str(saw_locked_fair), str(saw_charging), max_dash_travel, str(dodge_fair_no_dmg), str(returned_to_idle)
 		]
-	if not (slam_hit_ok and p2_ok and p2_combo_ok and bounds_safe and not_stuck_wall):
-		return "月半猫冲撞伤害/P2 二连冲/撞墙安全校验异常 (hit=%s dmg=%.1f src=%s p2=%s combo=%s bounds=%s wall=%s)" % [
-			str(slam_hit_ok), slam_dmg_taken, str(saw_charge_source), str(p2_ok), str(p2_combo_ok), str(bounds_safe), str(not_stuck_wall)
+	if not (slam_hit_ok and p2_ok and p2_combo_ok and bounds_safe and not_stuck_wall and wall_stagger_ok):
+		return "月半猫冲撞伤害/P2 二连冲/撞墙安全校验异常 (hit=%s dmg=%.1f src=%s p2=%s combo=%s bounds=%s wall=%s stag=%s)" % [
+			str(slam_hit_ok), slam_dmg_taken, str(saw_charge_source), str(p2_ok), str(p2_combo_ok), str(bounds_safe), str(not_stuck_wall), str(wall_stagger_ok)
 		]
 
 	# 3. DDL 裁决机三大新技能（正弦弹幕帘、截稿收缩牢笼、「改！」多米诺批注轰炸）

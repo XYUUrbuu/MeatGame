@@ -395,7 +395,17 @@ func _test_nian_boss_kit_and_victory() -> String:
 		if (rec.get("source_id", &"") as StringName) == &"boss_nian_poison":
 			saw_poison_src = true
 			break
-	var fair_dot_ok: bool = dmg1 >= 13.5 and dmg1 <= 14.5 and no_instant_double and saw_poison_src
+	var fair_dot_ok: bool = dmg1 >= 17.5 and dmg1 <= 18.5 and no_instant_double and saw_poison_src
+
+	# 5b. 验证冲刺穿毒极限擦弹（+12 奥义能量）
+	var ult_before_graze: float = rs.ult_energy
+	if not snap_dot.is_empty():
+		var gc_pos: Vector2 = snap_dot[0].get("pos", Vector2.ZERO) as Vector2
+		player.global_position = gc_pos + Vector2(float(snap_dot[0].get("radius", 80.0)) + 16.0, 0.0)
+		player.dash_cooldown_remaining = 0.0
+		player.try_start_dash(Vector2.LEFT)
+		nian.step_ai(0.05)
+	var poison_graze_ok: bool = rs.ult_energy >= ult_before_graze + 11.9
 
 	# 6. 半血进入 P2（上限升至 8 团、毒云更大），随后击杀触发通关、成就与全图毒雾瞬清
 	nian.take_damage(nian.max_hp * 0.55)
@@ -423,10 +433,10 @@ func _test_nian_boss_kit_and_victory() -> String:
 			str(tex_ok), str(init_idle_ok), str(saw_windup_a2), str(saw_exhale_a2),
 			str(mouth_spawn_ok), str(big_radius_ok), str(back_to_idle_ok)
 		]
-	if not (homing_ok and never_expired and p1_cap_ok and saw_empowered and anti_stack_ok and fair_dot_ok):
-		return "圆头耄耋永久追踪毒气核心机制异常 (homing=%s persist=%s cap=%s age=%.1f surge=%s minPair=%.1f dot=%s dmg=%.1f)" % [
+	if not (homing_ok and never_expired and p1_cap_ok and saw_empowered and anti_stack_ok and fair_dot_ok and poison_graze_ok):
+		return "圆头耄耋永久追踪毒气核心机制异常 (homing=%s persist=%s cap=%s age=%.1f surge=%s minPair=%.1f dot=%s dmg=%.1f graze=%s)" % [
 			str(homing_ok), str(never_expired), str(p1_cap_ok), oldest_age,
-			str(saw_empowered), min_pair_dist, str(fair_dot_ok), dmg1
+			str(saw_empowered), min_pair_dist, str(fair_dot_ok), dmg1, str(poison_graze_ok)
 		]
 	if not (entered_p2 and p2_grew_ok and cleared_on_death and victory_open and ach_ok):
 		return "圆头耄耋 P2 扩容或击杀清毒/通关成就异常 (p2=%s grew=%s clear=%s victory=%s ach=%s)" % [
