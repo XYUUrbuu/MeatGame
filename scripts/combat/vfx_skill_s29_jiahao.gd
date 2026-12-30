@@ -90,7 +90,7 @@ func step_jiahao(dt: float) -> bool:
 		_emit_bass_pulse(1.0)
 	if _elapsed >= DURATION_SEC:
 		if skill_level >= 5:
-			_emit_bass_pulse(1.55)
+			_emit_bass_pulse(1.30)
 		_finished = true
 		completed.emit(_total_hits)
 		queue_free()
@@ -144,24 +144,36 @@ func _draw() -> void:
 	if a <= 0.01:
 		return
 
-	# 暗紫电音地板领域 + 重低音扩散脉冲波
-	draw_circle(Vector2.ZERO, zone_radius_px, Color(0.32, 0.08, 0.56, (0.14 + 0.08 * _pulse_flash) * a))
-	draw_arc(Vector2.ZERO, zone_radius_px, 0.0, TAU, 32, Color(1.68, 0.48, 2.35, (0.76 + 0.20 * _pulse_flash) * a), 3.2, true)
-	var ring_r: float = zone_radius_px * (0.28 + 0.72 * (1.0 - _pulse_flash))
-	if _pulse_flash > 0.05:
-		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 32, Color(0.45, 1.95, 2.45, 0.85 * _pulse_flash * a), 3.6, true)
+	# 1. 暗紫电音地板领域 + 双层旋转霓虹声浪弧 + 重低音扩散脉冲波
+	draw_circle(Vector2.ZERO, zone_radius_px, Color(0.28, 0.07, 0.52, (0.14 + 0.07 * _pulse_flash) * a))
+	draw_arc(Vector2.ZERO, zone_radius_px, 0.0, TAU, 44, Color(1.48, 0.44, 1.82, (0.78 + 0.18 * _pulse_flash) * a), 3.4, true)
+	draw_arc(Vector2.ZERO, zone_radius_px * 0.74, _elapsed * 1.2, _elapsed * 1.2 + PI * 0.78, 24, Color(0.42, 1.56, 1.84, 0.52 * a), 2.4, true)
+	draw_arc(Vector2.ZERO, zone_radius_px * 0.74, _elapsed * 1.2 + PI, _elapsed * 1.2 + PI * 1.78, 24, Color(1.58, 0.44, 1.66, 0.52 * a), 2.4, true)
+	var ring_r: float = zone_radius_px * (0.24 + 0.76 * (1.0 - _pulse_flash))
+	if _pulse_flash > 0.04:
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 40, Color(0.46, 1.66, 1.88, 0.84 * _pulse_flash * a), 4.0, true)
+		draw_arc(Vector2.ZERO, ring_r * 0.86, 0.0, TAU, 32, Color(1.62, 0.48, 1.82, 0.62 * _pulse_flash * a), 2.4, true)
 
-	# 12 根环绕音频均衡柱（极轻量 draw_line）
-	for i: int in range(12):
-		var ang: float = float(i) * (TAU / 12.0) + _elapsed * 0.7
-		var bar_h: float = 14.0 + 18.0 * absf(sin(_elapsed * 7.5 + float(i) * 0.9))
+	# 2. 24 根高频霓虹频谱均衡柱（随鼓点剧烈弹跳，电紫/电青交替！）
+	for i: int in range(24):
+		var ang: float = float(i) * (TAU / 24.0) + _elapsed * 0.45
+		var wave_v: float = absf(sin(_elapsed * 8.2 + float(i) * 0.72))
+		var bar_h: float = 12.0 + (22.0 + 18.0 * _pulse_flash) * wave_v
 		var dir: Vector2 = Vector2.from_angle(ang)
-		draw_line(dir * (zone_radius_px - bar_h), dir * zone_radius_px, Color(1.85, 0.52, 2.40, 0.62 * a), 3.5, true)
+		var bar_col: Color = Color(1.56, 0.46, 1.84, 0.76 * a) if (i % 2 == 0) else Color(0.44, 1.60, 1.85, 0.74 * a)
+		draw_line(dir * (zone_radius_px - bar_h), dir * (zone_radius_px - 2.0), bar_col, 4.2, true)
 
-	# 中央蹲姿口罩嘉豪抠图（随鼓点轻微律动）
+	# 3. 亮霓虹舞台聚光底盘（彻底解决黑卫衣嘉豪在深色地板上几乎隐形的问题！）
+	var spot_r: float = 78.0 + 10.0 * _pulse_flash
+	draw_circle(Vector2.ZERO, spot_r, Color(0.56, 0.22, 0.94, 0.34 * a))
+	draw_circle(Vector2.ZERO, spot_r * 0.66, Color(0.76, 0.56, 1.0, 0.32 * a))
+	draw_arc(Vector2.ZERO, spot_r, 0.0, TAU, 28, Color(0.52, 1.66, 1.88, 0.72 * a), 2.2, true)
+
+	# 4. 中央蹲姿口罩嘉豪抠图（亮紫白轮廓光背衬 + 鼓点弹性缩放，一眼清晰！）
 	if _vfx_tex != null:
-		var beat: float = 1.0 + 0.06 * _pulse_flash
-		var sz: float = 122.0 * beat
-		var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.52, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(1.65, 0.38, 2.35, 0.40 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.04, 1.02, 1.08, 0.92 * a))
+		var beat: float = 1.0 + 0.07 * _pulse_flash
+		var sz: float = 132.0 * beat
+		var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.54, sz, sz)
+		draw_texture_rect(_vfx_tex, dst.grow(5.0), false, Color(1.52, 0.88, 1.88, 0.64 * a))
+		draw_texture_rect(_vfx_tex, dst.grow(2.2), false, Color(0.58, 1.68, 1.88, 0.52 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.24, 1.18, 1.28, 0.96 * a))

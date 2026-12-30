@@ -8,7 +8,7 @@ extends Node
 ## - 向 CombatHUD 提供实时自动绝技冷却快照（get_hud_cooldown_snapshots）。
 
 ## 全局大型自动绝技错峰释放间隔（秒）：避免多个绝技同帧齐爆导致同屏特效过密。
-const AUTO_SKILL_STAGGER_SEC: float = 1.25
+const AUTO_SKILL_STAGGER_SEC: float = 0.95
 
 const _HUPOWANG_COOLDOWNS: Array[float] = [5.00, 4.45, 3.95, 3.45, 3.00]
 const _HUPOWANG_DAMAGES: Array[float] = [32.0, 44.0, 58.0, 74.0, 92.0]
@@ -82,47 +82,47 @@ const _TRUCK_KNOCKBACK: float = 440.0
 const _TRUCK_TRAUMA: float = 0.24
 
 const _DING_COOLDOWNS: Array[float] = [2.05, 1.90, 1.75, 1.60, 1.35]
-const _DING_DAMAGES: Array[float] = [28.0, 33.0, 39.0, 45.0, 56.0]
+const _DING_DAMAGES: Array[float] = [23.0, 27.0, 31.0, 36.0, 42.0]
 const _DING_BOUNCE_COUNTS: Array[int] = [3, 4, 5, 6, 9]
 const _DING_RANGE_PX: float = 540.0
 const _DING_EVO_RANGE_PX: float = 580.0
 
-const _GAZI_COOLDOWNS: Array[float] = [11.5, 10.7, 9.9, 9.1, 8.3]
-const _GAZI_DAMAGES: Array[float] = [42.0, 56.0, 70.0, 86.0, 102.0]
+const _GAZI_COOLDOWNS: Array[float] = [9.8, 9.1, 8.4, 7.7, 7.0]
+const _GAZI_DAMAGES: Array[float] = [56.0, 74.0, 94.0, 118.0, 144.0]
 const _GAZI_GOLD_CAPS: Array[int] = [4, 6, 8, 10, 12]
 
-const _FLIP_TABLE_COOLDOWNS: Array[float] = [13.5, 12.6, 11.7, 10.8, 9.9]
-const _FLIP_TABLE_DAMAGES: Array[float] = [54.0, 70.0, 88.0, 108.0, 128.0]
-const _FLIP_TABLE_RADII: Array[float] = [84.0, 90.0, 98.0, 105.0, 112.0]
+const _FLIP_TABLE_COOLDOWNS: Array[float] = [11.2, 10.4, 9.6, 8.8, 8.0]
+const _FLIP_TABLE_DAMAGES: Array[float] = [72.0, 96.0, 122.0, 150.0, 182.0]
+const _FLIP_TABLE_RADII: Array[float] = [104.0, 112.0, 120.0, 128.0, 138.0]
 
-const _XIONGDA_COOLDOWNS: Array[float] = [12.5, 11.7, 10.9, 10.1, 9.3]
+const _XIONGDA_COOLDOWNS: Array[float] = [11.6, 10.8, 10.0, 9.2, 8.5]
 const _XIONGDA_SHIELDS: Array[float] = [16.0, 21.0, 26.0, 31.0, 36.0]
-const _XIONGDA_DAMAGES: Array[float] = [44.0, 58.0, 74.0, 90.0, 108.0]
+const _XIONGDA_DAMAGES: Array[float] = [54.0, 72.0, 92.0, 112.0, 136.0]
 const _XIONGDA_RADII: Array[float] = [168.0, 178.0, 188.0, 198.0, 208.0]
 
 const _JIAHAO_COOLDOWNS: Array[float] = [13.0, 12.1, 11.2, 10.4, 9.6]
-const _JIAHAO_DAMAGES: Array[float] = [18.0, 24.0, 30.0, 36.0, 42.0]
+const _JIAHAO_DAMAGES: Array[float] = [11.0, 14.5, 18.0, 21.5, 25.0]
 const _JIAHAO_RADII: Array[float] = [215.0, 230.0, 245.0, 260.0, 275.0]
 
 const _FLY_COOLDOWNS: Array[float] = [12.0, 11.2, 10.4, 9.6, 8.8]
-const _FLY_DAMAGES: Array[float] = [36.0, 47.0, 59.0, 71.0, 84.0]
+const _FLY_DAMAGES: Array[float] = [38.0, 50.0, 62.0, 76.0, 92.0]
 const _FLY_BLAST_COUNTS: Array[int] = [4, 4, 5, 5, 6]
 
 const _CHUYING_COOLDOWNS: Array[float] = [11.5, 10.7, 9.9, 9.2, 8.5]
-const _CHUYING_DAMAGES: Array[float] = [52.0, 68.0, 86.0, 104.0, 124.0]
+const _CHUYING_DAMAGES: Array[float] = [46.0, 58.0, 72.0, 88.0, 104.0]
 const _CHUYING_RADII: Array[float] = [195.0, 208.0, 220.0, 232.0, 245.0]
 
 const _MJ_COOLDOWNS: Array[float] = [10.0, 9.3, 8.6, 8.0, 7.4]
-const _MJ_DAMAGES: Array[float] = [30.0, 40.0, 50.0, 61.0, 72.0]
+const _MJ_DAMAGES: Array[float] = [36.0, 48.0, 60.0, 74.0, 88.0]
 const _MJ_COUNTS: Array[int] = [3, 3, 4, 4, 5]
 
 const _FAT_COURAGE_COOLDOWNS: Array[float] = [11.0, 10.3, 9.6, 8.9, 8.2]
-const _FAT_COURAGE_DAMAGES: Array[float] = [48.0, 64.0, 81.0, 99.0, 118.0]
+const _FAT_COURAGE_DAMAGES: Array[float] = [54.0, 68.0, 84.0, 100.0, 116.0]
 const _FAT_COURAGE_RADII: Array[float] = [165.0, 178.0, 190.0, 202.0, 215.0]
 const _FAT_COURAGE_GOLD_CAPS: Array[int] = [2, 3, 4, 5, 6]
 
 const _ZHOUXIAOQI_COOLDOWNS: Array[float] = [14.0, 13.1, 12.2, 11.3, 10.4]
-const _ZHOUXIAOQI_DAMAGES: Array[float] = [56.0, 74.0, 93.0, 113.0, 134.0]
+const _ZHOUXIAOQI_DAMAGES: Array[float] = [40.0, 52.0, 66.0, 80.0, 96.0]
 const _ZHOUXIAOQI_RADII: Array[float] = [280.0, 300.0, 340.0, 360.0, 385.0]
 
 const _GRIN_CAT_VFX_ICD_SEC: float = 1.60
@@ -259,6 +259,7 @@ var _zhouxiaoqi_cooldown: float = 0.0
 var _grin_cat_stacks: int = 0
 var _grin_cat_vfx_cooldown: float = 0.0
 var _auto_skill_stagger_timer: float = 0.0
+var _stagger_rr_cursor: int = 0
 
 func _ready() -> void:
 	_rng.randomize()
@@ -364,6 +365,7 @@ func reset_all() -> void:
 	_grin_cat_stacks = 0
 	_grin_cat_vfx_cooldown = 0.0
 	_auto_skill_stagger_timer = 0.0
+	_stagger_rr_cursor = 0
 
 func _cd_scale() -> float:
 	return (
@@ -1990,86 +1992,6 @@ func step_auto_skills(dt: float, enemies: Array[Node2D]) -> int:
 			if trigger_ding_chain_cast(-1.0, -1.0, enemies, true):
 				fired_count += 1
 
-	if _super_pie_level > 0:
-		if _super_pie_cooldown > 0.0:
-			_super_pie_cooldown = maxf(_super_pie_cooldown - dt, 0.0)
-		if _super_pie_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_super_pie_drop(Vector2.INF, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _meeting_pull_level > 0:
-		if _meeting_pull_cooldown > 0.0:
-			_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
-		if _meeting_pull_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_meeting_pull(Vector2.INF, enemies, true) > 0:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _cyber_dragon_level > 0:
-		if _cyber_dragon_cooldown > 0.0:
-			_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
-		if _cyber_dragon_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if not trigger_cyber_dragon_cast().is_empty():
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _come_here_level > 0:
-		if _come_here_cooldown > 0.0:
-			_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
-		if _come_here_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_come_here_cast(enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _love_myself_level > 0:
-		if _love_myself_cooldown > 0.0:
-			_love_myself_cooldown = maxf(_love_myself_cooldown - dt, 0.0)
-		if _love_myself_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and (not enemies.is_empty() or _player.current_hp < _player.max_hp):
-			if trigger_love_myself_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped():
-		if _time_stop_cooldown > 0.0:
-			_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
-		if _time_stop_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_time_stop_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _run_away_level > 0:
-		if _run_away_cooldown > 0.0:
-			_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
-		if _run_away_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_run_away_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _daipai_level > 0:
-		if _daipai_cooldown > 0.0:
-			_daipai_cooldown = maxf(_daipai_cooldown - dt, 0.0)
-		if _daipai_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_daipai_cast(Vector2.INF, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _no_such_level > 0:
-		if _no_such_cooldown > 0.0:
-			_no_such_cooldown = maxf(_no_such_cooldown - dt, 0.0)
-		if _no_such_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_no_such_person_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _handcuff_level > 0:
-		if _handcuff_cooldown > 0.0:
-			_handcuff_cooldown = maxf(_handcuff_cooldown - dt, 0.0)
-		if _handcuff_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_handcuff_link_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
 	if _crazy_thursday_level > 0:
 		if _crazy_thursday_cooldown > 0.0:
 			_crazy_thursday_cooldown = maxf(_crazy_thursday_cooldown - dt, 0.0)
@@ -2077,79 +1999,102 @@ func step_auto_skills(dt: float, enemies: Array[Node2D]) -> int:
 			if trigger_crazy_thursday_airdrop() != null:
 				fired_count += 1
 
-	if _gazi_level > 0:
-		if _gazi_cooldown > 0.0:
-			_gazi_cooldown = maxf(_gazi_cooldown - dt, 0.0)
-		if _gazi_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_gazi_cast(Vector2.ZERO, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
+	# 先统一推进全部受错峰门控管理的大型自动绝技冷却，避免后排技能（S26–S34）被前排饥饿饿死
+	if _super_pie_level > 0 and _super_pie_cooldown > 0.0:
+		_super_pie_cooldown = maxf(_super_pie_cooldown - dt, 0.0)
+	if _meeting_pull_level > 0 and _meeting_pull_cooldown > 0.0:
+		_meeting_pull_cooldown = maxf(_meeting_pull_cooldown - dt, 0.0)
+	if _cyber_dragon_level > 0 and _cyber_dragon_cooldown > 0.0:
+		_cyber_dragon_cooldown = maxf(_cyber_dragon_cooldown - dt, 0.0)
+	if _come_here_level > 0 and _come_here_cooldown > 0.0:
+		_come_here_cooldown = maxf(_come_here_cooldown - dt, 0.0)
+	if _love_myself_level > 0 and _love_myself_cooldown > 0.0:
+		_love_myself_cooldown = maxf(_love_myself_cooldown - dt, 0.0)
+	if _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _time_stop_cooldown > 0.0:
+		_time_stop_cooldown = maxf(_time_stop_cooldown - dt, 0.0)
+	if _run_away_level > 0 and _run_away_cooldown > 0.0:
+		_run_away_cooldown = maxf(_run_away_cooldown - dt, 0.0)
+	if _daipai_level > 0 and _daipai_cooldown > 0.0:
+		_daipai_cooldown = maxf(_daipai_cooldown - dt, 0.0)
+	if _no_such_level > 0 and _no_such_cooldown > 0.0:
+		_no_such_cooldown = maxf(_no_such_cooldown - dt, 0.0)
+	if _handcuff_level > 0 and _handcuff_cooldown > 0.0:
+		_handcuff_cooldown = maxf(_handcuff_cooldown - dt, 0.0)
+	if _gazi_level > 0 and _gazi_cooldown > 0.0:
+		_gazi_cooldown = maxf(_gazi_cooldown - dt, 0.0)
+	if _flip_table_level > 0 and _flip_table_cooldown > 0.0:
+		_flip_table_cooldown = maxf(_flip_table_cooldown - dt, 0.0)
+	if _xiongda_level > 0 and _xiongda_cooldown > 0.0:
+		_xiongda_cooldown = maxf(_xiongda_cooldown - dt, 0.0)
+	if _jiahao_level > 0 and _jiahao_cooldown > 0.0:
+		_jiahao_cooldown = maxf(_jiahao_cooldown - dt, 0.0)
+	if _fly_level > 0 and _fly_cooldown > 0.0:
+		_fly_cooldown = maxf(_fly_cooldown - dt, 0.0)
+	if _chuying_level > 0 and _chuying_cooldown > 0.0:
+		_chuying_cooldown = maxf(_chuying_cooldown - dt, 0.0)
+	if _mj_level > 0 and _mj_cooldown > 0.0:
+		_mj_cooldown = maxf(_mj_cooldown - dt, 0.0)
+	if _fat_courage_level > 0 and _fat_courage_cooldown > 0.0:
+		_fat_courage_cooldown = maxf(_fat_courage_cooldown - dt, 0.0)
+	if _zhouxiaoqi_level > 0 and _zhouxiaoqi_cooldown > 0.0:
+		_zhouxiaoqi_cooldown = maxf(_zhouxiaoqi_cooldown - dt, 0.0)
 
-	if _flip_table_level > 0:
-		if _flip_table_cooldown > 0.0:
-			_flip_table_cooldown = maxf(_flip_table_cooldown - dt, 0.0)
-		if _flip_table_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_flip_table_cast(Vector2.ZERO, enemies, true) != null:
+	# 公平轮转（Round-Robin）调度错峰绝技：每次从上次触发的下一槽位开始检视，彻底消除后排饥饿
+	if _auto_skill_stagger_timer <= 0.00001:
+		const STAGGER_SLOT_COUNT: int = 19
+		for offset: int in range(STAGGER_SLOT_COUNT):
+			var slot: int = (_stagger_rr_cursor + offset) % STAGGER_SLOT_COUNT
+			if _try_fire_staggered_slot(slot, enemies):
 				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
+				_stagger_rr_cursor = (slot + 1) % STAGGER_SLOT_COUNT
 				fired_count += 1
-
-	if _xiongda_level > 0:
-		if _xiongda_cooldown > 0.0:
-			_xiongda_cooldown = maxf(_xiongda_cooldown - dt, 0.0)
-		if _xiongda_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_xiongda_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _jiahao_level > 0:
-		if _jiahao_cooldown > 0.0:
-			_jiahao_cooldown = maxf(_jiahao_cooldown - dt, 0.0)
-		if _jiahao_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_jiahao_cast(Vector2.INF, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _fly_level > 0:
-		if _fly_cooldown > 0.0:
-			_fly_cooldown = maxf(_fly_cooldown - dt, 0.0)
-		if _fly_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_chinese_can_fly_cast(Vector2.ZERO, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _chuying_level > 0:
-		if _chuying_cooldown > 0.0:
-			_chuying_cooldown = maxf(_chuying_cooldown - dt, 0.0)
-		if _chuying_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_chuying_cast(Vector2.INF, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _mj_level > 0:
-		if _mj_cooldown > 0.0:
-			_mj_cooldown = maxf(_mj_cooldown - dt, 0.0)
-		if _mj_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_mj_spider_cast([], enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _fat_courage_level > 0:
-		if _fat_courage_cooldown > 0.0:
-			_fat_courage_cooldown = maxf(_fat_courage_cooldown - dt, 0.0)
-		if _fat_courage_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_fat_courage_cast(Vector2.INF, enemies, true) != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
-
-	if _zhouxiaoqi_level > 0:
-		if _zhouxiaoqi_cooldown > 0.0:
-			_zhouxiaoqi_cooldown = maxf(_zhouxiaoqi_cooldown - dt, 0.0)
-		if _zhouxiaoqi_cooldown <= 0.00001 and _auto_skill_stagger_timer <= 0.00001 and not enemies.is_empty():
-			if trigger_zhouxiaoqi_cast() != null:
-				_auto_skill_stagger_timer = AUTO_SKILL_STAGGER_SEC
-				fired_count += 1
+				break
 
 	return fired_count
+
+func _try_fire_staggered_slot(slot: int, enemies: Array[Node2D]) -> bool:
+	var has_enemies: bool = not enemies.is_empty()
+	match slot:
+		0:
+			return _super_pie_level > 0 and _super_pie_cooldown <= 0.00001 and has_enemies and trigger_super_pie_drop(Vector2.INF, enemies, true) != null
+		1:
+			return _meeting_pull_level > 0 and _meeting_pull_cooldown <= 0.00001 and has_enemies and trigger_meeting_pull(Vector2.INF, enemies, true) > 0
+		2:
+			return _cyber_dragon_level > 0 and _cyber_dragon_cooldown <= 0.00001 and has_enemies and not trigger_cyber_dragon_cast().is_empty()
+		3:
+			return _come_here_level > 0 and _come_here_cooldown <= 0.00001 and has_enemies and trigger_come_here_cast(enemies, true) != null
+		4:
+			return _love_myself_level > 0 and _love_myself_cooldown <= 0.00001 and (has_enemies or _player.current_hp < _player.max_hp) and trigger_love_myself_cast() != null
+		5:
+			return _time_stop_level > 0 and not TimeManager.is_hostile_time_stopped() and _time_stop_cooldown <= 0.00001 and has_enemies and trigger_time_stop_cast() != null
+		6:
+			return _run_away_level > 0 and _run_away_cooldown <= 0.00001 and has_enemies and trigger_run_away_cast() != null
+		7:
+			return _daipai_level > 0 and _daipai_cooldown <= 0.00001 and has_enemies and trigger_daipai_cast(Vector2.INF, enemies, true) != null
+		8:
+			return _no_such_level > 0 and _no_such_cooldown <= 0.00001 and has_enemies and trigger_no_such_person_cast() != null
+		9:
+			return _handcuff_level > 0 and _handcuff_cooldown <= 0.00001 and has_enemies and trigger_handcuff_link_cast() != null
+		10:
+			return _gazi_level > 0 and _gazi_cooldown <= 0.00001 and has_enemies and trigger_gazi_cast(Vector2.ZERO, enemies, true) != null
+		11:
+			return _flip_table_level > 0 and _flip_table_cooldown <= 0.00001 and has_enemies and trigger_flip_table_cast(Vector2.ZERO, enemies, true) != null
+		12:
+			return _xiongda_level > 0 and _xiongda_cooldown <= 0.00001 and has_enemies and trigger_xiongda_cast() != null
+		13:
+			return _jiahao_level > 0 and _jiahao_cooldown <= 0.00001 and has_enemies and trigger_jiahao_cast(Vector2.INF, enemies, true) != null
+		14:
+			return _fly_level > 0 and _fly_cooldown <= 0.00001 and has_enemies and trigger_chinese_can_fly_cast(Vector2.ZERO, enemies, true) != null
+		15:
+			return _chuying_level > 0 and _chuying_cooldown <= 0.00001 and has_enemies and trigger_chuying_cast(Vector2.INF, enemies, true) != null
+		16:
+			return _mj_level > 0 and _mj_cooldown <= 0.00001 and has_enemies and trigger_mj_spider_cast([], enemies, true) != null
+		17:
+			return _fat_courage_level > 0 and _fat_courage_cooldown <= 0.00001 and has_enemies and trigger_fat_courage_cast(Vector2.INF, enemies, true) != null
+		18:
+			return _zhouxiaoqi_level > 0 and _zhouxiaoqi_cooldown <= 0.00001 and has_enemies and trigger_zhouxiaoqi_cast() != null
+		_:
+			return false
 
 func _pick_dense_target(enemies: Array[Node2D]) -> Vector2:
 	var best_pos: Vector2 = _player.global_position + _player.aim_direction * 220.0

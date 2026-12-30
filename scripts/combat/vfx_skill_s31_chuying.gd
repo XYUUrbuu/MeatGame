@@ -14,7 +14,7 @@ const TOTAL_DURATION_SEC: float = 1.95
 const VULN_MULT: float = 1.18
 const VULN_DURATION_SEC: float = 3.0
 const STAGGER_DAMAGE: float = 26.0
-const FOLLOWUP_RATIO: float = 0.38
+const FOLLOWUP_RATIO: float = 0.34
 
 static var _cached_vfx_tex: Texture2D = null
 
@@ -62,11 +62,16 @@ func configure(
 
 func _init_stones() -> void:
 	_stone_offsets.clear()
-	var step: float = board_radius_px * 0.42
-	for i: int in range(12):
-		var ang: float = float(i) * (TAU / 12.0) + (0.22 if (i & 1) == 0 else -0.14)
-		var ring: float = step * (0.75 if (i & 1) == 0 else 1.55)
-		_stone_offsets.append(Vector2.from_angle(ang) * ring)
+	# 将 12 枚黑白围棋子精准对齐 8×8 棋盘交叉星位，落子观感更具真实国风围棋韵味！
+	var half: float = board_radius_px * 0.84
+	var cell: float = (half * 2.0) / 8.0
+	var grid_coords: Array[Vector2i] = [
+		Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1),
+		Vector2i(0, -2), Vector2i(2, 0), Vector2i(0, 2), Vector2i(-2, 0),
+		Vector2i(-3, -2), Vector2i(3, -2), Vector2i(3, 2), Vector2i(-3, 2),
+	]
+	for gc: Vector2i in grid_coords:
+		_stone_offsets.append(Vector2(float(gc.x) * cell, float(gc.y) * cell))
 
 func _ready() -> void:
 	if _vfx_tex == null:
@@ -74,7 +79,7 @@ func _ready() -> void:
 	if _stone_offsets.is_empty():
 		_init_stones()
 	if is_inside_tree():
-		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -118.0), "老叟戏顽童!", Color(1.0, 0.88, 0.36, 1.0), 30)
+		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -182.0), "老叟戏顽童!", Color(1.0, 0.88, 0.42, 1.0), 30)
 		AudioManager.play_sfx(&"sfx_wpn_ding", 0.06, 0.0, 0.05)
 	queue_redraw()
 
@@ -146,8 +151,8 @@ func _execute_snap(is_followup: bool) -> void:
 		VFXManager.spawn_aura_pulse(
 			global_position,
 			board_radius_px,
-			Color(0.36, 2.05, 2.40, 0.92),
-			Color(2.25, 1.88, 0.42, 0.90),
+			Color(0.42, 1.54, 1.58, 0.86),
+			Color(1.66, 1.42, 0.46, 0.84),
 			0.32
 		)
 		AudioManager.play_sfx(&"sfx_skill_stamp_erase", 0.05, -0.5, 0.06)
@@ -162,34 +167,69 @@ func _draw() -> void:
 	if a <= 0.01:
 		return
 
-	# 水墨赛博棋盘方格底板（9×9 轻量线条）
-	var half: float = board_radius_px * 0.86
+	# 1. 水墨玉金棋盘底韵（深墨半透底板 + 暖金淡青细纵横线 + 四角古风雕花折角，彻底告别僵硬亮青线框！）
+	var half: float = board_radius_px * 0.84
 	var board_rect: Rect2 = Rect2(-half, -half, half * 2.0, half * 2.0)
-	draw_rect(board_rect, Color(0.10, 0.12, 0.18, 0.34 * a), true)
-	draw_rect(board_rect, Color(0.42, 1.98, 2.35, 0.76 * a), false, 3.0)
+	draw_rect(board_rect, Color(0.07, 0.08, 0.12, 0.44 * a), true)
+	draw_rect(board_rect, Color(0.76, 0.64, 0.34, 0.42 * a), false, 2.0)
 	var lines: int = 8
 	var step: float = (half * 2.0) / float(lines)
 	for idx: int in range(1, lines):
 		var off: float = -half + float(idx) * step
-		draw_line(Vector2(off, -half), Vector2(off, half), Color(0.55, 1.75, 2.10, 0.36 * a), 1.4)
-		draw_line(Vector2(-half, off), Vector2(half, off), Color(0.55, 1.75, 2.10, 0.36 * a), 1.4)
-	# 天元金点
-	draw_circle(Vector2.ZERO, 6.0, Color(2.25, 1.88, 0.38, 0.92 * a))
+		draw_line(Vector2(off, -half), Vector2(off, half), Color(0.46, 0.88, 0.92, 0.24 * a), 1.2)
+		draw_line(Vector2(-half, off), Vector2(half, off), Color(0.46, 0.88, 0.92, 0.24 * a), 1.2)
+	# 四角玉金折角压边
+	var b_len: float = 34.0
+	var b_col: Color = Color(1.58, 1.36, 0.56, 0.84 * a)
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var cp: Vector2 = Vector2(sx * (half + 3.0), sy * (half + 3.0))
+			draw_line(cp, cp + Vector2(-sx * b_len, 0.0), b_col, 3.2, true)
+			draw_line(cp, cp + Vector2(0.0, -sy * b_len), b_col, 3.2, true)
+	# 9 处棋盘星位与天元金点
+	for sx_i: int in [-2, 0, 2]:
+		for sy_i: int in [-2, 0, 2]:
+			var sp_dot: Vector2 = Vector2(float(sx_i) * step, float(sy_i) * step)
+			var is_center: bool = sx_i == 0 and sy_i == 0
+			draw_circle(sp_dot, 5.2 if is_center else 3.2, Color(1.66, 1.42, 0.50, (0.90 if is_center else 0.56) * a))
 
-	# 落盘后的黑白发光围棋子
+	# 2. 聚拢蓄势旋转水墨黑白太极气涡（0.00–0.34s 向天元聚拢收束！）
+	var swirl_rot: float = _elapsed * 3.2
+	var pull_r: float = board_radius_px * (lerpf(0.95, 0.42, clampf(_elapsed / SNAP_TIME_SEC, 0.0, 1.0)) if not _primary_snapped else 0.72)
+	draw_arc(Vector2.ZERO, pull_r, swirl_rot, swirl_rot + PI * 0.82, 24, Color(0.96, 0.98, 1.0, 0.58 * a), 3.4, true)
+	draw_arc(Vector2.ZERO, pull_r, swirl_rot + PI, swirl_rot + PI * 1.82, 24, Color(0.38, 1.48, 1.56, 0.56 * a), 3.4, true)
+
+	# 3. 落盘后的动态砸落黑白云子 + 水墨冲击涟漪（逐颗错峰砸落棋盘交叉点！）
 	if _primary_snapped:
-		var snap_u: float = clampf((_elapsed - SNAP_TIME_SEC) / 0.28, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, board_radius_px * (0.25 + 0.82 * snap_u), 0.0, TAU, 32, Color(2.20, 1.85, 0.42, (1.0 - snap_u) * 0.90 * op), 4.5, true)
+		var since_snap: float = maxf(_elapsed - SNAP_TIME_SEC, 0.0)
+		var snap_u: float = clampf(since_snap / 0.34, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, board_radius_px * (0.24 + 0.84 * snap_u), 0.0, TAU, 36, Color(1.64, 1.40, 0.48, (1.0 - snap_u) * 0.82 * op), 4.2, true)
 		for i: int in range(_stone_offsets.size()):
 			var sp: Vector2 = _stone_offsets[i]
 			var is_white: bool = (i & 1) == 0
-			draw_circle(sp, 11.0, Color(0.95, 0.97, 1.0, 0.92 * a) if is_white else Color(0.08, 0.10, 0.16, 0.94 * a))
-			draw_arc(sp, 11.0, 0.0, TAU, 16, Color(0.42, 2.05, 2.40, 0.80 * a) if is_white else Color(2.20, 1.82, 0.36, 0.80 * a), 2.0, true)
+			var st_delay: float = float(i) * 0.018
+			var st_t: float = clampf((since_snap - st_delay) / 0.14, 0.0, 1.0)
+			if st_t <= 0.01:
+				continue
+			var drop_y: float = -lerpf(42.0, 0.0, 1.0 - pow(1.0 - st_t, 3.0))
+			var stone_p: Vector2 = sp + Vector2(0.0, drop_y)
+			# 落子水墨波纹
+			if st_t > 0.65:
+				var rip_u: float = clampf((since_snap - st_delay - 0.09) / 0.28, 0.0, 1.0)
+				if rip_u < 1.0:
+					draw_arc(sp, lerpf(10.0, 32.0, rip_u), 0.0, TAU, 16, Color(0.52, 1.54, 1.62, (1.0 - rip_u) * 0.64 * a), 1.8, true)
+			# 棋子底影 + 立体白玉/乌玉棋子 + 高光点
+			draw_circle(sp + Vector2(2.0, 4.0), 10.5, Color(0.02, 0.02, 0.04, 0.48 * a))
+			draw_circle(stone_p, 11.2, Color(0.95, 0.96, 0.98, 0.96 * a) if is_white else Color(0.10, 0.12, 0.18, 0.96 * a))
+			draw_arc(stone_p, 11.2, 0.0, TAU, 18, Color(0.46, 1.44, 1.56, 0.72 * a) if is_white else Color(1.56, 1.32, 0.48, 0.78 * a), 1.8, true)
+			draw_circle(stone_p + Vector2(-3.2, -3.2), 3.0, Color(1.0, 1.0, 1.0, (0.85 if is_white else 0.45) * a))
 
-	# 褚赢魔性比嘘透明抠图悬浮于棋盘上方
+	# 4. 褚赢魔性比嘘透明抠图（高位悬浮于水墨折扇背光前，完全不被弹字遮脸！）
 	if _vfx_tex != null:
-		var hover_y: float = -74.0 + sin(_elapsed * 5.0) * 5.0
-		var sz: float = 128.0
+		var hover_y: float = -100.0 + sin(_elapsed * 5.0) * 5.0
+		var sz: float = 132.0
 		var dst: Rect2 = Rect2(-sz * 0.5, hover_y - sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(2.25, 1.88, 0.40, 0.36 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.04, 1.02, 0.95 * a))
+		draw_circle(Vector2(0.0, hover_y), sz * 0.46, Color(0.12, 0.16, 0.22, 0.40 * a))
+		draw_arc(Vector2(0.0, hover_y), sz * 0.48, -PI * 0.85, -PI * 0.15, 20, Color(1.62, 1.38, 0.52, 0.66 * a), 2.8, true)
+		draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(1.60, 1.34, 0.48, 0.40 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.05, 1.02, 0.96 * a))

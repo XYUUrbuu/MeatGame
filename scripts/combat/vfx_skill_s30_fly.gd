@@ -45,6 +45,7 @@ var _blasts_fired: int = 0
 var _total_hits: int = 0
 var _finished: bool = false
 var _blast_rings: Array[Vector3] = [] # (x, y, age)
+var _enemy_hit_counts: Dictionary = {}
 
 func configure(
 	p_player: PlayerController,
@@ -77,6 +78,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_blast_rings.clear()
+	_enemy_hit_counts.clear()
 	_player = null
 	_weapon_controller = null
 
@@ -146,24 +148,28 @@ func _detonate_bass_blast(world_pos: Vector2, idx: int) -> void:
 	_blast_rings.append(Vector3(world_pos.x, world_pos.y, 0.0))
 	var hits: int = 0
 	if is_inside_tree():
-		var ctx: AttackContext = DamagePipeline.create_primary_context(
-			SOURCE_ID,
-			blast_damage,
-			crit_chance,
-			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-			true
-		)
 		for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), world_pos, BLAST_RADIUS_PX + 34.0):
 			if eb == null or not is_instance_valid(eb) or not eb.is_alive():
 				continue
 			if world_pos.distance_to(eb.global_position) > BLAST_RADIUS_PX + eb.get_hit_radius_px():
 				continue
+			var iid: int = eb.get_instance_id()
+			var prev_hits: int = int(_enemy_hit_counts.get(iid, 0))
+			var overlap_mult: float = 1.0 if prev_hits == 0 else 0.62
+			var ctx: AttackContext = DamagePipeline.create_primary_context(
+				SOURCE_ID,
+				blast_damage * overlap_mult,
+				crit_chance,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				true
+			)
 			var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, eb)
 			if res.accepted:
+				_enemy_hit_counts[iid] = prev_hits + 1
 				hits += 1
 				var push: Vector2 = (eb.global_position - world_pos).normalized()
 				eb.apply_knockback((push if push.length_squared() > 0.01 else Vector2.UP) * 195.0)
-		VFXManager.spawn_hit_spark(world_pos, Color(2.35, 0.42, 0.36, 1.0), 0.78)
+		VFXManager.spawn_hit_spark(world_pos, Color(1.72, 0.44, 0.34, 1.0), 0.62)
 		AudioManager.play_sfx(&"sfx_hit_crit", 0.08, -2.0, 0.04)
 	_total_hits += hits
 	blast_triggered.emit(idx, hits)
@@ -172,27 +178,67 @@ func _draw() -> void:
 	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
 	var fade: float = 1.0 if _elapsed < FLIGHT_DURATION_SEC else clampf(1.0 - (_elapsed - FLIGHT_DURATION_SEC) / FADE_TAIL_SEC, 0.0, 1.0)
 	var a: float = fade * op
+	var flight_vec: Vector2 = _end_pos - _start_pos
+	var dir: Vector2 = flight_vec.normalized() if flight_vec.length_squared() > 1.0 else Vector2.RIGHT
+	var perp: Vector2 = Vector2(-dir.y, dir.x)
+	var face_sign: float = -1.0 if dir.x < -0.05 else 1.0
 
-	# 红金双条腾空喷气尾迹
-	var local_start: Vector2 = _start_pos - global_position
-	var perp: Vector2 = (_end_pos - _start_pos).normalized().orthogonal()
-	draw_line(local_start + perp * 16.0, perp * 16.0, Color(2.25, 0.34, 0.34, 0.62 * a), 8.0, true)
-	draw_line(local_start - perp * 16.0, -perp * 16.0, Color(2.35, 1.84, 0.30, 0.62 * a), 8.0, true)
+	# 1. 动态锥形超音速喷气尾流 + 双重马赫激波锥（告别拉满全屏的僵硬火车轨！）
+	var traveled_len: float = (global_position - _start_pos).length()
+	var wake_len: float = minf(traveled_len, 260.0)
+	if wake_len > 14.0 and a > 0.01:
+		var back_pt: Vector2 = -dir * wake_len
+		# 宽幅红金音爆喷气锥
+		var outer_cone: PackedVector2Array = PackedVector2Array([
+			perp * 26.0,
+			-perp * 26.0,
+			back_pt - perp * 4.0,
+			back_pt + perp * 4.0,
+		])
+		draw_colored_polygon(outer_cone, Color(1.52, 0.32, 0.28, 0.24 * a))
+		var inner_cone: PackedVector2Array = PackedVector2Array([
+			perp * 11.0,
+			-perp * 11.0,
+			back_pt * 0.72 - perp * 2.0,
+			back_pt * 0.72 + perp * 2.0,
+		])
+		draw_colored_polygon(inner_cone, Color(1.74, 1.42, 0.36, 0.38 * a))
+		# 双层 V 字白色音障激波锥（随飞行脉动）
+		for ci: int in range(2):
+			var c_off: float = 28.0 + float(ci) * 52.0 + fmod(_elapsed * 180.0, 28.0)
+			if c_off < wake_len:
+				var tip: Vector2 = -dir * (c_off - 22.0)
+				var wing_l: Vector2 = -dir * (c_off + 26.0) + perp * (44.0 + float(ci) * 16.0)
+				var wing_r: Vector2 = -dir * (c_off + 26.0) - perp * (44.0 + float(ci) * 16.0)
+				var c_col: Color = Color(1.76, 1.66, 1.18, (0.68 - float(ci) * 0.22) * a)
+				draw_polyline(PackedVector2Array([wing_l, tip, wing_r]), c_col, 3.2 - float(ci) * 0.8, true)
 
-	# 音爆扩散光环
+	# 2. 孟菲斯重低音音爆多环波纹 + 放射声浪尖刺
 	for br: Vector3 in _blast_rings:
 		var bu: float = clampf(br.z / 0.42, 0.0, 1.0)
+		var be: float = 1.0 - pow(1.0 - bu, 2.4)
+		var bf: float = (1.0 - bu * bu) * op
 		var lp: Vector2 = Vector2(br.x, br.y) - global_position
-		var r: float = BLAST_RADIUS_PX * (0.28 + 0.80 * (1.0 - pow(1.0 - bu, 2.4)))
-		draw_circle(lp, r * 0.85, Color(1.0, 0.42, 0.24, 0.16 * (1.0 - bu) * op))
-		draw_arc(lp, r, 0.0, TAU, 28, Color(2.35, 1.78, 0.32, (1.0 - bu) * 0.92 * op), 4.2, true)
+		var r: float = BLAST_RADIUS_PX * (0.28 + 0.80 * be)
+		draw_circle(lp, r * 0.82, Color(1.0, 0.38, 0.22, 0.14 * bf))
+		draw_arc(lp, r, 0.0, TAU, 32, Color(1.74, 1.36, 0.34, 0.88 * bf), lerpf(5.4, 1.5, bu), true)
+		draw_arc(lp, r * 0.72, bu * 2.2, bu * 2.2 + PI * 1.35, 24, Color(1.68, 0.38, 0.44, 0.74 * bf), 3.0, true)
+		for sk: int in range(8):
+			var sa: float = float(sk) * (TAU / 8.0) + bu * 0.4
+			var sdir: Vector2 = Vector2.from_angle(sa)
+			draw_line(lp + sdir * (r * 0.62), lp + sdir * (r * 1.08), Color(1.74, 1.48, 0.46, 0.66 * bf), 2.4, true)
 
-	# 凌空飞驰的墨镜揽佬透明抠图
+	# 3. 凌空飞驰的墨镜揽佬透明抠图（带地面阴影与正确飞行朝向）
 	if _vfx_tex != null and a > 0.01:
-		var soar_y: float = -38.0 - sin(clampf(_elapsed / FLIGHT_DURATION_SEC, 0.0, 1.0) * PI) * 44.0
-		var sz: float = 138.0
-		draw_set_transform(Vector2(0.0, soar_y), -0.14, Vector2.ONE)
+		var soar_u: float = clampf(_elapsed / FLIGHT_DURATION_SEC, 0.0, 1.0)
+		var soar_y: float = -36.0 - sin(soar_u * PI) * 44.0
+		# 地面透视阴影
+		draw_set_transform(Vector2(0.0, 26.0), 0.0, Vector2(1.0, 0.36))
+		draw_circle(Vector2.ZERO, lerpf(42.0, 26.0, sin(soar_u * PI)), Color(0.04, 0.02, 0.06, 0.34 * a))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var sz: float = 144.0
+		draw_set_transform(Vector2(0.0, soar_y), -0.14 * face_sign, Vector2(face_sign, 1.0))
 		var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.5), false, Color(2.30, 1.76, 0.30, 0.42 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.04, 1.02, a))
+		draw_texture_rect(_vfx_tex, dst.grow(4.0), false, Color(1.72, 1.36, 0.34, 0.44 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.05, 1.02, a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

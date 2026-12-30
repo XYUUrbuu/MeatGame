@@ -123,7 +123,7 @@ func launch(
 	_trail_world_points.clear()
 	_trail_world_points.append(origin)
 	_active = true
-	monitoring = true
+	monitoring = false
 	_ensure_collision_shape()
 	if _collision_shape != null and _collision_shape.shape is CircleShape2D:
 		(_collision_shape.shape as CircleShape2D).radius = hit_radius_px

@@ -10,7 +10,7 @@ const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s26_gazi.png"
 const FLIGHT_DURATION_SEC: float = 1.05
 const FADE_TAIL_SEC: float = 0.25
 const TOTAL_DURATION_SEC: float = 1.30
-const HIT_RADIUS_PX: float = 78.0
+const HIT_RADIUS_PX: float = 98.0
 const KNOCKBACK_FORCE: float = 230.0
 const SPRINT_DISTANCE_PX: float = 740.0
 
@@ -165,7 +165,7 @@ func _check_hits() -> void:
 					VFXManager.spawn_comic_pop(eb.global_position + Vector2(0.0, -34.0), "+%dG 顺走!" % add_gold, Color(1.0, 0.90, 0.30, 1.0), 20)
 			if _bonus_orbs < 2:
 				_spawn_bonus_xp_orb(eb.global_position, 8)
-			VFXManager.spawn_hit_spark(eb.global_position, Color(2.15, 1.82, 0.36, 1.0), 0.72)
+			VFXManager.spawn_hit_spark(eb.global_position, Color(1.65, 1.38, 0.34, 1.0), 0.58)
 
 func _spawn_bonus_xp_orb(pos: Vector2, xp_val: int) -> void:
 	if _level_up_manager != null and is_instance_valid(_level_up_manager) and _level_up_manager.has_method(&"spawn_xp_orb"):
@@ -179,27 +179,47 @@ func _draw() -> void:
 	if a <= 0.01:
 		return
 
-	# 金色狂奔尾迹与漫画尘烟
+	var sprint_dir: Vector2 = (_end_pos - _start_pos).normalized()
+	var back_dir: Vector2 = -sprint_dir
+	var perp: Vector2 = Vector2(-sprint_dir.y, sprint_dir.x)
+
+	# 1. 多层次漫画疾奔气浪带 + 蓬松漫画尘烟 + 飞溅顺手金币星芒
 	for i: int in range(1, _trail_pts.size()):
 		var u: float = float(i) / float(_trail_pts.size())
 		var p0: Vector2 = _trail_pts[i - 1] - global_position
 		var p1: Vector2 = _trail_pts[i] - global_position
-		draw_line(p0, p1, Color(2.10, 1.72, 0.34, 0.56 * u * a), 12.0 * u, true)
+		draw_line(p0, p1, Color(1.48, 0.96, 0.22, 0.30 * u * a), 28.0 * u, true)
+		draw_line(p0, p1, Color(1.68, 1.44, 0.44, 0.62 * u * a), 8.0 * u, true)
 		if (i & 1) == 0:
-			draw_circle(p0 + Vector2(0.0, 38.0), 10.0 * (1.0 - u) + 5.0, Color(0.92, 0.88, 0.78, 0.32 * u * a))
+			var puff_r: float = lerpf(16.0, 7.0, u)
+			var puff_p: Vector2 = p0 + Vector2(0.0, 36.0) + perp * (sin(float(i) * 2.1) * 8.0)
+			draw_circle(puff_p, puff_r, Color(0.95, 0.90, 0.78, 0.30 * u * a))
+			draw_circle(puff_p + Vector2(puff_r * 0.45, -3.0), puff_r * 0.68, Color(1.0, 0.96, 0.86, 0.26 * u * a))
+			# 飞出的闪亮小金币粒
+			var coin_p: Vector2 = p0 + perp * (sin(_elapsed * 12.0 + float(i) * 1.9) * 26.0) + Vector2(0.0, -14.0)
+			draw_circle(coin_p, 4.8 * u, Color(1.68, 1.42, 0.30, 0.86 * u * a))
+			draw_arc(coin_p, 4.8 * u, 0.0, TAU, 10, Color(0.32, 0.18, 0.04, 0.75 * u * a), 1.2, true)
 
-	# 脚底椭圆奔跑投影
+	# 2. 紧跟人物的 5 条高速漫画风切速度线
+	for sl: int in range(5):
+		var lane: float = (float(sl) - 2.0) * 19.0
+		var sl_len: float = 75.0 + float((sl * 37) % 55)
+		var sl_start: Vector2 = perp * lane + back_dir * 26.0
+		var sl_end: Vector2 = sl_start + back_dir * sl_len
+		draw_line(sl_start, sl_end, Color(1.68, 1.54, 0.88, 0.56 * a), 2.2, true)
+
+	# 3. 脚底椭圆奔跑投影
 	draw_set_transform(Vector2(0.0, 52.0), 0.0, Vector2(1.0, 0.38))
-	draw_circle(Vector2.ZERO, 44.0, Color(0.04, 0.03, 0.08, 0.38 * a))
+	draw_circle(Vector2.ZERO, 48.0, Color(0.04, 0.03, 0.08, 0.42 * a))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 抱着哈士奇狂奔的嘎子哥抠图（奔跑颠簸 + 朝向镜像）
+	# 4. 抱着哈士奇狂奔的嘎子哥抠图（奔跑颠簸 + 朝向镜像 + 金辉清晰背衬）
 	if _vfx_tex != null:
 		var bob_y: float = -absf(sin(_elapsed * 19.0)) * 16.0
-		var tilt: float = sin(_elapsed * 19.0) * 0.08 * _face_sign
-		var sz: float = 148.0 if skill_level < 5 else 166.0
+		var tilt: float = (0.10 + sin(_elapsed * 19.0) * 0.07) * _face_sign
+		var sz: float = 152.0 if skill_level < 5 else 170.0
 		draw_set_transform(Vector2(0.0, bob_y - 10.0), tilt, Vector2(_face_sign, 1.0))
 		var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(2.10, 1.76, 0.32, 0.38 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.04, 1.02, a))
+		draw_texture_rect(_vfx_tex, dst.grow(4.0), false, Color(1.64, 1.32, 0.34, 0.44 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.05, 1.02, a))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

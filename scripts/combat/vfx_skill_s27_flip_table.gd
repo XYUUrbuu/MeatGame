@@ -12,7 +12,7 @@ const TOTAL_DURATION_SEC: float = 1.32
 const TRAVEL_DISTANCE_PX: float = 610.0
 const KNOCKBACK_FORCE: float = 390.0
 const STAGGER_DAMAGE: float = 28.0
-const LV5_SHATTER_RATIO: float = 0.42
+const LV5_SHATTER_RATIO: float = 0.65
 
 static var _cached_vfx_tex: Texture2D = null
 
@@ -136,7 +136,7 @@ func _sweep_enemies_and_bullets() -> void:
 				eb.apply_frost_slow(0.60, 2.0)
 			if eb.stagger_enabled:
 				eb.add_stagger_damage(STAGGER_DAMAGE)
-			VFXManager.spawn_hit_spark(eb.global_position, Color(2.25, 0.44, 0.36, 1.0), 0.85)
+			VFXManager.spawn_hit_spark(eb.global_position, Color(1.68, 0.46, 0.34, 1.0), 0.62)
 
 	# 掀飞清扫沿途所有非 Boss 普通敌弹
 	var clear_r_sq: float = (table_radius_px + 24.0) * (table_radius_px + 24.0)
@@ -148,7 +148,7 @@ func _sweep_enemies_and_bullets() -> void:
 			continue
 		if _table_pos.distance_squared_to(hb.global_position) > clear_r_sq:
 			continue
-		VFXManager.spawn_hit_spark(hb.global_position, Color(2.30, 1.72, 0.38, 1.0), 0.45)
+		VFXManager.spawn_hit_spark(hb.global_position, Color(1.68, 1.32, 0.38, 1.0), 0.40)
 		if PoolManager.is_managed_node(hb):
 			PoolManager.release_node(hb)
 		else:
@@ -176,37 +176,121 @@ func _trigger_lv5_shatter() -> void:
 				_hit_count += 1
 				var push: Vector2 = (eb.global_position - _table_pos).normalized()
 				eb.apply_knockback((push if push.length_squared() > 0.01 else _dir) * 260.0)
-	VFXManager.spawn_aura_pulse(_table_pos, blast_r, Color(2.25, 0.38, 0.42, 0.94), Color(2.35, 1.80, 0.34, 0.92), 0.32)
+	VFXManager.spawn_aura_pulse(_table_pos, blast_r, Color(1.68, 0.38, 0.42, 0.90), Color(1.72, 1.38, 0.34, 0.88), 0.32)
 
 func _draw() -> void:
 	var op: float = VFXManager.player_vfx_opacity if VFXManager != null else 1.0
-
-	# 1. 起手处乌鸦哥透明抠图（0.72s 霸气亮相淡出）
-	if _vfx_tex != null and _elapsed < 0.78:
-		var actor_a: float = clampf(1.0 - maxf(_elapsed - 0.36, 0.0) / 0.42, 0.0, 1.0) * op
-		var pop: float = clampf(_elapsed / 0.12, 0.0, 1.0)
-		var sz: float = lerpf(88.0, 146.0, 1.0 - pow(1.0 - pop, 3.0))
-		var dst: Rect2 = Rect2(-sz * 0.5, -52.0 - sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.5), false, Color(2.25, 0.34, 0.40, 0.42 * actor_a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.04, 1.02, actor_a))
-
-	# 2. 旋转飞出的霓虹酒席大圆桌 + 飞溅白瓷碗碟
 	var local_tbl: Vector2 = _table_pos - global_position
+	var perp: Vector2 = Vector2(-_dir.y, _dir.x)
 	var tbl_fade: float = 1.0 if _elapsed < TRAVEL_DURATION_SEC else clampf(1.0 - (_elapsed - TRAVEL_DURATION_SEC) / (TOTAL_DURATION_SEC - TRAVEL_DURATION_SEC), 0.0, 1.0)
 	var ta: float = tbl_fade * op
-	if ta <= 0.01:
-		return
 
-	# 桌体高速拖尾弧光
-	draw_line(Vector2.ZERO, local_tbl, Color(2.15, 0.36, 0.44, 0.24 * ta), table_radius_px * 1.25, true)
-	draw_set_transform(local_tbl, _elapsed * 11.5, Vector2(1.0, 0.78))
-	# 发光外圈 + 红金桌布 + 白瓷碗盘剪影
-	draw_circle(Vector2.ZERO, table_radius_px, Color(0.95, 0.94, 0.92, 0.88 * ta))
-	draw_circle(Vector2.ZERO, table_radius_px * 0.84, Color(0.86, 0.18, 0.24, 0.86 * ta))
-	draw_arc(Vector2.ZERO, table_radius_px, 0.0, TAU, 32, Color(2.35, 1.82, 0.36, 0.96 * ta), 4.5, true)
-	for i: int in range(6):
-		var ang: float = float(i) * (TAU / 6.0)
-		var dish_pos: Vector2 = Vector2.from_angle(ang) * (table_radius_px * 0.56)
-		draw_circle(dish_pos, 11.0, Color(1.0, 0.98, 0.94, 0.94 * ta))
-		draw_circle(dish_pos, 6.0, Color(0.95, 0.58, 0.22, 0.90 * ta))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 1. 精致锥形飓风拖尾气浪 + 漫画速度线（彻底告别难看的实心大红条！仅随桌尾 240px 动态跟随）
+	if ta > 0.01:
+		var travel_len: float = local_tbl.length()
+		var wake_len: float = minf(travel_len, 240.0)
+		if wake_len > 18.0:
+			var wake_back: Vector2 = local_tbl - _dir * wake_len
+			var half_front: float = table_radius_px * 0.72
+			var half_tail: float = 12.0
+			# 透明锥形红金气浪扇带
+			var wake_outer: PackedVector2Array = PackedVector2Array([
+				local_tbl + perp * half_front,
+				local_tbl - perp * half_front,
+				wake_back - perp * half_tail,
+				wake_back + perp * half_tail,
+			])
+			draw_colored_polygon(wake_outer, Color(1.38, 0.24, 0.34, 0.16 * ta))
+			var wake_core: PackedVector2Array = PackedVector2Array([
+				local_tbl + perp * (half_front * 0.42),
+				local_tbl - perp * (half_front * 0.42),
+				wake_back - perp * 5.0,
+				wake_back + perp * 5.0,
+			])
+			draw_colored_polygon(wake_core, Color(1.65, 1.18, 0.32, 0.20 * ta))
+			# 6 条凌厉漫画白金风切线
+			for s_i: int in range(6):
+				var lane_f: float = (float(s_i) / 5.0) * 2.0 - 1.0
+				var p_head: Vector2 = local_tbl + perp * (lane_f * table_radius_px * 0.88) - _dir * (18.0 + float(s_i % 3) * 14.0)
+				var p_tail: Vector2 = p_head - _dir * (95.0 + float((s_i * 41) % 90))
+				var s_col: Color = Color(1.70, 1.44, 0.64, 0.62 * ta) if (s_i % 2 == 0) else Color(1.62, 0.42, 0.50, 0.52 * ta)
+				draw_line(p_head, p_tail, s_col, 2.6 if (s_i == 0 or s_i == 5) else 1.8, true)
+
+		# 2. 飞溅而出的白瓷碗碟、汤水与筷子粒子（沿旋转弧线向四周炸飞，真实“掀桌”喜剧张力！）
+		var travel_u: float = clampf(_elapsed / TRAVEL_DURATION_SEC, 0.0, 1.0)
+		for dp: int in range(10):
+			var side_s: float = -1.0 if (dp % 2 == 0) else 1.0
+			var phase_u: float = clampf(travel_u * 1.35 - float(dp) * 0.06, 0.0, 1.0)
+			if phase_u <= 0.01:
+				continue
+			var p_fade: float = (1.0 - phase_u * phase_u) * ta
+			var lateral: float = side_s * (table_radius_px * 0.62 + phase_u * (78.0 + float(dp % 3) * 28.0))
+			var lag: float = phase_u * (68.0 + float(dp % 4) * 30.0)
+			var hop_y: float = -sin(phase_u * PI) * (44.0 + float(dp % 3) * 18.0)
+			var prop_pos: Vector2 = local_tbl - _dir * lag + perp * lateral + Vector2(0.0, hop_y)
+			var prop_rot: float = _elapsed * (8.5 + float(dp % 3) * 3.0) * side_s
+			draw_set_transform(prop_pos, prop_rot, Vector2.ONE)
+			if dp % 3 == 0:
+				# 翻飞白瓷圆盘（白瓷边 + 青花内纹）
+				draw_circle(Vector2.ZERO, 10.5, Color(0.96, 0.97, 1.0, 0.90 * p_fade))
+				draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 14, Color(0.18, 0.24, 0.36, 0.80 * p_fade), 1.6, true)
+				draw_arc(Vector2.ZERO, 6.2, 0.0, TAU, 12, Color(0.36, 0.62, 0.96, 0.72 * p_fade), 1.4, true)
+			elif dp % 3 == 1:
+				# 飞舞红金筷子一对
+				draw_line(Vector2(-12.0, -2.5), Vector2(12.0, -1.5), Color(0.96, 0.78, 0.32, 0.92 * p_fade), 2.4, true)
+				draw_line(Vector2(-11.0, 2.5), Vector2(13.0, 3.2), Color(0.84, 0.22, 0.24, 0.92 * p_fade), 2.4, true)
+			else:
+				# 翻倒瓷碗 + 金色热汤飞滴
+				draw_arc(Vector2.ZERO, 9.0, 0.0, PI, 10, Color(0.98, 0.97, 0.95, 0.92 * p_fade), 4.0, true)
+				draw_circle(Vector2(0.0, -6.0), 4.5, Color(1.62, 1.08, 0.28, 0.82 * p_fade))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 3. 凌空高速旋转的豪华中式酒席大圆桌（暗影 + 红木桌沿 + 绣金大红桌布折痕 + 旋转玻璃转盘 + 弧形冲击锋刃）
+		var fly_lift: float = -sin(clampf(_elapsed / TRAVEL_DURATION_SEC, 0.0, 1.0) * PI) * 26.0
+		# 地面透视投影
+		draw_set_transform(local_tbl + Vector2(0.0, 26.0), _dir.angle(), Vector2(1.0, 0.52))
+		draw_circle(Vector2.ZERO, table_radius_px * 0.90, Color(0.04, 0.02, 0.06, 0.38 * ta))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		var table_draw_pos: Vector2 = local_tbl + Vector2(0.0, fly_lift)
+		var spin_ang: float = _elapsed * 10.5
+		draw_set_transform(table_draw_pos, spin_ang, Vector2(1.0, 0.78))
+		# 暗墨硬朗外描边 + 实木桌框
+		draw_circle(Vector2.ZERO, table_radius_px + 3.0, Color(0.10, 0.03, 0.05, 0.88 * ta))
+		draw_circle(Vector2.ZERO, table_radius_px, Color(0.42, 0.14, 0.08, 0.94 * ta))
+		# 垂褶大红丝绒桌布底面
+		draw_circle(Vector2.ZERO, table_radius_px * 0.91, Color(0.76, 0.12, 0.18, 0.94 * ta))
+		# 8 道放射金线桌布褶皱与祥云边饰
+		for fold_i: int in range(8):
+			var fa: float = float(fold_i) * (TAU / 8.0)
+			var fdir: Vector2 = Vector2.from_angle(fa)
+			draw_line(fdir * (table_radius_px * 0.44), fdir * (table_radius_px * 0.88), Color(0.95, 0.74, 0.28, 0.46 * ta), 2.0, true)
+		# 中央半透明玻璃转盘 + 金色雕花外圈
+		draw_circle(Vector2.ZERO, table_radius_px * 0.44, Color(0.92, 0.97, 1.0, 0.30 * ta))
+		draw_arc(Vector2.ZERO, table_radius_px * 0.44, 0.0, TAU, 24, Color(1.68, 1.44, 0.62, 0.88 * ta), 2.6, true)
+		draw_arc(Vector2.ZERO, table_radius_px * 0.91, 0.0, TAU, 32, Color(1.72, 1.38, 0.38, 0.94 * ta), 3.6, true)
+		# 玻璃转盘上的高光反光条
+		draw_arc(Vector2.ZERO, table_radius_px * 0.30, -0.8, 0.6, 12, Color(1.0, 1.0, 1.0, 0.62 * ta), 3.0, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 前锋旋转破风红金半月弧（沿运动方向紧贴圆桌前端）
+		var front_ang: float = _dir.angle()
+		draw_arc(table_draw_pos, table_radius_px * 1.12, front_ang - 1.05, front_ang + 1.05, 22, Color(1.72, 1.34, 0.40, 0.84 * ta), 5.0, true)
+		draw_arc(table_draw_pos, table_radius_px * 1.20, front_ang - 0.85, front_ang + 0.85, 18, Color(1.68, 0.36, 0.46, 0.72 * ta), 3.2, true)
+
+	# 4. 起手处乌鸦哥霸气特写（绘制在气浪顶层 + 漫画怒气爆裂底纹，绝不被任何特效遮盖！）
+	if _vfx_tex != null and _elapsed < 0.82:
+		var actor_a: float = clampf(1.0 - maxf(_elapsed - 0.40, 0.0) / 0.42, 0.0, 1.0) * op
+		var pop: float = clampf(_elapsed / 0.12, 0.0, 1.0)
+		var sz: float = lerpf(92.0, 152.0, 1.0 - pow(1.0 - pop, 3.0))
+		var actor_c: Vector2 = Vector2(0.0, -54.0)
+		# 漫画红金怒气放射星芒背板
+		for rk: int in range(10):
+			var ra: float = float(rk) * (TAU / 10.0) + _elapsed * 1.4
+			var rdir: Vector2 = Vector2.from_angle(ra)
+			var r_out: float = sz * (0.64 if (rk % 2 == 0) else 0.48)
+			draw_line(actor_c + rdir * 26.0, actor_c + rdir * r_out, Color(1.68, 0.42, 0.36, 0.48 * actor_a), 3.0, true)
+		draw_circle(actor_c, sz * 0.42, Color(0.14, 0.03, 0.06, 0.46 * actor_a))
+		var dst: Rect2 = Rect2(actor_c.x - sz * 0.5, actor_c.y - sz * 0.5, sz, sz)
+		draw_texture_rect(_vfx_tex, dst.grow(3.6), false, Color(1.68, 0.40, 0.38, 0.46 * actor_a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.05, 1.02, actor_a))

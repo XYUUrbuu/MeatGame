@@ -1080,13 +1080,19 @@ class _ShinobuCentipedeDanceNode extends Node2D:
 		draw_line(Vector2(sz * 0.40, 0.0), Vector2(sz * 0.72, sz * 0.22), tip_spot, 1.4, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+	## 返回第 3 幕收刃定格与巨型蝶翼实时锚点（随蝴蝶忍走位紧贴角色本体）。
+	func get_finisher_anchor_local() -> Vector2:
+		if follow_target != null and is_instance_valid(follow_target):
+			return follow_target.global_position - global_position
+		return Vector2.ZERO
+
 	## 在蝴蝶忍身后展开巨型柔美流线型紫青燕尾蝶光翼（仿照蝴蝶忍羽织的圆弧蝶翼与荧光斑点）
-	func _draw_giant_butterfly_wing_halo(open_frac: float, alpha: float) -> void:
+	func _draw_giant_butterfly_wing_halo(open_frac: float, alpha: float, anchor_center: Vector2 = Vector2.ZERO) -> void:
 		if alpha <= 0.02 or open_frac <= 0.02:
 			return
 		var span: float = lerpf(78.0, 320.0, open_frac)
 		var lift: float = lerpf(0.62, 1.0, open_frac)
-		var base_c: Vector2 = Vector2(0.0, -4.0)
+		var base_c: Vector2 = anchor_center + Vector2(0.0, -4.0)
 		for sx: float in [-1.0, 1.0]:
 			# 1. 巨型流线圆润上蝶翼（顶部高弧优雅隆起，底部轻柔贴合下翼，真实凤蝶比例！）
 			var up_root: Vector2 = base_c + Vector2(sx * 14.0, -4.0)
@@ -1335,11 +1341,12 @@ class _ShinobuCentipedeDanceNode extends Node2D:
 				var bflap: float = 0.30 + 0.70 * absf(sin(age * 18.0 + r_seed))
 				_draw_swallowtail_butterfly(bpos, b_ang, 20.0 * sc, bflap, bf, int(r_seed * 10.0) % 2 == 0)
 
-		# 4. 第 3 幕高潮名场面：巨型半透明燕尾蝶光翼展开 + 紫藤花瓣雨 + 620px 真实日轮刀霸气斜举收刃！
+		# 4. 第 3 幕高潮名场面：巨型半透明燕尾蝶光翼展开 + 紫藤花瓣雨 + 620px 真实日轮刀霸气斜举收刃（锚定实时主角位置）！
 		if not in_zigzag:
+			var hero_anchor: Vector2 = get_finisher_anchor_local()
 			var halo_open: float = 1.0 - pow(1.0 - clampf(det_t / 0.22, 0.0, 1.0), 3.0)
 			var halo_alpha: float = (1.0 - clampf((det_t - 0.58) / 0.42, 0.0, 1.0)) * op
-			_draw_giant_butterfly_wing_halo(halo_open, halo_alpha)
+			_draw_giant_butterfly_wing_halo(halo_open, halo_alpha, hero_anchor)
 
 			var bloom_t: float = clampf(det_t / 0.68, 0.0, 1.0)
 			if bloom_t < 1.0:
@@ -1347,10 +1354,10 @@ class _ShinobuCentipedeDanceNode extends Node2D:
 				var bloom_f: float = (1.0 - bloom_t * bloom_t) * op
 				var grand_r: float = lerpf(64.0, 420.0, bloom_e)
 				# 优雅残月双紫青风弧（非死板完整圆）
-				draw_arc(Vector2.ZERO, grand_r, -0.35 + bloom_t * 0.8, 1.85 + bloom_t * 0.8, 36, Color(1.42, 0.56, 1.82, 0.66 * bloom_f), lerpf(7.5, 1.6, bloom_t), true)
-				draw_arc(Vector2.ZERO, grand_r, PI - 0.35 + bloom_t * 0.8, PI + 1.85 + bloom_t * 0.8, 36, Color(0.46, 1.62, 1.54, 0.60 * bloom_f), lerpf(6.0, 1.4, bloom_t), true)
+				draw_arc(hero_anchor, grand_r, -0.35 + bloom_t * 0.8, 1.85 + bloom_t * 0.8, 36, Color(1.42, 0.56, 1.82, 0.66 * bloom_f), lerpf(7.5, 1.6, bloom_t), true)
+				draw_arc(hero_anchor, grand_r, PI - 0.35 + bloom_t * 0.8, PI + 1.85 + bloom_t * 0.8, 36, Color(0.46, 1.62, 1.54, 0.60 * bloom_f), lerpf(6.0, 1.4, bloom_t), true)
 				for pet: Dictionary in petals:
-					var ppos: Vector2 = (pet["origin"] as Vector2) + (pet["vel"] as Vector2) * (bloom_e * 0.72) + Vector2(0.0, bloom_t * 42.0)
+					var ppos: Vector2 = hero_anchor + (pet["origin"] as Vector2) + (pet["vel"] as Vector2) * (bloom_e * 0.72) + Vector2(0.0, bloom_t * 42.0)
 					var psz: float = float(pet["size"]) * (1.0 - bloom_t * 0.42)
 					var prot: float = float(pet["rot"]) + float(pet["spin"]) * (age - ZIGZAG_DUR)
 					var pdir: Vector2 = Vector2.from_angle(prot)
@@ -1365,13 +1372,13 @@ class _ShinobuCentipedeDanceNode extends Node2D:
 					var pcol: Color = Color(1.42, 0.62, 1.84, 0.90 * bloom_f) if tone == 0 else (Color(1.58, 0.58, 1.38, 0.86 * bloom_f) if tone == 1 else Color(0.50, 1.64, 1.56, 0.84 * bloom_f))
 					draw_colored_polygon(ppoly, pcol)
 
-			# 收刃定格：620px 超清晰高清蝴蝶忍日轮刀斜举于右上方（与波奇大吉他同等级主角视觉份量！）
+			# 收刃定格：610px 超清晰高清蝴蝶忍日轮刀紧随主角斜举于右上方（与波奇大吉他同等级主角视觉份量！）
 			var pose_enter: float = clampf(det_t / 0.14, 0.0, 1.0)
 			var pose_e: float = 1.0 - pow(1.0 - pose_enter, 3.0)
 			var pose_alpha: float = 1.0 - clampf((det_t - 0.68) / 0.32, 0.0, 1.0)
 			if pose_alpha > 0.01:
 				var pose_ang: float = lerpf(-1.05, -0.62, pose_e)
-				var blade_anchor: Vector2 = Vector2(36.0, 14.0) + Vector2(0.0, -10.0 * sin(det_t * PI))
+				var blade_anchor: Vector2 = hero_anchor + Vector2(36.0, 14.0) + Vector2(0.0, -10.0 * sin(det_t * PI))
 				var pose_len: float = 610.0
 				var pose_sy: float = 1.32
 				_draw_hero_katana(blade_anchor, pose_ang, pose_len, pose_sy, 0.11, pose_alpha, true)
@@ -1643,9 +1650,10 @@ class _BocchiGuitarSweepNode extends Node2D:
 
 	func _draw() -> void:
 		var op: float = VFXManager.player_vfx_opacity
-		var guitar_len: float = clampf(sweep_radius * 0.90, 380.0, 428.0)
+		# 实心黑金吉他保持 430px 优雅构图（绝不裁切 1080p），外层半透明樱粉金音浪精准延展至满命中半径 sweep_radius (580px)！
+		var guitar_len: float = clampf(sweep_radius * 0.74, 380.0, 430.0)
 		var fan_outer: float = sweep_radius * 1.00
-		var fan_inner: float = sweep_radius * 0.34
+		var fan_inner: float = sweep_radius * 0.28
 		var arc_low: float = minf(start_angle, end_angle)
 		var arc_high: float = maxf(start_angle, end_angle)
 

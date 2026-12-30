@@ -259,6 +259,13 @@ func _test_bocchi_guitar_sweep_180_targeting() -> String:
 	right_enemy.max_hp = 50000.0
 	right_enemy.current_hp = 50000.0
 
+	# 额外放置 1 名位于视觉/命中半径 580px 之外（650px）的左半场怪，验证不存在“画外空气伤害”
+	var far_left_enemy: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	far_left_enemy.global_position = player.global_position + Vector2(-650.0, 0.0)
+	enemies_box.add_child(far_left_enemy)
+	far_left_enemy.max_hp = 50000.0
+	far_left_enemy.current_hp = 50000.0
+
 	ult.add_energy(100.0)
 	var cast_ok: bool = ult.try_cast_ultimate()
 	ult.finish_cutin_now()
@@ -271,6 +278,7 @@ func _test_bocchi_guitar_sweep_180_targeting() -> String:
 		if e_l.current_hp < e_l.max_hp:
 			left_damaged += 1
 	var right_untouched: bool = is_equal_approx(right_enemy.current_hp, right_enemy.max_hp)
+	var far_untouched: bool = is_equal_approx(far_left_enemy.current_hp, far_left_enemy.max_hp)
 	var active_sweep_nodes: int = PoolManager.get_active_count(&"ult_guitar_sweep")
 	VFXManager.reset()
 	var after_reset_sweep_nodes: int = PoolManager.get_active_count(&"ult_guitar_sweep")
@@ -280,8 +288,10 @@ func _test_bocchi_guitar_sweep_180_targeting() -> String:
 		return "波奇大吉他立绘未进入竞技场预热缓存"
 	if not cast_ok or ang_err_to_left > 0.45:
 		return "波奇大招未自动锁定敌人最多的左半场 180° (cast=%s, angle=%.3f, err_to_PI=%.3f)" % [str(cast_ok), chosen_ang, ang_err_to_left]
-	if sweep_hits != 5 or left_damaged != 5 or not right_untouched:
-		return "波奇 180° 横扫命中范围不精确 (hits=%d, left_damaged=%d/5, right_untouched=%s)" % [sweep_hits, left_damaged, str(right_untouched)]
+	if sweep_hits != 5 or left_damaged != 5 or not right_untouched or not far_untouched:
+		return "波奇 180° 横扫命中范围与视觉半径不精确 (hits=%d, left_damaged=%d/5, right_untouched=%s, far_untouched=%s)" % [
+			sweep_hits, left_damaged, str(right_untouched), str(far_untouched)
+		]
 	if active_sweep_nodes < 1 or after_reset_sweep_nodes != 0:
 		return "波奇吉他横扫特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_sweep_nodes, after_reset_sweep_nodes]
 	return ""
@@ -343,16 +353,20 @@ func _test_shinobu_centipede_dance() -> String:
 	var vuln_mult: float = slimes[0].get_vulnerability_multiplier()
 	var active_centipede_nodes: int = PoolManager.get_active_count(&"ult_centipede_dance")
 
-	# 步进百足蛇腹特效节点越过 0.60s，触发紫藤花毒印延迟同步引爆！
+	# 步进百足蛇腹特效节点越过 0.60s，同时移动主角验证第 3 幕收刃蝶翼紧随主角本体！
 	var dance_node: Node = null
 	for pool_box: Node in PoolManager.get_children():
 		for sub: Node in pool_box.get_children():
-			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"_draw_giant_butterfly_wing_halo"):
+			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"get_finisher_anchor_local"):
 				dance_node = sub
 				break
+	var move_offset: Vector2 = Vector2(240.0, -40.0)
+	player.global_position += move_offset
 	if dance_node != null:
 		for _step: int in range(16):
 			dance_node.call(&"_process", 0.045)
+	var finisher_anchor: Vector2 = dance_node.call(&"get_finisher_anchor_local") as Vector2 if dance_node != null else Vector2.ZERO
+	var finisher_follows: bool = finisher_anchor.distance_to(move_offset) < 2.0
 
 	var dmg_after_detonate: float = float(rs.damage_by_source.get(&"ULT_LIN_JIABAN", 0.0))
 	var hp_after_detonate: float = slimes[0].current_hp
@@ -367,6 +381,8 @@ func _test_shinobu_centipede_dance() -> String:
 		return "蝴蝶忍百足蛇腹 6 段 Z 字路径生成异常 (cast=%s, wp=%d)" % [str(cast_ok), wp_count]
 	if vuln_mult < 1.20 or hp_after_pierce >= 50000.0:
 		return "蝴蝶忍首段穿刺伤害或紫藤易伤未生效 (hp=%.1f, vuln=%.2f)" % [hp_after_pierce, vuln_mult]
+	if not finisher_follows:
+		return "蝴蝶忍第 3 幕巨型蝶翼与收刃日轮刀未跟随移动中的主角 (anchor=%s, expect=%s)" % [str(finisher_anchor), str(move_offset)]
 	if det_hits < 4 or hp_after_detonate >= hp_after_pierce - 1.0 or dmg_after_detonate <= dmg_after_pierce + 1.0:
 		return "蝴蝶忍紫藤花毒印延迟同步引爆未触发二段伤害 (det_hits=%d, hp %.1f->%.1f, dmg %.1f->%.1f)" % [
 			det_hits, hp_after_pierce, hp_after_detonate, dmg_after_pierce, dmg_after_detonate

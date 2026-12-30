@@ -144,7 +144,7 @@ func _execute_slam(is_bounce: bool) -> void:
 			_bonus_gold_earned += gold_gain
 			if _run_state != null:
 				_run_state.gold += gold_gain
-		VFXManager.spawn_aura_pulse(global_position, r, Color(2.35, 1.92, 0.28, 0.94), Color(2.25, 0.98, 0.24, 0.90), 0.30)
+		VFXManager.spawn_aura_pulse(global_position, r, Color(1.72, 1.42, 0.30, 0.90), Color(1.68, 0.86, 0.28, 0.86), 0.30)
 		VFXManager.add_camera_trauma(0.14 if is_bounce else 0.22)
 		if not is_bounce:
 			VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -124.0), "胆子真是肥嘟嘟的!", Color(1.0, 0.90, 0.28, 1.0), 30)
@@ -164,17 +164,30 @@ func _draw() -> void:
 
 	if not _primary_slammed:
 		var u: float = clampf(_elapsed / SLAM_TIME_SEC, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, slam_radius_px, Color(1.0, 0.82, 0.20, (0.08 + 0.14 * u) * op))
-		draw_arc(Vector2.ZERO, slam_radius_px, 0.0, TAU, 32, Color(2.30, 1.88, 0.28, 0.82 * op), 3.0, true)
+		draw_circle(Vector2.ZERO, slam_radius_px, Color(1.0, 0.82, 0.20, (0.08 + 0.13 * u) * op))
+		draw_arc(Vector2.ZERO, slam_radius_px, 0.0, TAU, 36, Color(1.68, 1.38, 0.30, 0.82 * op), 3.0, true)
 		# 充气膨胀再猛然砸落
 		if _vfx_tex != null:
 			var sc: float = lerpf(0.62, 1.38, sin(u * PI * 0.5))
 			var y_off: float = lerpf(-190.0, -24.0, u * u * u)
 			_draw_kanga(Vector2(0.0, y_off), sc, sc, 0.0, op)
 	else:
-		var ring_u: float = clampf((_elapsed - SLAM_TIME_SEC) / 0.32, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, slam_radius_px * 0.92, Color(1.0, 0.80, 0.20, 0.14 * a))
-		draw_arc(Vector2.ZERO, slam_radius_px * (0.28 + 0.78 * (1.0 - pow(1.0 - ring_u, 2.5))), 0.0, TAU, 32, Color(2.35, 1.92, 0.28, (1.0 - ring_u) * 0.94 * op), 5.5, true)
+		var ring_u: float = clampf((_elapsed - SLAM_TIME_SEC) / 0.36, 0.0, 1.0)
+		var ring_e: float = 1.0 - pow(1.0 - ring_u, 2.5)
+		draw_circle(Vector2.ZERO, slam_radius_px * 0.90, Color(1.0, 0.78, 0.20, 0.12 * a))
+		# 砸地漫画震裂地纹 + 飞溅金币星点
+		for ck: int in range(8):
+			var ca: float = float(ck) * (TAU / 8.0) + 0.24
+			var cd: Vector2 = Vector2.from_angle(ca)
+			var cp: Vector2 = Vector2(-cd.y, cd.x)
+			var p0: Vector2 = cd * (slam_radius_px * 0.26)
+			var p1: Vector2 = cd * (slam_radius_px * 0.60) + cp * (12.0 if (ck % 2 == 0) else -12.0)
+			var p2: Vector2 = cd * (slam_radius_px * (0.72 + 0.26 * ring_e))
+			draw_polyline(PackedVector2Array([p0, p1, p2]), Color(1.68, 1.32, 0.34, 0.66 * a), 2.6, true)
+			if ring_u < 1.0:
+				var gp: Vector2 = cd * (slam_radius_px * (0.35 + 0.65 * ring_e)) + Vector2(0.0, -sin(ring_u * PI) * 34.0)
+				draw_circle(gp, 5.2 * (1.0 - ring_u * 0.4), Color(1.74, 1.48, 0.34, (1.0 - ring_u) * 0.88 * op))
+		draw_arc(Vector2.ZERO, slam_radius_px * (0.28 + 0.78 * ring_e), 0.0, TAU, 36, Color(1.72, 1.42, 0.32, (1.0 - ring_u) * 0.90 * op), 5.2, true)
 		if _vfx_tex != null:
 			var sq_u: float = clampf((_elapsed - SLAM_TIME_SEC) / 0.18, 0.0, 1.0)
 			var sx: float = lerpf(1.62, 1.24, sq_u)
@@ -197,6 +210,6 @@ func _draw_kanga(center: Vector2, sx: float, sy: float, rot: float, alpha: float
 	var sz: float = 148.0
 	draw_set_transform(center, rot, Vector2(sx, sy))
 	var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
-	draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(2.35, 1.92, 0.30, 0.36 * alpha))
+	draw_texture_rect(_vfx_tex, dst.grow(3.2), false, Color(1.70, 1.38, 0.30, 0.36 * alpha))
 	draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.04, 1.00, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

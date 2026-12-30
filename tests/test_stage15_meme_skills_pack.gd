@@ -425,6 +425,36 @@ func _test_hud_slots_and_cleanup() -> String:
 		await _dispose_node(arena)
 		return "get_owned_auto_skill_count 预期 9，实际 %d" % wc.auto_skill_director.get_owned_auto_skill_count()
 
+	# 回归验收：1) PlayerProjectile 发射后保持 monitoring=false（免物理广相开销）；2) 错峰调度公平轮转不饿死后排 S26–S34
+	var test_proj: PlayerProjectile = PlayerProjectile.new()
+	add_child(test_proj)
+	var test_ctx: AttackContext = DamagePipeline.create_primary_context(&"W02", 12.0, 0.0, 1.5, true)
+	test_proj.launch(PlayerProjectile.Mode.KEYCAP, Vector2.ZERO, Vector2.RIGHT, 500.0, 300.0, 10.0, 0, 0.0, Color.CYAN, test_ctx)
+	var proj_monitoring_after_launch: bool = test_proj.monitoring
+	test_proj.queue_free()
+	if proj_monitoring_after_launch:
+		await _dispose_node(arena)
+		return "PlayerProjectile.launch() 意外开启 monitoring=true，会引发弹幕物理广相性能退化"
+
+	wc.reset_progression()
+	var wd_rr: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	wd_rr.enabled = false
+	var enemies_root_rr: Node = arena.get_node("EnemiesContainer")
+	var dummy_rr: EnemyBase = _spawn_tanky_slime(enemies_root_rr, Vector2(180.0, 0.0), 5000.0)
+	var rr_list: Array[Node2D] = [dummy_rr]
+	lum.grant_relic_by_id(&"S05_SUPER_PIE")
+	lum.grant_relic_by_id(&"S26_GAZI_STEAL_DOG")
+	var gazi_fired_rr: Array[bool] = [false]
+	var rr_cb: Callable = func(_ent: SkillGaziStealDogEntity) -> void:
+		gazi_fired_rr[0] = true
+	wc.auto_skill_director.gazi_spawned.connect(rr_cb)
+	wc.auto_skill_director.step_auto_skills(0.35, rr_list)
+	wc.auto_skill_director.step_auto_skills(AutoSkillDirector.AUTO_SKILL_STAGGER_SEC + 0.05, rr_list)
+	wc.auto_skill_director.gazi_spawned.disconnect(rr_cb)
+	if not gazi_fired_rr[0]:
+		await _dispose_node(arena)
+		return "AutoSkillDirector 公平轮转失效：后排 S26 被前排技能持续饿死"
+
 	wc.reset_progression()
 	if wc.auto_skill_director.get_owned_auto_skill_count() != 0:
 		await _dispose_node(arena)

@@ -182,7 +182,7 @@ func _trigger_detonate() -> void:
 				eb.apply_knockback(push_dir * BLAST_KNOCKBACK)
 				if eb.stagger_enabled:
 					eb.add_stagger_damage(20.0)
-		VFXManager.spawn_aura_pulse(global_position, blast_radius_px, Color(2.15, 1.56, 0.32, 0.94), Color(0.42, 1.92, 2.35, 0.90), 0.34)
+		VFXManager.spawn_aura_pulse(global_position, blast_radius_px, Color(1.68, 1.28, 0.32, 0.90), Color(0.42, 1.56, 1.82, 0.86), 0.34)
 		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -76.0), "绷不住了爆!", Color(1.0, 0.88, 0.28, 1.0), 28)
 		AudioManager.play_sfx(&"sfx_wpn_muyu", 0.05, 0.5, 0.05)
 	detonated.emit(_hit_count, shield_amount)
@@ -196,18 +196,52 @@ func _draw() -> void:
 
 	if not _detonated:
 		var pulse: float = 0.5 + 0.5 * sin(_elapsed * 6.0)
-		var dome_r: float = lerpf(82.0, 92.0, pulse)
-		draw_circle(Vector2.ZERO, dome_r, Color(1.0, 0.72, 0.24, 0.12 * a))
-		draw_arc(Vector2.ZERO, dome_r, 0.0, TAU, 32, Color(2.15, 1.62, 0.38, 0.78 * a), 3.0, true)
+		var dome_r: float = lerpf(88.0, 96.0, pulse)
+		var repel_u: float = clampf(_repel_accum / REPEL_INTERVAL_SEC, 0.0, 1.0)
+		# 多层暖金翡翠六边形护盾力场（稳如泰山质感）
+		draw_circle(Vector2.ZERO, dome_r, Color(0.95, 0.66, 0.18, 0.11 * a))
+		draw_circle(Vector2.ZERO, dome_r * 0.64, Color(0.32, 0.88, 0.95, 0.07 * a))
+		# 旋转六边形能量护盾外框 + 顶角晶棱
+		var hex_rot: float = _elapsed * 0.65
+		var hex_pts: PackedVector2Array = PackedVector2Array()
+		for hi: int in range(7):
+			var ha: float = hex_rot + float(hi % 6) * (TAU / 6.0)
+			hex_pts.append(Vector2.from_angle(ha) * (dome_r * 1.04))
+		draw_polyline(hex_pts, Color(1.64, 1.24, 0.34, 0.68 * a), 2.8, true)
+		for hi2: int in range(6):
+			var ha2: float = hex_rot + float(hi2) * (TAU / 6.0)
+			var hdir: Vector2 = Vector2.from_angle(ha2)
+			draw_circle(hdir * (dome_r * 1.04), 4.2, Color(1.74, 1.56, 0.72, 0.86 * a))
+			draw_line(hdir * (dome_r * 0.82), hdir * (dome_r * 1.02), Color(1.62, 1.22, 0.36, 0.44 * a), 1.6, true)
+		# 主护盾光环 + 青色倒计时外圈
+		draw_arc(Vector2.ZERO, dome_r, 0.0, TAU, 36, Color(1.68, 1.32, 0.36, 0.80 * a), 3.0, true)
 		var prog: float = clampf(_elapsed / HOLD_DURATION_SEC, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, dome_r + 8.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - prog), 32, Color(0.42, 1.98, 2.35, 0.85 * a), 2.4, true)
+		draw_arc(Vector2.ZERO, dome_r + 12.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - prog), 36, Color(0.42, 1.58, 1.85, 0.84 * a), 2.8, true)
+		# 每 0.5s 震退脉冲外扩涟漪（让震退肉眼可见！）
+		var rep_r: float = lerpf(dome_r * 0.65, REPEL_RADIUS_PX, 1.0 - pow(1.0 - repel_u, 2.0))
+		draw_arc(Vector2.ZERO, rep_r, 0.0, TAU, 32, Color(1.65, 1.34, 0.48, (1.0 - repel_u) * 0.56 * a), 2.6, true)
+		# 6 颗缓升暖金护持光粒
+		for mi: int in range(6):
+			var ma: float = float(mi) * (TAU / 6.0) + _elapsed * 1.1
+			var rise: float = fmod(_elapsed * 0.65 + float(mi) * 0.17, 1.0)
+			var mp: Vector2 = Vector2.from_angle(ma) * (dome_r * 0.78) + Vector2(0.0, -rise * 42.0)
+			draw_circle(mp, 3.6 * (1.0 - rise * 0.5), Color(1.72, 1.48, 0.48, (1.0 - rise) * 0.78 * a))
 	else:
 		var u: float = clampf((_elapsed - HOLD_DURATION_SEC) / FADE_TAIL_SEC, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, blast_radius_px * (0.35 + 0.75 * u), 0.0, TAU, 32, Color(2.25, 1.68, 0.34, (1.0 - u) * 0.92 * op), 5.5, true)
+		var eased: float = 1.0 - pow(1.0 - u, 2.6)
+		var bf: float = (1.0 - u) * op
+		draw_circle(Vector2.ZERO, blast_radius_px * (0.28 + 0.76 * eased), Color(1.0, 0.74, 0.24, 0.12 * bf))
+		draw_arc(Vector2.ZERO, blast_radius_px * (0.30 + 0.78 * eased), 0.0, TAU, 36, Color(1.72, 1.36, 0.36, 0.90 * bf), 5.6, true)
+		draw_arc(Vector2.ZERO, blast_radius_px * (0.18 + 0.62 * eased), 0.0, TAU, 28, Color(0.42, 1.60, 1.85, 0.78 * bf), 3.2, true)
+		for rk: int in range(10):
+			var ra: float = float(rk) * (TAU / 10.0) + 0.2
+			var rd: Vector2 = Vector2.from_angle(ra)
+			draw_line(rd * (blast_radius_px * 0.35), rd * (blast_radius_px * (0.48 + 0.56 * eased)), Color(1.72, 1.44, 0.52, 0.66 * bf), 2.8, true)
 
 	if _vfx_tex != null:
-		var float_y: float = -78.0 + sin(_elapsed * 3.8) * 5.0
-		var sz: float = 104.0
+		var float_y: float = -82.0 + sin(_elapsed * 3.8) * 5.0
+		var sz: float = 112.0
 		var dst: Rect2 = Rect2(-sz * 0.5, float_y - sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(3.0), false, Color(2.20, 1.56, 0.32, 0.36 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.04, 1.02, 0.94 * a))
+		draw_circle(Vector2(0.0, float_y), sz * 0.44, Color(0.16, 0.10, 0.04, 0.36 * a))
+		draw_texture_rect(_vfx_tex, dst.grow(3.5), false, Color(1.68, 1.26, 0.34, 0.42 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.05, 1.02, 0.96 * a))

@@ -9,7 +9,7 @@ const VFX_TEXTURE_PATH: String = "res://assets/art/vfx_s32_mj.png"
 const DROP_DURATION_SEC: float = 0.38
 const WEB_DURATION_SEC: float = 2.20
 const TOTAL_DURATION_SEC: float = 2.58
-const WEB_RADIUS_PX: float = 96.0
+const WEB_RADIUS_PX: float = 108.0
 const SLOW_MULT: float = 0.45
 const SLOW_REFRESH_SEC: float = 0.32
 
@@ -115,27 +115,32 @@ func get_spider_count() -> int:
 func _execute_landing() -> void:
 	_landed = true
 	if is_inside_tree():
-		var ctx: AttackContext = DamagePipeline.create_primary_context(
-			SOURCE_ID,
-			impact_damage,
-			crit_chance,
-			DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-			true
-		)
+		var hit_counts: Dictionary = {}
 		for pt: Vector2 in _drop_points:
 			for eb: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), pt, WEB_RADIUS_PX + 34.0):
 				if eb == null or not is_instance_valid(eb) or not eb.is_alive():
 					continue
 				if pt.distance_to(eb.global_position) > WEB_RADIUS_PX + eb.get_hit_radius_px():
 					continue
+				var iid: int = eb.get_instance_id()
+				var prev: int = int(hit_counts.get(iid, 0))
+				var mult: float = 1.0 if prev == 0 else 0.55
+				var ctx: AttackContext = DamagePipeline.create_primary_context(
+					SOURCE_ID,
+					impact_damage * mult,
+					crit_chance,
+					DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+					true
+				)
 				var res: DamagePipeline.DamageResult = DamagePipeline.process_damage(ctx, eb)
 				if res.accepted:
+					hit_counts[iid] = prev + 1
 					_total_hits += 1
 					eb.apply_frost_slow(SLOW_MULT, 0.85)
 					_slowed_count += 1
 					if skill_level >= 5:
 						eb.apply_vulnerability(1.12, 2.5)
-			VFXManager.spawn_hit_spark(pt, Color(2.35, 0.56, 0.78, 1.0), 0.75)
+			VFXManager.spawn_hit_spark(pt, Color(1.70, 0.54, 0.78, 1.0), 0.58)
 		AudioManager.play_sfx(&"sfx_hit_normal", 0.08, 0.5, 0.04)
 	landed.emit(_total_hits, _drop_points.size())
 
@@ -170,26 +175,73 @@ func _draw() -> void:
 				var sway: float = sin(_elapsed * 14.0 + float(i) * 1.4) * 0.12
 				_draw_spider(Vector2(lp.x, sp_y), 92.0, sway, op)
 		else:
-			# 发光八角蛛网减速区域
-			draw_circle(lp, WEB_RADIUS_PX, Color(0.92, 0.96, 1.0, 0.14 * a))
-			draw_arc(lp, WEB_RADIUS_PX, 0.0, TAU, 24, Color(1.85, 1.92, 2.05, 0.72 * a), 2.4, true)
-			draw_arc(lp, WEB_RADIUS_PX * 0.55, 0.0, TAU, 18, Color(1.95, 0.62, 0.84, 0.58 * a), 1.8, true)
-			for spoke: int in range(8):
-				var ang: float = float(spoke) * (TAU / 8.0)
-				draw_line(lp, lp + Vector2.from_angle(ang) * WEB_RADIUS_PX, Color(0.96, 0.98, 1.0, 0.52 * a), 1.6)
-			# 小蜘蛛挂丝弹性回弹停留 0.9s 后优雅拉回
+			# 真实向内垂坠凹弧蛛网（8 根放射锚丝 + 4 圈内凹抛物线蛛丝网，彻底告别死板自行车轮！）
 			var post_t: float = _elapsed - DROP_DURATION_SEC
+			var web_pop: float = 1.0 - pow(1.0 - clampf(post_t / 0.16, 0.0, 1.0), 3.0)
+			var web_r: float = WEB_RADIUS_PX * lerpf(0.45, 1.0, web_pop)
+			_draw_organic_spiderweb(lp, web_r, float(i) * 0.42, a)
+			# 落地瞬间漫画“蜘蛛感应”红蓝爆裂电纹（前 0.35s）
+			if post_t < 0.35:
+				var st_u: float = clampf(post_t / 0.35, 0.0, 1.0)
+				var sf: float = (1.0 - st_u) * op
+				for zk: int in range(6):
+					var za: float = float(zk) * (TAU / 6.0) + float(i) * 0.5
+					var zd: Vector2 = Vector2.from_angle(za)
+					var zp: Vector2 = Vector2(-zd.y, zd.x)
+					var p0: Vector2 = lp + zd * (web_r * 0.30)
+					var p1: Vector2 = lp + zd * (web_r * 0.65) + zp * 10.0
+					var p2: Vector2 = lp + zd * (web_r * 1.04)
+					var zcol: Color = Color(1.68, 0.36, 0.48, 0.78 * sf) if (zk % 2 == 0) else Color(0.42, 1.48, 1.82, 0.74 * sf)
+					draw_polyline(PackedVector2Array([p0, p1, p2]), zcol, 2.4, true)
+			# 小蜘蛛挂丝弹性回弹停留 0.95s 后优雅拉回
 			if _vfx_tex != null and post_t < 0.95:
 				var sp_fade: float = clampf(1.0 - maxf(post_t - 0.55, 0.0) / 0.40, 0.0, 1.0)
 				var bounce_y: float = -18.0 - sin(clampf(post_t / 0.35, 0.0, 1.0) * PI) * 28.0
-				draw_line(Vector2(lp.x, lp.y - 240.0), Vector2(lp.x, lp.y + bounce_y), Color(0.96, 0.98, 1.0, 0.60 * sp_fade * op), 2.0, true)
-				_draw_spider(Vector2(lp.x, lp.y + bounce_y), 86.0, sin(post_t * 9.0 + float(i)) * 0.09, sp_fade * op)
+				draw_line(Vector2(lp.x, lp.y - 240.0), Vector2(lp.x, lp.y + bounce_y), Color(0.96, 0.98, 1.0, 0.64 * sp_fade * op), 2.0, true)
+				_draw_spider(Vector2(lp.x, lp.y + bounce_y), 90.0, sin(post_t * 9.0 + float(i)) * 0.09, sp_fade * op)
+
+func _draw_organic_spiderweb(center: Vector2, radius: float, rot_offset: float, alpha: float) -> void:
+	# 极淡幽蓝白蛛网底雾
+	draw_circle(center, radius * 0.92, Color(0.82, 0.90, 1.0, 0.09 * alpha))
+	const SPOKES: int = 8
+	var spoke_angles: PackedFloat32Array = PackedFloat32Array()
+	var spoke_lens: PackedFloat32Array = PackedFloat32Array()
+	spoke_angles.resize(SPOKES)
+	spoke_lens.resize(SPOKES)
+	for s: int in range(SPOKES):
+		var jitter_a: float = sin(float(s) * 2.7 + rot_offset * 3.0) * 0.09
+		var jitter_l: float = 0.92 + 0.14 * cos(float(s) * 1.9 + rot_offset)
+		spoke_angles[s] = rot_offset + float(s) * (TAU / float(SPOKES)) + jitter_a
+		spoke_lens[s] = radius * jitter_l
+		var tip: Vector2 = center + Vector2.from_angle(spoke_angles[s]) * spoke_lens[s]
+		draw_line(center, tip, Color(0.94, 0.97, 1.0, 0.62 * alpha), 1.6, true)
+		draw_circle(tip, 2.8, Color(1.58, 0.48, 0.68, 0.72 * alpha))
+	# 4 圈向圆心微凹下垂的真实蛛丝抛物线（每段用 4 段折线拟合柔美弧线）
+	var ring_fracs: Array[float] = [0.24, 0.48, 0.72, 0.94]
+	for r_idx: int in range(ring_fracs.size()):
+		var rf: float = ring_fracs[r_idx]
+		var sag_factor: float = 0.80 if r_idx >= 2 else 0.85
+		var strand_col: Color = Color(0.96, 0.98, 1.0, (0.72 if r_idx == 3 else 0.56) * alpha)
+		if r_idx == 1:
+			strand_col = Color(1.58, 0.54, 0.76, 0.60 * alpha)
+		var width_px: float = 2.0 if r_idx == 3 else 1.4
+		for s2: int in range(SPOKES):
+			var next_s: int = (s2 + 1) % SPOKES
+			var p_a: Vector2 = center + Vector2.from_angle(spoke_angles[s2]) * (spoke_lens[s2] * rf)
+			var p_b: Vector2 = center + Vector2.from_angle(spoke_angles[next_s]) * (spoke_lens[next_s] * rf)
+			var mid: Vector2 = center.lerp((p_a + p_b) * 0.5, sag_factor)
+			var q_pts: PackedVector2Array = PackedVector2Array()
+			for k: int in range(5):
+				var t: float = float(k) / 4.0
+				var inv: float = 1.0 - t
+				q_pts.append(p_a * (inv * inv) + mid * (2.0 * inv * t) + p_b * (t * t))
+			draw_polyline(q_pts, strand_col, width_px, true)
 
 func _draw_spider(pos: Vector2, sz: float, rot: float, alpha: float) -> void:
 	if _vfx_tex == null or alpha <= 0.01:
 		return
 	draw_set_transform(pos, rot, Vector2.ONE)
 	var dst: Rect2 = Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
-	draw_texture_rect(_vfx_tex, dst.grow(2.5), false, Color(2.25, 0.44, 0.68, 0.32 * alpha))
-	draw_texture_rect(_vfx_tex, dst, false, Color(1.04, 1.04, 1.04, alpha))
+	draw_texture_rect(_vfx_tex, dst.grow(2.6), false, Color(1.66, 0.42, 0.64, 0.38 * alpha))
+	draw_texture_rect(_vfx_tex, dst, false, Color(1.06, 1.05, 1.05, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

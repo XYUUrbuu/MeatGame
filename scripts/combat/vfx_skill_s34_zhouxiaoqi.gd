@@ -85,7 +85,7 @@ func _begin_lookback() -> void:
 				_slowed_count += 1
 		if skill_level >= 5:
 			_clear_nearby_bullets()
-		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -118.0), "再见了,青春!", Color(1.0, 0.86, 0.48, 1.0), 30)
+		VFXManager.spawn_comic_pop(global_position + Vector2(0.0, -172.0), "再见了,青春!", Color(1.0, 0.86, 0.52, 1.0), 30)
 		AudioManager.play_sfx(&"sfx_skill_time_stop", 0.04, -2.0, 0.08)
 
 func _process(delta: float) -> void:
@@ -167,7 +167,7 @@ func _execute_regret_burst() -> void:
 				_hit_count += 1
 				var push: Vector2 = (eb.global_position - global_position).normalized()
 				eb.apply_knockback((push if push.length_squared() > 0.01 else Vector2.RIGHT) * 240.0)
-		VFXManager.spawn_aura_pulse(global_position, ripple_radius_px, Color(2.35, 1.88, 0.56, 0.94), Color(2.25, 1.38, 0.42, 0.88), 0.36)
+		VFXManager.spawn_aura_pulse(global_position, ripple_radius_px, Color(1.72, 1.38, 0.52, 0.90), Color(1.66, 0.98, 0.42, 0.84), 0.36)
 		AudioManager.play_sfx(&"sfx_hit_crit", 0.04, 0.5, 0.06)
 	regret_bursted.emit(_hit_count, _slowed_count)
 
@@ -179,24 +179,67 @@ func _draw() -> void:
 	if a <= 0.01:
 		return
 
-	# 暖金婚礼胶片柔光涟漪 + 10 片暖金花瓣漂浮
+	# 1. 电影胶片黄昏暖金时光场（柔光双层底韵 + 双旋转时光残弧 + 胶片四角画框感！）
 	var ripple_u: float = clampf(_elapsed / BURST_TIME_SEC, 0.0, 1.0)
-	draw_circle(Vector2.ZERO, ripple_radius_px * (0.25 + 0.75 * ripple_u), Color(1.0, 0.82, 0.38, 0.12 * a))
-	draw_arc(Vector2.ZERO, ripple_radius_px * (0.30 + 0.70 * ripple_u), 0.0, TAU, 32, Color(2.30, 1.82, 0.54, 0.80 * a), 3.4, true)
+	var cur_r: float = ripple_radius_px * (0.28 + 0.72 * (1.0 - pow(1.0 - ripple_u, 2.2)))
+	draw_circle(Vector2.ZERO, cur_r, Color(0.96, 0.68, 0.28, 0.11 * a))
+	draw_circle(Vector2.ZERO, cur_r * 0.58, Color(1.0, 0.82, 0.46, 0.07 * a))
+	draw_arc(Vector2.ZERO, cur_r, 0.0, TAU, 48, Color(1.66, 1.32, 0.52, 0.74 * a), 3.0, true)
+	draw_arc(Vector2.ZERO, cur_r * 0.76, _elapsed * 0.9, _elapsed * 0.9 + PI * 0.85, 28, Color(1.70, 1.18, 0.48, 0.56 * a), 2.2, true)
+	draw_arc(Vector2.ZERO, cur_r * 0.76, _elapsed * 0.9 + PI, _elapsed * 0.9 + PI * 1.85, 28, Color(1.72, 1.48, 0.74, 0.52 * a), 2.2, true)
+
+	# 2. 0.55s「再见了，青春！」遗憾爆裂：暖金镜头眩光十字 + 记忆光斑扩散波！
 	if _bursted:
-		var bu: float = clampf((_elapsed - BURST_TIME_SEC) / 0.38, 0.0, 1.0)
-		draw_arc(Vector2.ZERO, ripple_radius_px * (0.20 + 0.92 * bu), 0.0, TAU, 32, Color(2.45, 2.04, 0.72, (1.0 - bu) * 0.95 * op), 6.0, true)
+		var bu: float = clampf((_elapsed - BURST_TIME_SEC) / 0.44, 0.0, 1.0)
+		var be: float = 1.0 - pow(1.0 - bu, 2.5)
+		var bf: float = (1.0 - bu * bu) * op
+		draw_arc(Vector2.ZERO, ripple_radius_px * (0.22 + 0.86 * be), 0.0, TAU, 48, Color(1.74, 1.46, 0.62, 0.90 * bf), lerpf(6.0, 1.6, bu), true)
+		draw_arc(Vector2.ZERO, ripple_radius_px * (0.14 + 0.62 * be), 0.0, TAU, 36, Color(1.68, 1.06, 0.44, 0.72 * bf), 3.2, true)
+		# 水平电影宽银幕暖金眩光条（Anamorphic Lens Flare）
+		var flare_w: float = ripple_radius_px * (0.65 + 0.45 * be)
+		draw_line(Vector2(-flare_w, 0.0), Vector2(flare_w, 0.0), Color(1.76, 1.54, 0.88, 0.58 * bf), 4.0 * (1.0 - bu * 0.6), true)
+		draw_line(Vector2(0.0, -flare_w * 0.45), Vector2(0.0, flare_w * 0.45), Color(1.72, 1.42, 0.64, 0.44 * bf), 2.6 * (1.0 - bu * 0.6), true)
 
-	for i: int in range(10):
-		var ang: float = float(i) * (TAU / 10.0) + _elapsed * 0.85
-		var rad: float = ripple_radius_px * (0.25 + 0.65 * clampf(_elapsed / TOTAL_DURATION_SEC, 0.0, 1.0))
-		var p: Vector2 = Vector2.from_angle(ang) * rad + Vector2(0.0, -16.0 * sin(_elapsed * 3.0 + float(i)))
-		draw_circle(p, 5.0, Color(2.35, 1.92, 0.62, 0.78 * a))
+	# 3. 14 片飘舞的暖金银杏/樱花花瓣（真实菱形旋转花瓣 + 柔和虚化光斑，告别单调小黄点！）
+	for i: int in range(14):
+		var ang: float = float(i) * (TAU / 14.0) + _elapsed * 0.68
+		var rad: float = cur_r * (0.24 + 0.68 * fmod(float(i) * 0.29 + _elapsed * 0.28, 1.0))
+		var p: Vector2 = Vector2.from_angle(ang) * rad + Vector2(sin(_elapsed * 2.6 + float(i)) * 12.0, -18.0 * sin(_elapsed * 2.2 + float(i)))
+		if i % 3 == 0:
+			# 电影黄昏柔和散景光斑（Bokeh）
+			draw_circle(p, 11.0, Color(1.62, 1.24, 0.48, 0.22 * a))
+			draw_circle(p, 5.5, Color(1.74, 1.48, 0.72, 0.48 * a))
+		else:
+			# 飘零旋转暖金花瓣
+			var p_ang: float = _elapsed * 2.8 + float(i) * 1.1
+			var pd: Vector2 = Vector2.from_angle(p_ang)
+			var pp: Vector2 = Vector2(-pd.y, pd.x)
+			var psz: float = 9.5 + float(i % 3) * 2.5
+			var petal_poly: PackedVector2Array = PackedVector2Array([
+				p + pd * psz,
+				p + pp * (psz * 0.50),
+				p - pd * (psz * 0.75),
+				p - pp * (psz * 0.50),
+			])
+			var pcol: Color = Color(1.72, 1.40, 0.56, 0.84 * a) if (i % 2 == 0) else Color(1.68, 1.08, 0.52, 0.78 * a)
+			draw_colored_polygon(petal_poly, pcol)
 
-	# 周潇齐深情回头抠图（暖金胶片光晕衬托）
+	# 4. 周潇齐深情回头抠图（暖金胶片光晕圆框托底，彻底摆脱“悬空单颗脑袋”的割裂感！）
 	if _vfx_tex != null:
-		var sz: float = 140.0
-		var hover: Vector2 = Vector2(-24.0, -82.0 + sin(_elapsed * 2.5) * 4.0)
+		var sz: float = 136.0
+		var hover: Vector2 = Vector2(0.0, -90.0 + sin(_elapsed * 2.5) * 4.0)
+		var med_r: float = sz * 0.50
+		draw_circle(hover, med_r + 10.0, Color(1.56, 1.12, 0.42, 0.20 * a))
+		draw_circle(hover, med_r, Color(0.18, 0.11, 0.05, 0.46 * a))
+		draw_arc(hover, med_r + 2.0, 0.0, TAU, 32, Color(1.72, 1.42, 0.62, 0.78 * a), 2.6, true)
+		# 精致胶片画框四角小括号
+		var fc: float = med_r + 9.0
+		var bcol: Color = Color(1.74, 1.50, 0.78, 0.68 * a)
+		for sx: float in [-1.0, 1.0]:
+			for sy: float in [-1.0, 1.0]:
+				var corner: Vector2 = hover + Vector2(sx * fc, sy * (fc * 0.82))
+				draw_line(corner, corner + Vector2(-sx * 14.0, 0.0), bcol, 2.2, true)
+				draw_line(corner, corner + Vector2(0.0, -sy * 12.0), bcol, 2.2, true)
 		var dst: Rect2 = Rect2(hover.x - sz * 0.5, hover.y - sz * 0.5, sz, sz)
-		draw_texture_rect(_vfx_tex, dst.grow(4.0), false, Color(2.35, 1.84, 0.54, 0.38 * a))
-		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.02, 0.94, 0.92 * a))
+		draw_texture_rect(_vfx_tex, dst.grow(3.0), false, Color(1.70, 1.34, 0.52, 0.36 * a))
+		draw_texture_rect(_vfx_tex, dst, false, Color(1.08, 1.02, 0.94, 0.95 * a))

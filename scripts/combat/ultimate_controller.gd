@@ -28,16 +28,16 @@ const BOSS_ULT_MAX_HP_RATIO: float = 0.09
 
 ## 4 名角色专属机制参数（总强度均衡）。
 const LIN_STAGGER_DAMAGE: float = 125.0
-const SHINOBU_POISON_BURST_RATIO: float = 0.52
+const SHINOBU_POISON_BURST_RATIO: float = 0.46
 const SHINOBU_DETONATE_STAGGER_BONUS: float = 25.0
 const SHINOBU_VULN_MULT: float = 1.22
 const SHINOBU_VULN_DURATION_SEC: float = 4.0
 const JUAN_BUFF_DURATION_SEC: float = 4.0
 const JUAN_SPEED_MULT: float = 1.30
 const JUAN_ATK_SPEED_BONUS: float = 0.35
-const BOCCHI_SWEEP_RADIUS_PX: float = 720.0
+const BOCCHI_SWEEP_RADIUS_PX: float = 580.0
 const BOCCHI_SWEEP_HALF_ARC_RAD: float = PI * 0.5
-const BOCCHI_SWEEP_DAMAGE_MULT: float = 1.30
+const BOCCHI_SWEEP_DAMAGE_MULT: float = 1.68
 const BOCCHI_SWEEP_KNOCKBACK_IMPULSE: float = 440.0
 const BOCCHI_SWEEP_STAGGER_DAMAGE: float = 70.0
 const MONK_HEAL_RATIO: float = 0.15
@@ -378,7 +378,7 @@ func _execute_shinobu_centipede_dance(origin: Vector2, ult_dmg: float, ult_sourc
 			if e == null or not is_instance_valid(e) or not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
 				continue
 			# Boss 当场吃满单重 9% 上限伤害与高破韧，普通/精英吃首段穿刺并挂紫藤毒印待 0.60s 后同步二次引爆！
-			var pierce_raw: float = ult_dmg * (1.15 if e.is_boss_enemy else 0.85)
+			var pierce_raw: float = ult_dmg * (1.15 if e.is_boss_enemy else 0.78)
 			var target_dmg: float = _cap_boss_ult_damage(e, pierce_raw, BOSS_ULT_MAX_HP_RATIO)
 			var ctx: AttackContext = DamagePipeline.create_primary_context(
 				ult_source_id,
@@ -409,7 +409,7 @@ func _execute_shinobu_centipede_dance(origin: Vector2, ult_dmg: float, ult_sourc
 		_detonate_shinobu_wisteria_marks(marked_refs, poison_burst_dmg, ult_source_id)
 
 	VFXManager.spawn_ultimate_centipede_dance(origin, waypoints, marked_nodes, _player, on_detonate)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -155.0), "🦋 虫之呼吸 · 百足蛇腹!", Color(0.84, 0.64, 1.0, 1.0), 38)
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -142.0), "🦋 虫之呼吸 · 百足蛇腹!", Color(0.84, 0.64, 1.0, 1.0), 36)
 	VFXManager.add_camera_trauma(0.42)
 	return hit_count
 
@@ -482,7 +482,7 @@ func _detonate_shinobu_wisteria_marks(marked_refs: Array[WeakRef], burst_dmg: fl
 		det_hits += 1
 	_last_shinobu_detonation_hits = det_hits
 	if det_hits > 0:
-		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -175.0), "✿ 紫藤花毒 · 同步引爆!!", Color(0.92, 0.68, 1.0, 1.0), 34)
+		VFXManager.spawn_comic_pop(_player.global_position + Vector2(0.0, -214.0), "✿ 紫藤花毒 · 同步引爆!!", Color(0.92, 0.68, 1.0, 1.0), 32)
 
 ## 2. 波奇：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（高举 → 极速 180° 划过 → 急停定格）+ 4s 移速/攻速摇滚亢奋。
 func _execute_bocchi_guitar_sweep(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
@@ -527,7 +527,7 @@ func _execute_bocchi_guitar_sweep(origin: Vector2, ult_dmg: float, ult_source_id
 	if _weapon_controller != null:
 		_weapon_controller.apply_temp_attack_speed_boost(JUAN_ATK_SPEED_BONUS, JUAN_BUFF_DURATION_SEC)
 
-	VFXManager.spawn_ultimate_guitar_sweep(origin, center_angle, 460.0, _player)
+	VFXManager.spawn_ultimate_guitar_sweep(origin, center_angle, BOCCHI_SWEEP_RADIUS_PX, _player)
 	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -64.0), "🎸 巨型吉他 180° 横扫!!", Color(1.0, 0.62, 0.84, 1.0), 38)
 	VFXManager.add_camera_trauma(0.46)
 	return hit_count
