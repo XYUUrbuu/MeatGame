@@ -421,6 +421,13 @@ func get_weifeng_remaining() -> float:
 func get_weifeng_crit_damage_bonus() -> float:
 	return _weifeng_crit_dmg_bonus if _weifeng_timer > _EPSILON else 0.0
 
+## 立即清除【威风】状态及全局 DamagePipeline 暴伤加成（死亡、重置、离树时调用，杜绝跨局状态泄漏）。
+func _clear_weifeng_buff() -> void:
+	_weifeng_timer = 0.0
+	_weifeng_crit_dmg_bonus = 0.0
+	_weifeng_dmg_reduction = 0.0
+	DamagePipeline.set_bonus_crit_damage_multiplier(0.0)
+
 ## 调整最大生命值（最低保留 MIN_MAX_HP_FLOOR），可选同步回复指定生命值。
 func add_max_hp(delta_hp: float, heal_amount: float = 0.0) -> void:
 	max_hp = maxf(max_hp + delta_hp, MIN_MAX_HP_FLOOR)
@@ -991,6 +998,7 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 		move_velocity = Vector2.ZERO
 		_dash_timer = 0.0
 		_dash_buffer_timer = 0.0
+		_clear_weifeng_buff()
 	_sync_action_state(_last_input_dir)
 	_sync_state_visuals()
 	queue_redraw()
@@ -1034,6 +1042,7 @@ func apply_event_hp_penalty(hp_ratio: float, source_id: StringName = &"event_pen
 		move_velocity = Vector2.ZERO
 		_dash_timer = 0.0
 		_dash_buffer_timer = 0.0
+		_clear_weifeng_buff()
 	_sync_action_state(_last_input_dir)
 	_sync_state_visuals()
 	queue_redraw()
