@@ -104,10 +104,19 @@ var _last_physics_frame: int = -1
 var _clock_sec: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _active_run_state: RunState = null
+var _bonus_crit_damage_multiplier: float = 0.0
 
 ## 绑定当前活跃单局 RunState，使每次结算后的实际伤害自动累加至 damage_by_source 输出战报。
 func bind_run_state(p_run_state: RunState) -> void:
 	_active_run_state = p_run_state
+
+## 设置临时全局暴击伤害加成（如橘福福【威风】强化态 +0.45 暴伤倍率）。
+func set_bonus_crit_damage_multiplier(bonus: float) -> void:
+	_bonus_crit_damage_multiplier = clampf(bonus, 0.0, 2.5)
+
+## 查询当前临时全局暴击伤害加成。
+func get_bonus_crit_damage_multiplier() -> float:
+	return _bonus_crit_damage_multiplier
 
 func _ready() -> void:
 	_rng.randomize()
@@ -434,9 +443,9 @@ func process_damage(
 
 	var multiplier: float = 1.0
 	if is_super_crit:
-		multiplier = maxf(ctx.crit_multiplier, SUPER_CRIT_MULTIPLIER)
+		multiplier = maxf(ctx.crit_multiplier, SUPER_CRIT_MULTIPLIER) + _bonus_crit_damage_multiplier
 	elif is_crit:
-		multiplier = maxf(ctx.crit_multiplier, 1.0)
+		multiplier = maxf(ctx.crit_multiplier, 1.0) + _bonus_crit_damage_multiplier
 
 	var final_damage: float = maxf(ctx.base_damage, 0.0) * multiplier * maxf(damage_taken_multiplier, 0.0)
 	var is_kill: bool = _apply_damage_to_target(target, final_damage, ctx)
@@ -563,6 +572,7 @@ func set_rng_seed(seed_value: int) -> void:
 
 ## 清空全部运行时防递归与限流缓存（用于新开一局或单元测试隔离）。
 func reset() -> void:
+	_bonus_crit_damage_multiplier = 0.0
 	_next_attack_id = 1
 	_next_relic_runtime_id = 1
 	_relic_runtime_ids.clear()
