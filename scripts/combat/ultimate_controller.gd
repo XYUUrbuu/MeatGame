@@ -93,6 +93,7 @@ var _last_jufufu_slam1_hits: int = 0
 var _last_jufufu_slam2_hits: int = 0
 var _cooldown_remaining: float = 0.0
 var _energy_lockout_remaining: float = 0.0
+var _cast_token: int = 0
 
 ## 按角色枚举返回对应的专属奥义伤害来源 ID（用于 DamagePipeline 与结算 DPS 统计）。
 static func get_ult_source_id_for_character(cid: RunConfig.CharacterId) -> StringName:
@@ -121,6 +122,7 @@ func _ready() -> void:
 		EventBus.enemy_killed.connect(_on_enemy_killed)
 
 func _exit_tree() -> void:
+	_cast_token += 1
 	if EventBus.enemy_killed.is_connected(_on_enemy_killed):
 		EventBus.enemy_killed.disconnect(_on_enemy_killed)
 	_release_cutin_state()
@@ -275,6 +277,7 @@ func add_energy(amount: float) -> void:
 func try_cast_ultimate() -> bool:
 	if not is_ready():
 		return false
+	_cast_token += 1
 	_is_casting = true
 	_casting_character = RunConfig.selected_character
 	_last_cast_ult_id = get_ult_source_id_for_character(_casting_character)
@@ -337,6 +340,7 @@ func finish_cutin_now() -> void:
 		_on_cutin_finished()
 
 func reset() -> void:
+	_cast_token += 1
 	_cooldown_remaining = 0.0
 	_energy_lockout_remaining = 0.0
 	_casting_character = RunConfig.selected_character
@@ -689,10 +693,13 @@ func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: 
 				near_e.apply_knockback(pdir * 220.0)
 
 	# 阶段 2：荷鲁斯之眼 3 连重型喷子爆裂弹幕（第 1 发即时结算，第 2/3 发随演出精确回调；Boss 共享单次 9% 总血量上限）
+	var cast_token: int = _cast_token
 	var boss_used_ratio: Dictionary = {}
 	var hit_count: int = _resolve_hoshino_shotgun_blast(0, center_angle, ult_dmg, ult_source_id, boss_used_ratio)
 
 	var on_blast: Callable = func(blast_idx: int) -> void:
+		if cast_token != _cast_token or _player == null or not is_instance_valid(_player) or _player.is_dead:
+			return
 		_resolve_hoshino_shotgun_blast(blast_idx, center_angle, ult_dmg, ult_source_id, boss_used_ratio)
 
 	_HOSHINO_VFX_SCRIPT.spawn(origin, center_angle, HOSHINO_CONE_RADIUS_PX, HOSHINO_CONE_HALF_ARC_RAD, _player, on_blast, get_parent())
@@ -707,7 +714,7 @@ func _resolve_hoshino_shotgun_blast(
 	ult_source_id: StringName,
 	boss_used_ratio: Dictionary
 ) -> int:
-	if not is_inside_tree() or _player == null or not is_instance_valid(_player):
+	if not is_inside_tree() or _player == null or not is_instance_valid(_player) or _player.is_dead:
 		return 0
 	var idx: int = clampi(blast_idx, 0, HOSHINO_BLAST_DAMAGE_MULTS.size() - 1)
 	var origin: Vector2 = _player.global_position
@@ -755,6 +762,7 @@ func _execute_jufufu_tiger_flurry(origin: Vector2, ult_dmg: float, ult_source_id
 	# 赋予橘福福 5s【威风】霸体减伤 + 暴击伤害加成
 	_player.apply_weifeng_buff(JUFUFU_WEIFENG_DURATION_SEC, JUFUFU_WEIFENG_CRIT_DMG_BONUS, JUFUFU_WEIFENG_DMG_REDUCTION)
 
+	var cast_token: int = _cast_token
 	var boss_used_ratio: Dictionary = {}
 	# 第一砸（即时结算，420px 范围，5s 易伤 + 5s 灼烧 + 55 破韧）
 	var hit_count: int = _resolve_jufufu_slam(
@@ -772,6 +780,8 @@ func _execute_jufufu_tiger_flurry(origin: Vector2, ult_dmg: float, ult_source_id
 
 	# 第二砸（+0.35s 大高潮回调，560px 更大范围 + 更高伤害 + 85 破韧 + 强力震飞）
 	var on_slam2: Callable = func() -> void:
+		if cast_token != _cast_token or _player == null or not is_instance_valid(_player) or _player.is_dead:
+			return
 		var s2_hits: int = _resolve_jufufu_slam(
 			target_center,
 			JUFUFU_SLAM2_RADIUS_PX,

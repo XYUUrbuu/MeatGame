@@ -30,6 +30,7 @@ func _ready() -> void:
 	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
 	await _run_case("Hoshino_Horus_Shield_And_3Blast_Cone_Stun_And_Art", _test_hoshino_horus_shield_and_3blast)
 	await _run_case("JuFufu_Tiger_Blossom_TwoSlam_Burn_Weifeng_And_Art", _test_jufufu_tiger_blossom_twoslam_weifeng)
+	await _run_case("Hoshino_And_JuFufu_Lifecycle_Cleanup_And_EdgeCases", _test_hoshino_jufufu_lifecycle_and_edge_cases)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
 	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
@@ -797,4 +798,103 @@ func _test_jufufu_tiger_blossom_twoslam_weifeng() -> String:
 		return "橘福福第二砸应拥有更大范围与更高伤害 (s2_hits=%d, outer %.1f->%.1f, s1_loss=%.1f, s2_loss=%.1f)" % [
 			s2_hits, outer_hp_after_s1, outer_hp_after_s2, s1_loss, s2_loss
 		]
+	return ""
+
+func _test_hoshino_jufufu_lifecycle_and_edge_cases() -> String:
+	# 1. 校验 4 张新大招贴图已列入 PlaceholderArt.PREWARM_VFX_ART_PATHS
+	for req_path: String in [
+		"res://assets/art/vfx_ult_hoshino_shield.png",
+		"res://assets/art/vfx_ult_hoshino_shotgun.png",
+		"res://assets/art/vfx_ult_jufufu_huwei.png",
+		"res://assets/art/vfx_ult_jufufu_tiger_head.png",
+	]:
+		if not PlaceholderArt.PREWARM_VFX_ART_PATHS.has(req_path):
+			return "PREWARM_VFX_ART_PATHS 缺少新大招贴图预热路径: %s" % req_path
+
+	# 2. 校验星野开大后中途死亡：第 2/3 发延迟回调必须立即中止，且 VFXManager.reset() 能彻底清理演出节点
+	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
+	var arena1: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena1)
+	var p1: PlayerController = arena1.get_node("Player") as PlayerController
+	var wc1: WeaponController = arena1.get_node("WeaponController") as WeaponController
+	var wd1: WaveDirector = arena1.get_node("WaveDirector") as WaveDirector
+	var ult1: UltimateController = arena1.get_node("UltimateController") as UltimateController
+	var enemies1: Node2D = arena1.get_node("EnemiesContainer") as Node2D
+	wc1.clear_weapons()
+	wd1.enabled = false
+
+	var e1: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e1.global_position = p1.global_position + Vector2(240.0, 0.0)
+	enemies1.add_child(e1)
+	e1.max_hp = 50000.0
+	e1.current_hp = 50000.0
+
+	ult1.add_energy(100.0)
+	ult1.try_cast_ultimate()
+	ult1.finish_cutin_now()
+	var hp_after_b1: float = e1.current_hp
+	var count_after_b1: int = ult1.get_last_hoshino_blast_count()
+
+	# 模拟玩家在 0.36s 第 2 发前阵亡
+	p1.is_dead = true
+	var hoshino_vfx: Node = null
+	for sub: Node in arena1.get_children():
+		if sub is Node2D and sub.get(&"cone_half_arc") != null:
+			hoshino_vfx = sub
+			break
+	if hoshino_vfx == null:
+		await _dispose_node(arena1)
+		return "星野开大后未找到 VfxUltHoshinoHorus 演出节点"
+	for _i: int in range(18):
+		if is_instance_valid(hoshino_vfx):
+			hoshino_vfx.call(&"_process", 0.04)
+	var hp_after_dead_step: float = e1.current_hp
+	var count_after_dead_step: int = ult1.get_last_hoshino_blast_count()
+	await _dispose_node(arena1)
+	if count_after_b1 != 1 or count_after_dead_step != 1 or absf(hp_after_dead_step - hp_after_b1) > 0.01:
+		return "星野死亡后第 2/3 发延迟回调未中止 (count %d->%d, hp %.1f->%.1f)" % [
+			count_after_b1, count_after_dead_step, hp_after_b1, hp_after_dead_step
+		]
+
+	# 3. 校验橘福福开大后：(a) 玩家阵亡瞬间清零【威风】全局暴伤加成；(b) VFXManager.reset() 销毁演出节点且第 2 砸不再触发；(c) 0 敌人安全施放无 NaN
+	_reset_globals()
+	RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+	var arena2: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena2)
+	var p2: PlayerController = arena2.get_node("Player") as PlayerController
+	var wc2: WeaponController = arena2.get_node("WeaponController") as WeaponController
+	var wd2: WaveDirector = arena2.get_node("WaveDirector") as WaveDirector
+	var ult2: UltimateController = arena2.get_node("UltimateController") as UltimateController
+	wc2.clear_weapons()
+	wd2.enabled = false
+	p2.global_position = Vector2(320.0, 220.0)
+
+	# 0 敌人场景施放橘福福大招
+	ult2.add_energy(100.0)
+	var j_cast_ok: bool = ult2.try_cast_ultimate()
+	ult2.finish_cutin_now()
+	var zero_enemy_center: Vector2 = ult2.get_last_jufufu_slam_center()
+	var crit_before_death: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+
+	# 模拟致死伤害并检验【威风】暴伤立即清零
+	p2.death_defy_level = 0
+	p2.temp_shield_hp = 0.0
+	p2.take_damage(999999.0, &"test_lethal")
+	var crit_after_death: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+
+	# 检验 VFXManager.reset() 能清理外部注册的 VfxUltJuFufuTigerBlossom 节点
+	VFXManager.reset()
+	await get_tree().process_frame
+	var leaked_jufufu_vfx: int = 0
+	for sub2: Node in arena2.get_children():
+		if sub2 is Node2D and sub2.get(&"slam2_radius") != null and not sub2.is_queued_for_deletion():
+			leaked_jufufu_vfx += 1
+	await _dispose_node(arena2)
+
+	if not j_cast_ok or is_nan(zero_enemy_center.x) or is_nan(zero_enemy_center.y):
+		return "橘福福 0 敌人施放大招失败或落点含 NaN (ok=%s, center=%s)" % [str(j_cast_ok), str(zero_enemy_center)]
+	if crit_before_death < 0.40 or crit_after_death > 0.001:
+		return "橘福福阵亡时未清零【威风】全局暴伤加成 (before=%.2f, after=%.2f)" % [crit_before_death, crit_after_death]
+	if leaked_jufufu_vfx > 0:
+		return "VFXManager.reset() 未清理外部注册的 VfxUltJuFufuTigerBlossom 节点 (leaked=%d)" % leaked_jufufu_vfx
 	return ""
