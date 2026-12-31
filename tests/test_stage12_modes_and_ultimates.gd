@@ -28,6 +28,8 @@ func _ready() -> void:
 	await _run_case("Four_Character_Unique_Ultimates_And_SingleCap_Exempt", _test_four_character_ultimates)
 	await _run_case("Shinobu_Centipede_Dance_Zigzag_Detonation_And_Art", _test_shinobu_centipede_dance)
 	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
+	await _run_case("Hoshino_Horus_Shield_And_3Blast_Cone_Stun_And_Art", _test_hoshino_horus_shield_and_3blast)
+	await _run_case("JuFufu_Tiger_Blossom_TwoSlam_Burn_Weifeng_And_Art", _test_jufufu_tiger_blossom_twoslam_weifeng)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
 	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
@@ -607,4 +609,192 @@ func _test_boss_rush_removed_and_boss_hp_ladder() -> String:
 		]
 	if not ladder_ok:
 		return "三大关卡 Boss 基础血量阶梯未呈严格递增 13800→17200→21500 (actual=%.1f, %.1f, %.1f)" % [hp1, hp2, hp3]
+	return ""
+
+
+func _verify_vfx_png_asset(res_path: String, label: String) -> String:
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(abs_p):
+		return "缺少%s贴图文件: %s" % [label, res_path]
+	var f: FileAccess = FileAccess.open(abs_p, FileAccess.READ)
+	var bytes: int = f.get_length() if f != null else 0
+	if f != null:
+		f.close()
+	if bytes <= 0 or bytes >= 350 * 1024:
+		return "%s贴图体积超出限制 (<350KB): %d bytes" % [label, bytes]
+	var img: Image = Image.load_from_file(abs_p)
+	if img == null or img.is_empty():
+		return "%s PNG 解码失败" % label
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var ca: float = maxf(
+		maxf(img.get_pixel(0, 0).a, img.get_pixel(w - 1, 0).a),
+		maxf(img.get_pixel(0, h - 1).a, img.get_pixel(w - 1, h - 1).a)
+	)
+	if ca > 0.01:
+		return "%s贴图四角不透明 (max_corner_a=%.3f)" % [label, ca]
+	return ""
+
+func _test_hoshino_horus_shield_and_3blast() -> String:
+	var err_sh: String = _verify_vfx_png_asset("res://assets/art/vfx_ult_hoshino_shield.png", "星野防爆盾")
+	if not err_sh.is_empty():
+		return err_sh
+	var err_sg: String = _verify_vfx_png_asset("res://assets/art/vfx_ult_hoshino_shotgun.png", "星野荷鲁斯霰弹枪")
+	if not err_sg.is_empty():
+		return err_sg
+
+	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var pw_sh: Texture2D = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path("res://assets/art/vfx_ult_hoshino_shield.png")))
+	var pw_sg: Texture2D = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path("res://assets/art/vfx_ult_hoshino_shotgun.png")))
+
+	# 右侧 104° 扇形内放 4 只高血怪，左侧放 1 只怪验证最密扇形锁定与画外不误伤
+	var right_pack: Array[EnemyBase] = []
+	for off: Vector2 in [Vector2(220.0, -90.0), Vector2(310.0, -25.0), Vector2(280.0, 40.0), Vector2(340.0, 95.0)]:
+		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e.global_position = player.global_position + off
+		enemies_box.add_child(e)
+		e.max_hp = 50000.0
+		e.current_hp = 50000.0
+		right_pack.append(e)
+
+	var behind_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	behind_e.global_position = player.global_position + Vector2(-420.0, 0.0)
+	enemies_box.add_child(behind_e)
+	behind_e.max_hp = 50000.0
+	behind_e.current_hp = 50000.0
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var dmg_after_b1: float = float(rs.damage_by_source.get(&"ULT_CYBER_MONK", 0.0))
+	var stun_rem: float = right_pack[0].get_stun_remaining()
+	var cone_ang: float = ult.get_last_hoshino_cone_angle()
+	var ang_err: float = absf(angle_difference(cone_ang, 0.0))
+
+	# 步进星野大招 VFX 节点越过 0.62s 触发第 2、3 发重型喷子连轰
+	var hoshino_node: Node = null
+	for sub: Node in arena.get_children():
+		if sub is Node2D and (sub as Node2D).visible and sub.get(&"cone_half_arc") != null:
+			hoshino_node = sub
+			break
+	if hoshino_node != null:
+		for _s: int in range(18):
+			hoshino_node.call(&"_process", 0.04)
+
+	var blast_cnt: int = ult.get_last_hoshino_blast_count()
+	var dmg_after_b3: float = float(rs.damage_by_source.get(&"ULT_CYBER_MONK", 0.0))
+	var behind_untouched: bool = is_equal_approx(behind_e.current_hp, behind_e.max_hp)
+	VFXManager.reset()
+	await _dispose_node(arena)
+
+	if pw_sh == null or pw_sg == null:
+		return "星野大招贴图未进入竞技场预热缓存"
+	if not cast_ok or ang_err > 0.35:
+		return "星野 104° 最密扇形锁定异常 (cast=%s, ang=%.3f, err=%.3f)" % [str(cast_ok), cone_ang, ang_err]
+	if stun_rem < 1.70:
+		return "星野重型霰弹未施加 1.8s 眩晕 (stun_rem=%.2f)" % stun_rem
+	if blast_cnt != 3 or dmg_after_b3 <= dmg_after_b1 * 2.1:
+		return "星野 3 连重型喷子未完整触发 3 发递增伤害 (blasts=%d, b1=%.1f, b3=%.1f)" % [blast_cnt, dmg_after_b1, dmg_after_b3]
+	if not behind_untouched:
+		return "星野扇形背面 420px 敌人不应吃到扇形霰弹伤害"
+	return ""
+
+func _test_jufufu_tiger_blossom_twoslam_weifeng() -> String:
+	var err_hw: String = _verify_vfx_png_asset("res://assets/art/vfx_ult_jufufu_huwei.png", "橘福福虎威机械锅")
+	if not err_hw.is_empty():
+		return err_hw
+	var err_th: String = _verify_vfx_png_asset("res://assets/art/vfx_ult_jufufu_tiger_head.png", "橘福福烈焰虎头虚影")
+	if not err_th.is_empty():
+		return err_th
+
+	RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var pw_hw: Texture2D = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path("res://assets/art/vfx_ult_jufufu_huwei.png")))
+	var pw_th: Texture2D = ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path("res://assets/art/vfx_ult_jufufu_tiger_head.png")))
+
+	# 核心聚落（位于 +220 处，第一砸 420px 与第二砸 560px 均命中）+ 外环目标（距聚落 490px，仅第二砸 560px 命中）
+	var core_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	core_e.global_position = player.global_position + Vector2(220.0, 0.0)
+	enemies_box.add_child(core_e)
+	core_e.max_hp = 50000.0
+	core_e.current_hp = 50000.0
+
+	var outer_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	outer_e.global_position = player.global_position + Vector2(710.0, 0.0)
+	enemies_box.add_child(outer_e)
+	outer_e.max_hp = 50000.0
+	outer_e.current_hp = 50000.0
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var weifeng_active: bool = player.is_weifeng_active()
+	var crit_bonus_active: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+	var core_burning: bool = core_e.is_burning()
+	var core_hp_after_s1: float = core_e.current_hp
+	var outer_hp_after_s1: float = outer_e.current_hp
+
+	# 验证【威风】霸体免疫减速
+	player.apply_brief_slow(0.65, 2.0)
+	var immune_to_slow: bool = is_equal_approx(player.slow_speed_multiplier, 1.0)
+
+	# 步进橘福福大招 VFX 节点越过 0.51s 触发第二砸（+0.35s 更大范围与更高伤害）
+	var jufufu_node: Node = null
+	for sub: Node in arena.get_children():
+		if sub is Node2D and (sub as Node2D).visible and sub.get(&"slam2_radius") != null:
+			jufufu_node = sub
+			break
+	if jufufu_node != null:
+		for _s: int in range(16):
+			jufufu_node.call(&"_process", 0.04)
+
+	var s2_hits: int = ult.get_last_jufufu_slam2_hits()
+	var core_hp_after_s2: float = core_e.current_hp
+	var outer_hp_after_s2: float = outer_e.current_hp
+
+	# 步进 0.60s 验证灼烧 DOT 实际扣血
+	core_e.step_ai(0.60)
+	var core_hp_after_burn: float = core_e.current_hp
+	var s1_loss: float = 50000.0 - core_hp_after_s1
+	var s2_loss: float = core_hp_after_s1 - core_hp_after_s2
+	VFXManager.reset()
+	await _dispose_node(arena)
+
+	if pw_hw == null or pw_th == null:
+		return "橘福福大招贴图未进入竞技场预热缓存"
+	if not cast_ok or not weifeng_active or crit_bonus_active < 0.40 or not immune_to_slow:
+		return "橘福福【威风】霸体/暴伤加成未生效 (cast=%s, wf=%s, crit_b=%.2f, immune=%s)" % [
+			str(cast_ok), str(weifeng_active), crit_bonus_active, str(immune_to_slow)
+		]
+	if not core_burning or core_hp_after_burn >= core_hp_after_s2 - 0.5:
+		return "橘福福烈焰灼烧 DOT 未持续扣血 (burning=%s, before=%.1f, after=%.1f)" % [
+			str(core_burning), core_hp_after_s2, core_hp_after_burn
+		]
+	if s2_hits < 2 or outer_hp_after_s1 < 49999.0 or outer_hp_after_s2 >= 49999.0 or s2_loss <= s1_loss:
+		return "橘福福第二砸应拥有更大范围与更高伤害 (s2_hits=%d, outer %.1f->%.1f, s1_loss=%.1f, s2_loss=%.1f)" % [
+			s2_hits, outer_hp_after_s1, outer_hp_after_s2, s1_loss, s2_loss
+		]
 	return ""

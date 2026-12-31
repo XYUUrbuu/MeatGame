@@ -99,6 +99,11 @@ var _vulnerable_timer: float = 0.0
 var _vulnerable_mult: float = 1.0
 var _frost_slow_timer: float = 0.0
 var _frost_slow_multiplier: float = 1.0
+var _stun_timer: float = 0.0
+var _burn_timer: float = 0.0
+var _burn_tick_accum: float = 0.0
+var _burn_dps: float = 0.0
+var _burn_source_id: StringName = &"ULT_JU_FUFU"
 var _boss_entrance_armor_timer: float = 0.0
 var _boss_window_damage: float = 0.0
 var _bypass_boss_armor_once: bool = false
@@ -390,6 +395,45 @@ func get_vulnerability_multiplier() -> float:
 func get_vulnerability_remaining() -> float:
 	return maxf(_vulnerable_timer, 0.0)
 
+## 施加硬控眩晕（如星野「荷鲁斯之眼」重型霰弹 1.8s 眩晕；对 Boss 施加短打断 0.35s 停顿）。
+func apply_stun(duration_sec: float) -> void:
+	if is_dead or duration_sec <= 0.0:
+		return
+	var eff_dur: float = minf(duration_sec, 0.35) if is_boss_enemy else clampf(duration_sec, 0.0, 5.0)
+	var was_stunned: bool = _stun_timer > _EPSILON
+	_stun_timer = maxf(_stun_timer, eff_dur)
+	ai_velocity = Vector2.ZERO
+	if not was_stunned:
+		queue_redraw()
+
+## 查询当前是否处于硬控眩晕状态。
+func is_stunned() -> bool:
+	return _stun_timer > _EPSILON
+
+## 查询当前眩晕剩余秒数。
+func get_stun_remaining() -> float:
+	return maxf(_stun_timer, 0.0)
+
+## 施加限时灼烧持续伤害（如橘福福「猛虎炸开花」5s 烈焰灼烧，每 0.5s 结算一次 DOT）。
+func apply_burn(dps: float, duration_sec: float, source_id: StringName = &"ULT_JU_FUFU") -> void:
+	if is_dead or dps <= 0.0 or duration_sec <= 0.0:
+		return
+	var was_burning: bool = _burn_timer > _EPSILON
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_timer = maxf(_burn_timer, duration_sec)
+	_burn_source_id = source_id
+	if not was_burning:
+		_burn_tick_accum = 0.0
+		queue_redraw()
+
+## 查询当前是否处于灼烧状态。
+func is_burning() -> bool:
+	return _burn_timer > _EPSILON
+
+## 查询当前灼烧剩余秒数。
+func get_burn_remaining() -> float:
+	return maxf(_burn_timer, 0.0)
+
 ## 查询 Boss 登场 2 秒霸体减伤护盾是否处于激活态。
 func is_boss_entrance_armor_active() -> bool:
 	return is_boss_enemy and _boss_entrance_armor_timer > _EPSILON
@@ -486,6 +530,10 @@ func on_pool_released() -> void:
 	ai_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	stagger_broken_timer = 0.0
+	_stun_timer = 0.0
+	_burn_timer = 0.0
+	_burn_tick_accum = 0.0
+	_burn_dps = 0.0
 	_clear_hit_jitter_state()
 	collision_layer = 0
 	collision_mask = 0
@@ -525,6 +573,10 @@ func reset_for_pool(data: EnemyData = null) -> void:
 	_vulnerable_mult = 1.0
 	_frost_slow_timer = 0.0
 	_frost_slow_multiplier = 1.0
+	_stun_timer = 0.0
+	_burn_timer = 0.0
+	_burn_tick_accum = 0.0
+	_burn_dps = 0.0
 	_squash_scale = Vector2.ONE
 	_cached_separation = Vector2.ZERO
 	_separation_tick = 0
@@ -769,6 +821,23 @@ func step_ai(
 			_frost_slow_timer = 0.0
 			_frost_slow_multiplier = 1.0
 			queue_redraw()
+	if _burn_timer > 0.0:
+		_burn_timer = maxf(_burn_timer - dt, 0.0)
+		_burn_tick_accum += dt
+		while _burn_tick_accum >= 0.50 and not is_dead:
+			_burn_tick_accum -= 0.50
+			var tick_dmg: float = _burn_dps * 0.50
+			if is_boss_enemy:
+				tick_dmg = minf(tick_dmg, maxf(max_hp * 0.006, 12.0))
+			var dot_ctx: AttackContext = DamagePipeline.create_dot_context(_burn_source_id, tick_dmg)
+			DamagePipeline.process_damage(dot_ctx, self, -1.0, -1.0, 1.0, false)
+		if is_dead:
+			return
+		if _burn_timer <= _EPSILON:
+			_burn_timer = 0.0
+			_burn_dps = 0.0
+			_burn_tick_accum = 0.0
+		queue_redraw()
 	if is_boss_enemy:
 		if _boss_entrance_armor_timer > 0.0:
 			_boss_entrance_armor_timer = maxf(_boss_entrance_armor_timer - dt, 0.0)
@@ -790,10 +859,17 @@ func step_ai(
 		separation = _cached_separation
 	if stagger_broken_timer > 0.0:
 		stagger_broken_timer = maxf(stagger_broken_timer - dt, 0.0)
+		_stun_timer = maxf(_stun_timer - dt, 0.0)
 		ai_velocity = Vector2.ZERO
 		if stagger_broken_timer <= _EPSILON:
 			stagger_broken_timer = 0.0
 			stagger_current = 0.0
+		queue_redraw()
+	elif _stun_timer > 0.0:
+		_stun_timer = maxf(_stun_timer - dt, 0.0)
+		ai_velocity = Vector2.ZERO
+		if _stun_timer <= _EPSILON:
+			_stun_timer = 0.0
 		queue_redraw()
 	elif _taunt_timer > 0.0 and not is_boss_enemy and _taunt_target_pos.is_finite():
 		var to_pie: Vector2 = _taunt_target_pos - global_position
@@ -1033,15 +1109,26 @@ func _draw() -> void:
 		draw_rect(Rect2(-sb_w * 0.5, 24.0, sb_w, 3.5), Color(0.06, 0.05, 0.09, 0.88), true)
 		var scol: Color = Color(1.0, 0.44, 0.18, 1.0) if is_stagger_broken() else Color(1.0, 0.86, 0.24, 0.96)
 		draw_rect(Rect2(-sb_w * 0.5, 24.0, sb_w * sr, 3.5), scol, true)
-	# 失衡破防晕眩期：头顶旋转金色星星提示
-	if is_stagger_broken() and not is_dead:
-		var t_spin: float = float(Time.get_ticks_msec()) * 0.008
-		var star_y: float = -(hit_radius_px + 28.0)
+	# 失衡破防或硬控眩晕期：头顶旋转星星提示（眩晕为天青金星，破防为亮金星）
+	if (is_stagger_broken() or is_stunned()) and not is_dead:
+		var t_spin: float = float(Time.get_ticks_msec()) * 0.009
+		var star_y: float = -(hit_radius_px + 26.0)
+		var outer_col: Color = Color(2.2, 1.88, 0.30, 0.98) if is_stagger_broken() else Color(0.55, 2.10, 2.45, 0.96)
 		for si: int in range(3):
 			var a: float = t_spin + float(si) * (TAU / 3.0)
-			var sp: Vector2 = Vector2(cos(a) * 26.0, star_y + sin(a) * 8.0)
-			draw_circle(sp, 5.2, Color(2.2, 1.88, 0.30, 0.98))
-			draw_circle(sp, 2.4, Color(1.0, 1.0, 1.0, 1.0))
+			var sp: Vector2 = Vector2(cos(a) * 24.0, star_y + sin(a) * 7.5)
+			draw_circle(sp, 4.8, outer_col)
+			draw_circle(sp, 2.2, Color(1.0, 1.0, 1.0, 1.0))
+	# 烈焰灼烧期：周身跳动橙红火苗提示
+	if is_burning() and not is_dead:
+		var t_burn: float = float(Time.get_ticks_msec()) * 0.012
+		for fi: int in range(3):
+			var phase: float = t_burn + float(fi) * 2.09
+			var fx: float = cos(phase * 0.85) * (hit_radius_px * 0.65)
+			var fy: float = -4.0 - fmod(phase * 10.0, hit_radius_px * 1.15)
+			var fr: float = lerpf(6.5, 2.2, clampf(-fy / maxf(hit_radius_px * 1.2, 16.0), 0.0, 1.0))
+			draw_circle(Vector2(fx, fy), fr, Color(2.25, 0.72, 0.16, 0.82))
+			draw_circle(Vector2(fx, fy), fr * 0.50, Color(2.45, 2.08, 0.72, 0.92))
 
 ## 绘制 Boss 登场霸体护盾与高频爆发自适应减伤光环（供各 Boss 子类 _draw 统一调用）。
 func _draw_boss_anti_melt_shield() -> void:
