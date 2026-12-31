@@ -114,6 +114,10 @@ const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/vfx_boss_maodie_poison_gas.png",
 	"res://assets/art/vfx_ult_bocchi_guitar.png",
 	"res://assets/art/vfx_ult_shinobu_katana.png",
+	"res://assets/art/vfx_ult_hoshino_shield.png",
+	"res://assets/art/vfx_ult_hoshino_shotgun.png",
+	"res://assets/art/vfx_ult_jufufu_huwei.png",
+	"res://assets/art/vfx_ult_jufufu_tiger_head.png",
 ]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。
