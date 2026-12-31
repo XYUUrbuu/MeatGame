@@ -2092,6 +2092,7 @@ var _fever_glow_target: float = 0.0
 var _fever_glow_current: float = 0.0
 var _active_flashes: Dictionary = {}
 var _attack_vfx_map: Dictionary = {}
+var _active_external_vfx: Array[WeakRef] = []
 var _last_damage_label_by_attack: Dictionary = {}
 var _spread_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -2229,6 +2230,12 @@ func register_attack_vfx(attack_id: int, vfx_node: Node) -> void:
 	if attack_id <= 0 or vfx_node == null or not is_instance_valid(vfx_node):
 		return
 	_attack_vfx_map[attack_id] = vfx_node
+
+## 注册非 PoolManager 托管的大招独立演出节点，确保 VFXManager.reset() 时统一取消回调并安全销毁。
+func register_external_vfx(vfx_node: Node) -> void:
+	if vfx_node == null or not is_instance_valid(vfx_node):
+		return
+	_active_external_vfx.append(weakref(vfx_node))
 
 ## 为目标节点触发受击全身炽红闪烁回落（读取 get_hit_flash_material() 或 BodySprite.material，并兼容敌人懒加载材质合批）。
 func trigger_hit_flash(
@@ -2583,6 +2590,15 @@ func reset() -> void:
 				entry.material.set_shader_parameter(&"flash_mix", 0.0)
 	_active_flashes.clear()
 	_attack_vfx_map.clear()
+	for wr: WeakRef in _active_external_vfx:
+		var ext_obj: Variant = wr.get_ref()
+		if ext_obj is Node and is_instance_valid(ext_obj):
+			var ext_node: Node = ext_obj as Node
+			if ext_node.has_method(&"cancel_and_free"):
+				ext_node.call(&"cancel_and_free")
+			else:
+				ext_node.queue_free()
+	_active_external_vfx.clear()
 	_last_damage_label_by_attack.clear()
 	_vfx_budget_frame = -1
 	_trauma_budget_used = 0.0
