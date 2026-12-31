@@ -30,7 +30,8 @@ var rising_embers: Array[Dictionary] = []
 var jag_offsets: PackedFloat32Array = PackedFloat32Array()
 
 func _init() -> void:
-	z_index = 42
+	z_as_relative = false
+	z_index = 22
 
 ## 获取支持汉字「虎」的书法/粗体 CJK 字体（零豆腐块保护：缺失字形时返回 null 并自动启用矢量金印兜底）
 static func get_cjk_seal_font() -> Font:
