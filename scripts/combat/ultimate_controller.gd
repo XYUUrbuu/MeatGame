@@ -1,11 +1,14 @@
 class_name UltimateController
 extends Node
+
+const _HOSHINO_VFX_SCRIPT = preload("res://scripts/combat/vfx_ult_hoshino_horus.gd")
+const _JUFUFU_VFX_SCRIPT = preload("res://scripts/combat/vfx_ult_jufufu_tiger_blossom.gd")
 ## 觉醒奥义控制器：满 100 能量按 R（或 ultimate 动作）触发 Cut-in 冻结演出 + 四角色差异化专属奥义清算。
 ##
 ## 1. 蝴蝶忍（ULT_LIN_JIABAN）：虫之呼吸 · 蜈蚣之舞「百足蛇腹」六连 Z 字日轮刀极速穿刺 + 高额失衡破韧（+125）+ 全场紫藤花毒印延迟同步引爆；
 ## 2. 波奇（ULT_JUAN_AQIANG）：孤独摇滚·黑金巨型吉他 180° 最密半圆横扫（举起→极速划过→急停定格）+ 强力击退破韧 + 4s 移速(+30%)/攻速(+35%) 摇滚亢奋；
-## 3. 星野（ULT_CYBER_MONK）：阿拜多斯临战铁壁护盾冲击波 + 清除全屏普通敌方弹幕 + 回复 15% 生命 + 护盾；
-## 4. 橘福福（ULT_JU_FUFU）：烈焰虎爪狂舞三段范围灼烧爆破 + 赋予目标 5s 易伤标记。
+## 3. 星野（ULT_CYBER_MONK）：【战术镇压 · 「荷鲁斯之眼」铁壁连轰】全屏清弹 + 15% 回血 + 护盾 + 104° 最密扇形 3 连重型霰弹震退与 1.8s 眩晕破韧；
+## 4. 橘福福（ULT_JU_FUFU）：【恶虎七式 ·「猛虎炸开花」双连天降重砸】两段递增范围烈焰虎印重砸 + 5s 易伤与灼烧 + 自身 5s「威风」霸体/暴伤加成。
 ## 统一保留 22s 冷却、2s 施放后回能锁定与 Boss 单次大招伤害上限保护（≤9% Max HP，且豁免 Boss 单击 6% 二次折减）。
 
 const MAX_ULT_ENERGY: float = 100.0
@@ -44,9 +47,27 @@ const MONK_HEAL_RATIO: float = 0.15
 const MONK_SHIELD_AMOUNT: float = 55.0
 const MONK_SHIELD_DURATION_SEC: float = 8.0
 const MONK_KNOCKBACK_IMPULSE: float = 360.0
-const JUFUFU_FLURRY_HITS: int = 3
+const HOSHINO_CONE_RADIUS_PX: float = 700.0
+const HOSHINO_CONE_HALF_ARC_RAD: float = deg_to_rad(52.0)
+const HOSHINO_SHIELD_BASH_RADIUS_PX: float = 260.0
+const HOSHINO_STUN_DURATION_SEC: float = 1.8
+const HOSHINO_BLAST_DAMAGE_MULTS: Array[float] = [0.54, 0.58, 0.68]
+const HOSHINO_BLAST_STAGGER: Array[float] = [45.0, 35.0, 35.0]
+const HOSHINO_BLAST_KNOCKBACK: Array[float] = [180.0, 220.0, 480.0]
+const JUFUFU_FLURRY_HITS: int = 2
+const JUFUFU_SLAM1_RADIUS_PX: float = 420.0
+const JUFUFU_SLAM2_RADIUS_PX: float = 560.0
+const JUFUFU_SLAM1_DAMAGE_MULT: float = 0.62
+const JUFUFU_SLAM2_DAMAGE_MULT: float = 0.94
+const JUFUFU_SLAM1_STAGGER: float = 55.0
+const JUFUFU_SLAM2_STAGGER: float = 85.0
 const JUFUFU_VULN_MULT: float = 1.35
 const JUFUFU_VULN_DURATION_SEC: float = 5.0
+const JUFUFU_BURN_DURATION_SEC: float = 5.0
+const JUFUFU_BURN_DPS_RATIO: float = 0.22
+const JUFUFU_WEIFENG_DURATION_SEC: float = 5.0
+const JUFUFU_WEIFENG_CRIT_DMG_BONUS: float = 0.45
+const JUFUFU_WEIFENG_DMG_REDUCTION: float = 0.35
 
 signal ultimate_impact_executed(enemies_hit: int, hazards_cleared: int)
 
@@ -64,6 +85,12 @@ var _last_guitar_sweep_angle: float = 0.0
 var _last_guitar_sweep_hits: int = 0
 var _last_shinobu_waypoints: Array[Vector2] = []
 var _last_shinobu_detonation_hits: int = 0
+var _last_hoshino_cone_angle: float = 0.0
+var _last_hoshino_blast_hits: int = 0
+var _last_hoshino_blast_count: int = 0
+var _last_jufufu_slam_center: Vector2 = Vector2.ZERO
+var _last_jufufu_slam1_hits: int = 0
+var _last_jufufu_slam2_hits: int = 0
 var _cooldown_remaining: float = 0.0
 var _energy_lockout_remaining: float = 0.0
 
@@ -266,8 +293,8 @@ func try_cast_ultimate() -> bool:
 		var ult_tex: Texture2D = PlaceholderArt.get_character_ult_texture(int(_casting_character))
 		if _casting_character == RunConfig.CharacterId.JU_FUFU:
 			_cutin_overlay.play_cutin(
-				"橘福福 · 烈焰虎爪狂舞",
-				"烈焰虎爪——把所有需求全都拍碎点燃喵！！",
+				"橘福福 · 恶虎七式·猛虎炸开花",
+				"虎威准备！恶虎七式——猛虎炸开花，天降重砸喵！！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
 				Color(1.0, 0.56, 0.16, 1.0)
@@ -282,8 +309,8 @@ func try_cast_ultimate() -> bool:
 			)
 		elif _casting_character == RunConfig.CharacterId.CYBER_MONK:
 			_cutin_overlay.play_cutin(
-				"星野 · 临战铁壁·午睡禁区",
-				"うへぇ～大叔要展开铁壁清场咯，别打扰午睡呀！",
+				"星野 · 战术镇压·荷鲁斯之眼",
+				"うへぇ～铁壁展开！荷鲁斯之眼——三连镇压射击！",
 				CUTIN_DURATION_SEC,
 				ult_tex,
 				Color(0.46, 0.84, 1.0, 1.0)
@@ -318,6 +345,12 @@ func reset() -> void:
 	_last_guitar_sweep_hits = 0
 	_last_shinobu_waypoints.clear()
 	_last_shinobu_detonation_hits = 0
+	_last_hoshino_cone_angle = 0.0
+	_last_hoshino_blast_hits = 0
+	_last_hoshino_blast_count = 0
+	_last_jufufu_slam_center = Vector2.ZERO
+	_last_jufufu_slam1_hits = 0
+	_last_jufufu_slam2_hits = 0
 	_release_cutin_state()
 	if _cutin_overlay != null:
 		_cutin_overlay.cancel()
@@ -532,14 +565,167 @@ func _execute_bocchi_guitar_sweep(origin: Vector2, ult_dmg: float, ult_source_id
 	VFXManager.add_camera_trauma(0.46)
 	return hit_count
 
-## 3. 星野：阿拜多斯临战光环铁壁冲击波 + 清除全屏普通弹幕 + 回复 15% 生命 + 55 护盾。
+## 返回最近一次星野「荷鲁斯之眼」扇形瞄准角度、总命中与已触发连轰次数（供测试断言）。
+func get_last_hoshino_cone_angle() -> float:
+	return _last_hoshino_cone_angle
+
+func get_last_hoshino_blast_hits() -> int:
+	return _last_hoshino_blast_hits
+
+func get_last_hoshino_blast_count() -> int:
+	return _last_hoshino_blast_count
+
+## 返回最近一次橘福福「猛虎炸开花」锁定中心与两段重砸命中数（供测试断言）。
+func get_last_jufufu_slam_center() -> Vector2:
+	return _last_jufufu_slam_center
+
+func get_last_jufufu_slam1_hits() -> int:
+	return _last_jufufu_slam1_hits
+
+func get_last_jufufu_slam2_hits() -> int:
+	return _last_jufufu_slam2_hits
+
+## 搜索任意半角扇形（如星野 104° 重型霰弹扇区）中敌人最密集的中心角度（Boss/精英加权）。
+func find_densest_cone_direction(
+	origin: Vector2,
+	radius_px: float,
+	half_arc_rad: float,
+	fallback_dir: Vector2 = Vector2.RIGHT
+) -> float:
+	var fallback_angle: float = fallback_dir.angle() if fallback_dir.length_squared() > 0.0001 else 0.0
+	if not is_inside_tree():
+		return fallback_angle
+	var samples: Array[Dictionary] = []
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, radius_px):
+		if e == null or not is_instance_valid(e) or not e.is_alive():
+			continue
+		var rel: Vector2 = e.global_position - origin
+		var dist: float = rel.length()
+		if dist > radius_px:
+			continue
+		var weight: float = 4.0 if e.is_boss_enemy else (2.0 if (e.enemy_data != null and e.enemy_data.is_elite) else 1.0)
+		var ang: float = rel.angle() if dist >= 1.0 else fallback_angle
+		samples.append({"angle": ang, "weight": weight, "dist": dist})
+	if samples.is_empty():
+		return fallback_angle
+	var best_angle: float = fallback_angle
+	var best_score: float = -1.0
+	var best_tie: float = -INF
+	for i: int in range(36):
+		var cand: float = -PI + float(i) * (TAU / 36.0)
+		var score: float = 0.0
+		var tie: float = 0.0
+		for s: Dictionary in samples:
+			var diff: float = absf(angle_difference(cand, float(s["angle"])))
+			if diff <= half_arc_rad + 0.005:
+				var w: float = float(s["weight"])
+				score += w
+				tie += w * cos(diff)
+		if score > best_score + 0.001 or (is_equal_approx(score, best_score) and tie > best_tie):
+			best_score = score
+			best_tie = tie
+			best_angle = cand
+	return best_angle
+
+## 搜索玩家视野内敌人最密集聚落的重心坐标（供橘福福「猛虎炸开花」八卦虎印锁定）。
+func find_densest_cluster_center(
+	origin: Vector2,
+	max_offset_px: float,
+	cluster_radius_px: float,
+	fallback_pos: Vector2
+) -> Vector2:
+	if not is_inside_tree():
+		return fallback_pos
+	var search_r: float = max_offset_px + cluster_radius_px * 0.5
+	var candidates: Array[Dictionary] = []
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, search_r):
+		if e == null or not is_instance_valid(e) or not e.is_alive():
+			continue
+		var rel: Vector2 = e.global_position - origin
+		if rel.length() > search_r:
+			continue
+		var w: float = 4.0 if e.is_boss_enemy else (2.0 if (e.enemy_data != null and e.enemy_data.is_elite) else 1.0)
+		candidates.append({"pos": e.global_position, "weight": w})
+	if candidates.is_empty():
+		return fallback_pos
+	var best_center: Vector2 = fallback_pos
+	var best_score: float = -1.0
+	for seed_d: Dictionary in candidates:
+		var seed_pos: Vector2 = seed_d["pos"] as Vector2
+		var score: float = 0.0
+		var w_pos_sum: Vector2 = Vector2.ZERO
+		for other_d: Dictionary in candidates:
+			var op: Vector2 = other_d["pos"] as Vector2
+			if op.distance_to(seed_pos) <= cluster_radius_px:
+				var ow: float = float(other_d["weight"])
+				score += ow
+				w_pos_sum += op * ow
+		if score > best_score:
+			best_score = score
+			best_center = w_pos_sum / maxf(score, 0.001)
+	var delta_v: Vector2 = best_center - origin
+	if delta_v.length() > max_offset_px:
+		best_center = origin + delta_v.normalized() * max_offset_px
+	return best_center
+
+## 3. 星野：【战术镇压 · 「荷鲁斯之眼」铁壁连轰】全屏清弹 + 15% 回血 + 护盾 + 104° 扇形 3 连重型霰弹震退与 1.8s 眩晕破韧。
 func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
-	var hit_count: int = 0
+	var fallback_dir: Vector2 = _player.aim_direction if _player != null else Vector2.RIGHT
+	var center_angle: float = find_densest_cone_direction(origin, HOSHINO_CONE_RADIUS_PX, HOSHINO_CONE_HALF_ARC_RAD, fallback_dir)
+	_last_hoshino_cone_angle = center_angle
+	_last_hoshino_blast_hits = 0
+	_last_hoshino_blast_count = 0
+
+	# 阶段 1：铁壁防爆盾展开 — 自身回复 15% 生命 + 护盾 + 贴身防爆盾清场击退（全屏清弹已在调用前完成）
+	_player.heal(_player.max_hp * MONK_HEAL_RATIO)
+	_player.add_temp_shield(MONK_SHIELD_AMOUNT, MONK_SHIELD_DURATION_SEC)
 	if is_inside_tree():
-		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
-			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
+		for near_e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, HOSHINO_SHIELD_BASH_RADIUS_PX):
+			if near_e == null or not is_instance_valid(near_e) or not near_e.is_alive():
 				continue
-			var target_dmg: float = _cap_boss_ult_damage(e, ult_dmg * 0.85, BOSS_ULT_MAX_HP_RATIO)
+			var dvec: Vector2 = near_e.global_position - origin
+			if dvec.length() <= HOSHINO_SHIELD_BASH_RADIUS_PX:
+				var pdir: Vector2 = dvec.normalized() if dvec.length_squared() > 1.0 else Vector2.from_angle(center_angle)
+				near_e.apply_knockback(pdir * 220.0)
+
+	# 阶段 2：荷鲁斯之眼 3 连重型喷子爆裂弹幕（第 1 发即时结算，第 2/3 发随演出精确回调；Boss 共享单次 9% 总血量上限）
+	var boss_used_ratio: Dictionary = {}
+	var hit_count: int = _resolve_hoshino_shotgun_blast(0, center_angle, ult_dmg, ult_source_id, boss_used_ratio)
+
+	var on_blast: Callable = func(blast_idx: int) -> void:
+		_resolve_hoshino_shotgun_blast(blast_idx, center_angle, ult_dmg, ult_source_id, boss_used_ratio)
+
+	_HOSHINO_VFX_SCRIPT.spawn(origin, center_angle, HOSHINO_CONE_RADIUS_PX, HOSHINO_CONE_HALF_ARC_RAD, _player, on_blast, get_parent())
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -64.0), "🛡 荷鲁斯之眼 · 铁壁三连轰!!", Color(0.56, 0.92, 1.0, 1.0), 38)
+	VFXManager.add_camera_trauma(0.42)
+	return hit_count
+
+func _resolve_hoshino_shotgun_blast(
+	blast_idx: int,
+	center_angle: float,
+	ult_dmg: float,
+	ult_source_id: StringName,
+	boss_used_ratio: Dictionary
+) -> int:
+	if not is_inside_tree() or _player == null or not is_instance_valid(_player):
+		return 0
+	var idx: int = clampi(blast_idx, 0, HOSHINO_BLAST_DAMAGE_MULTS.size() - 1)
+	var origin: Vector2 = _player.global_position
+	var blast_raw_dmg: float = ult_dmg * HOSHINO_BLAST_DAMAGE_MULTS[idx]
+	var blast_stagger: float = HOSHINO_BLAST_STAGGER[idx]
+	var blast_kb: float = HOSHINO_BLAST_KNOCKBACK[idx]
+	var blast_hits: int = 0
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, HOSHINO_CONE_RADIUS_PX):
+		if e == null or not is_instance_valid(e) or not e.is_alive():
+			continue
+		var rel: Vector2 = e.global_position - origin
+		var dist: float = rel.length()
+		if dist > HOSHINO_CONE_RADIUS_PX:
+			continue
+		if dist >= 1.0 and absf(angle_difference(center_angle, rel.angle())) > HOSHINO_CONE_HALF_ARC_RAD + 0.005:
+			continue
+		var target_dmg: float = _cap_boss_ult_damage_budgeted(e, blast_raw_dmg, BOSS_ULT_MAX_HP_RATIO, boss_used_ratio)
+		if target_dmg > 0.01:
 			var ctx: AttackContext = DamagePipeline.create_primary_context(
 				ult_source_id,
 				target_dmg,
@@ -548,51 +734,123 @@ func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: 
 				false
 			)
 			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
-			if e.is_alive():
-				var push_dir: Vector2 = (e.global_position - origin).normalized()
-				if push_dir.length_squared() < 0.01:
-					push_dir = Vector2.RIGHT
-				e.apply_knockback(push_dir * MONK_KNOCKBACK_IMPULSE)
-			hit_count += 1
+		if is_instance_valid(e) and e.is_alive():
+			var push_dir: Vector2 = rel.normalized() if dist >= 1.0 else Vector2.from_angle(center_angle)
+			e.apply_knockback(push_dir * blast_kb)
+			e.apply_stun(HOSHINO_STUN_DURATION_SEC)
+			if e.stagger_enabled:
+				e.add_stagger_damage(blast_stagger)
+		blast_hits += 1
+	_last_hoshino_blast_hits += blast_hits
+	_last_hoshino_blast_count += 1
+	return blast_hits
 
-	_player.heal(_player.max_hp * MONK_HEAL_RATIO)
-	_player.add_temp_shield(MONK_SHIELD_AMOUNT, MONK_SHIELD_DURATION_SEC)
-
-	VFXManager.spawn_ultimate_lotus_domain(origin, ULT_RADIUS_PX * 0.80)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.72, Color(0.46, 1.88, 2.38, 0.96), Color(2.25, 1.24, 1.78, 0.90), 0.48)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🛡 临战铁壁 · 全屏清弹 +15%HP&护盾!", Color(0.56, 0.92, 1.0, 1.0), 36)
-	VFXManager.add_camera_trauma(0.48)
-	return hit_count
-
-## 4. 橘福福：烈焰虎爪狂舞三段灼烧爆破 + 赋予目标 5s 易伤（橙金火焰特效）。
+## 4. 橘福福：【恶虎七式 ·「猛虎炸开花」双连天降重砸】两段递增范围轰炸 + 5s 易伤与灼烧 + 5s「威风」霸体/暴伤加成。
 func _execute_jufufu_tiger_flurry(origin: Vector2, ult_dmg: float, ult_source_id: StringName) -> int:
-	var hit_count: int = 0
-	var per_hit_raw: float = ult_dmg * 0.36
-	var boss_ratio_per_hit: float = BOSS_ULT_MAX_HP_RATIO / float(JUFUFU_FLURRY_HITS)
-	if is_inside_tree():
-		for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), origin, ULT_RADIUS_PX):
-			if not e.is_alive() or origin.distance_to(e.global_position) > ULT_RADIUS_PX:
-				continue
-			e.apply_vulnerability(JUFUFU_VULN_MULT, JUFUFU_VULN_DURATION_SEC)
-			hit_count += 1
-			for _h: int in range(JUFUFU_FLURRY_HITS):
-				if not is_instance_valid(e) or not e.is_alive():
-					break
-				var target_dmg: float = _cap_boss_ult_damage(e, per_hit_raw, boss_ratio_per_hit)
-				var ctx: AttackContext = DamagePipeline.create_primary_context(
-					ult_source_id,
-					target_dmg,
-					1.0,
-					DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
-					false
-				)
-				DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+	var target_center: Vector2 = find_densest_cluster_center(origin, 420.0, JUFUFU_SLAM1_RADIUS_PX, origin)
+	_last_jufufu_slam_center = target_center
+	_last_jufufu_slam1_hits = 0
+	_last_jufufu_slam2_hits = 0
 
-	VFXManager.spawn_ultimate_tiger_flurry(origin, ULT_RADIUS_PX * 0.78)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.66, Color(2.35, 1.02, 0.22, 0.96), Color(2.25, 1.72, 0.32, 0.92), 0.44)
-	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🔥 烈焰虎爪狂舞 · 三段灼烧+5s易伤!", Color(1.0, 0.68, 0.24, 1.0), 38)
-	VFXManager.add_camera_trauma(0.55)
+	# 赋予橘福福 5s【威风】霸体减伤 + 暴击伤害加成
+	_player.apply_weifeng_buff(JUFUFU_WEIFENG_DURATION_SEC, JUFUFU_WEIFENG_CRIT_DMG_BONUS, JUFUFU_WEIFENG_DMG_REDUCTION)
+
+	var boss_used_ratio: Dictionary = {}
+	# 第一砸（即时结算，420px 范围，5s 易伤 + 5s 灼烧 + 55 破韧）
+	var hit_count: int = _resolve_jufufu_slam(
+		target_center,
+		JUFUFU_SLAM1_RADIUS_PX,
+		ult_dmg * JUFUFU_SLAM1_DAMAGE_MULT,
+		ult_dmg * JUFUFU_BURN_DPS_RATIO,
+		JUFUFU_SLAM1_STAGGER,
+		200.0,
+		ult_source_id,
+		boss_used_ratio,
+		1
+	)
+	_last_jufufu_slam1_hits = hit_count
+
+	# 第二砸（+0.35s 大高潮回调，560px 更大范围 + 更高伤害 + 85 破韧 + 强力震飞）
+	var on_slam2: Callable = func() -> void:
+		var s2_hits: int = _resolve_jufufu_slam(
+			target_center,
+			JUFUFU_SLAM2_RADIUS_PX,
+			ult_dmg * JUFUFU_SLAM2_DAMAGE_MULT,
+			ult_dmg * JUFUFU_BURN_DPS_RATIO,
+			JUFUFU_SLAM2_STAGGER,
+			340.0,
+			ult_source_id,
+			boss_used_ratio,
+			2
+		)
+		_last_jufufu_slam2_hits = s2_hits
+		if is_inside_tree():
+			VFXManager.spawn_comic_pop(target_center + Vector2(0.0, -148.0), "🐯 猛虎炸开花 · 威风爆破!!", Color(1.0, 0.84, 0.28, 1.0), 38)
+
+	_JUFUFU_VFX_SCRIPT.spawn(target_center, JUFUFU_SLAM1_RADIUS_PX, JUFUFU_SLAM2_RADIUS_PX, on_slam2, get_parent())
+	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -64.0), "🔥 恶虎七式 · 天降重砸 +【威风】!", Color(1.0, 0.68, 0.24, 1.0), 36)
+	VFXManager.add_camera_trauma(0.45)
 	return hit_count
+
+func _resolve_jufufu_slam(
+	center: Vector2,
+	radius_px: float,
+	raw_dmg: float,
+	burn_dps: float,
+	stagger_dmg: float,
+	knockback_impulse: float,
+	ult_source_id: StringName,
+	boss_used_ratio: Dictionary,
+	_stage_idx: int
+) -> int:
+	if not is_inside_tree():
+		return 0
+	var hits: int = 0
+	for e: EnemyBase in EnemyBase.query_nearby_enemies(get_tree(), center, radius_px):
+		if e == null or not is_instance_valid(e) or not e.is_alive():
+			continue
+		var rel: Vector2 = e.global_position - center
+		var dist: float = rel.length()
+		if dist > radius_px:
+			continue
+		e.apply_vulnerability(JUFUFU_VULN_MULT, JUFUFU_VULN_DURATION_SEC)
+		e.apply_burn(burn_dps, JUFUFU_BURN_DURATION_SEC, ult_source_id)
+		var target_dmg: float = _cap_boss_ult_damage_budgeted(e, raw_dmg, BOSS_ULT_MAX_HP_RATIO, boss_used_ratio)
+		if target_dmg > 0.01:
+			var ctx: AttackContext = DamagePipeline.create_primary_context(
+				ult_source_id,
+				target_dmg,
+				1.0,
+				DamagePipeline.DEFAULT_CRIT_MULTIPLIER,
+				false
+			)
+			DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
+		if is_instance_valid(e) and e.is_alive():
+			if knockback_impulse > 0.0:
+				var out_dir: Vector2 = rel.normalized() if dist >= 1.0 else Vector2.RIGHT
+				e.apply_knockback(out_dir * knockback_impulse)
+			if e.stagger_enabled:
+				e.add_stagger_damage(stagger_dmg)
+		hits += 1
+	return hits
+
+func _cap_boss_ult_damage_budgeted(e: EnemyBase, raw_dmg: float, total_max_ratio: float, used_ratio_map: Dictionary) -> float:
+	if e == null or not e.is_boss_enemy:
+		return raw_dmg
+	var eid: int = e.get_instance_id()
+	var used: float = float(used_ratio_map.get(eid, 0.0))
+	var rem_ratio: float = maxf(total_max_ratio - used, 0.0)
+	if rem_ratio <= 0.0005:
+		return 0.0
+	var crit_m: float = maxf(DamagePipeline.DEFAULT_CRIT_MULTIPLIER + DamagePipeline.get_bonus_crit_damage_multiplier(), 1.0)
+	var vuln_m: float = maxf(e.get_vulnerability_multiplier(), 1.0)
+	if e.is_stagger_broken():
+		vuln_m *= EnemyBase.BOSS_STAGGER_VULN_MULTIPLIER
+	var max_pre_crit: float = maxf((e.max_hp * rem_ratio) / (crit_m * vuln_m), 0.0)
+	var chosen: float = minf(raw_dmg, max_pre_crit)
+	var est_ratio: float = (chosen * crit_m * vuln_m) / maxf(e.max_hp, 1.0)
+	used_ratio_map[eid] = minf(used + est_ratio, total_max_ratio)
+	return chosen
 
 func _cap_boss_ult_damage(e: EnemyBase, raw_dmg: float, max_ratio: float) -> float:
 	if e != null and e.is_boss_enemy:
