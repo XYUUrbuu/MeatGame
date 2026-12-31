@@ -200,6 +200,10 @@ var temp_shield_hp: float = 0.0
 var _temp_shield_timer: float = 0.0
 var _temp_crit_bonus: float = 0.0
 var _temp_crit_timer: float = 0.0
+var _weifeng_timer: float = 0.0
+var _weifeng_duration: float = 5.0
+var _weifeng_crit_dmg_bonus: float = 0.0
+var _weifeng_dmg_reduction: float = 0.0
 ## 最大冲刺充能次数。
 var max_dash_charges: int = 1
 ## 当前可用冲刺充能次数。
@@ -320,12 +324,14 @@ func get_effective_move_speed() -> float:
 
 ## 施加短暂轻度减速（例如 PPT 画饼师回旋镖命中，默认 0.78x 持续 1.2s）。
 func apply_brief_slow(mult: float = 0.78, duration_sec: float = 1.2) -> void:
+	if is_weifeng_active():
+		return
 	slow_speed_multiplier = minf(slow_speed_multiplier, clampf(mult, 0.55, 1.0))
 	_slow_timer = maxf(_slow_timer, maxf(duration_sec, 0.1))
 
 ## 施加外部温和牵引速度（如内卷漩涡怪引力环，冲刺时自动免疫且不锁死操作）。
 func apply_external_pull(pull_velocity: Vector2) -> void:
-	if is_dead or is_dashing() or _is_ult_cutin_active:
+	if is_dead or is_dashing() or _is_ult_cutin_active or is_weifeng_active():
 		return
 	_external_pull_velocity += pull_velocity
 
@@ -389,6 +395,31 @@ func apply_temp_crit_boost(bonus_crit: float, duration_sec: float) -> void:
 ## 查询当前限时暴击率增益。
 func get_temp_crit_bonus() -> float:
 	return _temp_crit_bonus if _temp_crit_timer > _EPSILON else 0.0
+
+## 赋予橘福福专属【威风】强化态（5s 霸体免疫减速与牵引 + 减伤 + 暴伤加成）。
+func apply_weifeng_buff(duration_sec: float = 5.0, crit_dmg_bonus: float = 0.45, dmg_reduction: float = 0.35) -> void:
+	if is_dead or duration_sec <= 0.0:
+		return
+	_weifeng_duration = maxf(duration_sec, 0.1)
+	_weifeng_timer = maxf(_weifeng_timer, _weifeng_duration)
+	_weifeng_crit_dmg_bonus = maxf(_weifeng_crit_dmg_bonus, clampf(crit_dmg_bonus, 0.0, 2.0))
+	_weifeng_dmg_reduction = maxf(_weifeng_dmg_reduction, clampf(dmg_reduction, 0.0, 0.70))
+	slow_speed_multiplier = 1.0
+	_slow_timer = 0.0
+	DamagePipeline.set_bonus_crit_damage_multiplier(_weifeng_crit_dmg_bonus)
+	queue_redraw()
+
+## 查询当前是否处于【威风】霸体/暴伤强化态。
+func is_weifeng_active() -> bool:
+	return _weifeng_timer > _EPSILON
+
+## 查询【威风】剩余秒数。
+func get_weifeng_remaining() -> float:
+	return maxf(_weifeng_timer, 0.0)
+
+## 查询【威风】当前暴伤加成倍率。
+func get_weifeng_crit_damage_bonus() -> float:
+	return _weifeng_crit_dmg_bonus if _weifeng_timer > _EPSILON else 0.0
 
 ## 调整最大生命值（最低保留 MIN_MAX_HP_FLOOR），可选同步回复指定生命值。
 func add_max_hp(delta_hp: float, heal_amount: float = 0.0) -> void:
@@ -474,6 +505,10 @@ func reset_stat_modifiers() -> void:
 	_temp_shield_timer = 0.0
 	_temp_crit_bonus = 0.0
 	_temp_crit_timer = 0.0
+	_weifeng_timer = 0.0
+	_weifeng_crit_dmg_bonus = 0.0
+	_weifeng_dmg_reduction = 0.0
+	DamagePipeline.set_bonus_crit_damage_multiplier(0.0)
 	death_defy_level = 0
 	_death_defy_invuln_timer = 0.0
 	_death_defy_cooldown_timer = 0.0
@@ -783,6 +818,7 @@ func step_simulation(
 	_sync_state_visuals()
 	var draw_animated: bool = (
 		coffee_aura_active
+		or is_weifeng_active()
 		or temp_shield_hp > 0.5
 		or is_upper_body_only
 		or _graze_success_timer > _EPSILON
@@ -893,6 +929,8 @@ func take_damage(amount: float, source_id: StringName = &"unknown") -> bool:
 		return false
 	if is_dead or amount <= 0.0 or is_invulnerable():
 		return false
+	if is_weifeng_active() and _weifeng_dmg_reduction > _EPSILON:
+		amount = maxf(amount * (1.0 - _weifeng_dmg_reduction), 1.0)
 	if temp_shield_hp > _EPSILON:
 		var absorbed: float = minf(temp_shield_hp, amount)
 		temp_shield_hp = maxf(temp_shield_hp - absorbed, 0.0)
@@ -1254,6 +1292,13 @@ func _tick_timers(dt: float) -> void:
 		_temp_crit_timer = _decrement_timer(_temp_crit_timer, dt)
 		if _temp_crit_timer <= _EPSILON:
 			_temp_crit_bonus = 0.0
+	if _weifeng_timer > 0.0:
+		_weifeng_timer = _decrement_timer(_weifeng_timer, dt)
+		if _weifeng_timer <= _EPSILON:
+			_weifeng_timer = 0.0
+			_weifeng_crit_dmg_bonus = 0.0
+			_weifeng_dmg_reduction = 0.0
+			DamagePipeline.set_bonus_crit_damage_multiplier(0.0)
 	if _death_defy_invuln_timer > 0.0:
 		_death_defy_invuln_timer = _decrement_timer(_death_defy_invuln_timer, dt)
 		current_hp = maxf(current_hp, 1.0)
@@ -1626,6 +1671,19 @@ func _draw() -> void:
 		var aura_r: float = lerpf(32.0, 40.0, pulse_c)
 		draw_circle(Vector2(0.0, -6.0), aura_r, Color(1.65, 1.18, 0.24, lerpf(0.16, 0.28, pulse_c)))
 		draw_arc(Vector2(0.0, -6.0), aura_r, 0.0, TAU, 36, Color(2.05, 1.56, 0.34, lerpf(0.68, 0.96, pulse_c)), 3.0, true)
+
+	# 橘福福【威风】霸体+暴伤强化态烈焰虎威光环 VFX
+	if is_weifeng_active():
+		var tw: float = float(Time.get_ticks_msec()) * 0.010
+		var pulse_w: float = 0.5 + 0.5 * sin(tw * 1.6)
+		var wr: float = lerpf(38.0, 44.0, pulse_w)
+		draw_circle(Vector2(0.0, -6.0), wr, Color(1.95, 0.78, 0.14, 0.15 + 0.07 * pulse_w))
+		draw_arc(Vector2(0.0, -6.0), wr, 0.0, TAU, 40, Color(2.35, 1.38, 0.24, 0.82 + 0.14 * pulse_w), 3.0, true)
+		draw_arc(Vector2(0.0, -6.0), wr + 5.0, tw, tw + PI * 0.65, 20, Color(2.45, 0.58, 0.16, 0.88), 2.4, true)
+		draw_arc(Vector2(0.0, -6.0), wr + 5.0, tw + PI, tw + PI * 1.65, 20, Color(2.45, 1.98, 0.42, 0.88), 2.4, true)
+		var w_ratio: float = clampf(_weifeng_timer / maxf(_weifeng_duration, 0.1), 0.0, 1.0)
+		draw_rect(Rect2(-24.0, 34.0, 48.0, 4.5), Color(0.10, 0.05, 0.03, 0.88), true)
+		draw_rect(Rect2(-24.0, 34.0, 48.0 * w_ratio, 4.5), Color(2.25, 1.28, 0.22, 1.0), true)
 
 	# S12《爱你老己》粉金护盾泡泡 VFX
 	if temp_shield_hp > 0.5:
