@@ -18,9 +18,9 @@ const SOFT_RELOCATE_MIN_PX: float = 560.0
 const SOFT_RELOCATE_MAX_PX: float = 680.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
-const ENDLESS_BASE_HP_MULT: float = 7.00
-const ENDLESS_HP_STEP_PER_MIN: float = 1.65
-const ENDLESS_HP_QUAD_PER_MIN: float = 0.55
+const ENDLESS_BASE_HP_MULT: float = 16.00
+const ENDLESS_HP_STEP_PER_MIN: float = 3.50
+const ENDLESS_HP_QUAD_PER_MIN: float = 1.10
 const ENDLESS_ELITE_BASE_HP_MULT: float = 5.50
 const ENDLESS_ELITE_HP_STEP_PER_MIN: float = 1.35
 const ENDLESS_ELITE_HP_QUAD_PER_MIN: float = 0.45
@@ -371,7 +371,7 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 		if _run_state.elapsed_sec < EARLY_STAGE_SHOOTER_THROTTLE_SEC:
 			early_ranged_cd_mult = EARLY_STAGE_RANGED_CD_MULT
 	return {
-		"hp": (1.0 + 1.00 * p + 2.40 * pow(p, 2.0)) * heat_hp,
+		"hp": (1.0 + 2.50 * p + 9.00 * pow(p, 2.2)) * heat_hp,
 		"speed": (1.0 + 0.26 * p) * heat_spd,
 		"damage": (1.0 + 0.45 * p) * heat_dmg * early_dmg_mult,
 		"ranged_damage": (1.0 + 0.35 * p) * heat_dmg * early_ranged_dmg_mult,
