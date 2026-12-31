@@ -7,7 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"popup_bomber"
 is_elite = false
-max_hp = 78.0
+max_hp = 24.0
 move_speed = 192.0
 contact_damage = 14.0
 exp_value = 7

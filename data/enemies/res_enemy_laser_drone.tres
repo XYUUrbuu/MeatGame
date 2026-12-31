@@ -7,7 +7,7 @@
 script = ExtResource("1_enemy")
 id = &"laser_drone"
 is_elite = false
-max_hp = 122.0
+max_hp = 34.0
 move_speed = 118.0
 contact_damage = 13.0
 exp_value = 10
