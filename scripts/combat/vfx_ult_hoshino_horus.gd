@@ -140,6 +140,7 @@ var _played_slam_sfx: bool = false
 var _played_shot1_sfx: bool = false
 var _played_shot2_sfx: bool = false
 var _played_halo_sfx: bool = false
+var _on_blast_callback: Callable = Callable()
 
 var _streaks: Array[_BuckshotStreak] = []
 var _flames: Array[_MuzzleFlame] = []
@@ -156,6 +157,7 @@ func _init() -> void:
 
 func _exit_tree() -> void:
 	follow_target = null
+	_on_blast_callback = Callable()
 	if _back_mix_layer != null and is_instance_valid(_back_mix_layer):
 		_back_mix_layer.owner_vfx = null
 	if _back_add_layer != null and is_instance_valid(_back_add_layer):
@@ -290,13 +292,14 @@ func _ensure_textures() -> void:
 		_halo_tex = _load_vfx_texture(TEX_HALO_PATH)
 
 
-## 激活星野三幕式奥义特效（标准对象池契约接口）。
+## 激活星野三幕式奥义特效（标准对象池契约接口，可选绑定第 2/3 发重型霰弹回调）。
 func activate(
 	origin: Vector2,
 	p_aim_angle: float = 0.0,
 	radius_px: float = 720.0,
 	p_follow_target: Node2D = null,
-	seed_val: int = 101
+	seed_val: int = 101,
+	p_on_blast: Callable = Callable()
 ) -> void:
 	_ensure_layers()
 	_ensure_textures()
@@ -304,6 +307,7 @@ func activate(
 	aim_angle = p_aim_angle
 	effect_radius = clampf(radius_px, 380.0, 920.0)
 	follow_target = p_follow_target
+	_on_blast_callback = p_on_blast
 	age = 0.0
 	_released = false
 	_played_slam_sfx = false
@@ -321,6 +325,7 @@ func activate(
 func on_pool_released() -> void:
 	_released = true
 	follow_target = null
+	_on_blast_callback = Callable()
 
 
 ## 返回星野实时位置相对于特效 origin 的局部偏移（供移动中跟随锚定与自动化测试验证）。
@@ -459,17 +464,27 @@ func _process(delta: float) -> void:
 		AudioManager.play_sfx(&"sfx_skill_daipai_stomp", 0.04, 0.6, 0.02)
 		VFXManager.add_camera_trauma(0.18)
 
-	# 幕二霰弹第 1 发
+	# 幕二霰弹第 1 发（触发第 2 发重型霰弹玩法清算回调）
 	if not _played_shot1_sfx and age >= SHOT1_TIME:
 		_played_shot1_sfx = true
 		AudioManager.play_sfx(&"sfx_hit_crit", 0.05, 0.8, 0.02)
 		VFXManager.add_camera_trauma(0.16)
+		if _on_blast_callback.is_valid():
+			var obj1: Object = _on_blast_callback.get_object()
+			if obj1 == null or is_instance_valid(obj1):
+				_on_blast_callback.call(1)
 
-	# 幕二霰弹第 2 发（过载收尾爆轰；去掉巨型全屏红粉甜甜圈冲击波，保持画面通透利落）
+	# 幕二霰弹第 2 发（过载收尾爆轰，触发第 3 发重型霰弹玩法清算回调；保持画面通透利落）
 	if not _played_shot2_sfx and age >= SHOT2_TIME:
 		_played_shot2_sfx = true
 		AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.4, 0.02)
 		VFXManager.add_camera_trauma(0.24)
+		if _on_blast_callback.is_valid():
+			var cb2: Callable = _on_blast_callback
+			_on_blast_callback = Callable()
+			var obj2: Object = cb2.get_object()
+			if obj2 == null or is_instance_valid(obj2):
+				cb2.call(2)
 
 	# 幕三阿拜多斯光环圣域展开轻吟
 	if not _played_halo_sfx and age >= ACT2_END:

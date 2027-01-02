@@ -37,19 +37,19 @@ const CHARGE_SPEED_P1_PX: float = 1120.0
 const CHARGE_SPEED_P2_PX: float = 1340.0
 const CHARGE_HALF_WIDTH_PX: float = 76.0
 const CHARGE_HIT_EXTRA_RADIUS_PX: float = 18.0
-const CHARGE_DAMAGE_P1: float = 36.0
-const CHARGE_DAMAGE_P2: float = 44.0
+const CHARGE_DAMAGE_P1: float = 30.0
+const CHARGE_DAMAGE_P2: float = 34.0
 const CHARGE_HIT_COOLDOWN_SEC: float = 0.45
 
-const CHARGE_RECOVER_P1_SEC: float = 0.32
-const CHARGE_RECOVER_P2_SEC: float = 0.22
-const WALL_SLAM_RECOVER_P1_SEC: float = 0.52
-const WALL_SLAM_RECOVER_P2_SEC: float = 0.36
+const CHARGE_RECOVER_P1_SEC: float = 0.85
+const CHARGE_RECOVER_P2_SEC: float = 0.62
+const WALL_SLAM_RECOVER_P1_SEC: float = 1.05
+const WALL_SLAM_RECOVER_P2_SEC: float = 0.78
 const WALL_SLAM_SELF_STAGGER: float = 90.0
 const CHARGE_SHARD_COUNT_P1: int = 4
 const CHARGE_SHARD_COUNT_P2: int = 6
 const CHARGE_SHARD_SPEED_PX: float = 310.0
-const CHARGE_SHARD_DAMAGE: float = 22.0
+const CHARGE_SHARD_DAMAGE: float = 16.0
 const CHARGE_COMBO_COUNT_P1: int = 1
 const CHARGE_COMBO_COUNT_P2: int = 2
 
@@ -62,7 +62,7 @@ const PLAYER_KNOCKBACK_DURATION_SEC: float = 0.14
 
 const FAN_BULLET_SPEED_PX: float = 290.0
 const FAN_BULLET_RADIUS_PX: float = 13.0
-const FAN_BULLET_DAMAGE: float = 25.0
+const FAN_BULLET_DAMAGE: float = 18.0
 
 enum BehaviorState {
 	CHASE = 0,

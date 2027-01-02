@@ -217,11 +217,11 @@ static func get_required_xp(level: int) -> int:
 	var lv: int = maxi(level, 1)
 	var n: int = lv - 1
 	var nf: float = float(n)
-	if lv <= 12:
+	if lv <= 10:
 		var raw: float = 35.0 + 25.0 * nf + 10.0 * nf * nf + 0.35 * nf * nf * nf
 		return int(roundf(raw / 5.0)) * 5
-	var extra: float = nf - 11.0
-	var raw_late: float = 1985.0 + 130.0 * extra + 6.0 * extra * extra
+	var extra: float = float(lv - 10)
+	var raw_late: float = 1325.0 + 145.0 * extra + 5.0 * extra * extra
 	return int(roundf(raw_late / 5.0)) * 5
 
 ## 绑定主角、武器控制器与单局运行态，注册经验球对象池并加载默认测试牌池。

@@ -21,7 +21,7 @@ const LAUGH_WAVE_COUNT_P1: int = 5
 const LAUGH_WAVE_COUNT_P2: int = 7
 const LAUGH_BULLET_SPEED_PX: float = 285.0
 const LAUGH_BULLET_RADIUS_PX: float = 13.0
-const LAUGH_BULLET_DAMAGE: float = 26.0
+const LAUGH_BULLET_DAMAGE: float = 20.0
 
 const VORTEX_WINDUP_SEC: float = 0.95
 const VORTEX_RADIUS_PX: float = 380.0
@@ -30,13 +30,13 @@ const SPLIT_VOLLEY_DURATION_SEC: float = 1.15
 const SPLIT_ORB_SPEED_PX: float = 250.0
 const SPLIT_ORB_FUSE_SEC: float = 0.62
 const SPLIT_ORB_RADIUS_PX: float = 22.0
-const SPLIT_ORB_DAMAGE: float = 30.0
+const SPLIT_ORB_DAMAGE: float = 22.0
 const SPLIT_CHILD_COUNT: int = 6
 
 const METEOR_WINDUP_SEC: float = 0.85
 const METEOR_JUMP_INTERVAL_SEC: float = 0.34
 const METEOR_RADIUS_PX: float = 92.0
-const METEOR_DAMAGE: float = 34.0
+const METEOR_DAMAGE: float = 26.0
 const MAGMA_POOL_DURATION_SEC: float = 3.80
 const MAGMA_POOL_TICK_SEC: float = 0.55
 const MAGMA_POOL_DAMAGE: float = 16.0

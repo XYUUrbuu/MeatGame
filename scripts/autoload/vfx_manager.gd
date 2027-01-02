@@ -1306,6 +1306,7 @@ var _fever_glow_target: float = 0.0
 var _fever_glow_current: float = 0.0
 var _active_flashes: Dictionary = {}
 var _attack_vfx_map: Dictionary = {}
+var _active_external_vfx: Array[WeakRef] = []
 var _last_damage_label_by_attack: Dictionary = {}
 var _spread_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -1443,6 +1444,12 @@ func register_attack_vfx(attack_id: int, vfx_node: Node) -> void:
 	if attack_id <= 0 or vfx_node == null or not is_instance_valid(vfx_node):
 		return
 	_attack_vfx_map[attack_id] = vfx_node
+
+## 注册非 PoolManager 托管的大招独立演出节点，确保 VFXManager.reset() 时统一取消回调并安全销毁。
+func register_external_vfx(vfx_node: Node) -> void:
+	if vfx_node == null or not is_instance_valid(vfx_node):
+		return
+	_active_external_vfx.append(weakref(vfx_node))
 
 ## 为目标节点触发受击全身炽红闪烁回落（读取 get_hit_flash_material() 或 BodySprite.material，并兼容敌人懒加载材质合批）。
 func trigger_hit_flash(
@@ -1754,17 +1761,18 @@ func spawn_ultimate_guitar_sweep(
 	trigger_screen_flash(0.14, 0.09, Color(1.0, 0.86, 0.94, 1.0))
 	return node
 
-## 从对象池生成星野专属奥义《阿拜多斯 · 临战铁壁·荷鲁斯轰击》（铁壁盾砸 + 荷鲁斯之眼霰弹双连轰 + 神圣光环圣域）。
+## 从对象池生成星野专属奥义《阿拜多斯 · 临战铁壁·荷鲁斯轰击》（铁壁盾砸 + 荷鲁斯之眼霰弹连轰 + 神圣光环圣域）。
 func spawn_ultimate_lotus_domain(
 	origin: Vector2,
 	radius_px: float = 720.0,
 	aim_angle: float = 0.0,
-	follow_target: Node2D = null
+	follow_target: Node2D = null,
+	on_blast: Callable = Callable()
 ) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_LOTUS)
 	if node is UltHoshinoHorusVFX:
-		(node as UltHoshinoHorusVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi())
+		(node as UltHoshinoHorusVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi(), on_blast)
 	trigger_screen_shockwave(origin, 0.012, 0.18, Color(0.32, 0.55, 0.72, 1.0))
 	trigger_chromatic_pulse(0.014, 0.18)
 	trigger_screen_flash(0.12, 0.08, Color(0.84, 0.96, 1.0, 1.0))
@@ -1775,12 +1783,13 @@ func spawn_ultimate_tiger_flurry(
 	origin: Vector2,
 	radius_px: float = 680.0,
 	aim_angle: float = 0.0,
-	follow_target: Node2D = null
+	follow_target: Node2D = null,
+	on_slam2: Callable = Callable()
 ) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_TIGER)
 	if node is UltJufufuTigerVFX:
-		(node as UltJufufuTigerVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi())
+		(node as UltJufufuTigerVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi(), on_slam2)
 	trigger_chromatic_pulse(0.014, 0.18)
 	trigger_screen_flash(0.14, 0.09, Color(1.0, 0.88, 0.68, 1.0))
 	return node
@@ -1806,6 +1815,15 @@ func reset() -> void:
 				entry.material.set_shader_parameter(&"flash_mix", 0.0)
 	_active_flashes.clear()
 	_attack_vfx_map.clear()
+	for wr: WeakRef in _active_external_vfx:
+		var ext_obj: Variant = wr.get_ref()
+		if ext_obj is Node and is_instance_valid(ext_obj):
+			var ext_node: Node = ext_obj as Node
+			if ext_node.has_method(&"cancel_and_free"):
+				ext_node.call(&"cancel_and_free")
+			else:
+				ext_node.queue_free()
+	_active_external_vfx.clear()
 	_last_damage_label_by_attack.clear()
 	_vfx_budget_frame = -1
 	_trauma_budget_used = 0.0

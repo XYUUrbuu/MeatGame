@@ -29,6 +29,9 @@ func _ready() -> void:
 	await _run_case("Shinobu_Centipede_Dance_Zigzag_Detonation_And_Art", _test_shinobu_centipede_dance)
 	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
 	await _run_case("Hoshino_And_Jufufu_Reworked_Ult_Assets_Pool_And_Follow", _test_hoshino_and_jufufu_ult_assets_pool_follow)
+	await _run_case("Hoshino_Horus_Shield_And_3Blast_Cone_Stun_And_Art", _test_hoshino_horus_shield_and_3blast)
+	await _run_case("JuFufu_Tiger_Blossom_TwoSlam_Burn_Weifeng_And_Art", _test_jufufu_tiger_blossom_twoslam_weifeng)
+	await _run_case("Hoshino_And_JuFufu_Lifecycle_Cleanup_And_EdgeCases", _test_hoshino_jufufu_lifecycle_and_edge_cases)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
 	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
@@ -740,4 +743,305 @@ func _test_boss_rush_removed_and_boss_hp_ladder() -> String:
 		]
 	if not ladder_ok:
 		return "三大关卡 Boss 基础血量阶梯未呈严格递增 13800→17200→21500 (actual=%.1f, %.1f, %.1f)" % [hp1, hp2, hp3]
+	return ""
+
+
+func _verify_vfx_png_asset(res_path: String, label: String) -> String:
+	var abs_p: String = ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(abs_p):
+		return "缺少%s贴图文件: %s" % [label, res_path]
+	var f: FileAccess = FileAccess.open(abs_p, FileAccess.READ)
+	var bytes: int = f.get_length() if f != null else 0
+	if f != null:
+		f.close()
+	if bytes <= 0 or bytes >= 350 * 1024:
+		return "%s贴图体积超出限制 (<350KB): %d bytes" % [label, bytes]
+	var img: Image = Image.load_from_file(abs_p)
+	if img == null or img.is_empty():
+		return "%s PNG 解码失败" % label
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var ca: float = maxf(
+		maxf(img.get_pixel(0, 0).a, img.get_pixel(w - 1, 0).a),
+		maxf(img.get_pixel(0, h - 1).a, img.get_pixel(w - 1, h - 1).a)
+	)
+	if ca > 0.01:
+		return "%s贴图四角不透明 (max_corner_a=%.3f)" % [label, ca]
+	return ""
+
+func _test_hoshino_horus_shield_and_3blast() -> String:
+	var hoshino_paths: Array[String] = [
+		"res://assets/art/vfx_ult_hoshino_shield.png",
+		"res://assets/art/vfx_ult_hoshino_shotgun.png",
+		"res://assets/art/vfx_ult_hoshino_wave.png",
+		"res://assets/art/vfx_ult_hoshino_halo.png",
+	]
+	for hp: String in hoshino_paths:
+		var err_h: String = _verify_vfx_png_asset(hp, "星野奥义")
+		if not err_h.is_empty():
+			return err_h
+
+	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var pw_missing: String = ""
+	for hp: String in hoshino_paths:
+		if PlaceholderArt.get_prewarmed_vfx_texture(hp) == null:
+			pw_missing = hp
+			break
+
+	# 右侧 104° 扇形内放 4 只高血怪，左侧放 1 只怪验证最密扇形锁定与画外不误伤
+	var right_pack: Array[EnemyBase] = []
+	for off: Vector2 in [Vector2(220.0, -90.0), Vector2(310.0, -25.0), Vector2(280.0, 40.0), Vector2(340.0, 95.0)]:
+		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+		e.global_position = player.global_position + off
+		enemies_box.add_child(e)
+		e.max_hp = 50000.0
+		e.current_hp = 50000.0
+		right_pack.append(e)
+
+	var behind_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	behind_e.global_position = player.global_position + Vector2(-420.0, 0.0)
+	enemies_box.add_child(behind_e)
+	behind_e.max_hp = 50000.0
+	behind_e.current_hp = 50000.0
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var dmg_after_b1: float = float(rs.damage_by_source.get(&"ULT_CYBER_MONK", 0.0))
+	var stun_rem: float = right_pack[0].get_stun_remaining()
+	var cone_ang: float = ult.get_last_hoshino_cone_angle()
+	var ang_err: float = absf(angle_difference(cone_ang, 0.0))
+
+	# 步进对象池中的 UltHoshinoHorusVFX 节点越过 0.48s 触发第 2、3 发重型喷子连轰
+	var hoshino_node: UltHoshinoHorusVFX = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is UltHoshinoHorusVFX and (sub as Node2D).visible:
+				hoshino_node = sub as UltHoshinoHorusVFX
+				break
+	if hoshino_node != null:
+		for _s: int in range(18):
+			hoshino_node.call(&"_process", 0.04)
+
+	var blast_cnt: int = ult.get_last_hoshino_blast_count()
+	var dmg_after_b3: float = float(rs.damage_by_source.get(&"ULT_CYBER_MONK", 0.0))
+	var behind_untouched: bool = is_equal_approx(behind_e.current_hp, behind_e.max_hp)
+	VFXManager.reset()
+	await _dispose_node(arena)
+
+	if not pw_missing.is_empty():
+		return "星野大招贴图未进入竞技场预热缓存: %s" % pw_missing
+	if not cast_ok or ang_err > 0.35:
+		return "星野 104° 最密扇形锁定异常 (cast=%s, ang=%.3f, err=%.3f)" % [str(cast_ok), cone_ang, ang_err]
+	if stun_rem < 1.70:
+		return "星野重型霰弹未施加 1.8s 眩晕 (stun_rem=%.2f)" % stun_rem
+	if blast_cnt != 3 or dmg_after_b3 <= dmg_after_b1 * 2.1:
+		return "星野 3 连重型喷子未完整触发 3 发递增伤害 (blasts=%d, b1=%.1f, b3=%.1f)" % [blast_cnt, dmg_after_b1, dmg_after_b3]
+	if not behind_untouched:
+		return "星野扇形背面 420px 敌人不应吃到扇形霰弹伤害"
+	return ""
+
+func _test_jufufu_tiger_blossom_twoslam_weifeng() -> String:
+	var jufufu_paths: Array[String] = [
+		"res://assets/art/vfx_ult_jufufu_huwei.png",
+		"res://assets/art/vfx_ult_jufufu_claw_slash.png",
+		"res://assets/art/vfx_ult_jufufu_fire_cloud.png",
+		"res://assets/art/vfx_ult_jufufu_tiger_spirit.png",
+	]
+	for jp: String in jufufu_paths:
+		var err_j: String = _verify_vfx_png_asset(jp, "橘福福奥义")
+		if not err_j.is_empty():
+			return err_j
+
+	RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+	var arena: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena)
+	var player: PlayerController = arena.get_node("Player") as PlayerController
+	var wc: WeaponController = arena.get_node("WeaponController") as WeaponController
+	var wd: WaveDirector = arena.get_node("WaveDirector") as WaveDirector
+	var ult: UltimateController = arena.get_node("UltimateController") as UltimateController
+	var enemies_box: Node2D = arena.get_node("EnemiesContainer") as Node2D
+	var rs: RunState = arena.call(&"get_run_state") as RunState
+	wc.clear_weapons()
+	wd.enabled = false
+
+	var pw_missing: String = ""
+	for jp: String in jufufu_paths:
+		if PlaceholderArt.get_prewarmed_vfx_texture(jp) == null:
+			pw_missing = jp
+			break
+
+	# 核心聚落（位于 +220 处，第一砸 420px 与第二砸 560px 均命中）+ 外环目标（距聚落 490px，仅第二砸 560px 命中）
+	var core_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	core_e.global_position = player.global_position + Vector2(220.0, 0.0)
+	enemies_box.add_child(core_e)
+	core_e.max_hp = 50000.0
+	core_e.current_hp = 50000.0
+
+	var outer_e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	outer_e.global_position = player.global_position + Vector2(710.0, 0.0)
+	enemies_box.add_child(outer_e)
+	outer_e.max_hp = 50000.0
+	outer_e.current_hp = 50000.0
+
+	ult.add_energy(100.0)
+	var cast_ok: bool = ult.try_cast_ultimate()
+	ult.finish_cutin_now()
+
+	var weifeng_active: bool = player.is_weifeng_active()
+	var crit_bonus_active: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+	var core_burning: bool = core_e.is_burning()
+	var core_hp_after_s1: float = core_e.current_hp
+	var outer_hp_after_s1: float = outer_e.current_hp
+
+	# 验证【威风】霸体免疫减速
+	player.apply_brief_slow(0.65, 2.0)
+	var immune_to_slow: bool = is_equal_approx(player.slow_speed_multiplier, 1.0)
+
+	# 步进对象池中的 UltJufufuTigerVFX 节点越过 0.51s 触发第二砸（更大范围与更高伤害）
+	var jufufu_node: UltJufufuTigerVFX = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is UltJufufuTigerVFX and (sub as Node2D).visible:
+				jufufu_node = sub as UltJufufuTigerVFX
+				break
+	if jufufu_node != null:
+		for _s: int in range(16):
+			jufufu_node.call(&"_process", 0.04)
+
+	var s2_hits: int = ult.get_last_jufufu_slam2_hits()
+	var core_hp_after_s2: float = core_e.current_hp
+	var outer_hp_after_s2: float = outer_e.current_hp
+	var ult_recorded_dmg: float = float(rs.damage_by_source.get(&"ULT_JU_FUFU", 0.0))
+
+	# 步进 0.60s 验证灼烧 DOT 实际扣血
+	core_e.step_ai(0.60)
+	var core_hp_after_burn: float = core_e.current_hp
+	var s1_loss: float = 50000.0 - core_hp_after_s1
+	var s2_loss: float = core_hp_after_s1 - core_hp_after_s2
+	VFXManager.reset()
+	await _dispose_node(arena)
+
+	if not pw_missing.is_empty():
+		return "橘福福大招贴图未进入竞技场预热缓存: %s" % pw_missing
+	if not cast_ok or not weifeng_active or crit_bonus_active < 0.40 or not immune_to_slow or ult_recorded_dmg <= 0.0:
+		return "橘福福【威风】霸体/暴伤加成或伤害统计未生效 (cast=%s, wf=%s, crit_b=%.2f, immune=%s, dmg=%.1f)" % [
+			str(cast_ok), str(weifeng_active), crit_bonus_active, str(immune_to_slow), ult_recorded_dmg
+		]
+	if not core_burning or core_hp_after_burn >= core_hp_after_s2 - 0.5:
+		return "橘福福烈焰灼烧 DOT 未持续扣血 (burning=%s, before=%.1f, after=%.1f)" % [
+			str(core_burning), core_hp_after_s2, core_hp_after_burn
+		]
+	if s2_hits < 2 or outer_hp_after_s1 < 49999.0 or outer_hp_after_s2 >= 49999.0 or s2_loss <= s1_loss:
+		return "橘福福第二砸应拥有更大范围与更高伤害 (s2_hits=%d, outer %.1f->%.1f, s1_loss=%.1f, s2_loss=%.1f)" % [
+			s2_hits, outer_hp_after_s1, outer_hp_after_s2, s1_loss, s2_loss
+		]
+	return ""
+
+func _test_hoshino_jufufu_lifecycle_and_edge_cases() -> String:
+	# 1. 校验全部 13 张三主角重做大招贴图均已列入 PlaceholderArt.PREWARM_VFX_ART_PATHS
+	for req_path: String in PlaceholderArt.PREWARM_ULTIMATE_VFX_PATHS:
+		if not PlaceholderArt.PREWARM_VFX_ART_PATHS.has(req_path):
+			return "PREWARM_VFX_ART_PATHS 缺少重做大招贴图预热路径: %s" % req_path
+
+	# 2. 校验星野开大后中途死亡：第 2/3 发延迟回调必须立即中止，且 VFXManager.reset() 能彻底回收池化演出节点
+	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
+	var arena1: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena1)
+	var p1: PlayerController = arena1.get_node("Player") as PlayerController
+	var wc1: WeaponController = arena1.get_node("WeaponController") as WeaponController
+	var wd1: WaveDirector = arena1.get_node("WaveDirector") as WaveDirector
+	var ult1: UltimateController = arena1.get_node("UltimateController") as UltimateController
+	var enemies1: Node2D = arena1.get_node("EnemiesContainer") as Node2D
+	wc1.clear_weapons()
+	wd1.enabled = false
+
+	var e1: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
+	e1.global_position = p1.global_position + Vector2(240.0, 0.0)
+	enemies1.add_child(e1)
+	e1.max_hp = 50000.0
+	e1.current_hp = 50000.0
+
+	ult1.add_energy(100.0)
+	ult1.try_cast_ultimate()
+	ult1.finish_cutin_now()
+	var hp_after_b1: float = e1.current_hp
+	var count_after_b1: int = ult1.get_last_hoshino_blast_count()
+
+	# 模拟玩家在第 2 发前阵亡
+	p1.is_dead = true
+	var hoshino_vfx: UltHoshinoHorusVFX = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is UltHoshinoHorusVFX and (sub as Node2D).visible:
+				hoshino_vfx = sub as UltHoshinoHorusVFX
+				break
+	if hoshino_vfx == null:
+		await _dispose_node(arena1)
+		return "星野开大后未找到对象池中的 UltHoshinoHorusVFX 演出节点"
+	for _i: int in range(18):
+		if is_instance_valid(hoshino_vfx) and hoshino_vfx.visible:
+			hoshino_vfx.call(&"_process", 0.04)
+	var hp_after_dead_step: float = e1.current_hp
+	var count_after_dead_step: int = ult1.get_last_hoshino_blast_count()
+	VFXManager.reset()
+	var lotus_after_reset: int = PoolManager.get_active_count(&"ult_lotus_domain")
+	await _dispose_node(arena1)
+	if count_after_b1 != 1 or count_after_dead_step != 1 or absf(hp_after_dead_step - hp_after_b1) > 0.01:
+		return "星野死亡后第 2/3 发延迟回调未中止 (count %d->%d, hp %.1f->%.1f)" % [
+			count_after_b1, count_after_dead_step, hp_after_b1, hp_after_dead_step
+		]
+	if lotus_after_reset != 0:
+		return "VFXManager.reset() 未回收星野 UltHoshinoHorusVFX 节点 (remain=%d)" % lotus_after_reset
+
+	# 3. 校验橘福福开大后：(a) 玩家阵亡瞬间清零【威风】全局暴伤加成；(b) VFXManager.reset() 回收池化演出节点且第 2 砸不再触发；(c) 0 敌人安全施放无 NaN
+	_reset_globals()
+	RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+	var arena2: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena2)
+	var p2: PlayerController = arena2.get_node("Player") as PlayerController
+	var wc2: WeaponController = arena2.get_node("WeaponController") as WeaponController
+	var wd2: WaveDirector = arena2.get_node("WaveDirector") as WaveDirector
+	var ult2: UltimateController = arena2.get_node("UltimateController") as UltimateController
+	wc2.clear_weapons()
+	wd2.enabled = false
+	p2.global_position = Vector2(320.0, 220.0)
+
+	# 0 敌人场景施放橘福福大招
+	ult2.add_energy(100.0)
+	var j_cast_ok: bool = ult2.try_cast_ultimate()
+	ult2.finish_cutin_now()
+	var zero_enemy_center: Vector2 = ult2.get_last_jufufu_slam_center()
+	var crit_before_death: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+
+	# 模拟致死伤害并检验【威风】暴伤立即清零
+	p2.death_defy_level = 0
+	p2.temp_shield_hp = 0.0
+	p2.take_damage(999999.0, &"test_lethal")
+	var crit_after_death: float = DamagePipeline.get_bonus_crit_damage_multiplier()
+
+	# 检验 VFXManager.reset() 能彻底回收对象池中的 UltJufufuTigerVFX 节点
+	VFXManager.reset()
+	await get_tree().process_frame
+	var active_jufufu_after_reset: int = PoolManager.get_active_count(&"ult_tiger_flurry")
+	await _dispose_node(arena2)
+
+	if not j_cast_ok or is_nan(zero_enemy_center.x) or is_nan(zero_enemy_center.y):
+		return "橘福福 0 敌人施放大招失败或落点含 NaN (ok=%s, center=%s)" % [str(j_cast_ok), str(zero_enemy_center)]
+	if crit_before_death < 0.40 or crit_after_death > 0.001:
+		return "橘福福阵亡时未清零【威风】全局暴伤加成 (before=%.2f, after=%.2f)" % [crit_before_death, crit_after_death]
+	if active_jufufu_after_reset != 0:
+		return "VFXManager.reset() 未回收橘福福 UltJufufuTigerVFX 池化节点 (remain=%d)" % active_jufufu_after_reset
 	return ""

@@ -4,7 +4,7 @@ extends Node
 
 const DEFAULT_MAX_LIVE_ENEMIES: int = 150
 const DEFAULT_RUN_VICTORY_SEC: float = 600.0
-const STANDARD_10M_BOSS_HP_MULT: float = 2.40
+const STANDARD_10M_BOSS_HP_MULT: float = 1.75
 const INITIAL_GRACE_SEC: float = 0.4
 const BOSS_WARNING_DURATION_SEC: float = 1.50
 const SPAWN_MIN_RADIUS_PX: float = 520.0
@@ -18,9 +18,9 @@ const SOFT_RELOCATE_MIN_PX: float = 560.0
 const SOFT_RELOCATE_MAX_PX: float = 680.0
 const ENDLESS_TIER_INTERVAL_SEC: float = 60.0
 const ENDLESS_ELITE_INTERVAL_SEC: float = 45.0
-const ENDLESS_BASE_HP_MULT: float = 7.00
-const ENDLESS_HP_STEP_PER_MIN: float = 1.65
-const ENDLESS_HP_QUAD_PER_MIN: float = 0.55
+const ENDLESS_BASE_HP_MULT: float = 16.00
+const ENDLESS_HP_STEP_PER_MIN: float = 3.50
+const ENDLESS_HP_QUAD_PER_MIN: float = 1.10
 const ENDLESS_ELITE_BASE_HP_MULT: float = 5.50
 const ENDLESS_ELITE_HP_STEP_PER_MIN: float = 1.35
 const ENDLESS_ELITE_HP_QUAD_PER_MIN: float = 0.45
@@ -39,6 +39,9 @@ const EARLY_STAGE_RANGED_DMG_MULT: float = 0.60
 const EARLY_STAGE_RANGED_CD_MULT: float = 1.45
 const EARLY_BULLET_CAP_30S: int = 20
 const EARLY_BULLET_CAP_60S: int = 45
+const MID_BULLET_CAP_180S: int = 68
+const LATE_BULLET_CAP: int = 88
+const ENDLESS_BULLET_CAP: int = 110
 const EARLY_SHOOTER_MAX_LIVE_30S: int = 3
 const EARLY_SHOOTER_WEIGHT_MULT_30S: float = 0.32
 const ENEMY_POOL_MAX_PER_KIND: int = 96
@@ -186,7 +189,7 @@ func _sync_static_combat_clock() -> void:
 ## 返回指定对局时间对应的普通敌方弹幕同屏软封顶（0–30s ≤20 颗，30–60s ≤45 颗，60s+/无尽返回 -1 表示不限）。
 static func get_ordinary_enemy_bullet_cap(elapsed_sec: float = -2.0) -> int:
 	if _active_endless_flag:
-		return -1
+		return ENDLESS_BULLET_CAP
 	var t: float = _active_combat_elapsed_sec if elapsed_sec < -1.5 else elapsed_sec
 	if t < 0.0:
 		return -1
@@ -194,7 +197,9 @@ static func get_ordinary_enemy_bullet_cap(elapsed_sec: float = -2.0) -> int:
 		return EARLY_BULLET_CAP_30S
 	if t < 60.0:
 		return EARLY_BULLET_CAP_60S
-	return -1
+	if t < 180.0:
+		return MID_BULLET_CAP_180S
+	return LATE_BULLET_CAP
 
 ## 统计指定容器中当前存活且可见的非 Boss、非接触类普通敌方弹幕数量。
 static func count_active_ordinary_enemy_bullets(container: Node) -> int:
@@ -344,17 +349,17 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 			}
 		return {
 			"hp": get_endless_hp_multiplier() * heat_hp,
-			"speed": minf(1.30 + 0.05 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
-			"damage": (1.90 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
-			"xp": 1.40 + 0.15 * extra_min,
+			"speed": minf(1.26 + 0.04 * extra_min, ENDLESS_SPEED_CAP_MULT) * heat_spd,
+			"damage": (1.45 + ENDLESS_DAMAGE_STEP_PER_MIN * extra_min) * heat_dmg,
+			"xp": 2.60 + 0.35 * extra_min,
 		}
 	var p: float = clampf(get_stage_progress(), 0.0, 1.0)
 	if is_elite:
 		return {
-			"hp": (1.0 + 1.20 * p + 3.30 * pow(p, 2.0)) * heat_hp,
-			"speed": (1.0 + 0.18 * p) * heat_spd,
-			"damage": (1.0 + 0.70 * p) * heat_dmg,
-			"xp": 1.0 + 0.40 * p,
+			"hp": (1.0 + 0.85 * p + 2.15 * pow(p, 2.0)) * heat_hp,
+			"speed": (1.0 + 0.16 * p) * heat_spd,
+			"damage": (1.0 + 0.40 * p) * heat_dmg,
+			"xp": 1.0 + 0.85 * p + 1.25 * pow(p, 1.8),
 		}
 	var early_dmg_mult: float = 1.0
 	var early_ranged_dmg_mult: float = 1.0
@@ -366,12 +371,12 @@ func get_enemy_scaling_for(is_elite: bool) -> Dictionary:
 		if _run_state.elapsed_sec < EARLY_STAGE_SHOOTER_THROTTLE_SEC:
 			early_ranged_cd_mult = EARLY_STAGE_RANGED_CD_MULT
 	return {
-		"hp": (1.0 + 1.40 * p + 4.60 * pow(p, 2.2)) * heat_hp,
-		"speed": (1.0 + 0.30 * p) * heat_spd,
-		"damage": (1.0 + 0.90 * p) * heat_dmg * early_dmg_mult,
-		"ranged_damage": (1.0 + 0.55 * p) * heat_dmg * early_ranged_dmg_mult,
+		"hp": (1.0 + 2.50 * p + 9.00 * pow(p, 2.2)) * heat_hp,
+		"speed": (1.0 + 0.26 * p) * heat_spd,
+		"damage": (1.0 + 0.45 * p) * heat_dmg * early_dmg_mult,
+		"ranged_damage": (1.0 + 0.35 * p) * heat_dmg * early_ranged_dmg_mult,
 		"ranged_cd_mult": early_ranged_cd_mult,
-		"xp": 1.0 + 0.40 * p,
+		"xp": 1.0 + 0.70 * p + 1.15 * pow(p, 1.8),
 	}
 
 ## 返回精英刷新节点在进度条上的归一化位置（0.0 ~ 1.0）。

@@ -99,14 +99,24 @@ var _target_effect_hits: Dictionary = {}
 var _pending_overflow_by_target: Dictionary = {}
 var _frame_trigger_count: int = 0
 var _frame_cap_warned: bool = false
+var _last_cap_log_ms: int = -1
 var _last_physics_frame: int = -1
 var _clock_sec: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _active_run_state: RunState = null
+var _bonus_crit_damage_multiplier: float = 0.0
 
 ## 绑定当前活跃单局 RunState，使每次结算后的实际伤害自动累加至 damage_by_source 输出战报。
 func bind_run_state(p_run_state: RunState) -> void:
 	_active_run_state = p_run_state
+
+## 设置临时全局暴击伤害加成（如橘福福【威风】强化态 +0.45 暴伤倍率）。
+func set_bonus_crit_damage_multiplier(bonus: float) -> void:
+	_bonus_crit_damage_multiplier = clampf(bonus, 0.0, 2.5)
+
+## 查询当前临时全局暴击伤害加成。
+func get_bonus_crit_damage_multiplier() -> float:
+	return _bonus_crit_damage_multiplier
 
 func _ready() -> void:
 	_rng.randomize()
@@ -327,11 +337,14 @@ func try_create_derived_context(
 		dispatch.merged_overflow_damage = merged_damage
 		if not _frame_cap_warned:
 			_frame_cap_warned = true
-			Log.info(
-				_LOG_MODULE,
-				"每帧全局派生触发达到上限 %d，后续请求跳过 VFX 并按 %.0f%% 合并结算。"
-				% [MAX_TRIGGERS_PER_FRAME, OVERFLOW_DAMAGE_RATIO * 100.0]
-			)
+			var now_ms: int = Time.get_ticks_msec()
+			if _last_cap_log_ms < 0 or (now_ms - _last_cap_log_ms) >= 30000:
+				_last_cap_log_ms = now_ms
+				Log.info(
+					_LOG_MODULE,
+					"每帧全局派生触发达到上限 %d，后续请求跳过 VFX 并按 %.0f%% 合并结算。"
+					% [MAX_TRIGGERS_PER_FRAME, OVERFLOW_DAMAGE_RATIO * 100.0]
+				)
 		return dispatch
 
 	# 所有安全规则通过，提交本条派生的状态额度
@@ -430,9 +443,9 @@ func process_damage(
 
 	var multiplier: float = 1.0
 	if is_super_crit:
-		multiplier = maxf(ctx.crit_multiplier, SUPER_CRIT_MULTIPLIER)
+		multiplier = maxf(ctx.crit_multiplier, SUPER_CRIT_MULTIPLIER) + _bonus_crit_damage_multiplier
 	elif is_crit:
-		multiplier = maxf(ctx.crit_multiplier, 1.0)
+		multiplier = maxf(ctx.crit_multiplier, 1.0) + _bonus_crit_damage_multiplier
 
 	var final_damage: float = maxf(ctx.base_damage, 0.0) * multiplier * maxf(damage_taken_multiplier, 0.0)
 	var is_kill: bool = _apply_damage_to_target(target, final_damage, ctx)
@@ -559,6 +572,7 @@ func set_rng_seed(seed_value: int) -> void:
 
 ## 清空全部运行时防递归与限流缓存（用于新开一局或单元测试隔离）。
 func reset() -> void:
+	_bonus_crit_damage_multiplier = 0.0
 	_next_attack_id = 1
 	_next_relic_runtime_id = 1
 	_relic_runtime_ids.clear()

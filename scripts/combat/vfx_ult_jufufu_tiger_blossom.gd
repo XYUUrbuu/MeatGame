@@ -19,6 +19,7 @@ const TIGER_SPIRIT_TEX_PATH: String = "res://assets/art/vfx_ult_jufufu_tiger_spi
 const TOTAL_DUR: float = 1.22
 const ACT1_IMPACT_TIME: float = 0.12
 const ACT1_END: float = 0.26
+const SLAM2_TIME: float = 0.51
 const ACT2_END: float = 0.74
 
 const Z_GROUND_CLOUDS: int = 45
@@ -123,6 +124,8 @@ var _embers: Array[_EmberParticle] = []
 var _sfx_slam_played: bool = false
 var _sfx_slash_played: Array[bool] = [false, false, false]
 var _sfx_roar_played: bool = false
+var _slam2_triggered: bool = false
+var _on_slam2_callback: Callable = Callable()
 
 
 func _init() -> void:
@@ -132,6 +135,12 @@ func _init() -> void:
 
 func _ready() -> void:
 	_ensure_layers()
+
+
+func _exit_tree() -> void:
+	_active = false
+	follow_target = null
+	_on_slam2_callback = Callable()
 
 
 func _ensure_layers() -> void:
@@ -239,13 +248,14 @@ func _ensure_textures() -> void:
 		_tiger_spirit_tex = _load_vfx_tex(TIGER_SPIRIT_TEX_PATH)
 
 
-## 激活橘福福奥义特效（严格对齐三幕式编排与实时锚点追踪契约）。
+## 激活橘福福奥义特效（严格对齐三幕式编排与实时锚点追踪契约，可选绑定第 2 砸回调）。
 func activate(
 	origin: Vector2,
 	p_aim_angle: float = 0.0,
 	p_radius_px: float = 580.0,
 	p_follow_target: Node2D = null,
-	seed_val: int = 202
+	seed_val: int = 202,
+	p_on_slam2: Callable = Callable()
 ) -> void:
 	_ensure_layers()
 	_ensure_textures()
@@ -263,6 +273,8 @@ func activate(
 	_sfx_slam_played = false
 	_sfx_slash_played = [false, false, false]
 	_sfx_roar_played = false
+	_slam2_triggered = false
+	_on_slam2_callback = p_on_slam2
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_val
@@ -272,10 +284,12 @@ func activate(
 	_queue_redraw_all()
 
 
-## 对象池回收清理：立刻解除对外部 Node2D 的引用，杜绝悬空或跨局串用。
+## 对象池回收清理：立刻解除对外部 Node2D 的引用并取消未触发回调，杜绝悬空或跨局串用。
 func on_pool_released() -> void:
 	_active = false
 	follow_target = null
+	_on_slam2_callback = Callable()
+	_slam2_triggered = false
 	_last_anchor_local = Vector2.ZERO
 	age = 0.0
 	_ground_clouds.clear()
@@ -504,6 +518,15 @@ func _process(delta: float) -> void:
 			else:
 				AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.1, 0.02)
 				VFXManager.add_camera_trauma(0.22)
+
+	if not _slam2_triggered and age >= SLAM2_TIME:
+		_slam2_triggered = true
+		if _on_slam2_callback.is_valid():
+			var cb: Callable = _on_slam2_callback
+			_on_slam2_callback = Callable()
+			var cb_obj: Object = cb.get_object()
+			if cb_obj == null or is_instance_valid(cb_obj):
+				cb.call()
 
 	if not _sfx_roar_played and age >= ACT2_END:
 		_sfx_roar_played = true
