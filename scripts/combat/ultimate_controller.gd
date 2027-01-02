@@ -558,8 +558,9 @@ func _execute_monk_lotus_domain(origin: Vector2, ult_dmg: float, ult_source_id: 
 	_player.heal(_player.max_hp * MONK_HEAL_RATIO)
 	_player.add_temp_shield(MONK_SHIELD_AMOUNT, MONK_SHIELD_DURATION_SEC)
 
-	VFXManager.spawn_ultimate_lotus_domain(origin, ULT_RADIUS_PX * 0.80)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.72, Color(0.46, 1.88, 2.38, 0.96), Color(2.25, 1.24, 1.78, 0.90), 0.48)
+	var fallback_dir: Vector2 = _player.aim_direction if _player != null else Vector2.RIGHT
+	var aim_angle: float = find_densest_180_direction(origin, ULT_RADIUS_PX, fallback_dir)
+	VFXManager.spawn_ultimate_lotus_domain(origin, ULT_RADIUS_PX * 0.80, aim_angle, _player)
 	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🛡 临战铁壁 · 全屏清弹 +15%HP&护盾!", Color(0.56, 0.92, 1.0, 1.0), 36)
 	VFXManager.add_camera_trauma(0.48)
 	return hit_count
@@ -588,8 +589,9 @@ func _execute_jufufu_tiger_flurry(origin: Vector2, ult_dmg: float, ult_source_id
 				)
 				DamagePipeline.process_damage(ctx, e, 0.0, -1.0)
 
-	VFXManager.spawn_ultimate_tiger_flurry(origin, ULT_RADIUS_PX * 0.78)
-	VFXManager.spawn_aura_pulse(origin, ULT_RADIUS_PX * 0.66, Color(2.35, 1.02, 0.22, 0.96), Color(2.25, 1.72, 0.32, 0.92), 0.44)
+	var fallback_dir: Vector2 = _player.aim_direction if _player != null else Vector2.RIGHT
+	var aim_angle: float = find_densest_180_direction(origin, ULT_RADIUS_PX, fallback_dir)
+	VFXManager.spawn_ultimate_tiger_flurry(origin, ULT_RADIUS_PX * 0.78, aim_angle, _player)
 	VFXManager.spawn_comic_pop(origin + Vector2(0.0, -56.0), "🔥 烈焰虎爪狂舞 · 三段灼烧+5s易伤!", Color(1.0, 0.68, 0.24, 1.0), 38)
 	VFXManager.add_camera_trauma(0.55)
 	return hit_count

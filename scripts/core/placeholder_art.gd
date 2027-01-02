@@ -114,6 +114,35 @@ const PREWARM_VFX_ART_PATHS: Array[String] = [
 	"res://assets/art/vfx_boss_maodie_poison_gas.png",
 	"res://assets/art/vfx_ult_bocchi_guitar.png",
 	"res://assets/art/vfx_ult_shinobu_katana.png",
+	"res://assets/art/vfx_ult_shinobu_butterfly.png",
+	"res://assets/art/vfx_ult_shinobu_wisteria_mist.png",
+	"res://assets/art/vfx_ult_shinobu_slash.png",
+	"res://assets/art/vfx_ult_shinobu_wings.png",
+	"res://assets/art/vfx_ult_hoshino_shield.png",
+	"res://assets/art/vfx_ult_hoshino_shotgun.png",
+	"res://assets/art/vfx_ult_hoshino_wave.png",
+	"res://assets/art/vfx_ult_hoshino_halo.png",
+	"res://assets/art/vfx_ult_jufufu_huwei.png",
+	"res://assets/art/vfx_ult_jufufu_claw_slash.png",
+	"res://assets/art/vfx_ult_jufufu_fire_cloud.png",
+	"res://assets/art/vfx_ult_jufufu_tiger_spirit.png",
+]
+
+## 三名重做主角专属奥义的 13 张高清分层绘风透明特效贴图清单（供竞技场预热与自动化回归测试共用）。
+const PREWARM_ULTIMATE_VFX_PATHS: Array[String] = [
+	"res://assets/art/vfx_ult_shinobu_katana.png",
+	"res://assets/art/vfx_ult_shinobu_butterfly.png",
+	"res://assets/art/vfx_ult_shinobu_wisteria_mist.png",
+	"res://assets/art/vfx_ult_shinobu_slash.png",
+	"res://assets/art/vfx_ult_shinobu_wings.png",
+	"res://assets/art/vfx_ult_hoshino_shield.png",
+	"res://assets/art/vfx_ult_hoshino_shotgun.png",
+	"res://assets/art/vfx_ult_hoshino_wave.png",
+	"res://assets/art/vfx_ult_hoshino_halo.png",
+	"res://assets/art/vfx_ult_jufufu_huwei.png",
+	"res://assets/art/vfx_ult_jufufu_claw_slash.png",
+	"res://assets/art/vfx_ult_jufufu_fire_cloud.png",
+	"res://assets/art/vfx_ult_jufufu_tiger_spirit.png",
 ]
 
 ## 创建一份配置好 2.5px 深炭色外描边的独立 ShaderMaterial（每个实体一份，避免闪白串联）。

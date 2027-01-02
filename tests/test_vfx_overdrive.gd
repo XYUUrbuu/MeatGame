@@ -22,6 +22,7 @@ func _ready() -> void:
 	await _run_case("Crit_CrossFlare_And_SuperCrit_SlashScar", _test_crit_cross_flare)
 	await _run_case("Kill_Shatter_And_Boss_Stagger_Shockwave", _test_kill_shatter_and_stagger)
 	await _run_case("Ultimate_Dimension_Slash_Storm_And_Pool", _test_ultimate_slash_storm)
+	await _run_case("Reworked_Three_Ultimates_Pool_Follow_And_Prewarm", _test_reworked_ultimates_pool_follow_and_prewarm)
 	await _run_case("Full_VFX_Overdrive_Arena_Showcase", _test_full_arena_showcase)
 
 	RunConfig.selected_character = prev_char
@@ -149,7 +150,7 @@ func _test_ultimate_slash_storm() -> String:
 	var dance_node: Node = null
 	for pool_box: Node in PoolManager.get_children():
 		for sub: Node in pool_box.get_children():
-			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"_draw_giant_butterfly_wing_halo"):
+			if sub is UltShinobuVFX and (sub as Node2D).visible:
 				dance_node = sub
 				break
 	if dance_node != null:
@@ -162,10 +163,67 @@ func _test_ultimate_slash_storm() -> String:
 	var storms: int = PoolManager.get_active_count(&"ult_slash_storm")
 	await _dispose_arena(arena)
 
-	if not cast_ok or centipedes < 1 or storms < 1 or sw <= 0.5 or ca <= 0.01:
+	if not cast_ok or dance_node == null or centipedes < 1 or storms < 1 or sw <= 0.5 or ca <= 0.01:
 		return "觉醒奥义百足蛇腹/斩裂阵与全屏冲击波校验失败（cast=%s centipedes=%d storms=%d sw=%.2f ca=%.4f）" % [
 			str(cast_ok), centipedes, storms, sw, ca
 		]
+	return ""
+
+func _test_reworked_ultimates_pool_follow_and_prewarm() -> String:
+	PlaceholderArt.prewarm_common_textures()
+	for p: String in PlaceholderArt.PREWARM_ULTIMATE_VFX_PATHS:
+		if PlaceholderArt.get_prewarmed_vfx_texture(p) == null:
+			return "重做奥义贴图预热失败: %s" % p
+
+	var anchor_target: Node2D = Node2D.new()
+	anchor_target.global_position = Vector2(120.0, -60.0)
+	add_child(anchor_target)
+
+	var s_node: Node = VFXManager.spawn_ultimate_centipede_dance(anchor_target.global_position, [], [], anchor_target)
+	var h_node: Node = VFXManager.spawn_ultimate_lotus_domain(anchor_target.global_position, 640.0, 0.4, anchor_target)
+	var j_node: Node = VFXManager.spawn_ultimate_tiger_flurry(anchor_target.global_position, 620.0, -0.5, anchor_target)
+	var b_node: Node = VFXManager.spawn_ultimate_guitar_sweep(anchor_target.global_position, 0.0, 520.0, anchor_target)
+
+	var move_delta: Vector2 = Vector2(160.0, 85.0)
+	anchor_target.global_position += move_delta
+	var types_ok: bool = (
+		s_node is UltShinobuVFX
+		and h_node is UltHoshinoHorusVFX
+		and j_node is UltJufufuTigerVFX
+		and b_node != null
+	)
+	var s_anchor: Vector2 = (s_node as UltShinobuVFX).get_finisher_anchor_local() if s_node is UltShinobuVFX else Vector2.ZERO
+	var h_anchor: Vector2 = (h_node as UltHoshinoHorusVFX).get_anchor_local() if h_node is UltHoshinoHorusVFX else Vector2.ZERO
+	var j_anchor: Vector2 = (j_node as UltJufufuTigerVFX).get_anchor_local() if j_node is UltJufufuTigerVFX else Vector2.ZERO
+	var anchors_ok: bool = (
+		s_anchor.distance_to(move_delta) < 1.0
+		and h_anchor.distance_to(move_delta) < 1.0
+		and j_anchor.distance_to(move_delta) < 1.0
+	)
+	var active_before_reset: int = (
+		PoolManager.get_active_count(&"ult_centipede_dance")
+		+ PoolManager.get_active_count(&"ult_lotus_domain")
+		+ PoolManager.get_active_count(&"ult_tiger_flurry")
+		+ PoolManager.get_active_count(&"ult_guitar_sweep")
+	)
+
+	VFXManager.reset()
+	anchor_target.queue_free()
+	var active_after_reset: int = (
+		PoolManager.get_active_count(&"ult_centipede_dance")
+		+ PoolManager.get_active_count(&"ult_lotus_domain")
+		+ PoolManager.get_active_count(&"ult_tiger_flurry")
+		+ PoolManager.get_active_count(&"ult_guitar_sweep")
+	)
+
+	if not types_ok or active_before_reset != 4:
+		return "四大奥义池化节点类型或激活数量异常 (types_ok=%s, active=%d)" % [str(types_ok), active_before_reset]
+	if not anchors_ok:
+		return "三大重做奥义跟随锚点追踪失败 (s=%s, h=%s, j=%s, expect=%s)" % [
+			str(s_anchor), str(h_anchor), str(j_anchor), str(move_delta)
+		]
+	if active_after_reset != 0:
+		return "VFXManager.reset() 后奥义池未清零 (remain=%d)" % active_after_reset
 	return ""
 
 func _test_full_arena_showcase() -> String:

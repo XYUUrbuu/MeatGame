@@ -43,7 +43,25 @@
 | `vfx_ult_bocchi_guitar.png` | 波奇奥义 · 黑金巨型电吉他立绘（180° 横扫） | 项目原创赛璐璐动漫风黑金 Les Paul Custom "Black Beauty" 巨型电吉他（带波奇蓝黄方块挂饰，高精度绿幕抠像零绿边，`256×512` RGBA `< 90 KB`） | 项目原创 |
 | `vfx_ult_shinobu_katana.png` | 蝴蝶忍奥义 · 虫柱日轮刀刺刃立绘（百足蛇腹） | 下载自 Sketchfab 高清 3D 武器渲染图（`Shinobu Kochou - Nichirin Blade`，`https://sketchfab.com/3d-models/none-2c1e043a55ec48e3a5b363a9858b84f7`），经独立连通域去鞘抠像、精确刀脊水平校正（y=90/180 居中）与冷银紫日轮钢光泽提亮处理（`640×180` RGBA `< 40 KB`） | 网络 3D 渲染素材（Sketchfab） |
 
-## 5. 卡牌与参考素材规范化
+## 5. 三主角奥义厚涂体积特效贴图（蝴蝶忍 / 星野 / 橘福福）
+全套采用 4×超采样预乘 Alpha 柔和厚涂工艺与动漫武器立绘规范化，严格保证四角全透明（`alpha == 0`）、零白边、零纯线框、单张 `< 270 KB`：
+
+| 文件名 | 角色 / 用途 | 尺寸与工艺 | 许可 |
+|---|---|---|---|
+| `vfx_ult_shinobu_butterfly.png` | 蝴蝶忍 · 虫之呼吸发光凤尾蝶（朝向 `+X` 右） | 项目原创 4×SSAA 三次贝塞尔凤尾蝶彩窗羽翼 + 薄荷青/紫藤/樱粉柔光晕（`256×256` RGBA `< 80 KB`） | 项目原创 |
+| `vfx_ult_shinobu_wisteria_mist.png` | 蝴蝶忍 · 紫藤花毒雾云（耄耋体积云标杆工艺） | 项目原创 4×SSAA 多层体积云球 + 柔化四瓣紫藤花与花瓣微光（`384×384` RGBA `< 90 KB`） | 项目原创 |
+| `vfx_ult_shinobu_slash.png` | 蝴蝶忍 · 紫藤薄荷弧光剑气波（朝向 `+X` 右） | 项目原创 4×SSAA 新月弧形动漫水墨/能量剑气带 + 薄荷刃锋高光与紫藤余雾（`512×256` RGBA `< 70 KB`） | 项目原创 |
+| `vfx_ult_shinobu_wings.png` | 蝴蝶忍 · 终幕光环半透明凤尾蝶双翼 | 项目原创 4×SSAA 对称半透明彩窗羽织凤尾双翼 + 珠光紫青流光边缘（`512×320` RGBA `< 170 KB`） | 项目原创 |
+| `vfx_ult_hoshino_shield.png` | 星野 · 阿拜多斯“铁荷鲁斯”战术防爆盾 | 项目原创动漫赛璐璐青光玻璃战术防爆盾立绘（保留原 Studio 级无白边精绘，`384×512` RGBA `< 190 KB`） | 项目原创 |
+| `vfx_ult_hoshino_shotgun.png` | 星野 · “荷鲁斯之眼”战术霰弹枪（朝向 `+X` 右） | 基于原精绘动漫霰弹枪立绘紧裁居中与预乘双三次精修（~16px 水平留白，`512×220` RGBA `< 75 KB`） | 项目原创 |
+| `vfx_ult_hoshino_wave.png` | 星野 · 青粉等离子护盾冲击波 / 枪口光锥 | 项目原创 4×SSAA 体积青蓝-樱粉等离子云浪与柔羽化光晕（无几何 CAD 线框，`512×512` RGBA `< 150 KB`） | 项目原创 |
+| `vfx_ult_hoshino_halo.png` | 星野 · 阿拜多斯圣洁双色光环徽记 | 严格还原 `spr_char_cyber_monk_ult.png` 星野经典同心环+水平侧翼光环，4×SSAA 琉璃厚光带与青粉星辉雾晕（`512×512` RGBA `< 180 KB`） | 项目原创 |
+| `vfx_ult_jufufu_huwei.png` | 橘福福 · “虎威”黑金烈焰机械虎鼎 | 项目原创动漫赛璐璐黑金烈焰虎威机关鼎立绘（保留原 Studio 级无白边精绘，`512×512` RGBA `< 270 KB`） | 项目原创 |
+| `vfx_ult_jufufu_claw_slash.png` | 橘福福 · 三重烈焰虎爪弧光斩 | 项目原创 4×SSAA 厚涂卷曲朱红-橙金三重虎爪火弧斩 + 炽金核心与飞溅火星（`512×384` RGBA `< 170 KB`） | 项目原创 |
+| `vfx_ult_jufufu_fire_cloud.png` | 橘福福 · 炽焰火星翻涌体积云（耄耋云标杆工艺） | 项目原创 4×SSAA 多层厚涂火烟云球（暗炭赤底深+朱红橘金焰顶+飘浮火星，`384×384` RGBA `< 90 KB`） | 项目原创 |
+| `vfx_ult_jufufu_tiger_spirit.png` | 橘福福 · 咆哮烈焰虎灵气场 | 基于原 `vfx_ult_jufufu_tiger_head.png` 精绘虎首升维融合翻涌赤橘烈焰灵雾、下颌羽化灵体溶边与火星余烬（`512×512` RGBA `< 255 KB`） | 项目原创 |
+
+## 6. 卡牌与参考素材规范化
 - `assets/art/cards/jufufu.png`：规范重采样与无损透明通道压缩至 `512×512 (< 280 KB)`。
 - `assets/art/cards/S03_death_defy.png`、`assets/art/cards/S04_hupowang.png`：规范智能裁切为标准卡面尺寸 `512×268 (< 350 KB)`。
 - `assets/art/cards/W02_EVO.png`：下载自 Sketchfab 科幻重型青光加特林 3D 武器渲染图（`1920×1080`），规范裁切与锐化调色为标准卡面尺寸 `512×268 (< 130 KB)`。

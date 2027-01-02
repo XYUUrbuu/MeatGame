@@ -777,647 +777,6 @@ class _DimensionSlashStormNode extends Node2D:
 			draw_line(a, b, edge_c, 6.8 * (1.0 - lt * 0.52), true)
 			draw_line(c_pt - d * (hl * 0.92), c_pt + d * (hl * 0.92), Color(1.98, 2.15, 2.28, 0.65 * lf), 2.4 * (1.0 - lt * 0.45), true)
 
-## 蝴蝶忍专属奥义《虫之呼吸 · 蜈蚣之舞「百足蛇腹」》三幕式动漫演出节点（ufotable 浮世绘墨韵 + 紫藤花毒 + 真实高清日轮刀）：
-## 1. 六连弧形墨韵 Z 字突刺（0.00–0.60s）：大型高清蝴蝶忍日轮刀沿 6 段凌厉弧线高速连刺，拖拽紫黑墨笔剑气、薄荷青蝶丝、地面踏碎星芒与大翼振翅紫蓝燕尾蝶；
-## 2. 紫藤花毒印锁定（0.00–0.60s）：所有被穿刺目标身上浮现柔和旋转的紫藤花瓣毒印；
-## 3. 巨翼蝶影绽放 + 高清日轮刀斜举收刃 + 全场紫藤毒爆（0.60–1.52s）：弧形剑气碎散化蝶，蝴蝶忍背后展开巨型半透明紫青燕尾蝶光翼，
-##    右侧高举 620px 真实蝴蝶忍日轮刀（蝶翼刀镡闪耀寒芒），同时全场所有毒印同步绽放出丰盈的紫藤花毒雾与花瓣雨！
-class _ShinobuCentipedeDanceNode extends Node2D:
-	const KATANA_TEX_PATH: String = "res://assets/art/vfx_ult_shinobu_katana.png"
-	const LEG_COUNT: int = 6
-	const LEG_DUR: float = 0.10
-	const ZIGZAG_DUR: float = float(LEG_COUNT) * LEG_DUR
-	const DETONATE_DUR: float = 0.92
-	const TOTAL_DUR: float = ZIGZAG_DUR + DETONATE_DUR
-
-	var age: float = 0.0
-	var local_waypoints: Array[Vector2] = []
-	var leg_bows: PackedFloat32Array = PackedFloat32Array()
-	var follow_target: Node2D = null
-	var katana_tex: Texture2D = null
-	var seal_entries: Array[Dictionary] = []
-	var butterflies: Array[Dictionary] = []
-	var petals: Array[Dictionary] = []
-	var detonate_callback: Callable = Callable()
-	var _last_leg_sfx_idx: int = -1
-	var _detonated: bool = false
-
-	func _init() -> void:
-		z_index = _Z_ULT_STORM + 3
-
-	func _ensure_katana_texture() -> Texture2D:
-		if katana_tex != null:
-			return katana_tex
-		katana_tex = PlaceholderArt.get_prewarmed_vfx_texture(KATANA_TEX_PATH)
-		if katana_tex == null and ResourceLoader.exists(KATANA_TEX_PATH):
-			var loaded: Resource = ResourceLoader.load(KATANA_TEX_PATH)
-			if loaded is Texture2D:
-				katana_tex = loaded as Texture2D
-		if katana_tex == null:
-			var abs_p: String = ProjectSettings.globalize_path(KATANA_TEX_PATH)
-			if FileAccess.file_exists(abs_p):
-				var img: Image = Image.load_from_file(abs_p)
-				if img != null and not img.is_empty():
-					katana_tex = ImageTexture.create_from_image(img)
-		return katana_tex
-
-	func _eval_leg_point(leg_idx: int, t: float) -> Vector2:
-		var p0: Vector2 = local_waypoints[leg_idx]
-		var p1: Vector2 = local_waypoints[leg_idx + 1]
-		var seg: Vector2 = p1 - p0
-		var dist: float = maxf(seg.length(), 1.0)
-		var perp: Vector2 = Vector2(-seg.y, seg.x) / dist
-		var bow: float = leg_bows[leg_idx] if leg_idx < leg_bows.size() else 0.0
-		var ctrl: Vector2 = p0.lerp(p1, 0.5) + perp * bow
-		var u: float = clampf(t, 0.0, 1.0)
-		var inv: float = 1.0 - u
-		return p0 * (inv * inv) + ctrl * (2.0 * inv * u) + p1 * (u * u)
-
-	func _eval_leg_tangent(leg_idx: int, t: float) -> Vector2:
-		var p0: Vector2 = local_waypoints[leg_idx]
-		var p1: Vector2 = local_waypoints[leg_idx + 1]
-		var seg: Vector2 = p1 - p0
-		var dist: float = maxf(seg.length(), 1.0)
-		var perp: Vector2 = Vector2(-seg.y, seg.x) / dist
-		var bow: float = leg_bows[leg_idx] if leg_idx < leg_bows.size() else 0.0
-		var ctrl: Vector2 = p0.lerp(p1, 0.5) + perp * bow
-		var u: float = clampf(t, 0.0, 1.0)
-		var deriv: Vector2 = (ctrl - p0) * (2.0 * (1.0 - u)) + (p1 - ctrl) * (2.0 * u)
-		return deriv.normalized() if deriv.length_squared() > 0.001 else (seg / dist)
-
-	func activate(
-		origin: Vector2,
-		world_waypoints: Array[Vector2],
-		marked_targets: Array[Node2D],
-		p_follow: Node2D,
-		p_on_detonate: Callable,
-		seed_val: int
-	) -> void:
-		global_position = origin
-		follow_target = p_follow
-		detonate_callback = p_on_detonate
-		age = 0.0
-		_last_leg_sfx_idx = -1
-		_detonated = false
-		_ensure_katana_texture()
-
-		local_waypoints.clear()
-		for wp: Vector2 in world_waypoints:
-			local_waypoints.append(wp - origin)
-		if local_waypoints.size() < LEG_COUNT + 1:
-			local_waypoints = [
-				Vector2.ZERO,
-				Vector2(-380.0, -235.0),
-				Vector2(410.0, -140.0),
-				Vector2(-420.0, 18.0),
-				Vector2(405.0, 165.0),
-				Vector2(-325.0, 255.0),
-				Vector2.ZERO,
-			]
-
-		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-		rng.seed = seed_val
-		leg_bows.resize(LEG_COUNT)
-		for li: int in range(LEG_COUNT):
-			var b_sign: float = 1.0 if (li % 2 == 0) else -1.0
-			leg_bows[li] = b_sign * rng.randf_range(34.0, 56.0)
-
-		seal_entries.clear()
-		for t_node: Node2D in marked_targets:
-			if seal_entries.size() >= 14:
-				break
-			if t_node == null or not is_instance_valid(t_node):
-				continue
-			var rel: Vector2 = t_node.global_position - origin
-			seal_entries.append({
-				"ref": weakref(t_node),
-				"fallback_local": rel,
-				"unlock_time": rng.randf_range(0.06, ZIGZAG_DUR * 0.82),
-				"rot_seed": rng.randf_range(0.0, TAU),
-				"scale": rng.randf_range(0.88, 1.12),
-			})
-		if seal_entries.size() < 4:
-			for wi: int in range(1, mini(local_waypoints.size() - 1, 5)):
-				seal_entries.append({
-					"ref": null,
-					"fallback_local": local_waypoints[wi],
-					"unlock_time": float(wi) * LEG_DUR,
-					"rot_seed": rng.randf_range(0.0, TAU),
-					"scale": 1.0,
-				})
-
-		# 26 只优雅华丽燕尾蝶（含 8 只大翼主角前景蝶 34–46px + 18 只灵动中翼蝶 22–32px）
-		butterflies.clear()
-		for bi: int in range(26):
-			var is_hero: bool = bi < 8
-			var leg_idx: int = bi % LEG_COUNT
-			var frac: float = rng.randf_range(0.15, 0.94)
-			var base_pt: Vector2 = _eval_leg_point(leg_idx, frac)
-			var leg_dir: Vector2 = _eval_leg_tangent(leg_idx, frac)
-			var perp: Vector2 = Vector2(-leg_dir.y, leg_dir.x)
-			var side: float = 1.0 if (bi % 2 == 0) else -1.0
-			var drift: Vector2 = (perp * side * rng.randf_range(65.0, 175.0)) + leg_dir * rng.randf_range(25.0, 110.0) + Vector2(0.0, rng.randf_range(-70.0, -18.0))
-			if is_hero:
-				var h_ang: float = (TAU * float(bi) / 8.0) + rng.randf_range(-0.22, 0.22)
-				base_pt = Vector2.from_angle(h_ang) * rng.randf_range(90.0, 195.0)
-				drift = Vector2.from_angle(h_ang + rng.randf_range(-0.25, 0.25)) * rng.randf_range(135.0, 245.0) + Vector2(0.0, -45.0)
-			butterflies.append({
-				"spawn_time": (0.12 + float(bi) * 0.055) if is_hero else (float(leg_idx) * LEG_DUR + frac * LEG_DUR * 0.75),
-				"origin": base_pt,
-				"vel": drift,
-				"size": rng.randf_range(34.0, 46.0) if is_hero else rng.randf_range(20.0, 31.0),
-				"flap_spd": rng.randf_range(13.0, 20.0) if is_hero else rng.randf_range(17.0, 25.0),
-				"phase": rng.randf_range(0.0, TAU),
-				"heading": drift.angle(),
-				"mint_accent": (bi % 3 == 0),
-			})
-
-		# 44 片轻盈飘落的紫藤花瓣雨
-		petals.clear()
-		for pi: int in range(44):
-			var p_ang: float = (TAU * float(pi) / 44.0) + rng.randf_range(-0.16, 0.16)
-			var start_r: float = rng.randf_range(26.0, 220.0)
-			var spd: float = rng.randf_range(115.0, 360.0)
-			petals.append({
-				"origin": Vector2.from_angle(p_ang) * start_r,
-				"vel": Vector2.from_angle(p_ang + rng.randf_range(-0.28, 0.28)) * spd,
-				"size": rng.randf_range(7.5, 15.0),
-				"rot": rng.randf_range(0.0, TAU),
-				"spin": rng.randf_range(-6.5, 6.5),
-				"tone": pi % 3,
-			})
-		queue_redraw()
-
-	func on_pool_released() -> void:
-		follow_target = null
-		detonate_callback = Callable()
-		seal_entries.clear()
-
-	func _process(delta: float) -> void:
-		if TimeManager.is_paused():
-			return
-		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
-		age += clampf(dt, 0.0, 0.05)
-
-		var cur_leg: int = clampi(int(floorf(age / LEG_DUR)), 0, LEG_COUNT - 1)
-		if age < ZIGZAG_DUR and cur_leg > _last_leg_sfx_idx:
-			_last_leg_sfx_idx = cur_leg
-			AudioManager.play_sfx(&"sfx_wpn_katana", 0.04, 0.8, 0.015)
-
-		if not _detonated and age >= ZIGZAG_DUR:
-			_detonated = true
-			AudioManager.play_sfx(&"sfx_hit_super_crit", 0.03, 1.8, 0.02)
-			VFXManager.trigger_screen_shockwave(global_position, 0.030, 0.34, Color(1.25, 0.48, 1.72, 1.0))
-			VFXManager.trigger_chromatic_pulse(0.012, 0.14)
-			VFXManager.add_camera_trauma(0.30)
-			if detonate_callback.is_valid():
-				var cb: Callable = detonate_callback
-				detonate_callback = Callable()
-				cb.call()
-
-		if age >= TOTAL_DUR:
-			PoolManager.release_node(self)
-			return
-		queue_redraw()
-
-	func _draw_curved_brush_leg(leg_idx: int, max_u: float, max_half_w: float, col: Color, steps: int = 12) -> void:
-		if col.a <= 0.005 or max_u <= 0.02:
-			return
-		var segs: int = maxi(steps, 4)
-		for i: int in range(segs):
-			var u0: float = max_u * (float(i) / float(segs))
-			var u1: float = max_u * (float(i + 1) / float(segs))
-			var pt0: Vector2 = _eval_leg_point(leg_idx, u0)
-			var pt1: Vector2 = _eval_leg_point(leg_idx, u1)
-			var d0: Vector2 = _eval_leg_tangent(leg_idx, u0)
-			var d1: Vector2 = _eval_leg_tangent(leg_idx, u1)
-			var n0: Vector2 = Vector2(-d0.y, d0.x)
-			var n1: Vector2 = Vector2(-d1.y, d1.x)
-			# 两端尖锐如毛笔收锋，中段饱满凌厉
-			var w0: float = max_half_w * (0.14 + 0.86 * sin(clampf(u0 / maxf(max_u, 0.01), 0.0, 1.0) * PI))
-			var w1: float = max_half_w * (0.14 + 0.86 * sin(clampf(u1 / maxf(max_u, 0.01), 0.0, 1.0) * PI))
-			var quad: PackedVector2Array = PackedVector2Array([
-				pt0 + n0 * w0,
-				pt1 + n1 * w1,
-				pt1 - n1 * w1,
-				pt0 - n0 * w0,
-			])
-			draw_colored_polygon(quad, col)
-
-	## 生成光滑有机蝴蝶翅瓣的凸弧多边形点列（100% 流畅圆润无折角，零纸飞机感）。
-	func _build_smooth_wing_lobe(p_root: Vector2, p_tip: Vector2, bulge_left: float, bulge_right: float, steps: int = 8) -> PackedVector2Array:
-		var seg: Vector2 = p_tip - p_root
-		var dist: float = maxf(seg.length(), 1.0)
-		var dir: Vector2 = seg / dist
-		var perp: Vector2 = Vector2(-dir.y, dir.x)
-		var pts: PackedVector2Array = PackedVector2Array()
-		# 左半弧：从翅根圆润鼓出到翅尖
-		for i: int in range(steps + 1):
-			var u: float = float(i) / float(steps)
-			var arch: float = sin(u * PI) * pow(maxf(u, 0.05), 0.35)
-			pts.append(p_root + dir * (dist * u) + perp * (bulge_left * arch))
-		# 右半弧：从翅尖圆润收回到翅根
-		for j: int in range(steps - 1, 0, -1):
-			var u2: float = float(j) / float(steps)
-			var arch2: float = sin(u2 * PI) * pow(maxf(u2, 0.05), 0.42)
-			pts.append(p_root + dir * (dist * u2) - perp * (bulge_right * arch2))
-		return pts
-
-	func _draw_swallowtail_butterfly(pos: Vector2, heading: float, sz: float, flap: float, alpha: float, mint_accent: bool) -> void:
-		if alpha <= 0.02 or sz <= 2.0:
-			return
-		draw_set_transform(pos, heading, Vector2(1.0, clampf(flap, 0.28, 1.0)))
-		var ink_col: Color = Color(0.06, 0.01, 0.12, 0.92 * alpha)
-		var glow_col: Color = Color(0.45, 1.55, 1.50, 0.22 * alpha) if mint_accent else Color(1.26, 0.48, 1.72, 0.22 * alpha)
-		var outer_col: Color = Color(0.38, 1.46, 1.42, 0.88 * alpha) if mint_accent else Color(1.14, 0.44, 1.66, 0.88 * alpha)
-		var inner_col: Color = Color(1.48, 0.64, 1.78, 0.86 * alpha) if mint_accent else Color(0.54, 1.62, 1.54, 0.84 * alpha)
-		var tip_spot: Color = Color(1.78, 1.66, 1.94, 0.92 * alpha)
-		draw_circle(Vector2.ZERO, sz * 0.78, glow_col)
-		for side: float in [-1.0, 1.0]:
-			# 1. 圆润流线型前翅（有机泪滴弧面，无任何硬角）
-			var fw_tip: Vector2 = Vector2(sz * 0.72, side * sz * 0.92)
-			var fw: PackedVector2Array = _build_smooth_wing_lobe(
-				Vector2(sz * 0.08, 0.0),
-				fw_tip,
-				sz * 0.46 if side > 0.0 else sz * 0.26,
-				sz * 0.26 if side > 0.0 else sz * 0.46,
-				7
-			)
-			draw_colored_polygon(fw, outer_col)
-			var fw_closed: PackedVector2Array = fw.duplicate()
-			fw_closed.append(fw[0])
-			draw_polyline(fw_closed, ink_col, maxf(sz * 0.055, 1.5), true)
-			# 前翅内渐变斑纹
-			var fw_in: PackedVector2Array = _build_smooth_wing_lobe(
-				Vector2(sz * 0.12, side * sz * 0.08),
-				Vector2(sz * 0.56, side * sz * 0.72),
-				sz * 0.28 if side > 0.0 else sz * 0.16,
-				sz * 0.16 if side > 0.0 else sz * 0.28,
-				6
-			)
-			draw_colored_polygon(fw_in, inner_col)
-			# 2. 柔美圆润后翅 + 纤细燕尾飘尖
-			var hw_tip: Vector2 = Vector2(-sz * 0.78, side * sz * 0.62)
-			var hw: PackedVector2Array = _build_smooth_wing_lobe(
-				Vector2(-sz * 0.06, 0.0),
-				hw_tip,
-				sz * 0.24 if side > 0.0 else sz * 0.34,
-				sz * 0.34 if side > 0.0 else sz * 0.24,
-				6
-			)
-			draw_colored_polygon(hw, outer_col)
-			var hw_closed: PackedVector2Array = hw.duplicate()
-			hw_closed.append(hw[0])
-			draw_polyline(hw_closed, ink_col, maxf(sz * 0.048, 1.3), true)
-			# 燕尾细尖
-			draw_line(hw_tip * 0.88, hw_tip * 1.16 + Vector2(-sz * 0.12, 0.0), ink_col, 1.8, true)
-			# 翅缘星点
-			draw_circle(Vector2(sz * 0.48, side * sz * 0.58), sz * 0.10, tip_spot)
-			draw_circle(Vector2(-sz * 0.44, side * sz * 0.36), sz * 0.075, tip_spot)
-		# 优雅修长蝶身与弧形触须
-		draw_line(Vector2(-sz * 0.44, 0.0), Vector2(sz * 0.44, 0.0), ink_col, maxf(sz * 0.085, 2.0), true)
-		draw_line(Vector2(sz * 0.40, 0.0), Vector2(sz * 0.72, -sz * 0.22), tip_spot, 1.4, true)
-		draw_line(Vector2(sz * 0.40, 0.0), Vector2(sz * 0.72, sz * 0.22), tip_spot, 1.4, true)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	## 返回第 3 幕收刃定格与巨型蝶翼实时锚点（随蝴蝶忍走位紧贴角色本体）。
-	func get_finisher_anchor_local() -> Vector2:
-		if follow_target != null and is_instance_valid(follow_target):
-			return follow_target.global_position - global_position
-		return Vector2.ZERO
-
-	## 在蝴蝶忍身后展开巨型柔美流线型紫青燕尾蝶光翼（仿照蝴蝶忍羽织的圆弧蝶翼与荧光斑点）
-	func _draw_giant_butterfly_wing_halo(open_frac: float, alpha: float, anchor_center: Vector2 = Vector2.ZERO) -> void:
-		if alpha <= 0.02 or open_frac <= 0.02:
-			return
-		var span: float = lerpf(78.0, 320.0, open_frac)
-		var lift: float = lerpf(0.62, 1.0, open_frac)
-		var base_c: Vector2 = anchor_center + Vector2(0.0, -4.0)
-		for sx: float in [-1.0, 1.0]:
-			# 1. 巨型流线圆润上蝶翼（顶部高弧优雅隆起，底部轻柔贴合下翼，真实凤蝶比例！）
-			var up_root: Vector2 = base_c + Vector2(sx * 14.0, -4.0)
-			var up_tip: Vector2 = base_c + Vector2(sx * span * 1.00, -span * 0.44 * lift)
-			var up_poly: PackedVector2Array = _build_smooth_wing_lobe(
-				up_root,
-				up_tip,
-				span * 0.24 if sx > 0.0 else span * 0.44,
-				span * 0.44 if sx > 0.0 else span * 0.24,
-				12
-			)
-			draw_colored_polygon(up_poly, Color(0.64, 0.20, 1.16, 0.20 * alpha))
-			# 内层薄荷青羽织晕染渐层
-			var up_in: PackedVector2Array = _build_smooth_wing_lobe(
-				up_root + Vector2(sx * 10.0, -2.0),
-				up_root.lerp(up_tip, 0.78),
-				span * 0.16 if sx > 0.0 else span * 0.30,
-				span * 0.30 if sx > 0.0 else span * 0.16,
-				10
-			)
-			draw_colored_polygon(up_in, Color(0.36, 1.38, 1.34, 0.16 * alpha))
-			# 外缘暗墨 + 紫藤柔光双层描边
-			var up_closed: PackedVector2Array = up_poly.duplicate()
-			up_closed.append(up_poly[0])
-			draw_polyline(up_closed, Color(0.06, 0.02, 0.14, 0.52 * alpha), 5.5, true)
-			draw_polyline(up_closed, Color(1.48, 0.74, 1.88, 0.64 * alpha), 2.6, true)
-
-			# 2. 巨型流线圆润下燕尾翼（下缘丰满圆润垂坠）
-			var lo_root: Vector2 = base_c + Vector2(sx * 14.0, 10.0)
-			var lo_tip: Vector2 = base_c + Vector2(sx * span * 0.72, span * 0.56 * lift)
-			var lo_poly: PackedVector2Array = _build_smooth_wing_lobe(
-				lo_root,
-				lo_tip,
-				span * 0.34 if sx > 0.0 else span * 0.20,
-				span * 0.20 if sx > 0.0 else span * 0.34,
-				10
-			)
-			draw_colored_polygon(lo_poly, Color(0.76, 0.24, 1.22, 0.17 * alpha))
-			var lo_in: PackedVector2Array = _build_smooth_wing_lobe(
-				lo_root + Vector2(sx * 8.0, 4.0),
-				lo_root.lerp(lo_tip, 0.74),
-				span * 0.22 if sx > 0.0 else span * 0.13,
-				span * 0.13 if sx > 0.0 else span * 0.22,
-				8
-			)
-			draw_colored_polygon(lo_in, Color(1.36, 0.56, 1.62, 0.14 * alpha))
-			var lo_closed: PackedVector2Array = lo_poly.duplicate()
-			lo_closed.append(lo_poly[0])
-			draw_polyline(lo_closed, Color(0.06, 0.02, 0.14, 0.46 * alpha), 4.5, true)
-			draw_polyline(lo_closed, Color(0.48, 1.58, 1.52, 0.54 * alpha), 2.2, true)
-
-			# 3. 优雅的弧形翼脉与蝴蝶忍羽织风荧光圆斑
-			for vi: int in range(3):
-				var vfrac: float = lerpf(0.54, 0.86, float(vi) / 2.0)
-				var v_ang_off: float = lerpf(-0.18, 0.20, float(vi) / 2.0) * sx
-				var v_vec: Vector2 = (up_tip - up_root).rotated(v_ang_off) * vfrac
-				draw_line(up_root, up_root + v_vec, Color(1.52, 1.18, 1.88, 0.36 * alpha), 1.6, true)
-			# 翼缘标志性薄荷青 / 樱粉圆点花纹
-			draw_circle(up_root + Vector2(sx * span * 0.72, -span * 0.36 * lift), 11.5 * open_frac, Color(0.54, 1.72, 1.66, 0.62 * alpha))
-			draw_circle(up_root + Vector2(sx * span * 0.56, -span * 0.14 * lift), 8.0 * open_frac, Color(1.66, 0.88, 1.86, 0.56 * alpha))
-			draw_circle(lo_root + Vector2(sx * span * 0.48, span * 0.36 * lift), 9.0 * open_frac, Color(1.68, 0.82, 1.58, 0.56 * alpha))
-
-	func _draw_wisteria_seal(pos: Vector2, rot: float, sc: float, pulse: float, alpha: float) -> void:
-		if alpha <= 0.02:
-			return
-		var r: float = (30.0 + 5.5 * pulse) * sc
-		draw_circle(pos, r * 0.78, Color(0.48, 0.14, 0.82, 0.20 * alpha))
-		# 6 瓣丰盈紫藤花徽记（取代死板单环）
-		for k: int in range(6):
-			var a: float = rot + float(k) * (TAU / 6.0)
-			var dir: Vector2 = Vector2.from_angle(a)
-			var perp: Vector2 = Vector2(-dir.y, dir.x)
-			var petal: PackedVector2Array = PackedVector2Array([
-				pos + dir * (r * 0.18),
-				pos + dir * (r * 0.62) + perp * (r * 0.24),
-				pos + dir * (r * 1.08),
-				pos + dir * (r * 0.62) - perp * (r * 0.24),
-			])
-			draw_colored_polygon(petal, Color(1.26, 0.48, 1.72, 0.68 * alpha) if (k % 2 == 0) else Color(0.46, 1.52, 1.46, 0.54 * alpha))
-		# 两段对称水墨残月弧
-		draw_arc(pos, r * 1.12, rot, rot + PI * 0.68, 18, Color(1.48, 0.72, 1.86, 0.80 * alpha), 2.4, true)
-		draw_arc(pos, r * 1.12, rot + PI, rot + PI * 1.68, 18, Color(0.50, 1.62, 1.54, 0.76 * alpha), 2.2, true)
-		draw_circle(pos, 5.0 * sc, Color(1.78, 1.62, 1.92, 0.90 * alpha))
-
-	## 绘制高辨识度真实蝴蝶忍日轮刀（附暗墨描边背影 + 紫藤/薄荷双色柔光，绝不隐没于任何战场或剑气之中）
-	func _draw_hero_katana(
-		world_local_pos: Vector2,
-		ang: float,
-		blade_len: float,
-		scale_y: float,
-		pivot_ratio_x: float,
-		alpha: float,
-		with_aura: bool
-	) -> void:
-		var tex: Texture2D = _ensure_katana_texture()
-		if tex == null or alpha <= 0.01:
-			return
-		var blade_h: float = blade_len * (180.0 / 640.0)
-		var dst: Rect2 = Rect2(-blade_len * pivot_ratio_x, -blade_h * 0.5, blade_len, blade_h)
-		if with_aura:
-			# 1. 紫藤外发光层
-			draw_set_transform(world_local_pos, ang, Vector2(1.03, scale_y * 1.38))
-			draw_texture_rect(tex, dst, false, Color(1.36, 0.52, 1.80, 0.34 * alpha))
-			# 2. 暗墨硬朗描边底衬（把纤细银紫刀身与蝶翼护手从任何背景/剑气中立体托出！）
-			draw_set_transform(world_local_pos + Vector2(0.0, 3.0), ang, Vector2(1.015, scale_y * 1.18))
-			draw_texture_rect(tex, dst, false, Color(0.04, 0.01, 0.09, 0.78 * alpha))
-		# 3. 真实清晰高清日轮刀本体
-		draw_set_transform(world_local_pos, ang, Vector2(1.0, scale_y))
-		draw_texture_rect(tex, dst, false, Color(1.14, 1.12, 1.18, alpha))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	func _draw_katana_ghost(world_local_pos: Vector2, ang: float, blade_len: float, scale_y: float, pivot_ratio_x: float, tint: Color) -> void:
-		var tex: Texture2D = _ensure_katana_texture()
-		if tex == null or tint.a <= 0.01:
-			return
-		var blade_h: float = blade_len * (180.0 / 640.0)
-		draw_set_transform(world_local_pos, ang, Vector2(1.0, scale_y))
-		draw_texture_rect(tex, Rect2(-blade_len * pivot_ratio_x, -blade_h * 0.5, blade_len, blade_h), false, tint)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	func _resolve_seal_local_pos(entry: Dictionary) -> Vector2:
-		var wr: Variant = entry.get("ref", null)
-		if wr is WeakRef:
-			var obj: Variant = (wr as WeakRef).get_ref()
-			if obj is Node2D and is_instance_valid(obj):
-				var p_local: Vector2 = (obj as Node2D).global_position - global_position
-				entry["fallback_local"] = p_local
-				return p_local
-		return entry["fallback_local"] as Vector2
-
-	func _draw() -> void:
-		var op: float = VFXManager.player_vfx_opacity
-		var in_zigzag: bool = age < ZIGZAG_DUR
-		var det_t: float = clampf((age - ZIGZAG_DUR) / DETONATE_DUR, 0.0, 1.0)
-		# 引爆后 0.34s 内将 Z 字轨迹迅速碎散消融，让第 3 幕画面干净聚焦在巨型蝶翼 + 日轮刀收刃 + 紫藤花毒爆！
-		var trail_fade: float = 1.0 if in_zigzag else (1.0 - clampf(det_t / 0.34, 0.0, 1.0))
-
-		# 1. 中心暗紫夜幕微光场
-		var stage_alpha: float = (clampf(age / 0.12, 0.0, 1.0) if in_zigzag else (1.0 - det_t)) * op
-		if stage_alpha > 0.02:
-			draw_circle(Vector2.ZERO, 470.0, Color(0.14, 0.03, 0.24, 0.16 * stage_alpha))
-
-		# 2. 六段弧形墨韵「百足蛇腹」Z 字极速穿刺轨迹 + 真实 550px 高清日轮刀突刺
-		if trail_fade > 0.02:
-			var tf: float = trail_fade * op
-			for leg_i: int in range(LEG_COUNT):
-				var leg_start_t: float = float(leg_i) * LEG_DUR
-				if age < leg_start_t:
-					break
-				var leg_p: float = clampf((age - leg_start_t) / LEG_DUR, 0.0, 1.0)
-				var leg_eased: float = 1.0 - pow(1.0 - leg_p, 2.4)
-				var leg_age_after: float = maxf(age - (leg_start_t + LEG_DUR), 0.0)
-				var leg_local_fade: float = clampf(1.0 - leg_age_after * 0.65, 0.28, 1.0) * tf
-				var w_mult: float = 1.15 if leg_p < 1.0 else lerpf(0.92, 0.42, clampf(leg_age_after / 0.55, 0.0, 1.0))
-
-				# 浮世绘黑墨底笔 + 紫藤辉光弧带 + 薄荷青灵动双丝 + 细银芯
-				_draw_curved_brush_leg(leg_i, leg_eased, 16.0 * w_mult, Color(0.06, 0.01, 0.14, 0.72 * leg_local_fade), 12)
-				_draw_curved_brush_leg(leg_i, leg_eased, 9.6 * w_mult, Color(1.22, 0.42, 1.68, 0.62 * leg_local_fade), 12)
-				# 轻盈薄荷青双缠绕蝶气丝线
-				var w_pts: PackedVector2Array = PackedVector2Array()
-				var w_segs: int = 14
-				for ws: int in range(w_segs + 1):
-					var wu: float = leg_eased * (float(ws) / float(w_segs))
-					var wpt: Vector2 = _eval_leg_point(leg_i, wu)
-					var wdir: Vector2 = _eval_leg_tangent(leg_i, wu)
-					var wperp: Vector2 = Vector2(-wdir.y, wdir.x)
-					var env: float = sin((float(ws) / float(w_segs)) * PI)
-					w_pts.append(wpt + wperp * (sin(wu * PI * 3.0 + float(leg_i) * 1.5) * 20.0 * env))
-				draw_polyline(w_pts, Color(0.42, 1.56, 1.48, 0.68 * leg_local_fade), 2.5 * w_mult, true)
-				_draw_curved_brush_leg(leg_i, leg_eased, 2.4 * w_mult, Color(1.74, 1.62, 1.88, 0.78 * leg_local_fade), 10)
-
-				# 折返点踏碎地面冲击星芒（无硬圆套圈，改用锐利水墨残弧 + 辐射星芒）
-				if leg_i > 0:
-					var pivot_t: float = clampf((age - leg_start_t) / 0.38, 0.0, 1.0)
-					if pivot_t < 1.0:
-						var p0: Vector2 = local_waypoints[leg_i]
-						var pfade: float = (1.0 - pivot_t * pivot_t) * op
-						var pr: float = lerpf(16.0, 68.0, 1.0 - pow(1.0 - pivot_t, 2.4))
-						draw_arc(p0, pr, float(leg_i) * 1.1, float(leg_i) * 1.1 + PI * 1.15, 18, Color(1.36, 0.54, 1.78, 0.76 * pfade), lerpf(4.0, 1.0, pivot_t), true)
-						draw_arc(p0, pr * 0.68, float(leg_i) * 1.1 + PI, float(leg_i) * 1.1 + PI * 2.10, 16, Color(0.44, 1.60, 1.52, 0.72 * pfade), 2.2, true)
-						for rk: int in range(6):
-							var ra: float = float(rk) * (TAU / 6.0) + float(leg_i) * 0.62
-							var rd: Vector2 = Vector2.from_angle(ra)
-							draw_line(p0 + rd * (pr * 0.25), p0 + rd * (pr * 1.15), Color(1.62, 1.18, 1.84, 0.74 * pfade), 2.2, true)
-
-				# 当前激活折线段：550px 超清晰真实蝴蝶忍日轮刀疾驰突刺！
-				if in_zigzag and leg_p < 1.0:
-					var cur_tip: Vector2 = _eval_leg_point(leg_i, leg_eased)
-					var cur_dir: Vector2 = _eval_leg_tangent(leg_i, leg_eased)
-					var cur_perp: Vector2 = Vector2(-cur_dir.y, cur_dir.x)
-					var seg_ang: float = cur_dir.angle()
-					var blade_len: float = 550.0
-					var blade_sy: float = 1.24
-					# 2 层紫藤/薄荷青高速拖影刀
-					for g_i: int in range(2, 0, -1):
-						var g_pos: Vector2 = cur_tip - cur_dir * (float(g_i) * 62.0)
-						var g_col: Color = Color(1.36, 0.48, 1.78, (0.46 - float(g_i) * 0.14) * op) if g_i == 2 else Color(0.44, 1.62, 1.54, 0.42 * op)
-						_draw_katana_ghost(g_pos, seg_ang, blade_len, blade_sy, 0.94, g_col)
-					_draw_hero_katana(cur_tip, seg_ang, blade_len, blade_sy, 0.94, 1.0, true)
-					# 针锋刺刃尖端瞬爆菱形星芒
-					var tip_flare: float = 68.0 * (0.65 + 0.55 * sin(leg_p * PI))
-					draw_line(cur_tip - cur_dir * (tip_flare * 0.40), cur_tip + cur_dir * (tip_flare * 1.25), Color(1.85, 1.74, 1.94, 0.90 * op), 4.0, true)
-					draw_line(cur_tip - cur_perp * (tip_flare * 0.52), cur_tip + cur_perp * (tip_flare * 0.52), Color(0.50, 1.70, 1.62, 0.86 * op), 2.6, true)
-					draw_circle(cur_tip, 10.0, Color(1.86, 1.80, 1.94, 0.90 * op))
-
-		# 3. 紫藤花毒印（蓄毒旋转 → 0.60s 丰盈紫藤花团爆裂，克制半径无杂乱雷达套圈！）
-		for se: Dictionary in seal_entries:
-			var sp: Vector2 = _resolve_seal_local_pos(se)
-			var u_t: float = float(se["unlock_time"])
-			var sc: float = float(se["scale"])
-			var r_seed: float = float(se["rot_seed"])
-			if in_zigzag:
-				if age < u_t:
-					continue
-				var s_enter: float = clampf((age - u_t) / 0.14, 0.0, 1.0)
-				var pulse: float = 0.5 + 0.5 * sin(age * 20.0 + r_seed)
-				_draw_wisteria_seal(sp, r_seed + age * 2.2, sc * lerpf(1.40, 1.0, s_enter), pulse, s_enter * op)
-			elif det_t < 0.72:
-				var bt: float = clampf(det_t / 0.72, 0.0, 1.0)
-				var be: float = 1.0 - pow(1.0 - bt, 2.8)
-				var bf: float = (1.0 - bt * bt) * op
-				var exp_r: float = lerpf(24.0, 96.0 * sc, be)
-				# 柔和丰盈紫藤花毒雾团（双层紫粉柔雾，取代空洞大圆圈）
-				draw_circle(sp, exp_r * 0.95, Color(0.62, 0.16, 1.04, 0.24 * bf))
-				draw_circle(sp, exp_r * 0.52, Color(1.36, 0.52, 1.78, 0.28 * bf))
-				# 两段残月水墨冲击弧（保留动感又绝不形成机械网格套圈）
-				draw_arc(sp, exp_r, r_seed + bt * 1.4, r_seed + bt * 1.4 + PI * 0.82, 18, Color(1.46, 0.62, 1.84, 0.82 * bf), lerpf(5.8, 1.2, bt), true)
-				draw_arc(sp, exp_r * 0.78, r_seed + PI - bt * 1.8, r_seed + PI * 1.82 - bt * 1.8, 16, Color(0.46, 1.62, 1.54, 0.76 * bf), lerpf(3.6, 0.9, bt), true)
-				# 6 片大瓣紫藤花炸裂飞散
-				for fk: int in range(6):
-					var fa: float = r_seed + float(fk) * (TAU / 6.0) + bt * 0.55
-					var fd: Vector2 = Vector2.from_angle(fa)
-					var fp: Vector2 = Vector2(-fd.y, fd.x)
-					var f_center: Vector2 = sp + fd * (exp_r * 0.72)
-					var psz: float = lerpf(18.0, 6.0, bt) * sc
-					var pquad: PackedVector2Array = PackedVector2Array([
-						f_center + fd * psz,
-						f_center + fp * (psz * 0.54),
-						f_center - fd * (psz * 0.72),
-						f_center - fp * (psz * 0.54),
-					])
-					draw_colored_polygon(pquad, Color(1.38, 0.54, 1.80, 0.86 * bf) if (fk % 2 == 0) else Color(1.56, 0.62, 1.42, 0.82 * bf))
-				# 每朵毒爆中翩然飞出 1 只高辨识度紫青小蝶
-				var b_ang: float = r_seed + 0.65
-				var bpos: Vector2 = sp + Vector2.from_angle(b_ang) * (exp_r * 0.75) + Vector2(0.0, -bt * 44.0)
-				var bflap: float = 0.30 + 0.70 * absf(sin(age * 18.0 + r_seed))
-				_draw_swallowtail_butterfly(bpos, b_ang, 20.0 * sc, bflap, bf, int(r_seed * 10.0) % 2 == 0)
-
-		# 4. 第 3 幕高潮名场面：巨型半透明燕尾蝶光翼展开 + 紫藤花瓣雨 + 620px 真实日轮刀霸气斜举收刃（锚定实时主角位置）！
-		if not in_zigzag:
-			var hero_anchor: Vector2 = get_finisher_anchor_local()
-			var halo_open: float = 1.0 - pow(1.0 - clampf(det_t / 0.22, 0.0, 1.0), 3.0)
-			var halo_alpha: float = (1.0 - clampf((det_t - 0.58) / 0.42, 0.0, 1.0)) * op
-			_draw_giant_butterfly_wing_halo(halo_open, halo_alpha, hero_anchor)
-
-			var bloom_t: float = clampf(det_t / 0.68, 0.0, 1.0)
-			if bloom_t < 1.0:
-				var bloom_e: float = 1.0 - pow(1.0 - bloom_t, 2.8)
-				var bloom_f: float = (1.0 - bloom_t * bloom_t) * op
-				var grand_r: float = lerpf(64.0, 420.0, bloom_e)
-				# 优雅残月双紫青风弧（非死板完整圆）
-				draw_arc(hero_anchor, grand_r, -0.35 + bloom_t * 0.8, 1.85 + bloom_t * 0.8, 36, Color(1.42, 0.56, 1.82, 0.66 * bloom_f), lerpf(7.5, 1.6, bloom_t), true)
-				draw_arc(hero_anchor, grand_r, PI - 0.35 + bloom_t * 0.8, PI + 1.85 + bloom_t * 0.8, 36, Color(0.46, 1.62, 1.54, 0.60 * bloom_f), lerpf(6.0, 1.4, bloom_t), true)
-				for pet: Dictionary in petals:
-					var ppos: Vector2 = hero_anchor + (pet["origin"] as Vector2) + (pet["vel"] as Vector2) * (bloom_e * 0.72) + Vector2(0.0, bloom_t * 42.0)
-					var psz: float = float(pet["size"]) * (1.0 - bloom_t * 0.42)
-					var prot: float = float(pet["rot"]) + float(pet["spin"]) * (age - ZIGZAG_DUR)
-					var pdir: Vector2 = Vector2.from_angle(prot)
-					var pperp: Vector2 = Vector2(-pdir.y, pdir.x)
-					var ppoly: PackedVector2Array = PackedVector2Array([
-						ppos + pdir * psz,
-						ppos + pperp * (psz * 0.52),
-						ppos - pdir * (psz * 0.76),
-						ppos - pperp * (psz * 0.52),
-					])
-					var tone: int = int(pet["tone"])
-					var pcol: Color = Color(1.42, 0.62, 1.84, 0.90 * bloom_f) if tone == 0 else (Color(1.58, 0.58, 1.38, 0.86 * bloom_f) if tone == 1 else Color(0.50, 1.64, 1.56, 0.84 * bloom_f))
-					draw_colored_polygon(ppoly, pcol)
-
-			# 收刃定格：610px 超清晰高清蝴蝶忍日轮刀紧随主角斜举于右上方（与波奇大吉他同等级主角视觉份量！）
-			var pose_enter: float = clampf(det_t / 0.14, 0.0, 1.0)
-			var pose_e: float = 1.0 - pow(1.0 - pose_enter, 3.0)
-			var pose_alpha: float = 1.0 - clampf((det_t - 0.68) / 0.32, 0.0, 1.0)
-			if pose_alpha > 0.01:
-				var pose_ang: float = lerpf(-1.05, -0.62, pose_e)
-				var blade_anchor: Vector2 = hero_anchor + Vector2(36.0, 14.0) + Vector2(0.0, -10.0 * sin(det_t * PI))
-				var pose_len: float = 610.0
-				var pose_sy: float = 1.32
-				_draw_hero_katana(blade_anchor, pose_ang, pose_len, pose_sy, 0.11, pose_alpha, true)
-				# 蝶翼刀镡与针锋刀尖绽放清冷星芒
-				var bdir: Vector2 = Vector2.from_angle(pose_ang)
-				var bperp: Vector2 = Vector2(-bdir.y, bdir.x)
-				var tsuba_pt: Vector2 = blade_anchor + bdir * (pose_len * 0.065)
-				var tip_pt: Vector2 = blade_anchor + bdir * (pose_len * 0.86)
-				var glint_s: float = sin(clampf(det_t / 0.58, 0.0, 1.0) * PI)
-				if glint_s > 0.04:
-					var gr: float = 62.0 * glint_s
-					draw_line(tsuba_pt - Vector2(gr, 0.0), tsuba_pt + Vector2(gr, 0.0), Color(0.54, 1.78, 1.68, 0.92 * glint_s * op), 3.4, true)
-					draw_line(tsuba_pt - Vector2(0.0, gr * 0.88), tsuba_pt + Vector2(0.0, gr * 0.88), Color(1.62, 0.88, 1.88, 0.88 * glint_s * op), 2.8, true)
-					draw_line(tip_pt - bdir * (gr * 1.15), tip_pt + bdir * (gr * 1.15), Color(1.88, 1.80, 1.96, 0.94 * glint_s * op), 3.6, true)
-					draw_line(tip_pt - bperp * (gr * 0.72), tip_pt + bperp * (gr * 0.72), Color(1.48, 0.64, 1.86, 0.88 * glint_s * op), 2.6, true)
-
-		# 5. 漫天优雅大翼燕尾蝶（贯穿全三幕，自带纤细荧光磷粉尾迹）
-		for bf_item: Dictionary in butterflies:
-			var st: float = float(bf_item["spawn_time"])
-			if age < st:
-				continue
-			var b_age: float = age - st
-			var b_t: float = clampf(b_age / 1.12, 0.0, 1.0)
-			if b_t >= 1.0:
-				continue
-			var b_fade: float = clampf(b_age / 0.08, 0.0, 1.0) * (1.0 - pow(b_t, 2.2)) * op
-			var vel: Vector2 = bf_item["vel"] as Vector2
-			var wobble: Vector2 = Vector2(sin(age * 6.0 + float(bf_item["phase"])) * 16.0, cos(age * 4.8 + float(bf_item["phase"])) * 14.0)
-			var cur_prog: float = 1.0 - pow(1.0 - b_t, 1.75)
-			var bpos: Vector2 = (bf_item["origin"] as Vector2) + vel * cur_prog * 0.94 + wobble
-			# 细柔磷粉尾迹
-			var prev_prog: float = 1.0 - pow(1.0 - maxf(b_t - 0.14, 0.0), 1.75)
-			var tail_pos: Vector2 = (bf_item["origin"] as Vector2) + vel * prev_prog * 0.94 + wobble * 0.6
-			var mint_a: bool = bool(bf_item["mint_accent"])
-			draw_line(tail_pos, bpos, Color(0.46, 1.56, 1.50, 0.34 * b_fade) if mint_a else Color(1.32, 0.56, 1.76, 0.34 * b_fade), 2.2, true)
-			var flap: float = 0.28 + 0.72 * absf(sin(age * float(bf_item["flap_spd"]) + float(bf_item["phase"])))
-			var bsz: float = float(bf_item["size"]) * (1.0 - b_t * 0.24)
-			_draw_swallowtail_butterfly(bpos, float(bf_item["heading"]), bsz, flap, b_fade, mint_a)
-
 ## 卷王阿强专属奥义《超频闪电连环轰击》青蓝高压电弧落雷池节点。
 class _LightningStormNode extends Node2D:
 	var age: float = 0.0
@@ -1854,151 +1213,6 @@ class _BocchiGuitarSweepNode extends Node2D:
 				stretch_y,
 				Color(1.06, 1.04, 1.06, guitar_alpha)
 			)
-
-## 星野专属奥义《临战铁壁·午睡禁区》粉青阿拜多斯几何光环与六边形战术护盾冲击波池节点。
-class _LotusDomainNode extends Node2D:
-	var age: float = 0.0
-	var duration: float = 0.64
-	var domain_radius: float = 720.0
-
-	func _init() -> void:
-		z_index = _Z_ULT_STORM
-
-	func activate(origin: Vector2, radius_px: float) -> void:
-		global_position = origin
-		domain_radius = maxf(radius_px, 280.0)
-		age = 0.0
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if TimeManager.is_paused():
-			return
-		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
-		age += dt
-		if age >= duration:
-			PoolManager.release_node(self)
-			return
-		queue_redraw()
-
-	func _draw() -> void:
-		var t: float = clampf(age / duration, 0.0, 1.0)
-		var eased: float = 1.0 - pow(1.0 - t, 3.0)
-		var fade: float = (1.0 - pow(t, 1.85)) * VFXManager.player_vfx_opacity
-		if fade <= 0.01:
-			return
-		var r: float = lerpf(84.0, domain_radius, eased)
-		# 天青 + 樱粉双色战术铁壁力场底盘
-		draw_circle(Vector2.ZERO, r * 0.92, Color(0.42, 0.96, 1.48, 0.11 * fade))
-		draw_circle(Vector2.ZERO, r * 0.46, Color(2.10, 1.12, 1.62, 0.10 * fade))
-		# 外环天青护盾主冲击波 + 樱粉次波
-		draw_arc(Vector2.ZERO, r, 0.0, TAU, 64, Color(0.46, 1.96, 2.45, 0.72 * fade), lerpf(11.0, 2.2, t), true)
-		draw_arc(Vector2.ZERO, r * 1.07, -t * 1.8, -t * 1.8 + TAU * 0.90, 64, Color(2.25, 1.24, 1.78, 0.52 * fade), lerpf(4.4, 1.0, t), true)
-		# 阿拜多斯标志性白色双层几何光环（分段弧 + 两侧水平翼条）
-		var halo_rot: float = t * 0.85
-		var white_halo: Color = Color(2.25, 2.35, 2.45, 0.78 * fade)
-		var cyan_halo: Color = Color(0.48, 2.08, 2.45, 0.66 * fade)
-		draw_arc(Vector2.ZERO, r * 0.76, halo_rot + 0.18, halo_rot + PI - 0.18, 40, white_halo, lerpf(6.0, 1.6, t), true)
-		draw_arc(Vector2.ZERO, r * 0.76, halo_rot + PI + 0.18, halo_rot + TAU - 0.18, 40, white_halo, lerpf(6.0, 1.6, t), true)
-		draw_arc(Vector2.ZERO, r * 0.52, -halo_rot * 1.4, -halo_rot * 1.4 + TAU * 0.84, 44, cyan_halo, lerpf(4.5, 1.2, t), true)
-		# 两侧对称几何翼芒（呼应星野头顶光环横向翼条）
-		var wing_dir: Vector2 = Vector2.from_angle(halo_rot)
-		var wing_perp: Vector2 = Vector2(-wing_dir.y, wing_dir.x)
-		for side: float in [-1.0, 1.0]:
-			var w_in: Vector2 = wing_dir * (side * r * 0.56)
-			var w_out: Vector2 = wing_dir * (side * r * 1.02)
-			draw_line(w_in, w_out, white_halo, lerpf(5.5, 1.5, t), true)
-			draw_line(w_in + wing_perp * (r * 0.08), w_out * 0.90 + wing_perp * (r * 0.08), cyan_halo, lerpf(3.2, 0.9, t), true)
-			draw_line(w_in - wing_perp * (r * 0.08), w_out * 0.90 - wing_perp * (r * 0.08), Color(2.25, 1.32, 1.82, 0.62 * fade), lerpf(3.2, 0.9, t), true)
-		# 6 面战术六边形铁壁护盾切面 + 顶角节点
-		var shield_sides: int = 6
-		var hex_rot: float = -t * 0.95
-		var hex_pts: PackedVector2Array = PackedVector2Array()
-		for k: int in range(shield_sides + 1):
-			var ang: float = hex_rot + float(k % shield_sides) * (TAU / float(shield_sides))
-			hex_pts.append(Vector2.from_angle(ang) * (r * 0.86))
-		draw_polyline(hex_pts, Color(0.54, 2.04, 2.45, 0.58 * fade), lerpf(3.6, 1.1, t), true)
-		for k2: int in range(shield_sides):
-			var ang2: float = hex_rot + float(k2) * (TAU / float(shield_sides))
-			var vdir: Vector2 = Vector2.from_angle(ang2)
-			var vperp: Vector2 = Vector2(-vdir.y, vdir.x)
-			var p_tip: Vector2 = vdir * (r * 0.93)
-			var p_l: Vector2 = vdir * (r * 0.72) + vperp * (r * 0.09)
-			var p_r: Vector2 = vdir * (r * 0.72) - vperp * (r * 0.09)
-			var facet_col: Color = Color(0.46, 1.78, 2.35, 0.22 * fade) if (k2 % 2 == 0) else Color(2.20, 1.24, 1.78, 0.20 * fade)
-			draw_colored_polygon(PackedVector2Array([p_tip, p_l, p_r]), facet_col)
-			draw_circle(vdir * (r * 0.86), 5.2 * (1.0 - t * 0.35), white_halo)
-
-## 橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破池节点。
-class _TigerFlurryNode extends Node2D:
-	var age: float = 0.0
-	var duration: float = 0.60
-	var flurry_radius: float = 680.0
-	var claw_sets: Array[Dictionary] = []
-
-	func _init() -> void:
-		z_index = _Z_ULT_STORM
-
-	func activate(origin: Vector2, radius_px: float, seed_val: int) -> void:
-		global_position = origin
-		flurry_radius = maxf(radius_px, 260.0)
-		age = 0.0
-		claw_sets.clear()
-		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-		rng.seed = seed_val
-		for i: int in range(6):
-			var ang: float = (TAU * float(i) / 6.0) + rng.randf_range(-0.24, 0.24)
-			var off_r: float = rng.randf_range(0.0, flurry_radius * 0.36)
-			var off_a: float = rng.randf_range(0.0, TAU)
-			claw_sets.append({
-				"center": Vector2.from_angle(off_a) * off_r,
-				"dir": Vector2.from_angle(ang),
-				"half_len": rng.randf_range(flurry_radius * 0.46, flurry_radius * 0.82),
-				"delay": float(i) * 0.038,
-			})
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		if TimeManager.is_paused():
-			return
-		var dt: float = delta / Engine.time_scale if Engine.time_scale > 0.0 else delta
-		age += dt
-		if age >= duration:
-			PoolManager.release_node(self)
-			return
-		queue_redraw()
-
-	func _draw() -> void:
-		var t: float = clampf(age / duration, 0.0, 1.0)
-		var op: float = VFXManager.player_vfx_opacity
-		var env_fade: float = (1.0 - pow(t, 1.85)) * op
-		if env_fade <= 0.01:
-			return
-		var ring_r: float = lerpf(70.0, flurry_radius * 0.64, 1.0 - pow(1.0 - t, 3.0))
-		draw_circle(Vector2.ZERO, ring_r * 0.78, Color(2.15, 0.76, 0.16, 0.12 * env_fade))
-		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 56, Color(2.35, 0.96, 0.22, 0.62 * env_fade), lerpf(9.5, 2.0, t), true)
-		draw_arc(Vector2.ZERO, ring_r * 0.72, t * 3.6, t * 3.6 + PI * 1.5, 44, Color(2.35, 1.72, 0.34, 0.64 * env_fade), lerpf(5.2, 1.2, t), true)
-		for cs: Dictionary in claw_sets:
-			var delay: float = float(cs["delay"])
-			if age < delay:
-				continue
-			var lt: float = clampf((age - delay) / maxf(duration - delay, 0.14), 0.0, 1.0)
-			var pop: float = 1.0 - pow(1.0 - minf(lt * 4.2, 1.0), 3.0)
-			var lf: float = (1.0 - lt * lt) * op
-			var c_pt: Vector2 = cs["center"] as Vector2
-			var d: Vector2 = cs["dir"] as Vector2
-			var perp: Vector2 = Vector2(-d.y, d.x)
-			var hl: float = float(cs["half_len"]) * pop
-			# 每组绘制 4 条橙金烈焰猛虎连爪轨迹 + 末端灼烧火星
-			for claw_i: int in range(-1, 3):
-				var lane_idx: float = float(claw_i) - 0.5
-				var lane: Vector2 = c_pt + perp * (lane_idx * 24.0)
-				var lane_hl: float = hl * (1.0 if absf(lane_idx) <= 0.6 else 0.80)
-				var a: Vector2 = lane - d * lane_hl
-				var b: Vector2 = lane + d * lane_hl
-				draw_line(a, b, Color(0.14, 0.03, 0.02, 0.54 * lf), 11.0 * (1.0 - lt * 0.5), true)
-				draw_line(a, b, Color(2.35, 0.78, 0.18, 0.64 * lf), 6.6 * (1.0 - lt * 0.45), true)
-				draw_line(lane - d * (lane_hl * 0.90), lane + d * (lane_hl * 0.90), Color(2.45, 2.18, 1.35, 0.65 * lf), 2.5 * (1.0 - lt * 0.40), true)
-				draw_circle(b, 5.5 * (1.0 - lt * 0.5), Color(2.45, 1.48, 0.28, 0.62 * lf))
 
 ## 升级瞬间冲天金青光柱与扩散环脉冲（PROCESS_MODE_ALWAYS，选卡暂停期间平滑播完）。
 class _LevelUpPillarNode extends Node2D:
@@ -2494,7 +1708,7 @@ func spawn_ultimate_slash_storm(origin: Vector2, radius_px: float = 680.0) -> No
 	trigger_screen_flash(0.28, 0.14, Color(0.92, 0.98, 1.0, 1.0))
 	return node
 
-## 从对象池生成蝴蝶忍专属奥义《虫之呼吸 · 蜈蚣之舞「百足蛇腹」》（6 段 Z 字日轮刀连刺 + 振翅毒蝶 + 紫藤花毒印延迟同爆）。
+## 从对象池生成蝴蝶忍专属奥义《虫之呼吸 · 蝶之舞·紫藤花毒》（6 段 Z 字绘风剑气日轮刀连刺 + 振翅燕尾蝶 + 紫藤花毒雾延迟同爆 + 巨型蝶翼收刃）。
 func spawn_ultimate_centipede_dance(
 	origin: Vector2,
 	world_waypoints: Array[Vector2],
@@ -2504,8 +1718,8 @@ func spawn_ultimate_centipede_dance(
 ) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_CENTIPEDE)
-	if node is _ShinobuCentipedeDanceNode:
-		(node as _ShinobuCentipedeDanceNode).activate(origin, world_waypoints, marked_targets, follow_target, on_detonate, _spread_rng.randi())
+	if node is UltShinobuVFX:
+		(node as UltShinobuVFX).activate(origin, world_waypoints, marked_targets, follow_target, on_detonate, _spread_rng.randi())
 	trigger_chromatic_pulse(0.015, 0.18)
 	trigger_screen_flash(0.14, 0.09, Color(0.92, 0.80, 1.0, 1.0))
 	return node
@@ -2540,26 +1754,35 @@ func spawn_ultimate_guitar_sweep(
 	trigger_screen_flash(0.14, 0.09, Color(1.0, 0.86, 0.94, 1.0))
 	return node
 
-## 从对象池生成星野专属奥义《临战铁壁·午睡禁区》阿拜多斯光环护盾冲击波。
-func spawn_ultimate_lotus_domain(origin: Vector2, radius_px: float = 720.0) -> Node:
+## 从对象池生成星野专属奥义《阿拜多斯 · 临战铁壁·荷鲁斯轰击》（铁壁盾砸 + 荷鲁斯之眼霰弹双连轰 + 神圣光环圣域）。
+func spawn_ultimate_lotus_domain(
+	origin: Vector2,
+	radius_px: float = 720.0,
+	aim_angle: float = 0.0,
+	follow_target: Node2D = null
+) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_LOTUS)
-	if node is _LotusDomainNode:
-		(node as _LotusDomainNode).activate(origin, radius_px)
-	trigger_screen_shockwave(origin, 0.065, 0.46, Color(0.46, 1.88, 2.40, 1.0))
-	trigger_chromatic_pulse(0.016, 0.20)
-	trigger_screen_flash(0.24, 0.13, Color(0.84, 0.96, 1.0, 1.0))
+	if node is UltHoshinoHorusVFX:
+		(node as UltHoshinoHorusVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi())
+	trigger_screen_shockwave(origin, 0.012, 0.18, Color(0.32, 0.55, 0.72, 1.0))
+	trigger_chromatic_pulse(0.014, 0.18)
+	trigger_screen_flash(0.12, 0.08, Color(0.84, 0.96, 1.0, 1.0))
 	return node
 
-## 从对象池生成橘福福专属奥义《烈焰虎爪狂舞》橙金三连爪裂爆破。
-func spawn_ultimate_tiger_flurry(origin: Vector2, radius_px: float = 680.0) -> Node:
+## 从对象池生成橘福福专属奥义《虎威焚天 · 烈焰虎爪狂舞》（虎威锅降临火云 + 三连厚涂烈焰虎爪 + 咆哮火虎灵）。
+func spawn_ultimate_tiger_flurry(
+	origin: Vector2,
+	radius_px: float = 680.0,
+	aim_angle: float = 0.0,
+	follow_target: Node2D = null
+) -> Node:
 	_ensure_pools_registered()
 	var node: Node = PoolManager.acquire(_KEY_ULT_TIGER)
-	if node is _TigerFlurryNode:
-		(node as _TigerFlurryNode).activate(origin, radius_px, _spread_rng.randi())
-	trigger_screen_shockwave(origin, 0.068, 0.42, Color(2.35, 1.05, 0.24, 1.0))
-	trigger_chromatic_pulse(0.020, 0.22)
-	trigger_screen_flash(0.26, 0.13, Color(1.0, 0.88, 0.68, 1.0))
+	if node is UltJufufuTigerVFX:
+		(node as UltJufufuTigerVFX).activate(origin, aim_angle, radius_px, follow_target, _spread_rng.randi())
+	trigger_chromatic_pulse(0.014, 0.18)
+	trigger_screen_flash(0.14, 0.09, Color(1.0, 0.88, 0.68, 1.0))
 	return node
 
 ## 从对象池生成升级瞬间冲天金青光柱与脉冲环（在升级弹卡暂停期间仍可流畅播完）。
@@ -2714,7 +1937,7 @@ func _ensure_pools_registered() -> void:
 	)
 	PoolManager.register_factory_pool(
 		_KEY_ULT_CENTIPEDE,
-		func() -> Node: return _ShinobuCentipedeDanceNode.new(),
+		func() -> Node: return UltShinobuVFX.new(),
 		_MAX_ULT_CENTIPEDES,
 		1,
 		true
@@ -2735,14 +1958,14 @@ func _ensure_pools_registered() -> void:
 	)
 	PoolManager.register_factory_pool(
 		_KEY_ULT_LOTUS,
-		func() -> Node: return _LotusDomainNode.new(),
+		func() -> Node: return UltHoshinoHorusVFX.new(),
 		_MAX_ULT_LOTUSES,
 		1,
 		true
 	)
 	PoolManager.register_factory_pool(
 		_KEY_ULT_TIGER,
-		func() -> Node: return _TigerFlurryNode.new(),
+		func() -> Node: return UltJufufuTigerVFX.new(),
 		_MAX_ULT_TIGERS,
 		1,
 		true

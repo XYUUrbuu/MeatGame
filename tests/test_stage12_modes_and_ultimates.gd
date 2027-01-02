@@ -28,6 +28,7 @@ func _ready() -> void:
 	await _run_case("Four_Character_Unique_Ultimates_And_SingleCap_Exempt", _test_four_character_ultimates)
 	await _run_case("Shinobu_Centipede_Dance_Zigzag_Detonation_And_Art", _test_shinobu_centipede_dance)
 	await _run_case("Bocchi_180_Densest_Half_Guitar_Sweep_And_Art", _test_bocchi_guitar_sweep_180_targeting)
+	await _run_case("Hoshino_And_Jufufu_Reworked_Ult_Assets_Pool_And_Follow", _test_hoshino_and_jufufu_ult_assets_pool_follow)
 	await _run_case("Weapon_Pure_Two_Weapon_Guarantee_R21_Pity_And_Sustain", _test_weapon_pure_pity_and_sustain)
 	await _run_case("Early_0_45s_Danmaku_Control_Weapon_Balance_And_Prewarm", _test_early_danmaku_balance_and_prewarm)
 	await _run_case("Boss_Rush_Removed_Legacy_Fallback_And_Boss_HP_Ladder", _test_boss_rush_removed_and_boss_hp_ladder)
@@ -296,29 +297,42 @@ func _test_bocchi_guitar_sweep_180_targeting() -> String:
 		return "波奇吉他横扫特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_sweep_nodes, after_reset_sweep_nodes]
 	return ""
 
-func _test_shinobu_centipede_dance() -> String:
-	# 1. 校验蝴蝶忍日轮刀高清贴图存在、体积 < 350 KB、四角透明且接入预热缓存
-	var katana_res_path: String = "res://assets/art/vfx_ult_shinobu_katana.png"
-	var katana_abs_path: String = ProjectSettings.globalize_path(katana_res_path)
-	if not FileAccess.file_exists(katana_abs_path):
-		return "缺少蝴蝶忍日轮刀贴图文件: %s" % katana_res_path
-	var f_check: FileAccess = FileAccess.open(katana_abs_path, FileAccess.READ)
+func _validate_ult_png_asset(res_path: String) -> String:
+	var abs_path: String = ProjectSettings.globalize_path(res_path)
+	if not FileAccess.file_exists(abs_path):
+		return "缺少奥义特效贴图文件: %s" % res_path
+	var f_check: FileAccess = FileAccess.open(abs_path, FileAccess.READ)
 	var file_bytes: int = f_check.get_length() if f_check != null else 0
 	if f_check != null:
 		f_check.close()
 	if file_bytes <= 0 or file_bytes >= 350 * 1024:
-		return "蝴蝶忍日轮刀贴图体积超出限制 (<350KB): %d bytes" % file_bytes
-	var k_img: Image = Image.load_from_file(katana_abs_path)
-	if k_img == null or k_img.is_empty():
-		return "蝴蝶忍日轮刀 PNG 解码失败"
-	var kw: int = k_img.get_width()
-	var kh: int = k_img.get_height()
+		return "奥义特效贴图体积超出限制 (<350KB): %s (%d bytes)" % [res_path, file_bytes]
+	var img: Image = Image.load_from_file(abs_path)
+	if img == null or img.is_empty():
+		return "奥义特效 PNG 解码失败: %s" % res_path
+	var w: int = img.get_width()
+	var h: int = img.get_height()
 	var corner_a: float = maxf(
-		maxf(k_img.get_pixel(0, 0).a, k_img.get_pixel(kw - 1, 0).a),
-		maxf(k_img.get_pixel(0, kh - 1).a, k_img.get_pixel(kw - 1, kh - 1).a)
+		maxf(img.get_pixel(0, 0).a, img.get_pixel(w - 1, 0).a),
+		maxf(img.get_pixel(0, h - 1).a, img.get_pixel(w - 1, h - 1).a)
 	)
 	if corner_a > 0.01:
-		return "蝴蝶忍日轮刀贴图四角不透明 (max_corner_a=%.3f)" % corner_a
+		return "奥义特效贴图四角不透明: %s (max_corner_a=%.3f)" % [res_path, corner_a]
+	return ""
+
+func _test_shinobu_centipede_dance() -> String:
+	# 1. 校验蝴蝶忍全套 5 张分层绘风奥义贴图存在、体积 < 350 KB、四角透明且接入预热缓存
+	var shinobu_paths: Array[String] = [
+		"res://assets/art/vfx_ult_shinobu_katana.png",
+		"res://assets/art/vfx_ult_shinobu_butterfly.png",
+		"res://assets/art/vfx_ult_shinobu_wisteria_mist.png",
+		"res://assets/art/vfx_ult_shinobu_slash.png",
+		"res://assets/art/vfx_ult_shinobu_wings.png",
+	]
+	for sp: String in shinobu_paths:
+		var asset_err: String = _validate_ult_png_asset(sp)
+		if not asset_err.is_empty():
+			return asset_err
 
 	# 2. 校验 6 段 Z 字路径生成、首段穿刺+易伤、以及 0.60s 紫藤花毒印延迟同步引爆二段伤害
 	RunConfig.selected_character = RunConfig.CharacterId.LIN_JIABAN
@@ -333,7 +347,11 @@ func _test_shinobu_centipede_dance() -> String:
 	wc.clear_weapons()
 	wd.enabled = false
 
-	var prewarm_katana: Texture2D = PlaceholderArt.get_prewarmed_vfx_texture(katana_res_path)
+	var prewarm_missing: String = ""
+	for sp: String in shinobu_paths:
+		if PlaceholderArt.get_prewarmed_vfx_texture(sp) == null:
+			prewarm_missing = sp
+			break
 	var slimes: Array[EnemyBase] = []
 	for off: Vector2 in [Vector2(-320.0, -180.0), Vector2(310.0, -120.0), Vector2(-280.0, 140.0), Vector2(290.0, 150.0)]:
 		var e: EnemyBase = _SLIME_SCENE.instantiate() as EnemyBase
@@ -354,19 +372,19 @@ func _test_shinobu_centipede_dance() -> String:
 	var active_centipede_nodes: int = PoolManager.get_active_count(&"ult_centipede_dance")
 
 	# 步进百足蛇腹特效节点越过 0.60s，同时移动主角验证第 3 幕收刃蝶翼紧随主角本体！
-	var dance_node: Node = null
+	var dance_node: UltShinobuVFX = null
 	for pool_box: Node in PoolManager.get_children():
 		for sub: Node in pool_box.get_children():
-			if sub is Node2D and (sub as Node2D).visible and sub.has_method(&"get_finisher_anchor_local"):
-				dance_node = sub
+			if sub is UltShinobuVFX and (sub as Node2D).visible:
+				dance_node = sub as UltShinobuVFX
 				break
 	var move_offset: Vector2 = Vector2(240.0, -40.0)
 	player.global_position += move_offset
 	if dance_node != null:
 		for _step: int in range(16):
 			dance_node.call(&"_process", 0.045)
-	var finisher_anchor: Vector2 = dance_node.call(&"get_finisher_anchor_local") as Vector2 if dance_node != null else Vector2.ZERO
-	var finisher_follows: bool = finisher_anchor.distance_to(move_offset) < 2.0
+	var finisher_anchor: Vector2 = dance_node.get_finisher_anchor_local() if dance_node != null else Vector2.ZERO
+	var finisher_follows: bool = dance_node != null and finisher_anchor.distance_to(move_offset) < 2.0
 
 	var dmg_after_detonate: float = float(rs.damage_by_source.get(&"ULT_LIN_JIABAN", 0.0))
 	var hp_after_detonate: float = slimes[0].current_hp
@@ -375,8 +393,10 @@ func _test_shinobu_centipede_dance() -> String:
 	var after_reset_centipede: int = PoolManager.get_active_count(&"ult_centipede_dance")
 	await _dispose_node(arena)
 
-	if prewarm_katana == null:
-		return "蝴蝶忍日轮刀贴图未进入竞技场预热缓存"
+	if not prewarm_missing.is_empty():
+		return "蝴蝶忍奥义贴图未进入竞技场预热缓存: %s" % prewarm_missing
+	if dance_node == null:
+		return "蝴蝶忍奥义未通过对象池激活 UltShinobuVFX 节点"
 	if not cast_ok or wp_count != 7:
 		return "蝴蝶忍百足蛇腹 6 段 Z 字路径生成异常 (cast=%s, wp=%d)" % [str(cast_ok), wp_count]
 	if vuln_mult < 1.20 or hp_after_pierce >= 50000.0:
@@ -389,6 +409,119 @@ func _test_shinobu_centipede_dance() -> String:
 		]
 	if active_centipede_nodes < 1 or after_reset_centipede != 0:
 		return "蝴蝶忍百足蛇腹特效对象池激活/回收异常 (active=%d, after_reset=%d)" % [active_centipede_nodes, after_reset_centipede]
+	return ""
+
+func _test_hoshino_and_jufufu_ult_assets_pool_follow() -> String:
+	# 1. 校验星野 4 张 + 橘福福 4 张（共 8 张）重做奥义贴图均存在、<350KB、四角透明
+	var asset_paths: Array[String] = [
+		"res://assets/art/vfx_ult_hoshino_shield.png",
+		"res://assets/art/vfx_ult_hoshino_shotgun.png",
+		"res://assets/art/vfx_ult_hoshino_wave.png",
+		"res://assets/art/vfx_ult_hoshino_halo.png",
+		"res://assets/art/vfx_ult_jufufu_huwei.png",
+		"res://assets/art/vfx_ult_jufufu_claw_slash.png",
+		"res://assets/art/vfx_ult_jufufu_fire_cloud.png",
+		"res://assets/art/vfx_ult_jufufu_tiger_spirit.png",
+	]
+	for p: String in asset_paths:
+		var err: String = _validate_ult_png_asset(p)
+		if not err.is_empty():
+			return err
+
+	# 2. 星野（CYBER_MONK）：0 敌人与走位跟随锚点 + 对象池激活/自动归还 + 全部 13 张预热缓存检查
+	RunConfig.selected_character = RunConfig.CharacterId.CYBER_MONK
+	var arena_h: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena_h)
+	var player_h: PlayerController = arena_h.get_node("Player") as PlayerController
+	var wc_h: WeaponController = arena_h.get_node("WeaponController") as WeaponController
+	var wd_h: WaveDirector = arena_h.get_node("WaveDirector") as WaveDirector
+	var ult_h: UltimateController = arena_h.get_node("UltimateController") as UltimateController
+	wc_h.clear_weapons()
+	wd_h.enabled = false
+
+	var prewarm_missing: String = ""
+	for p13: String in PlaceholderArt.PREWARM_ULTIMATE_VFX_PATHS:
+		if PlaceholderArt.get_prewarmed_vfx_texture(p13) == null:
+			prewarm_missing = p13
+			break
+
+	ult_h.add_energy(100.0)
+	var cast_h_ok: bool = ult_h.try_cast_ultimate()
+	ult_h.finish_cutin_now()
+	var active_lotus: int = PoolManager.get_active_count(&"ult_lotus_domain")
+	var hoshino_node: UltHoshinoHorusVFX = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is UltHoshinoHorusVFX and (sub as Node2D).visible:
+				hoshino_node = sub as UltHoshinoHorusVFX
+				break
+	var move_h: Vector2 = Vector2(-180.0, 95.0)
+	player_h.global_position += move_h
+	if hoshino_node != null:
+		hoshino_node.call(&"_process", 0.04)
+	var h_anchor: Vector2 = hoshino_node.get_anchor_local() if hoshino_node != null else Vector2.ZERO
+	var h_follows: bool = hoshino_node != null and h_anchor.distance_to(move_h) < 2.0
+	if hoshino_node != null:
+		for _step_h: int in range(36):
+			if not hoshino_node.visible:
+				break
+			hoshino_node.call(&"_process", 0.04)
+	var lotus_after_finish: int = PoolManager.get_active_count(&"ult_lotus_domain")
+	VFXManager.reset()
+	await _dispose_node(arena_h)
+
+	if not prewarm_missing.is_empty():
+		return "重做奥义贴图未进入竞技场预热缓存: %s" % prewarm_missing
+	if not cast_h_ok or active_lotus < 1 or hoshino_node == null:
+		return "星野重做奥义 UltHoshinoHorusVFX 对象池激活异常 (cast=%s, active=%d)" % [str(cast_h_ok), active_lotus]
+	if not h_follows:
+		return "星野奥义未跟随移动主角 (anchor=%s, expect=%s)" % [str(h_anchor), str(move_h)]
+	if lotus_after_finish != 0:
+		return "星野奥义播完后未自动归还对象池 (remain=%d)" % lotus_after_finish
+
+	# 3. 橘福福（JU_FUFU）：0 敌人与走位跟随锚点 + 对象池激活/自动归还校验
+	_reset_globals()
+	RunConfig.selected_character = RunConfig.CharacterId.JU_FUFU
+	var arena_j: Node2D = _ARENA_SCENE.instantiate() as Node2D
+	add_child(arena_j)
+	var player_j: PlayerController = arena_j.get_node("Player") as PlayerController
+	var wc_j: WeaponController = arena_j.get_node("WeaponController") as WeaponController
+	var wd_j: WaveDirector = arena_j.get_node("WaveDirector") as WaveDirector
+	var ult_j: UltimateController = arena_j.get_node("UltimateController") as UltimateController
+	wc_j.clear_weapons()
+	wd_j.enabled = false
+
+	ult_j.add_energy(100.0)
+	var cast_j_ok: bool = ult_j.try_cast_ultimate()
+	ult_j.finish_cutin_now()
+	var active_tiger: int = PoolManager.get_active_count(&"ult_tiger_flurry")
+	var jufufu_node: UltJufufuTigerVFX = null
+	for pool_box: Node in PoolManager.get_children():
+		for sub: Node in pool_box.get_children():
+			if sub is UltJufufuTigerVFX and (sub as Node2D).visible:
+				jufufu_node = sub as UltJufufuTigerVFX
+				break
+	var move_j: Vector2 = Vector2(210.0, -75.0)
+	player_j.global_position += move_j
+	if jufufu_node != null:
+		jufufu_node.call(&"_process", 0.04)
+	var j_anchor: Vector2 = jufufu_node.get_anchor_local() if jufufu_node != null else Vector2.ZERO
+	var j_follows: bool = jufufu_node != null and j_anchor.distance_to(move_j) < 2.0
+	if jufufu_node != null:
+		for _step_j: int in range(38):
+			if not jufufu_node.visible:
+				break
+			jufufu_node.call(&"_process", 0.04)
+	var tiger_after_finish: int = PoolManager.get_active_count(&"ult_tiger_flurry")
+	VFXManager.reset()
+	await _dispose_node(arena_j)
+
+	if not cast_j_ok or active_tiger < 1 or jufufu_node == null:
+		return "橘福福重做奥义 UltJufufuTigerVFX 对象池激活异常 (cast=%s, active=%d)" % [str(cast_j_ok), active_tiger]
+	if not j_follows:
+		return "橘福福奥义未跟随移动主角 (anchor=%s, expect=%s)" % [str(j_anchor), str(move_j)]
+	if tiger_after_finish != 0:
+		return "橘福福奥义播完后未自动归还对象池 (remain=%d)" % tiger_after_finish
 	return ""
 
 func _test_weapon_pure_pity_and_sustain() -> String:

@@ -1852,9 +1852,12 @@ func _update_vending_spawner(dt: float) -> void:
 	var pos: Vector2 = find_random_building_position(340.0, 560.0)
 	spawn_vending_machine(pos)
 
-## 预热高频透明抠图纹理与常规敌人/特效对象池，消除首波突发怪潮或首次触发绝技的单帧解码尖峰。
+## 预热高频透明抠图纹理（含全 13 张重做奥义特效 PNG）与常规敌人/特效对象池，消除首波突发怪潮或首次触发绝技/奥义的单帧解码尖峰。
 func _prewarm_combat_assets() -> void:
 	PlaceholderArt.prewarm_common_textures()
+	for ult_tex_path: String in PlaceholderArt.PREWARM_ULTIMATE_VFX_PATHS:
+		PlaceholderArt.get_prewarmed_vfx_texture(ult_tex_path)
+	VFXManager.ensure_pools_ready()
 	if wave_director != null:
 		wave_director.prewarm_common_enemy_pools(10)
 
